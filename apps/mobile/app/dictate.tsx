@@ -187,8 +187,19 @@ function QuickDictateSheet() {
   const deliver = useCallback(async (refined: string) => {
     const text = refined.trim();
     if (!text) return;
+    const { privacyLevel } = useCompanionStore.getState().settings;
+    // Keep private dictations off iOS Universal Clipboard (Handoff/iCloud)
+    // and out of Android 13+ plaintext clipboard previews in Ephemeral mode.
+    const clipboardOptions: Clipboard.SetStringOptions =
+      privacyLevel === "ephemeral"
+        ? { ios: { localOnly: true }, android: { isSensitive: true } }
+        : privacyLevel === "local_first"
+          ? { ios: { localOnly: true } }
+          : {};
     // Resolves false, or rejects, when the clipboard refuses.
-    const copied = await Clipboard.setStringAsync(text).catch(() => false);
+    const copied = await Clipboard.setStringAsync(text, clipboardOptions).catch(
+      () => false,
+    );
     if (!shown.current) return;
     setResult({ text, copied });
     if (!copied) return;

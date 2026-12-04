@@ -97,13 +97,37 @@ impl Library {
     }
 }
 
+/// Creates a user-private directory (mode 0700 on Unix so other local accounts
+/// cannot list or read recordings, transcripts, sync state, or temp TTS files).
+pub(super) fn create_private_dir(path: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// Creates a user-private file (mode 0600 on Unix).
+pub(super) fn create_private_file(path: &Path) -> std::io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 pub(super) fn directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let directory = app
         .path()
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("captures");
-    fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    create_private_dir(&directory).map_err(|e| e.to_string())?;
     Ok(directory)
 }
 /// Recording ids: this device's own (digits and '-') and those of synced
@@ -136,7 +160,7 @@ fn reserved_name(id: &str) -> bool {
 /// are on the disk before the rename, so a crash or a power cut leaves the
 /// old file or the new one, never an empty or half-written one.
 pub(super) fn replace_file(temp: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut file = fs::File::create(temp)?;
+    let mut file = create_private_file(temp)?;
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);

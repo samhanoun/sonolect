@@ -199,24 +199,58 @@ mod platform {
 #[cfg(target_os = "macos")]
 mod platform {
     use super::Outcome;
-    use std::process::Command;
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    const INSERT_TIMEOUT: Duration = Duration::from_secs(10);
 
     pub(super) fn insert(text: &str) -> Outcome {
-        let output = Command::new("osascript")
+        let mut command = Command::new("osascript");
+        command
             .arg("-e")
             .arg("set the clipboard to (system attribute \"SONOLECT_INSERT_TEXT\")")
             .arg("-e")
             .arg("tell application \"System Events\" to keystroke \"v\" using command down")
             .env("SONOLECT_INSERT_TEXT", text)
-            .output();
-        match output {
-            Ok(output) if output.status.success() => Outcome::Pasted,
-            Ok(output) => {
-                Outcome::Failed(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                return Outcome::Failed(format!(
+                    "failed to run the macOS insertion command: {error}"
+                ))
             }
-            Err(error) => Outcome::Failed(format!(
-                "failed to run the macOS insertion command: {error}"
-            )),
+        };
+        let deadline = Instant::now() + INSERT_TIMEOUT;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Outcome::Failed("macOS insertion timed out".to_owned());
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Outcome::Failed(format!(
+                        "failed while waiting for macOS insertion: {error}"
+                    ));
+                }
+            }
+        };
+        if status.success() {
+            Outcome::Pasted
+        } else {
+            let mut buf = Vec::new();
+            if let Some(stderr) = child.stderr.take() {
+                let _ = stderr.take(4096).read_to_end(&mut buf);
+            }
+            Outcome::Failed(String::from_utf8_lossy(&buf).trim().to_owned())
         }
     }
 }
@@ -224,7 +258,11 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::Outcome;
-    use std::process::Command;
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    const INSERT_TIMEOUT: Duration = Duration::from_secs(10);
 
     fn command_exists(program: &str) -> bool {
         Command::new(program)
@@ -277,19 +315,51 @@ mod platform {
     }
 
     pub(super) fn run(mut command: Command) -> Outcome {
-        match command.output() {
-            Ok(output) if output.status.success() => Outcome::Pasted,
-            Ok(output) => {
-                let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-                Outcome::Failed(if error.is_empty() {
-                    "the clipboard could not be written".to_owned()
-                } else {
-                    error
-                })
+        let mut child = match command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => {
+                return Outcome::Failed(format!(
+                    "failed to run the Linux insertion command: {error}"
+                ))
             }
-            Err(error) => Outcome::Failed(format!(
-                "failed to run the Linux insertion command: {error}"
-            )),
+        };
+        let deadline = Instant::now() + INSERT_TIMEOUT;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Outcome::Failed("the Linux insertion command timed out".to_owned());
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Outcome::Failed(format!(
+                        "failed while waiting for the Linux insertion command: {error}"
+                    ));
+                }
+            }
+        };
+        if status.success() {
+            Outcome::Pasted
+        } else {
+            let mut buf = Vec::new();
+            if let Some(stderr) = child.stderr.take() {
+                let _ = stderr.take(4096).read_to_end(&mut buf);
+            }
+            let error = String::from_utf8_lossy(&buf).trim().to_owned();
+            Outcome::Failed(if error.is_empty() {
+                "the clipboard could not be written".to_owned()
+            } else {
+                error
+            })
         }
     }
 }

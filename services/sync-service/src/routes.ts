@@ -315,14 +315,18 @@ export async function vaultRoutes(
     let created: CreateOutcome;
     try {
       const existing = await store.getVault(vaultId);
-      if (existing)
-        created =
-          existing.verifier !== verifier
-            ? { outcome: "mismatch" }
-            : existing.deletedAt !== undefined
-              ? { outcome: "deleted" }
-              : { outcome: "exists", epoch: existing.epoch };
-      else {
+      if (existing) {
+        const existingBuf = Buffer.from(existing.verifier, "utf8");
+        const presentedBuf = Buffer.from(verifier, "utf8");
+        const verifierMatches =
+          existingBuf.length === presentedBuf.length &&
+          timingSafeEqual(existingBuf, presentedBuf);
+        created = !verifierMatches
+          ? { outcome: "mismatch" }
+          : existing.deletedAt !== undefined
+            ? { outcome: "deleted" }
+            : { outcome: "exists", epoch: existing.epoch };
+      } else {
         if (wait > 0) throw rateLimited(wait);
         created = await store.createVault(
           vaultId,

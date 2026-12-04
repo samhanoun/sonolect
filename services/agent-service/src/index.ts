@@ -421,6 +421,7 @@ export async function createApp(
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify(body),
+        redirect: "error",
         signal: AbortSignal.timeout(LLM_REQUEST_TIMEOUT_MS),
       });
     } catch (error) {

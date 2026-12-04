@@ -752,11 +752,11 @@ export const fr: Record<LocaleKeys, string> = {
   "native.modelsLoadFailed":
     "Impossible de charger les modèles. Vérifiez votre connexion Internet.",
   "native.credentialRead":
-    "Impossible de lire le Gestionnaire d'identification Windows.",
+    "Impossible de lire le stockage d'identifiants du système.",
   "native.credentialSave":
-    "Impossible d'enregistrer la clé dans le Gestionnaire d'identification Windows.",
+    "Impossible d'enregistrer la clé dans le stockage d'identifiants du système.",
   "native.credentialUnavailable":
-    "Le Gestionnaire d'identification Windows est indisponible.",
+    "Le stockage d'identifiants du système est indisponible.",
   "native.invalidKey":
     "Saisissez une clé API valide, sans espace ni retour à la ligne.",
   "native.ttsLength": "Saisissez entre 1 et 12 000 caractères à synthétiser.",
@@ -793,10 +793,6 @@ export const fr: Record<LocaleKeys, string> = {
   "native.tooLong": "L'enregistrement dépasse la limite de trois minutes.",
   "native.saveKeyFirst":
     "Enregistrez d'abord la clé API de ce fournisseur dans Modèles et voix.",
-  "native.keysWindowsOnly":
-    "Le stockage sécurisé des clés API n'est actuellement disponible que sous Windows.",
-  "native.keyStorageWindows":
-    "Le stockage sécurisé des clés nécessite Windows.",
   "native.speechInterrupted": "La génération de l'audio a été interrompue.",
   "native.editInterrupted": "La réécriture a été interrompue.",
   "native.noEditableText": "Le modèle n'a renvoyé aucun texte exploitable.",

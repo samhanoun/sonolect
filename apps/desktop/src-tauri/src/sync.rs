@@ -252,7 +252,7 @@ fn marked_vault(sync: &Path) -> Option<Option<String>> {
 
 fn mark_key_saved(sync: &Path, vault: &str) -> Result<(), String> {
     let _files = files_lock();
-    fs::create_dir_all(sync).map_err(io_failed)?;
+    super::local_history::create_private_dir(sync).map_err(io_failed)?;
     write_atomically(&key_marker(sync), vault.as_bytes())
 }
 
@@ -362,7 +362,7 @@ fn load_root(entry: &keyring::Entry, sync: &Path) -> Result<Option<String>, Stri
 /// always asks for `CRED_PERSIST_ENTERPRISE`, which Windows copies to every
 /// computer a roaming profile signs in to. keyring still reads and deletes it.
 #[cfg(target_os = "windows")]
-mod local_credential {
+pub(super) mod local_credential {
     use windows_sys::Win32::{
         Foundation::FILETIME,
         Security::Credentials::{
@@ -374,7 +374,7 @@ mod local_credential {
         text.encode_utf16().chain(Some(0)).collect()
     }
 
-    pub(super) fn save(entry: &keyring::Entry, password: &str) -> keyring::Result<()> {
+    pub(crate) fn save(entry: &keyring::Entry, password: &str) -> keyring::Result<()> {
         let Some(credential) = entry
             .get_credential()
             .downcast_ref::<keyring::windows::WinCredential>()
@@ -631,7 +631,7 @@ fn save_state(
         .map(|key| state_file(key).ok_or(STATE_FAILED))
         .collect::<Result<Vec<_>, _>>()?;
     let directory = sync.join("state");
-    fs::create_dir_all(&directory).map_err(io_failed)?;
+    super::local_history::create_private_dir(&directory).map_err(io_failed)?;
     // The records first and the meta last, as sync-core's key-value store
     // does: a save cut short leaves the cursor where it was.
     let (meta, buckets): (Vec<_>, Vec<_>) = writes

@@ -86,6 +86,7 @@ jobs:
         run: |
           gh release download v2.3.8 --repo google/osv-scanner \
             --pattern osv-scanner_linux_amd64 --output osv-scanner --clobber
+          echo "bc98e15319ed0d515e3f9235287ba53cdc5535d576d24fd573978ecfe9ab92dc  osv-scanner" | sha256sum -c -
           chmod +x osv-scanner
 
       - name: Scan lockfiles
