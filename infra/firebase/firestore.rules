@@ -38,11 +38,49 @@ service cloud.firestore {
       return role in ['admin', 'member'] || (role == 'owner' && isTenantOwner(tenantId));
     }
 
-    match /users/{userId} {
-      allow read, create, update, delete: if isOwner(userId);
+    function privilegedUserFields() {
+      return [
+        'plan',
+        'role',
+        'roles',
+        'stripeCustomerId',
+        'subscriptionStatus',
+        'quota',
+        'quotas',
+        'usage',
+        'entitlements',
+        'isAdmin'
+      ];
+    }
 
-      match /{document=**} {
-        allow read, create, update, delete: if isOwner(userId);
+    function noPrivilegedUserFieldsCreated() {
+      return !request.resource.data.keys().hasAny(privilegedUserFields());
+    }
+
+    function noPrivilegedUserFieldsChanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(privilegedUserFields());
+    }
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && noPrivilegedUserFieldsCreated();
+      allow update: if isOwner(userId) && noPrivilegedUserFieldsChanged();
+
+      match /billing/{document=**} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      match /usage/{document=**} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      // Firestore unions overlapping matches, so exclude read-only subcollections
+      // explicitly instead of using a catch-all wildcard.
+      match /{collection}/{document=**} {
+        allow read, create, update, delete: if isOwner(userId)
+          && !(collection in ['billing', 'usage']);
       }
     }
 
@@ -65,8 +103,11 @@ service cloud.firestore {
         allow update: if isTenantAdmin(tenantId)
           && canGiveRole(tenantId, request.resource.data.role)
           && (resource.data.role != 'owner' || isTenantOwner(tenantId));
+        // A tenant's current ownerId must be transferred before removing that
+        // owner's member record, so a removed owner cannot bootstrap back in.
         allow delete: if isTenantAdmin(tenantId)
-          && (resource.data.role != 'owner' || isTenantOwner(tenantId));
+          && (resource.data.role != 'owner' || isTenantOwner(tenantId))
+          && get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerId != userId;
       }
 
       match /projects/{projectId} {

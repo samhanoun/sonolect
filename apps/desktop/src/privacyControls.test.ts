@@ -154,4 +154,16 @@ describe("delete all my data", () => {
     assert.equal(result.recordingsRemoved, 1);
     assert.deepEqual(result.problems, ["Sync: the keychain is locked"]);
   });
+
+  it("reports genuine keychain deletion errors when deleting provider keys", async () => {
+    const { call } = recordingCalls({
+      purge_local_captures: 0,
+      delete_provider_key: new Error("Could not delete the saved key."),
+    });
+    const result = await deleteAllLocalData(call, memoryStorage());
+    assert.deepEqual(result.problems, [
+      "API key (openrouter): Could not delete the saved key.",
+      "API key (opencode): Could not delete the saved key.",
+    ]);
+  });
 });

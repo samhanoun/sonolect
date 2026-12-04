@@ -280,6 +280,82 @@ describe("firestore.rules", () => {
     );
   });
 
+  it("denies users writing privileged profile fields or their billing/usage subcollections", async () => {
+    assert.ok(
+      denied(
+        await commit("alice", [
+          { create: "users/alice", data: { name: "A", plan: "team" } },
+        ]),
+      ),
+    );
+    assert.ok(
+      allowed(
+        await commit("alice", [{ create: "users/alice", data: { name: "A" } }]),
+      ),
+    );
+    assert.ok(
+      denied(
+        await commit("alice", [
+          { update: "users/alice", data: { name: "A", plan: "team" } },
+        ]),
+      ),
+    );
+    assert.ok(
+      allowed(
+        await commit("alice", [
+          { update: "users/alice", data: { name: "A2" } },
+        ]),
+      ),
+    );
+    await seed([
+      { create: "users/alice/billing/current", data: { plan: "free" } },
+      { create: "users/alice/usage/2026-12", data: { minutes: "10" } },
+    ]);
+    assert.ok(allowed(await read("alice", "users/alice/billing/current")));
+    assert.ok(allowed(await read("alice", "users/alice/usage/2026-12")));
+    assert.ok(
+      denied(
+        await commit("alice", [
+          { update: "users/alice/billing/current", data: { plan: "team" } },
+        ]),
+      ),
+    );
+    assert.ok(
+      denied(
+        await commit("alice", [
+          { update: "users/alice/usage/2026-12", data: { minutes: "0" } },
+        ]),
+      ),
+    );
+  });
+
+  it("requires transferring ownerId before removing the named tenant owner", async () => {
+    await seedTenant();
+    await seed([{ update: "tenants/t1/members/bob", data: { role: "owner" } }]);
+    // Bob is also an owner, but cannot delete Alice's member doc while ownerId is still alice.
+    assert.ok(
+      denied(await commit("bob", [{ remove: "tenants/t1/members/alice" }])),
+    );
+    // Once ownership is transferred to Bob, Alice's member doc can be removed and Alice cannot re-bootstrap.
+    assert.ok(
+      allowed(
+        await commit("bob", [
+          { update: "tenants/t1", data: { ownerId: "bob" } },
+        ]),
+      ),
+    );
+    assert.ok(
+      allowed(await commit("bob", [{ remove: "tenants/t1/members/alice" }])),
+    );
+    assert.ok(
+      denied(
+        await commit("alice", [
+          { create: "tenants/t1/members/alice", data: { role: "owner" } },
+        ]),
+      ),
+    );
+  });
+
   it("denies everything outside the listed paths", async () => {
     assert.ok(
       denied(await commit("alice", [{ create: "other/x", data: { a: 1 } }])),
@@ -287,10 +363,15 @@ describe("firestore.rules", () => {
   });
 });
 
-async function upload(uid, path, bytes = 16) {
+async function upload(
+  uid,
+  path,
+  bytes = 16,
+  contentType = "application/octet-stream",
+) {
   const response = await fetch(`${storage}?name=${encodeURIComponent(path)}`, {
     method: "POST",
-    headers: { "content-type": "application/octet-stream", ...auth(uid) },
+    headers: { "content-type": contentType, ...auth(uid) },
     body: new Uint8Array(bytes),
   });
   await response.arrayBuffer();
@@ -328,15 +409,31 @@ describe("storage.rules", () => {
     assert.ok(storageAllowed(await remove("alice", "users/alice/a.opus")));
   });
 
+  it("refuses uploads with disallowed content types", async () => {
+    assert.ok(
+      denied(await upload("alice", "users/alice/evil.html", 16, "text/html")),
+    );
+    assert.ok(
+      storageAllowed(
+        await upload("alice", "users/alice/clip.wav", 16, "audio/wav"),
+      ),
+    );
+  });
+
   it("refuses uploads to someone else's folder", async () => {
     assert.ok(denied(await upload("bob", "users/alice/b.opus")));
     assert.ok(denied(await upload(null, "users/alice/b.opus")));
   });
 
-  it("lets tenant members upload, read and delete the tenant's files", async () => {
+  it("lets active tenant members upload, read and delete, and denies revoked roles", async () => {
     await seedTenant();
+    await seed([
+      { create: "tenants/t1/members/suspended", data: { role: "suspended" } },
+    ]);
     assert.ok(storageAllowed(await upload("carol", "tenants/t1/a.opus")));
     assert.ok(storageAllowed(await download("bob", "tenants/t1/a.opus")));
+    assert.ok(denied(await download("suspended", "tenants/t1/a.opus")));
+    assert.ok(denied(await upload("suspended", "tenants/t1/b.opus")));
     assert.ok(denied(await download("mallory", "tenants/t1/a.opus")));
     assert.ok(denied(await upload("mallory", "tenants/t1/b.opus")));
     assert.ok(denied(await remove("mallory", "tenants/t1/a.opus")));

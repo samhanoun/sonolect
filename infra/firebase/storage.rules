@@ -11,19 +11,37 @@ service firebase.storage {
 
     function isTenantMember(tenantId) {
       return signedIn()
-        && firestore.exists(/databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid));
+        && firestore.exists(/databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role in ['owner', 'admin', 'member'];
     }
 
-    // request.resource exists only on an upload, so the size check sits on
-    // create and update alone: on a read or a delete it would deny.
+    function allowedUploadType() {
+      return request.resource.contentType != null
+        && (request.resource.contentType.matches('audio/.*')
+          || request.resource.contentType in [
+            'application/octet-stream',
+            'application/json',
+            'application/x-subrip',
+            'text/plain',
+            'text/markdown',
+            'text/vtt'
+          ]);
+    }
+
+    // request.resource exists only on an upload, so the size and type checks sit
+    // on create and update alone: on a read or a delete they would deny.
     match /users/{userId}/{allPaths=**} {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId) && request.resource.size < 50 * 1024 * 1024;
+      allow create, update: if isOwner(userId)
+        && request.resource.size < 50 * 1024 * 1024
+        && allowedUploadType();
     }
 
     match /tenants/{tenantId}/{allPaths=**} {
       allow read, delete: if isTenantMember(tenantId);
-      allow create, update: if isTenantMember(tenantId) && request.resource.size < 500 * 1024 * 1024;
+      allow create, update: if isTenantMember(tenantId)
+        && request.resource.size < 500 * 1024 * 1024
+        && allowedUploadType();
     }
 
     match /public/{allPaths=**} {

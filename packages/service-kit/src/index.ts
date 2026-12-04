@@ -131,7 +131,7 @@ export const registerServiceSecurity = (
   options: ServiceSecurityOptions,
 ): ServiceSecurity => {
   const env = options.env ?? process.env;
-  const production = env.NODE_ENV === "production";
+  const production = isProduction(env);
   const tokens = parseServiceTokens(env[SERVICE_TOKENS_ENV]);
 
   if (production && tokens.length === 0)
@@ -260,9 +260,17 @@ export const resolveRequestUserId = (
   return claimedUserId;
 };
 
-/** True when `env` asks for production (`NODE_ENV=production`). */
-export const isProduction = (env: ServiceEnv = process.env): boolean =>
-  env.NODE_ENV === "production";
+/**
+ * True when `env` runs in production. Any explicit `NODE_ENV` other than
+ * `development` or `test` (case-insensitive) fails closed as production so
+ * values like `staging`, `Production`, or `prod` never boot unauthenticated.
+ * An unset/empty `NODE_ENV` stays development for local tests and tooling.
+ */
+export const isProduction = (env: ServiceEnv = process.env): boolean => {
+  const mode = env.NODE_ENV?.trim().toLowerCase();
+  if (!mode) return false;
+  return mode !== "development" && mode !== "test";
+};
 
 export interface UnavailableEndpoint {
   /** "METHOD /route/pattern", exactly as the route is registered. */
@@ -340,8 +348,7 @@ export const resolveListenOptions = (
   if (!Number.isInteger(port) || port < 1 || port > 65_535)
     throw new Error(`Invalid PORT: ${env.PORT}`);
   const host =
-    env.HOST?.trim() ||
-    (env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
+    env.HOST?.trim() || (isProduction(env) ? "0.0.0.0" : "127.0.0.1");
   return { host, port };
 };
 

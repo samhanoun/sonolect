@@ -229,17 +229,18 @@ export default function SettingsScreen() {
   const testApi = async () => {
     if (!url.trim() || !urlValid) return;
     setTest("testing");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
       const response = await fetch(new URL("/health", url.trim()).toString(), {
         signal: controller.signal,
         headers: { accept: "application/json" },
       });
-      clearTimeout(timer);
       setTest(response.ok ? "ok" : "fail");
     } catch {
       setTest("fail");
+    } finally {
+      clearTimeout(timer);
     }
   };
 

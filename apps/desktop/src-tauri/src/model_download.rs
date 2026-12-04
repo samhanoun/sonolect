@@ -65,6 +65,7 @@ pub fn download_verified(
     fs::create_dir_all(dest.parent().ok_or("Invalid model directory")?)
         .map_err(|e| e.to_string())?;
     let client = reqwest::blocking::Client::builder()
+        .https_only(true)
         .timeout(std::time::Duration::from_secs(600))
         .build()
         .map_err(|e| e.to_string())?;

@@ -165,68 +165,43 @@ fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>, Stri
     }
     Ok(bytes)
 }
-#[cfg(target_os = "windows")]
 fn entry(provider: &str) -> Result<keyring::Entry, String> {
     provider_ok(provider)?;
     keyring::Entry::new("com.sonolect.local.providers", provider)
-        .map_err(|_| "Windows Credential Manager is unavailable.".into())
+        .map_err(|_| "OS credential storage is unavailable.".into())
 }
-#[cfg(target_os = "windows")]
 fn read_key(provider: &str) -> Result<String, String> {
     entry(provider)?
         .get_password()
         .map_err(|_| "Save this provider's API key in Models & voices first.".into())
-}
-#[cfg(not(target_os = "windows"))]
-fn read_key(_provider: &str) -> Result<String, String> {
-    Err("Secure API key storage is currently supported on Windows.".into())
 }
 
 #[tauri::command]
 pub fn save_provider_key(provider: String, key: String) -> Result<(), String> {
     provider_ok(&provider)?;
     let key = validate_key(&key)?;
+    let item = entry(&provider)?;
     #[cfg(target_os = "windows")]
-    {
-        entry(&provider)?
-            .set_password(&key)
-            .map_err(|_| "Could not save the key to Windows Credential Manager.".into())
-    }
+    let saved = super::sync::local_credential::save(&item, &key);
     #[cfg(not(target_os = "windows"))]
-    {
-        let _ = key;
-        Err("Secure key storage requires Windows.".into())
-    }
+    let saved = item.set_password(&key);
+    saved.map_err(|_| "Could not save the key to OS credential storage.".into())
 }
 #[tauri::command]
 pub fn provider_key_status(provider: String) -> Result<bool, String> {
     provider_ok(&provider)?;
-    #[cfg(target_os = "windows")]
-    {
-        match entry(&provider)?.get_password() {
-            Ok(_) => Ok(true),
-            Err(keyring::Error::NoEntry) => Ok(false),
-            Err(_) => Err("Could not read Windows Credential Manager.".into()),
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Ok(false)
+    match entry(&provider)?.get_password() {
+        Ok(_) => Ok(true),
+        Err(keyring::Error::NoEntry) => Ok(false),
+        Err(_) => Err("Could not read OS credential storage.".into()),
     }
 }
 #[tauri::command]
 pub fn delete_provider_key(provider: String) -> Result<(), String> {
     provider_ok(&provider)?;
-    #[cfg(target_os = "windows")]
-    {
-        match entry(&provider)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err("Could not delete the saved key.".into()),
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Err("Secure key storage requires Windows.".into())
+    match entry(&provider)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Could not delete the saved key.".into()),
     }
 }
 #[tauri::command]

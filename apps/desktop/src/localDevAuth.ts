@@ -41,7 +41,7 @@ export function resolveDesktopAuthConfig(
     persistLocalUserId(options.storage, localUserId);
   }
 
-  if (apiToken) {
+  if (apiToken && !production) {
     return { token: apiToken, localUserId, localDevAuth, source: "api-token" };
   }
 

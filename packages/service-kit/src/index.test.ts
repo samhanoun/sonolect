@@ -388,9 +388,14 @@ describe("disableEndpoints", () => {
     await app.close();
   });
 
-  it("reads production from NODE_ENV only", () => {
+  it("treats non-development explicit NODE_ENV values as production", () => {
     assert.equal(isProduction({ NODE_ENV: "production" }), true);
+    assert.equal(isProduction({ NODE_ENV: "Production" }), true);
+    assert.equal(isProduction({ NODE_ENV: "staging" }), true);
+    assert.equal(isProduction({ NODE_ENV: "prod" }), true);
     assert.equal(isProduction({}), false);
+    assert.equal(isProduction({ NODE_ENV: "" }), false);
     assert.equal(isProduction({ NODE_ENV: "development" }), false);
+    assert.equal(isProduction({ NODE_ENV: "test" }), false);
   });
 });

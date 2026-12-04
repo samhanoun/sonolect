@@ -24,10 +24,10 @@ export const verifyStripeSignature = (
   );
   const timestampStr = parts.t;
   const sig = parts.v1;
-  if (!timestampStr || !sig) return false;
+  if (!timestampStr || !sig || !/^\d+$/.test(timestampStr)) return false;
 
-  const timestamp = parseInt(timestampStr, 10);
-  if (Number.isNaN(timestamp)) return false;
+  const timestamp = Number.parseInt(timestampStr, 10);
+  if (!Number.isSafeInteger(timestamp)) return false;
 
   if (tolerance > 0) {
     const now = Math.floor(Date.now() / 1000);
@@ -50,7 +50,7 @@ export const verifyStripeSignature = (
   if (signatures.length === 0) return false;
 
   for (const s of signatures) {
-    if (!s) continue;
+    if (!s || !/^[0-9a-f]{64}$/i.test(s)) continue;
     const actualBuffer = Buffer.from(s, "hex");
     if (
       actualBuffer.length === expectedBuffer.length &&

@@ -721,10 +721,9 @@ export const en = {
   "native.providerInit": "Could not initialize the provider connection.",
   "native.modelsLoadFailed":
     "Could not load models. Check your internet connection.",
-  "native.credentialRead": "Could not read Windows Credential Manager.",
-  "native.credentialSave":
-    "Could not save the key to Windows Credential Manager.",
-  "native.credentialUnavailable": "Windows Credential Manager is unavailable.",
+  "native.credentialRead": "Could not read OS credential storage.",
+  "native.credentialSave": "Could not save the key to OS credential storage.",
+  "native.credentialUnavailable": "OS credential storage is unavailable.",
   "native.invalidKey": "Enter a valid API key without spaces or line breaks.",
   "native.ttsLength": "Enter between 1 and 12,000 characters to synthesize.",
   "native.ttsLengthVoice":
@@ -754,9 +753,6 @@ export const en = {
   "native.tooLong": "Recording exceeds the three-minute limit.",
   "native.saveKeyFirst":
     "Save this provider's API key in Models & voices first.",
-  "native.keysWindowsOnly":
-    "Secure API key storage is currently supported on Windows.",
-  "native.keyStorageWindows": "Secure key storage requires Windows.",
   "native.speechInterrupted": "Speech generation was interrupted.",
   "native.editInterrupted": "Text editing was interrupted.",
   "native.noEditableText": "The model returned no editable text.",

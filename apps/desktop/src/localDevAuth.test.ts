@@ -42,9 +42,10 @@ describe("desktop local dev auth config", () => {
     assert.equal(dev.source, "dev-token");
   });
 
-  it("does not enable dev auth or dev tokens in production", () => {
+  it("does not enable dev auth, dev tokens, or build-time API tokens in production", () => {
     const config = resolveDesktopAuthConfig({
       MODE: "production",
+      VITE_SONOLECT_API_TOKEN: "baked-static-token",
       VITE_SONOLECT_DEV_AUTH_TOKEN: "dev:prod-user",
       VITE_SONOLECT_LOCAL_DEV_AUTH: "true",
       VITE_SONOLECT_LOCAL_USER_ID: "prod-user",
