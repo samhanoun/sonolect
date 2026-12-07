@@ -21,7 +21,7 @@ ogg = "0.9"
 # filterbank features and hierarchical clustering of the embeddings. The
 # default "transformers" feature only adds attention operators the model
 # does not use.
-tract-onnx = { version = "=0.23.10", default-features = false }
+tract-onnx = { version = "=0.23.11", default-features = false }
 realfft = "=3.5.1"
 kodama = "=0.3.0"
 # High-quality recordings: device rates to 48 kHz for Opus and to 16 kHz for the speech engine.
