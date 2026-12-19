@@ -33,6 +33,16 @@ Linux `.deb` and `.AppImage` are already covered by the existing desktop Tauri b
 
 After its build, each job also runs the speaker detection tests (`speakers`, `fbank`, `model_download`), including the ones that need the speaker model, with `cargo test --release` and the same `tauri/custom-protocol` feature as the build. Its compiled dependencies are reused, so this is much cheaper than a separate test job: on Linux, the test build after a release build took 19 s, and the 28 tests 4 s. It matters because tract chooses its SIMD code per CPU, and only Ubuntu runs Rust tests otherwise.
 
+### GitHub Releases (`.github/workflows/release.yml`)
+
+To publish permanent downloadable installers (instead of the 7-day CI artifacts), either push a `v*` tag or trigger **Release (Desktop Installers)** manually (`workflow_dispatch`) with:
+
+- `tag`: release tag (e.g. `v0.1.0-rc.1` or `v0.1.0`).
+- `prerelease`: whether to mark the GitHub Release as a prerelease (defaults to `true` for manual runs; inferred from `-` suffix for tag pushes).
+- `platforms`: `all`, `windows`, `macos`, or `linux`.
+
+The workflow builds unsigned native installers (`.exe`/`.msi` on Windows, `.dmg` on macOS, `.deb` on Linux), verifies outputs, generates `SHA256SUMS.txt`, and creates or updates the GitHub Release. It reads `vars.SONOLECT_SYNC_URL` if configured.
+
 ## Note sync in release builds
 
 Sync is compiled in but hidden unless the build sets `SONOLECT_SYNC_URL`, the `https://` URL of the hosted sync server ([sync-setup.md](sync-setup.md)). Both the webview build (`apps/desktop/vite.config.ts`) and the Rust build (`option_env!` in `apps/desktop/src-tauri/src/sync.rs`) read it at build time, so set it in the environment of the whole `tauri build`. A release build ignores a URL that is not https and then has no sync. The URL is public, so a repository variable is enough: to ship sync from CI, add `SONOLECT_SYNC_URL: ${{ vars.SONOLECT_SYNC_URL }}` to the `env` of the release job. Today's `Release package validation` job builds without it, so its packages have no sync.
