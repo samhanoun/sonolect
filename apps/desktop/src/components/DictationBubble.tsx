@@ -175,7 +175,9 @@ export default function DictationBubble() {
             aria-label={cancellable ? t("bubble.cancel") : t("bubble.dismiss")}
             title={
               cancellable
-                ? t("bubble.cancelTitle", { key: t("studio.keys.esc") })
+                ? t("bubble.cancelTitle", {
+                    key: state.cancelKey || t("studio.keys.esc"),
+                  })
                 : t("bubble.dismiss")
             }
           >

@@ -584,6 +584,30 @@ body {
   color: #7d8b73;
   font-size: 11px;
 }
+.studio-shortcut-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.studio-shortcut-recording {
+  border: 1px solid #4e6a43;
+  background: #eef2e7;
+  color: #243e2d;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.studio-shortcut-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.studio-shortcut-header h3 {
+  margin: 0;
+}
 .studio-muted {
   font-size: 12px !important;
   color: var(--studio-muted);

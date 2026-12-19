@@ -16,6 +16,7 @@ export const SETTINGS_KEYS = {
   snippets: `${KEY_PREFIX}snippets`,
   onboardingChecklist: `${KEY_PREFIX}onboardingChecklist`,
   transcriptDraft: `${KEY_PREFIX}transcriptDraft`,
+  shortcuts: `${KEY_PREFIX}shortcuts`,
 } as const;
 
 /** The saved recording a draft was opened from, at the version it had then. */

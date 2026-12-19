@@ -390,12 +390,13 @@ export const en = {
     "Local only is selected. Switch the processing control to Cloud enabled before generating online speech.",
   "studio.speech.modelVoice": "Model & voice",
   "studio.speech.format": "Audio format",
+  "studio.speech.wavOption": "WAV (uncompressed)",
   "studio.speech.pcmOption": "PCM → playable WAV",
   "studio.speech.sampleRate": "PCM sample rate",
   "studio.speech.sampleRateHint":
     "16-bit mono. Match the selected model's output rate.",
   "studio.speech.formatHint":
-    "Gemini and HeyGen speech models require PCM. Other models may require MP3.",
+    "Gemini and HeyGen speech models require PCM (or WAV for Gemini). Other models may require MP3.",
   "studio.speech.voice": "Voice",
   "studio.speech.voiceDefault": "Provider default, if supported",
   "studio.speech.voicePlaceholder":
@@ -403,7 +404,14 @@ export const en = {
   "studio.speech.voiceHint":
     "Available voices depend on the model. If a model has no default, enter one of its supported voice IDs.",
   "studio.speech.localCallout":
-    "Local speech recognition remains available. Online speech generation uses your OpenRouter account.",
+    "Local system voices work offline with no API key. OpenRouter uses your account when Cloud enabled is selected.",
+  "studio.speech.localVoiceDefault": "System default voice",
+  "studio.speech.speed": "Speaking speed",
+  "studio.speech.localOfflineHint":
+    "Uses the speech synthesizer built into your operating system. Nothing leaves this device.",
+  "studio.speech.localVoicesUnavailable":
+    "Could not list system voices: {reason}",
+  "studio.speech.switchToLocal": "Use local system voice",
 
   // Studio library
   "studio.library.eyebrow": "A place for every thought",
@@ -463,7 +471,16 @@ export const en = {
   "studio.settings.subtitle":
     "Local models, language, and privacy in one place.",
   "studio.settings.whisperTitle": "Local Whisper",
-  "studio.settings.whisperMeta": "Multilingual Base · CPU · 148 MB",
+  "studio.settings.whisperMeta": "Multilingual quantized models · CPU / Metal",
+  "studio.settings.whisperPresetLabel": "Model preset",
+  "studio.settings.whisperPresetBase": "Fast — Base Q8_0 (82 MB)",
+  "studio.settings.whisperPresetSmall":
+    "Balanced — Small Q8_0 · FR / EN / AR (264 MB)",
+  "studio.settings.whisperPresetTurbo":
+    "Accurate — Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
+  "studio.settings.whisperUseInstalled": "Use this model",
+  "studio.settings.whisperActive": "Active model",
+  "studio.settings.whisperSwitched": "Local speech model updated.",
   "studio.settings.modelReady": "A local model is available on this computer.",
   "studio.settings.modelMissing":
     "Install a model once, then dictate without an internet connection.",
@@ -485,6 +502,16 @@ export const en = {
   "studio.settings.shortcutHold": "Hold to talk",
   "studio.settings.shortcutNav": "Quick navigation",
   "studio.settings.shortcutCancel": "Cancel dictation",
+  "studio.settings.shortcutChange": "Change",
+  "studio.settings.shortcutCancelEdit": "Cancel",
+  "studio.settings.shortcutPressKeys": "Press keys…",
+  "studio.settings.shortcutReset": "Reset defaults",
+  "studio.settings.shortcutNeedModifier":
+    "Include Ctrl/Cmd, Alt, or Shift (or use a function key F1–F12).",
+  "studio.settings.shortcutConflict":
+    "That shortcut is already used for {action}. Choose a different key combination.",
+  "studio.settings.shortcutSaved": "Shortcut updated.",
+  "studio.settings.shortcutResetDone": "Shortcuts reset to defaults.",
   "studio.settings.bubbleTitle": "Dictation bubble",
   "studio.settings.bubbleHint":
     "Press {toggle} (or hold {hold}) in any app. A floating bubble shows Sonolect is listening, then your words are pasted where your cursor is. Click the bubble to start or stop, {cancel} to cancel, right-click it to open Sonolect.",
@@ -598,6 +625,8 @@ export const en = {
   "studio.models.modelFor": "{task} model",
   "studio.models.localHint":
     "Your installed Whisper model runs on this computer.",
+  "studio.models.localTtsHint":
+    "Your operating system's built-in voice synthesizer runs offline on this computer.",
   "studio.models.choose": "Choose a compatible model",
   "studio.models.savedSelection": "{model} · saved selection",
   "studio.models.loading": "Loading models…",
@@ -639,6 +668,7 @@ export const en = {
   "studio.models.zenNotice":
     "OpenCode Zen is available for text editing. Its public API does not currently advertise dedicated speech models.",
   "provider.name.local": "Local Whisper",
+  "provider.name.localTts": "Local system voice",
   "provider.previewOnly":
     "This window is a browser preview. Local speech runs in the Sonolect desktop app. Saved API keys work only in the Windows app for now.",
   "provider.cloudRequired":
@@ -652,6 +682,10 @@ export const en = {
     "{count} compatible model loaded from {provider}.",
   "provider.modelsLoaded.other":
     "{count} compatible models loaded from {provider}.",
+  "provider.taskModelsLoaded.one":
+    "{count} {task} model loaded from {provider}.",
+  "provider.taskModelsLoaded.other":
+    "{count} {task} models loaded from {provider}.",
   "provider.keySaved":
     "{provider} key saved in Windows Credential Manager. It has not been billed or used for a test request.",
   "provider.keyRemoved": "Saved key removed.",
@@ -714,7 +748,13 @@ export const en = {
   "native.downloadRunning": "A model download is already running.",
   "native.cannotLoadModel": "Cannot load speech model: {reason}",
   "native.cannotSaveRecording": "Cannot save recording: {reason}",
-  "native.chooseFormat": "Choose MP3 or PCM output.",
+  "native.chooseFormat": "Choose MP3, WAV, or PCM output.",
+  "native.localTtsLinux": "Local system speech on Linux requires espeak-ng.",
+  "native.localTtsRate": "Choose a speaking rate between 0.5x and 2x.",
+  "native.localTtsEmpty": "Local speech produced empty audio.",
+  "native.localTtsVoicesRead": "Could not read installed system voices.",
+  "native.localTtsUnavailable":
+    "Local system speech is unavailable on this platform.",
   "native.chooseModel": "Choose a valid model from the catalog.",
   "native.keyDeleteFailed": "Could not delete the saved key.",
   "native.deleteFailed": "Could not delete {name}: {reason}",

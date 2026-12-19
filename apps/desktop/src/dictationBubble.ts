@@ -26,7 +26,7 @@ export const BUBBLE_READY_EVENT = "sonolect://bubble/ready";
 
 export type BubbleVisibility = "always" | "dictating" | "off";
 export const BUBBLE_VISIBILITY_KEY = "sonolect.bubbleVisibility";
-export const DEFAULT_BUBBLE_VISIBILITY: BubbleVisibility = "always";
+export const DEFAULT_BUBBLE_VISIBILITY: BubbleVisibility = "dictating";
 
 export type BubblePhase =
   "idle" | "listening" | "transcribing" | "inserted" | "copied" | "error";
@@ -48,6 +48,8 @@ export type BubbleState = {
   detail: string | null;
   /** Accelerator shown in the idle hint, e.g. "Ctrl+Shift+M". */
   hotkey: string;
+  /** Cancel shortcut shown in the cancel tooltip, e.g. "Esc" / "Échap". */
+  cancelKey?: string;
   /**
    * The interface language. The bubble is a window of its own, with its own
    * i18n store, so the main window tells it which language to speak.
@@ -244,23 +246,24 @@ export function displayAccelerator(
   names: Readonly<Record<string, string>> = {},
 ): string {
   const parts = accelerator.split("+").map((p) => p.trim());
+  const escapeLabel = names.Escape ?? names.Esc ?? "Esc";
   if (mac) {
     const map: Record<string, string> = {
       CommandOrControl: "⌘",
       Shift: "⇧",
       Alt: "⌥",
       Control: "⌃",
+      Escape: escapeLabel,
+      Esc: escapeLabel,
     };
     return parts.map((p) => map[p] ?? p).join("");
   }
   return parts
-    .map((p) =>
-      p === "CommandOrControl" || p === "Control"
-        ? "Ctrl"
-        : Object.hasOwn(names, p)
-          ? (names[p] ?? p)
-          : p,
-    )
+    .map((p) => {
+      if (p === "CommandOrControl" || p === "Control") return "Ctrl";
+      if (p === "Escape" || p === "Esc") return escapeLabel;
+      return Object.hasOwn(names, p) ? (names[p] ?? p) : p;
+    })
     .join("+");
 }
 

@@ -163,6 +163,17 @@ jobs:
           SONOLECT_SYNC_URL: ${{ vars.SONOLECT_SYNC_URL }}
         run: |
           set -euo pipefail
+          if [ "$RUNNER_OS" != "macOS" ]; then
+            export GGML_LLAMAFILE=ON
+            export GGML_NATIVE=OFF
+            export GGML_AVX=ON
+            export GGML_AVX2=ON
+            export GGML_FMA=ON
+            export GGML_F16C=ON
+            export GGML_BMI2=ON
+            export GGML_SSE42=ON
+            export GGML_OPENMP=OFF
+          fi
           pnpm --filter @sonolect/desktop tauri build --bundles "$TARGET_BUNDLES"
 
       - name: Verify installer outputs

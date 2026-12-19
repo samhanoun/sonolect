@@ -530,7 +530,49 @@ export async function installMockTauri(
               case "provider_key_status":
                 return false;
               case "local_model_status":
-                return { ready: true, path: "ggml-base.bin" };
+                return { ready: true, path: "ggml-base-q8_0.bin" };
+              case "list_local_models":
+                return [
+                  {
+                    id: "base-q8_0",
+                    filename: "ggml-base-q8_0.bin",
+                    path: "ggml-base-q8_0.bin",
+                    sizeBytes: 81_768_585,
+                    installed: true,
+                  },
+                  {
+                    id: "small-q8_0",
+                    filename: "ggml-small-q8_0.bin",
+                    path: "ggml-small-q8_0.bin",
+                    sizeBytes: 264_464_607,
+                    installed: false,
+                  },
+                  {
+                    id: "large-v3-turbo-q5_0",
+                    filename: "ggml-large-v3-turbo-q5_0.bin",
+                    path: "ggml-large-v3-turbo-q5_0.bin",
+                    sizeBytes: 574_041_195,
+                    installed: false,
+                  },
+                ];
+              case "download_local_model": {
+                const preset =
+                  typeof args.preset === "string" && args.preset
+                    ? args.preset
+                    : "base-q8_0";
+                const file = `ggml-${preset}.bin`;
+                return { ready: true, path: file };
+              }
+              case "local_tts_voices":
+                return [
+                  {
+                    id: "Microsoft Hortense Desktop",
+                    name: "Microsoft Hortense Desktop",
+                    language: "fr-FR",
+                  },
+                ];
+              case "local_tts_synthesize":
+                return new ArrayBuffer(46);
               case "speaker_model_status":
                 return {
                   ready: speakerModelReady,

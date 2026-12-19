@@ -27,6 +27,13 @@ import {
   clearTranscriptDraft,
 } from "../persistence";
 import {
+  DEFAULT_SHORTCUTS,
+  parseShortcuts,
+  serializeShortcuts,
+  type ShortcutAction,
+  type ShortcutConfig,
+} from "../shortcuts";
+import {
   loadMicDeviceId,
   openMicrophone,
   saveMicDeviceId,
@@ -191,6 +198,11 @@ export type DesktopState = {
   setSttLanguage: (lang: string) => void;
   whisperConfig: WhisperConfig;
   setWhisperConfig: (config: WhisperConfig) => void;
+  shortcuts: ShortcutConfig;
+  shortcutsSuspended: boolean;
+  setShortcut: (action: ShortcutAction, accelerator: string) => void;
+  resetShortcuts: () => void;
+  setShortcutsSuspended: (suspended: boolean) => void;
   /** The microphone that records; empty for the system default. */
   micDeviceId: string;
   /** What the Studio's record button records. Dictation uses the microphone. */
@@ -754,6 +766,21 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveSettings(SETTINGS_KEYS.whisperConfig, serializeWhisperConfig(config));
     set({ whisperConfig: config });
   },
+  shortcuts: parseShortcuts(loadSettings(SETTINGS_KEYS.shortcuts)),
+  shortcutsSuspended: false,
+  setShortcut: (action, accelerator) => {
+    const next = parseShortcuts(
+      serializeShortcuts({ ...get().shortcuts, [action]: accelerator }),
+    );
+    saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
+    set({ shortcuts: next });
+  },
+  resetShortcuts: () => {
+    const next = { ...DEFAULT_SHORTCUTS };
+    saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
+    set({ shortcuts: next });
+  },
+  setShortcutsSuspended: (suspended) => set({ shortcutsSuspended: suspended }),
   micDeviceId: loadMicDeviceId(),
   captureSource: loadCaptureSource(),
   setCaptureSource: (source) => {

@@ -205,6 +205,11 @@ test.describe("Sonolect studio", () => {
     await expect(generate).toBeDisabled();
     await page.getByLabel("Text to speak").fill("Hello world");
     await generate.click();
+    await expect(
+      page.getByRole("status").filter({ hasText: /browser preview/i }),
+    ).toBeVisible();
+    await page.getByLabel("Text to speech provider").selectOption("openrouter");
+    await generate.click();
     const status = page.getByRole("status").filter({ hasText: /model/i });
     await expect(status).toBeVisible();
     await expect(status).toBeInViewport();

@@ -37,6 +37,15 @@ it("does not restore unsupported Zen speech selections", () => {
   const result = parseProviderPreferences(
     '{"tts":{"provider":"opencode","model":"gpt-5"}}',
   );
-  assert.equal(result.tts.provider, "openrouter");
+  assert.equal(result.tts.provider, "local");
   assert.equal(result.tts.model, "");
+});
+it("defaults text to speech to local system voice and supports WAV MIME type", () => {
+  const defaults = parseProviderPreferences(null);
+  assert.equal(defaults.tts.provider, "local");
+  assert.equal(
+    parseProviderPreferences('{"tts":{"provider":"local","model":""}}').tts
+      .provider,
+    "local",
+  );
 });

@@ -396,12 +396,13 @@ export const fr: Record<LocaleKeys, string> = {
     "Le mode Local uniquement est sélectionné. Passez le mode de traitement sur Cloud activé avant de générer de l'audio en ligne.",
   "studio.speech.modelVoice": "Modèle et voix",
   "studio.speech.format": "Format audio",
+  "studio.speech.wavOption": "WAV (non compressé)",
   "studio.speech.pcmOption": "PCM → WAV lisible",
   "studio.speech.sampleRate": "Fréquence d'échantillonnage PCM",
   "studio.speech.sampleRateHint":
     "16 bits mono. Utilisez la fréquence de sortie du modèle choisi.",
   "studio.speech.formatHint":
-    "Les modèles vocaux Gemini et HeyGen exigent le PCM. D'autres modèles peuvent exiger le MP3.",
+    "Les modèles vocaux Gemini et HeyGen exigent le PCM (ou WAV pour Gemini). D'autres modèles peuvent exiger le MP3.",
   "studio.speech.voice": "Voix",
   "studio.speech.voiceDefault": "Voix par défaut du fournisseur, si disponible",
   "studio.speech.voicePlaceholder":
@@ -409,7 +410,14 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.speech.voiceHint":
     "Les voix disponibles dépendent du modèle. Si un modèle n'a pas de voix par défaut, saisissez l'un de ses identifiants de voix.",
   "studio.speech.localCallout":
-    "La reconnaissance vocale locale reste disponible. La génération d'audio en ligne utilise votre compte OpenRouter.",
+    "Les voix système locales fonctionnent hors ligne sans clé API. OpenRouter utilise votre compte lorsque le mode Cloud est activé.",
+  "studio.speech.localVoiceDefault": "Voix par défaut du système",
+  "studio.speech.speed": "Vitesse de lecture",
+  "studio.speech.localOfflineHint":
+    "Utilise la synthèse vocale intégrée à votre système d'exploitation. Rien ne quitte cet appareil.",
+  "studio.speech.localVoicesUnavailable":
+    "Impossible de lister les voix du système\u00a0: {reason}",
+  "studio.speech.switchToLocal": "Utiliser la voix locale",
 
   // Studio library
   "studio.library.eyebrow": "Une place pour chaque idée",
@@ -469,7 +477,17 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.subtitle":
     "Modèles locaux, langue et confidentialité au même endroit.",
   "studio.settings.whisperTitle": "Whisper local",
-  "studio.settings.whisperMeta": "Base multilingue · CPU · 148 Mo",
+  "studio.settings.whisperMeta":
+    "Modèles multilingues quantifiés · CPU / Metal",
+  "studio.settings.whisperPresetLabel": "Modèle recommandé",
+  "studio.settings.whisperPresetBase": "Rapide — Base Q8_0 (82 Mo)",
+  "studio.settings.whisperPresetSmall":
+    "Équilibré — Small Q8_0 · FR / EN / AR (264 Mo)",
+  "studio.settings.whisperPresetTurbo":
+    "Précis — Large v3 Turbo Q5_0 · FR / EN / AR (574 Mo)",
+  "studio.settings.whisperUseInstalled": "Utiliser ce modèle",
+  "studio.settings.whisperActive": "Modèle actif",
+  "studio.settings.whisperSwitched": "Modèle vocal local mis à jour.",
   "studio.settings.modelReady":
     "Un modèle local est disponible sur cet ordinateur.",
   "studio.settings.modelMissing":
@@ -492,6 +510,16 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.shortcutHold": "Maintenir pour parler",
   "studio.settings.shortcutNav": "Navigation rapide",
   "studio.settings.shortcutCancel": "Annuler la dictée",
+  "studio.settings.shortcutChange": "Modifier",
+  "studio.settings.shortcutCancelEdit": "Annuler",
+  "studio.settings.shortcutPressKeys": "Appuyez sur une combinaison…",
+  "studio.settings.shortcutReset": "Réinitialiser",
+  "studio.settings.shortcutNeedModifier":
+    "Incluez Ctrl/Cmd, Alt ou Maj (ou utilisez une touche F1–F12).",
+  "studio.settings.shortcutConflict":
+    "Ce raccourci est déjà utilisé pour «\u00a0{action}\u00a0». Choisissez une autre combinaison.",
+  "studio.settings.shortcutSaved": "Raccourci mis à jour.",
+  "studio.settings.shortcutResetDone": "Raccourcis réinitialisés par défaut.",
   "studio.settings.bubbleTitle": "Bulle de dictée",
   "studio.settings.bubbleHint":
     "Appuyez sur {toggle} (ou maintenez {hold}) dans n'importe quelle application. Une bulle flottante indique que Sonolect écoute, puis vos mots sont collés à l'emplacement du curseur. Cliquez sur la bulle pour démarrer ou arrêter, {cancel} pour annuler, clic droit pour ouvrir Sonolect.",
@@ -616,6 +644,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.models.modelFor": "Modèle\u00a0: {task}",
   "studio.models.localHint":
     "Votre modèle Whisper installé fonctionne sur cet ordinateur.",
+  "studio.models.localTtsHint":
+    "La synthèse vocale intégrée à votre système fonctionne hors ligne sur cet ordinateur.",
   "studio.models.choose": "Choisir un modèle",
   "studio.models.savedSelection": "{model} · sélection enregistrée",
   "studio.models.loading": "Chargement des modèles…",
@@ -659,6 +689,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.models.zenNotice":
     "OpenCode Zen est disponible pour la réécriture de texte. Son API publique ne propose pas actuellement de modèles vocaux dédiés.",
   "provider.name.local": "Whisper local",
+  "provider.name.localTts": "Voix système locale",
   "provider.previewOnly":
     "Cette fenêtre est un aperçu dans le navigateur. La reconnaissance locale fonctionne dans l'application de bureau Sonolect. Les clés API enregistrées ne fonctionnent pour l'instant que dans l'application Windows.",
   "provider.cloudRequired":
@@ -674,6 +705,10 @@ export const fr: Record<LocaleKeys, string> = {
     "{count} modèle compatible chargé depuis {provider}.",
   "provider.modelsLoaded.other":
     "{count} modèles compatibles chargés depuis {provider}.",
+  "provider.taskModelsLoaded.one":
+    "{count} modèle {task} chargé depuis {provider}.",
+  "provider.taskModelsLoaded.other":
+    "{count} modèles {task} chargés depuis {provider}.",
   "provider.keySaved":
     "Clé {provider} enregistrée dans le Gestionnaire d'identification Windows. Elle n'a été ni facturée ni utilisée pour une requête de test.",
   "provider.keyRemoved": "Clé enregistrée supprimée.",
@@ -743,7 +778,15 @@ export const fr: Record<LocaleKeys, string> = {
     "Impossible de charger le modèle vocal\u00a0: {reason}",
   "native.cannotSaveRecording":
     "Impossible d'enregistrer l'audio\u00a0: {reason}",
-  "native.chooseFormat": "Choisissez une sortie MP3 ou PCM.",
+  "native.chooseFormat": "Choisissez une sortie MP3, WAV ou PCM.",
+  "native.localTtsLinux":
+    "La synthèse vocale locale sous Linux nécessite espeak-ng.",
+  "native.localTtsRate": "Choisissez une vitesse de lecture entre 0,5x et 2x.",
+  "native.localTtsEmpty": "La synthèse vocale locale a produit un audio vide.",
+  "native.localTtsVoicesRead":
+    "Impossible de lire les voix système installées.",
+  "native.localTtsUnavailable":
+    "La synthèse vocale locale n'est pas disponible sur cette plateforme.",
   "native.chooseModel": "Choisissez un modèle valide dans le catalogue.",
   "native.keyDeleteFailed": "Impossible de supprimer la clé enregistrée.",
   "native.deleteFailed": "Impossible de supprimer {name}\u00a0: {reason}",

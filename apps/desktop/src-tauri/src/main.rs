@@ -16,6 +16,7 @@ mod insertion;
 mod ipc_audio;
 mod local_engine;
 mod local_history;
+mod local_tts;
 mod model_download;
 mod online;
 mod resample;
@@ -25,6 +26,7 @@ mod sync;
 mod system_audio;
 #[cfg(target_os = "windows")]
 mod system_loopback;
+mod tray;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -379,7 +381,10 @@ fn main() {
             online::provider_speak,
             online::provider_rewrite,
             local_engine::local_model_status,
+            local_engine::list_local_models,
             local_engine::download_local_model,
+            local_tts::local_tts_voices,
+            local_tts::local_tts_synthesize,
             speakers::speaker_model_status,
             speakers::download_speaker_model,
             speakers::detect_speakers,

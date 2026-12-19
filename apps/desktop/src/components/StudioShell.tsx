@@ -18,11 +18,7 @@ import {
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { useProviderStore, setProviderMode } from "../providerSettings";
 import { useT, type LocaleKeys } from "../i18n";
-import {
-  DEFAULT_TOGGLE_SHORTCUT,
-  isMacPlatform,
-  isTauriRuntime,
-} from "../desktopNative";
+import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { compactAccelerator } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
 import StudioModels from "./StudioModels";
@@ -269,6 +265,7 @@ export default function StudioShell() {
     setCommandOpen,
     toggleRecording,
     recordingState,
+    shortcuts,
   } = useDesktopStore();
   const t = useT();
   const { captures, refresh, error } = useSavedCaptures();
@@ -311,9 +308,7 @@ export default function StudioShell() {
           {recordingState === "recording"
             ? t("studio.dictation.stop")
             : t("studio.dictation.new")}
-          <kbd>
-            {compactAccelerator(DEFAULT_TOGGLE_SHORTCUT, isMacPlatform())}
-          </kbd>
+          <kbd>{compactAccelerator(shortcuts.toggle, isMacPlatform())}</kbd>
         </button>
         {navigationGroups.map((group) => (
           <div className="studio-nav-group" key={group.id}>
@@ -386,7 +381,7 @@ export default function StudioShell() {
             >
               <Search size={17} />
               <kbd>
-                {compactAccelerator("CommandOrControl+K", isMacPlatform())}
+                {compactAccelerator(shortcuts.commandPalette, isMacPlatform())}
               </kbd>
             </button>
           </div>

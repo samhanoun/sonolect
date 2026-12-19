@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-global-shortcut = "2"
@@ -52,6 +52,7 @@ windows-sys = { version = "0.61", features = [
 # The sync key lives in the macOS Keychain.
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
+whisper-rs = { version = "=0.16.0", default-features = false, features = ["metal"] }
 
 # The sync key lives in the Secret Service (GNOME Keyring, KWallet), over
 # D-Bus (libdbus-1-dev and pkg-config to build), with Rust crypto, not OpenSSL.
