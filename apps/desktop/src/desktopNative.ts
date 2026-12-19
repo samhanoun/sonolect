@@ -65,8 +65,8 @@ export function normalizeShortcutAccelerator(shortcut: string): string {
       if (lower === "alt" || lower === "option") return "Alt";
       const keyAliases: Record<string, string> = {
         space: "Space",
-        esc: "Esc",
-        escape: "Esc",
+        esc: "Escape",
+        escape: "Escape",
         enter: "Enter",
         return: "Enter",
       };

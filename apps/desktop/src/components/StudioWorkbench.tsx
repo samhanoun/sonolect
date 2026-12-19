@@ -21,19 +21,23 @@ import {
   subscribeMicLevel,
   useDesktopStore,
 } from "../store/appStore";
+import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import {
-  DEFAULT_PUSH_TO_TALK_SHORTCUT,
-  DEFAULT_TOGGLE_SHORTCUT,
-  isMacPlatform,
-  isTauriRuntime,
-} from "../desktopNative";
+  acceleratorFromKeyboardEvent,
+  findShortcutConflict,
+  type ShortcutAction,
+} from "../shortcuts";
 import {
   nativeProviderCall,
   setProviderMode,
   useProviderStore,
+  listLocalVoices,
+  speakLocally,
   speakUsingProvider,
   rewriteUsingProvider,
   transcribeUsingProvider,
+  type LocalVoice,
+  type SpeechFormat,
 } from "../providerSettings";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
@@ -290,7 +294,8 @@ export function useSavedCaptures() {
   return { captures, error, refresh };
 }
 export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
-  const { setActiveView, recordingState, toggleRecording } = useDesktopStore();
+  const { setActiveView, recordingState, toggleRecording, shortcuts } =
+    useDesktopStore();
   const t = useT();
   const words = captures.reduce(
     (count, item) =>
@@ -330,9 +335,7 @@ export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
             {recordingState === "recording"
               ? t("studio.dictation.stop")
               : t("studio.dictation.start")}
-            <kbd>
-              {compactAccelerator(DEFAULT_TOGGLE_SHORTCUT, isMacPlatform())}
-            </kbd>
+            <kbd>{compactAccelerator(shortcuts.toggle, isMacPlatform())}</kbd>
           </button>
         </div>
         <SignalMeter live={recordingState === "recording"} />
@@ -912,17 +915,28 @@ export function StudioTranscribe({
 }
 
 export function StudioSpeech() {
-  const [format, setFormat] = useState<"mp3" | "pcm">("mp3");
+  const [format, setFormat] = useState<SpeechFormat>("mp3");
   const [sampleRate, setSampleRate] = useState(24000);
   const [extension, setExtension] = useState("mp3");
+  const [localVoices, setLocalVoices] = useState<LocalVoice[]>([]);
+  const [localVoice, setLocalVoice] = useState("");
+  const [localRate, setLocalRate] = useState(1.0);
   const [text, setText] = useState(""),
     [url, setUrl] = useState(""),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
-  const { preferences, models, setVoice } = useProviderStore();
+  const {
+    preferences,
+    models,
+    setVoice,
+    selectModel,
+    refreshModels,
+    busy: catalogBusy,
+  } = useProviderStore();
   const mode = useDesktopStore((s) => s.privacyLevel);
   const t = useT();
   const mounted = useRef(true);
+  const autoLoadedCatalog = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -935,21 +949,88 @@ export function StudioSpeech() {
     },
     [url],
   );
-  const selected = models.openrouter.find(
-    (model) => model.id === preferences.tts.model,
-  );
+  const isLocalTts = preferences.tts.provider === "local";
+  const selected = isLocalTts
+    ? undefined
+    : models.openrouter.find((model) => model.id === preferences.tts.model);
+  useEffect(() => {
+    if (!isTauriRuntime() || !isLocalTts) return;
+    let cancelled = false;
+    void listLocalVoices()
+      .then((voices) => {
+        if (!cancelled) setLocalVoices(voices);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setLocalVoices([]);
+          setMessage(
+            t("studio.speech.localVoicesUnavailable", {
+              reason: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLocalTts, t]);
+  useEffect(() => {
+    if (
+      !isTauriRuntime() ||
+      isLocalTts ||
+      mode !== "cloud" ||
+      models.openrouter.length > 0 ||
+      catalogBusy ||
+      autoLoadedCatalog.current
+    ) {
+      return;
+    }
+    autoLoadedCatalog.current = true;
+    void refreshModels("openrouter");
+  }, [isLocalTts, mode, models.openrouter.length, catalogBusy, refreshModels]);
+  useEffect(() => {
+    if (isLocalTts || !selected) return;
+    if (
+      selected.voices.length > 0 &&
+      (!preferences.voice || !selected.voices.includes(preferences.voice))
+    ) {
+      setVoice(selected.voices[0] ?? "");
+    }
+    if (
+      selected.formats &&
+      selected.formats.length > 0 &&
+      !selected.formats.includes(format)
+    ) {
+      setFormat(
+        selected.formats.includes("mp3")
+          ? "mp3"
+          : selected.formats.includes("wav")
+            ? "wav"
+            : "pcm",
+      );
+    }
+    if (selected.id.startsWith("heygen/")) {
+      if (sampleRate !== 44100) setSampleRate(44100);
+    } else if (sampleRate === 44100) {
+      setSampleRate(24000);
+    }
+  }, [isLocalTts, selected, preferences.voice, format, sampleRate, setVoice]);
+  const supportsFormat = (candidate: SpeechFormat) =>
+    !selected?.formats?.length || selected.formats.includes(candidate);
   const generate = async () => {
     setBusy(true);
     setMessage("");
     try {
-      const blob = await speakUsingProvider(
-        text,
-        preferences.tts,
-        preferences.voice,
-        () => useDesktopStore.getState().privacyLevel === "cloud",
-        format,
-        sampleRate,
-      );
+      const blob = isLocalTts
+        ? await speakLocally(text, localVoice, localRate)
+        : await speakUsingProvider(
+            text,
+            preferences.tts,
+            preferences.voice,
+            () => useDesktopStore.getState().privacyLevel === "cloud",
+            format,
+            sampleRate,
+          );
       if (mounted.current) {
         setUrl(URL.createObjectURL(blob));
         setExtension(blob.type === "audio/wav" ? "wav" : "mp3");
@@ -1016,8 +1097,20 @@ export function StudioSpeech() {
             )}
           </div>
           {url && <audio className="studio-audio" controls src={url} />}
-          {mode === "local" && (
-            <p className="studio-notice">{t("studio.speech.localNotice")}</p>
+          {mode === "local" && !isLocalTts && (
+            <div className="studio-notice">
+              <p>{t("studio.speech.localNotice")}</p>
+              <button
+                type="button"
+                className="studio-button secondary"
+                onClick={() => {
+                  selectModel("tts", { provider: "local", model: "" });
+                  setMessage("");
+                }}
+              >
+                {t("studio.speech.switchToLocal")}
+              </button>
+            </div>
           )}
           {message && <StatusNotice text={message} />}
         </section>
@@ -1025,60 +1118,114 @@ export function StudioSpeech() {
           <section className="studio-card">
             <h3>{t("studio.speech.modelVoice")}</h3>
             <StudioModelSelector task="tts" inlineStatus />
-            <label>
-              {t("studio.speech.format")}
-              <select
-                value={format}
-                onChange={(event) =>
-                  setFormat(event.target.value as "mp3" | "pcm")
-                }
-              >
-                <option value="mp3">MP3</option>
-                <option value="pcm">{t("studio.speech.pcmOption")}</option>
-              </select>
-            </label>
-            {format === "pcm" && (
-              <label>
-                {t("studio.speech.sampleRate")}
-                <select
-                  value={sampleRate}
-                  onChange={(event) =>
-                    setSampleRate(Number(event.target.value))
-                  }
-                >
-                  {[16000, 22050, 24000, 44100, 48000].map((rate) => (
-                    <option value={rate} key={rate}>
-                      {rate.toLocaleString(t.locale)} Hz
+            {isLocalTts ? (
+              <>
+                <label>
+                  {t("studio.speech.voice")}
+                  <select
+                    value={localVoice}
+                    onChange={(event) => setLocalVoice(event.target.value)}
+                  >
+                    <option value="">
+                      {t("studio.speech.localVoiceDefault")}
                     </option>
-                  ))}
-                </select>
-                <small>{t("studio.speech.sampleRateHint")}</small>
-              </label>
+                    {localVoices.map((voice) => (
+                      <option key={voice.id} value={voice.id}>
+                        {voice.language
+                          ? `${voice.name} (${voice.language})`
+                          : voice.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("studio.speech.speed")}
+                  <select
+                    value={localRate}
+                    onChange={(event) =>
+                      setLocalRate(Number(event.target.value))
+                    }
+                  >
+                    {[0.75, 1, 1.25, 1.5].map((speed) => (
+                      <option key={speed} value={speed}>
+                        {speed}×
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="studio-muted">
+                  {t("studio.speech.localOfflineHint")}
+                </p>
+              </>
+            ) : (
+              <>
+                <label>
+                  {t("studio.speech.format")}
+                  <select
+                    value={format}
+                    onChange={(event) =>
+                      setFormat(event.target.value as SpeechFormat)
+                    }
+                  >
+                    {supportsFormat("mp3") && <option value="mp3">MP3</option>}
+                    {selected?.formats?.includes("wav") && (
+                      <option value="wav">
+                        {t("studio.speech.wavOption")}
+                      </option>
+                    )}
+                    {supportsFormat("pcm") && (
+                      <option value="pcm">
+                        {t("studio.speech.pcmOption")}
+                      </option>
+                    )}
+                  </select>
+                </label>
+                {format === "pcm" && (
+                  <label>
+                    {t("studio.speech.sampleRate")}
+                    <select
+                      value={sampleRate}
+                      onChange={(event) =>
+                        setSampleRate(Number(event.target.value))
+                      }
+                    >
+                      {[16000, 22050, 24000, 44100, 48000].map((rate) => (
+                        <option value={rate} key={rate}>
+                          {rate.toLocaleString(t.locale)} Hz
+                        </option>
+                      ))}
+                    </select>
+                    <small>{t("studio.speech.sampleRateHint")}</small>
+                  </label>
+                )}
+                <p className="studio-muted">{t("studio.speech.formatHint")}</p>
+                <label>
+                  {t("studio.speech.voice")}
+                  {selected?.voices.length ? (
+                    <select
+                      value={preferences.voice}
+                      onChange={(event) => setVoice(event.target.value)}
+                    >
+                      <option value="">
+                        {t("studio.speech.voiceDefault")}
+                      </option>
+                      {selected.voices.map((voice) => (
+                        <option key={voice} value={voice}>
+                          {voice}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      placeholder={t("studio.speech.voicePlaceholder")}
+                      value={preferences.voice}
+                      onChange={(event) => setVoice(event.target.value)}
+                    />
+                  )}
+                </label>
+                <p className="studio-muted">{t("studio.speech.voiceHint")}</p>
+              </>
             )}
-            <p className="studio-muted">{t("studio.speech.formatHint")}</p>
-            <label>
-              {t("studio.speech.voice")}
-              {selected?.voices.length ? (
-                <select
-                  value={preferences.voice}
-                  onChange={(event) => setVoice(event.target.value)}
-                >
-                  <option value="">{t("studio.speech.voiceDefault")}</option>
-                  {selected.voices.map((voice) => (
-                    <option key={voice} value={voice}>
-                      {voice}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  placeholder={t("studio.speech.voicePlaceholder")}
-                  value={preferences.voice}
-                  onChange={(event) => setVoice(event.target.value)}
-                />
-              )}
-            </label>
-            <p className="studio-muted">{t("studio.speech.voiceHint")}</p>
           </section>
           <section className="studio-local-callout small">
             <Cpu size={22} />
@@ -1709,6 +1856,34 @@ function PrivacyControls({
   );
 }
 
+type LocalModelPresetItem = {
+  id: string;
+  filename: string;
+  path: string;
+  sizeBytes: number;
+  installed: boolean;
+};
+
+const WHISPER_PRESET_LABELS: Record<string, LocaleKeys> = {
+  "base-q8_0": "studio.settings.whisperPresetBase",
+  "small-q8_0": "studio.settings.whisperPresetSmall",
+  "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
+};
+
+const SHORTCUT_LABELS: Record<ShortcutAction, LocaleKeys> = {
+  toggle: "studio.settings.shortcutToggle",
+  pushToTalk: "studio.settings.shortcutHold",
+  cancel: "studio.settings.shortcutCancel",
+  commandPalette: "studio.settings.shortcutNav",
+};
+
+const SHORTCUT_ORDER: readonly ShortcutAction[] = [
+  "toggle",
+  "pushToTalk",
+  "cancel",
+  "commandPalette",
+];
+
 export function StudioSettings({
   onLibraryChanged,
 }: {
@@ -1718,19 +1893,87 @@ export function StudioSettings({
   const t = useT();
   // The shortcuts are CommandOrControl: Cmd on macOS, Ctrl elsewhere.
   const mac = isMacPlatform();
-  const keyNames = { Shift: t("studio.keys.shift") };
-  const toggleKeys = displayAccelerator(DEFAULT_TOGGLE_SHORTCUT, mac, keyNames);
+  const keyNames = {
+    Shift: t("studio.keys.shift"),
+    Escape: t("studio.keys.esc"),
+  };
+  const toggleKeys = displayAccelerator(state.shortcuts.toggle, mac, keyNames);
   const holdKeys = displayAccelerator(
-    DEFAULT_PUSH_TO_TALK_SHORTCUT,
+    state.shortcuts.pushToTalk,
     mac,
     keyNames,
   );
+  const cancelKeys = displayAccelerator(state.shortcuts.cancel, mac, keyNames);
   const [bubbleVisibility, setBubbleVisibility] =
     useState<BubbleVisibility>(loadBubbleVisibility);
+  const [presets, setPresets] = useState<LocalModelPresetItem[]>([]);
+  const [selectedPreset, setSelectedPreset] = useState("base-q8_0");
   const [model, setModel] = useState<{ ready: boolean; path: string }>(),
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(0),
     [message, setMessage] = useState("");
+  const [editingShortcut, setEditingShortcut] = useState<ShortcutAction | null>(
+    null,
+  );
+  const [shortcutNotice, setShortcutNotice] = useState("");
+
+  useEffect(() => {
+    if (!editingShortcut) return;
+    state.setShortcutsSuspended(true);
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (
+        editingShortcut !== "cancel" &&
+        event.key === "Escape" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        setEditingShortcut(null);
+        setShortcutNotice("");
+        return;
+      }
+      if (
+        ["Control", "Shift", "Alt", "Meta", "OS", "AltGraph"].includes(
+          event.key,
+        )
+      ) {
+        return;
+      }
+      const candidate = acceleratorFromKeyboardEvent(event, {
+        allowSingleKey: editingShortcut === "cancel",
+      });
+      if (!candidate) {
+        setShortcutNotice(t("studio.settings.shortcutNeedModifier"));
+        return;
+      }
+      const conflict = findShortcutConflict(
+        useDesktopStore.getState().shortcuts,
+        editingShortcut,
+        candidate,
+      );
+      if (conflict) {
+        setShortcutNotice(
+          t("studio.settings.shortcutConflict", {
+            action: t(SHORTCUT_LABELS[conflict]),
+          }),
+        );
+        return;
+      }
+      useDesktopStore.getState().setShortcut(editingShortcut, candidate);
+      setEditingShortcut(null);
+      setShortcutNotice(t("studio.settings.shortcutSaved"));
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      useDesktopStore.getState().setShortcutsSuspended(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingShortcut, t]);
+
   useEffect(() => {
     let cancelled = false;
     if (isTauriRuntime()) {
@@ -1745,11 +1988,41 @@ export function StudioSettings({
           if (!cancelled)
             setMessage(error instanceof Error ? error.message : String(error));
         });
+      void nativeProviderCall<LocalModelPresetItem[]>("list_local_models")
+        .then((items) => {
+          if (cancelled || !Array.isArray(items)) return;
+          setPresets(items);
+          const active = items.find(
+            (item) =>
+              item.path === state.whisperConfig.modelPath ||
+              item.id === state.whisperConfig.modelName,
+          );
+          if (active) setSelectedPreset(active.id);
+        })
+        .catch(() => undefined);
     }
     return () => {
       cancelled = true;
     };
-  }, [state.whisperConfig.modelPath]);
+  }, [state.whisperConfig.modelPath, state.whisperConfig.modelName]);
+
+  const activePresetItem = presets.find((item) => item.id === selectedPreset);
+  const presetAlreadyActive = Boolean(
+    activePresetItem?.installed &&
+    (state.whisperConfig.modelPath === activePresetItem.path ||
+      model?.path === activePresetItem.path),
+  );
+  const useInstalledPreset = () => {
+    if (!activePresetItem?.installed) return;
+    state.setWhisperConfig({
+      ...state.whisperConfig,
+      modelName: activePresetItem.id,
+      modelPath: activePresetItem.path,
+      command: [],
+    });
+    setModel({ ready: true, path: activePresetItem.path });
+    setMessage(t("studio.settings.whisperSwitched"));
+  };
   const install = async () => {
     setBusy(true);
     setMessage("");
@@ -1761,14 +2034,22 @@ export function StudioSettings({
       );
       const result = await nativeProviderCall<{ ready: boolean; path: string }>(
         "download_local_model",
+        { preset: selectedPreset },
       );
       state.setWhisperConfig({
         ...state.whisperConfig,
-        modelName: "base",
+        modelName: selectedPreset,
         modelPath: result.path,
         command: [],
       });
       setModel(result);
+      setPresets((prev) =>
+        prev.map((item) =>
+          item.id === selectedPreset
+            ? { ...item, installed: true, path: result.path }
+            : item,
+        ),
+      );
       setMessage(t("studio.settings.modelDownloaded"));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -1797,23 +2078,58 @@ export function StudioSettings({
               <p>{t("studio.settings.whisperMeta")}</p>
             </div>
           </div>
+          <label>
+            {t("studio.settings.whisperPresetLabel")}
+            <select
+              value={selectedPreset}
+              disabled={busy}
+              onChange={(event) => setSelectedPreset(event.target.value)}
+            >
+              {(presets.length > 0
+                ? presets.map((item) => item.id)
+                : ["base-q8_0", "small-q8_0", "large-v3-turbo-q5_0"]
+              ).map((id) => (
+                <option key={id} value={id}>
+                  {t(
+                    WHISPER_PRESET_LABELS[id] ??
+                      "studio.settings.whisperPresetBase",
+                  )}
+                </option>
+              ))}
+            </select>
+          </label>
           <p className="studio-muted">
-            {model?.ready
-              ? t("studio.settings.modelReady")
-              : t("studio.settings.modelMissing")}
-          </p>
-          <button
-            className="studio-button"
-            disabled={!isTauriRuntime() || busy}
-            onClick={() => void install()}
-          >
-            <Download size={15} />
-            {busy
-              ? t("studio.settings.downloading", { progress })
+            {presetAlreadyActive
+              ? t("studio.settings.whisperActive")
               : model?.ready
-                ? t("studio.settings.reinstall")
-                : t("studio.settings.install")}
-          </button>
+                ? t("studio.settings.modelReady")
+                : t("studio.settings.modelMissing")}
+          </p>
+          <div className="studio-editor-actions">
+            {activePresetItem?.installed && !presetAlreadyActive && (
+              <button
+                type="button"
+                className="studio-button secondary"
+                disabled={!isTauriRuntime() || busy}
+                onClick={useInstalledPreset}
+              >
+                {t("studio.settings.whisperUseInstalled")}
+              </button>
+            )}
+            <button
+              className="studio-button"
+              disabled={!isTauriRuntime() || busy}
+              onClick={() => void install()}
+            >
+              <Download size={15} />
+              {busy
+                ? t("studio.settings.downloading", { progress })
+                : activePresetItem?.installed ||
+                    (!activePresetItem && model?.ready)
+                  ? t("studio.settings.reinstall")
+                  : t("studio.settings.install")}
+            </button>
+          </div>
           {busy && (
             <progress max={100} value={progress} className="studio-progress" />
           )}
@@ -1889,7 +2205,7 @@ export function StudioSettings({
           {t("studio.settings.bubbleHint", {
             toggle: toggleKeys,
             hold: holdKeys,
-            cancel: t("studio.keys.esc"),
+            cancel: cancelKeys,
           })}
         </p>
         <label>
@@ -1902,10 +2218,10 @@ export function StudioSettings({
               saveBubbleVisibility(next);
             }}
           >
-            <option value="always">{t("studio.settings.bubbleAlways")}</option>
             <option value="dictating">
               {t("studio.settings.bubbleDictating")}
             </option>
+            <option value="always">{t("studio.settings.bubbleAlways")}</option>
             <option value="off">{t("studio.settings.bubbleOff")}</option>
           </select>
         </label>
@@ -1914,23 +2230,59 @@ export function StudioSettings({
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />
       <section className="studio-card">
-        <h3>{t("studio.settings.shortcutsTitle")}</h3>
-        <div className="studio-workflow-row">
-          <span>{t("studio.settings.shortcutToggle")}</span>
-          <kbd>{toggleKeys}</kbd>
+        <div className="studio-shortcut-header">
+          <h3>{t("studio.settings.shortcutsTitle")}</h3>
+          <button
+            type="button"
+            className="studio-button ghost"
+            onClick={() => {
+              setEditingShortcut(null);
+              state.resetShortcuts();
+              setShortcutNotice(t("studio.settings.shortcutResetDone"));
+            }}
+          >
+            {t("studio.settings.shortcutReset")}
+          </button>
         </div>
-        <div className="studio-workflow-row">
-          <span>{t("studio.settings.shortcutHold")}</span>
-          <kbd>{holdKeys}</kbd>
-        </div>
-        <div className="studio-workflow-row">
-          <span>{t("studio.settings.shortcutCancel")}</span>
-          <kbd>{t("studio.keys.esc")}</kbd>
-        </div>
-        <div className="studio-workflow-row">
-          <span>{t("studio.settings.shortcutNav")}</span>
-          <kbd>{displayAccelerator("CommandOrControl+K", mac)}</kbd>
-        </div>
+        {SHORTCUT_ORDER.map((action) => {
+          const isEditing = editingShortcut === action;
+          const display = displayAccelerator(
+            state.shortcuts[action],
+            mac,
+            keyNames,
+          );
+          return (
+            <div className="studio-workflow-row" key={action}>
+              <span>{t(SHORTCUT_LABELS[action])}</span>
+              <span className="studio-shortcut-controls">
+                {isEditing ? (
+                  <span className="studio-shortcut-recording" role="status">
+                    {t("studio.settings.shortcutPressKeys")}
+                  </span>
+                ) : (
+                  <kbd>{display}</kbd>
+                )}
+                <button
+                  type="button"
+                  className="studio-button secondary"
+                  onClick={() => {
+                    setShortcutNotice("");
+                    setEditingShortcut(isEditing ? null : action);
+                  }}
+                >
+                  {isEditing
+                    ? t("studio.settings.shortcutCancelEdit")
+                    : t("studio.settings.shortcutChange")}
+                </button>
+              </span>
+            </div>
+          );
+        })}
+        {shortcutNotice && (
+          <p role="status" className="studio-notice">
+            {shortcutNotice}
+          </p>
+        )}
         <p className="studio-muted">{t("studio.settings.storageHint")}</p>
       </section>
       {message && (

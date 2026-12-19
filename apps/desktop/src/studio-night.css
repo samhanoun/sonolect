@@ -882,3 +882,8 @@ button.studio-segment-time:hover {
   border-color: var(--n-line-strong);
   background: var(--n-raised);
 }
+.studio-shortcut-recording {
+  border-color: var(--n-accent);
+  background: var(--n-accent-soft);
+  color: var(--n-accent);
+}

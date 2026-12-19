@@ -40,6 +40,13 @@ export function localizeNativeMessage(
     const match = pattern.exec(message);
     if (match) return t(key, match.groups ?? {});
   }
+  const detailMatch = /^(.*?) \(([^()]+)\)$/.exec(message);
+  if (detailMatch) {
+    const base = detailMatch[1] ?? "";
+    const detail = detailMatch[2] ?? "";
+    const exactBase = staticMessages.get(base);
+    if (exactBase) return `${t(exactBase)} (${detail})`;
+  }
   return message;
 }
 

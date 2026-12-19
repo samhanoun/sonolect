@@ -64,6 +64,17 @@ describe("native message translation", () => {
     );
   });
 
+  it("translates the base message when a provider detail is appended", () => {
+    assert.equal(
+      french(() =>
+        localizeNativeMessage(
+          "The provider account needs credits. (Insufficient balance)",
+        ),
+      ),
+      "Le compte du fournisseur n'a plus de crédits. (Insufficient balance)",
+    );
+  });
+
   it("only lists sentences the native code really sends", () => {
     const directory = join(
       fileURLToPath(new URL(".", import.meta.url)),

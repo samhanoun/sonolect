@@ -222,8 +222,9 @@ describe("dictation bubble visibility and size", () => {
   it("parses the saved visibility with a safe default", () => {
     assert.equal(parseBubbleVisibility("off"), "off");
     assert.equal(parseBubbleVisibility("dictating"), "dictating");
-    assert.equal(parseBubbleVisibility("bogus"), "always");
-    assert.equal(parseBubbleVisibility(null), "always");
+    assert.equal(parseBubbleVisibility("always"), "always");
+    assert.equal(parseBubbleVisibility("bogus"), "dictating");
+    assert.equal(parseBubbleVisibility(null), "dictating");
   });
 
   it("only shows the idle pill when set to always", () => {
@@ -282,6 +283,11 @@ describe("dictation bubble meter and labels", () => {
       displayAccelerator("CommandOrControl+Shift+M", true, { Shift: "Maj" }),
       "⌘⇧M",
     );
+    assert.equal(
+      displayAccelerator("Escape", false, { Escape: "Échap" }),
+      "Échap",
+    );
+    assert.equal(displayAccelerator("Escape"), "Esc");
     // The short form for small key caps.
     assert.equal(compactAccelerator("CommandOrControl+Shift+M"), "Ctrl ⇧ M");
     assert.equal(compactAccelerator("CommandOrControl+Shift+M", true), "⌘⇧M");

@@ -30,9 +30,15 @@ const CATALOG_HINTS: Record<ModelTask, LocaleKeys> = {
   tts: "studio.models.catalogHint.tts",
   text: "studio.models.catalogHint.text",
 };
-/** Provider brand names stay as they are; only "Local Whisper" is translated. */
-const providerName = (t: Translator, provider: keyof typeof PROVIDER_NAMES) =>
-  provider === "local" ? t("provider.name.local") : PROVIDER_NAMES[provider];
+/** Provider brand names stay as they are; local options are translated. */
+const providerName = (
+  t: Translator,
+  provider: keyof typeof PROVIDER_NAMES,
+  task: ModelTask,
+) =>
+  provider === "local"
+    ? t(task === "tts" ? "provider.name.localTts" : "provider.name.local")
+    : PROVIDER_NAMES[provider];
 export function StudioModelSelector({
   task,
   inlineStatus = false,
@@ -58,11 +64,22 @@ export function StudioModelSelector({
       ? []
       : modelsForTask(models[choice.provider], task);
   const providers =
-    task === "stt"
+    task === "stt" || task === "tts"
       ? (["local", "openrouter"] as const)
-      : task === "tts"
-        ? (["openrouter"] as const)
-        : (["openrouter", "opencode"] as const);
+      : (["openrouter", "opencode"] as const);
+  const isCatalogLoadedMessage =
+    choice.provider !== "local" &&
+    message ===
+      t.count("provider.modelsLoaded", models[choice.provider].length, {
+        provider: PROVIDER_NAMES[choice.provider],
+      });
+  const inlineText =
+    isCatalogLoadedMessage && available.length > 0
+      ? t.count("provider.taskModelsLoaded", available.length, {
+          provider: PROVIDER_NAMES[choice.provider as ProviderId],
+          task: taskName,
+        })
+      : message;
   return (
     <div className="studio-model-select">
       <label>
@@ -80,14 +97,19 @@ export function StudioModelSelector({
         >
           {providers.map((provider) => (
             <option key={provider} value={provider}>
-              {providerName(t, provider)}
+              {providerName(t, provider, task)}
             </option>
           ))}
         </select>
       </label>
       {choice.provider === "local" ? (
         <div className="studio-hint">
-          <Cpu size={18} /> {t("studio.models.localHint")}
+          <Cpu size={18} />{" "}
+          {t(
+            task === "tts"
+              ? "studio.models.localTtsHint"
+              : "studio.models.localHint",
+          )}
         </div>
       ) : (
         <>
@@ -97,8 +119,14 @@ export function StudioModelSelector({
               aria-label={t("studio.models.modelFor", { task: taskName })}
               value={choice.model}
               onChange={(event) => {
-                selectModel(task, { ...choice, model: event.target.value });
-                if (task === "tts") setVoice("");
+                const nextId = event.target.value;
+                selectModel(task, { ...choice, model: nextId });
+                if (task === "tts") {
+                  const nextModel = available.find(
+                    (model) => model.id === nextId,
+                  );
+                  setVoice(nextModel?.voices[0] ?? "");
+                }
               }}
             >
               <option value="">{t("studio.models.choose")}</option>
@@ -127,9 +155,9 @@ export function StudioModelSelector({
               ? t("studio.models.loading")
               : t("studio.models.loadCatalog")}
           </button>
-          {inlineStatus && message && (
+          {inlineStatus && inlineText && (
             <p role="status" className="studio-inline-status">
-              {message}
+              {inlineText}
             </p>
           )}
           {!available.length && (

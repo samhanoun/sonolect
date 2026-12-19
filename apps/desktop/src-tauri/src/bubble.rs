@@ -81,15 +81,20 @@ pub fn bubble_hide(app: AppHandle) -> Result<(), String> {
     bubble_window(&app)?.hide().map_err(|e| e.to_string())
 }
 
-/// Bring the main Sonolect window to the front (double-click on the bubble).
-#[tauri::command]
-pub fn bubble_open_main(app: AppHandle) -> Result<(), String> {
+/// Bring the main Sonolect window to the front (double-click on the bubble or tray).
+pub fn show_main<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let main = app
         .get_webview_window(MAIN_LABEL)
         .ok_or_else(|| "The main window is missing".to_owned())?;
     let _ = main.unminimize();
     main.show().map_err(|e| e.to_string())?;
     main.set_focus().map_err(|e| e.to_string())
+}
+
+/// Bring the main Sonolect window to the front (double-click on the bubble).
+#[tauri::command]
+pub fn bubble_open_main(app: AppHandle) -> Result<(), String> {
+    show_main(&app)
 }
 
 /// Called right before pasting a dictation. If clicking the bubble (or the
@@ -118,28 +123,44 @@ pub async fn bubble_restore_target() -> bool {
 /// compile error.
 ///
 /// - On startup, start tracking which other app was last in front (Windows),
-///   so a dictation can be pasted back into it.
-/// - Closing the main window quits the app instead of leaving the hidden
-///   bubble window (and the microphone engine with it) running invisibly.
+///   so a dictation can be pasted back into it, and install the system tray.
+/// - Closing the main window hides it to the tray when available (exiting only
+///   from the tray's Quit menu or when no tray daemon is running).
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("sonolect-bubble")
         // Plugins are set up on the main thread, whose event loop pumps the
         // out-of-context WinEvent messages the focus hook relies on.
-        .setup(|_app, _api| {
+        .setup(|app, _api| {
             focus::install();
+            crate::tray::install(app);
             Ok(())
         })
-        .on_event(|app, event| {
-            if let RunEvent::WindowEvent {
+        .on_event(|app, event| match event {
+            RunEvent::WindowEvent {
                 label,
-                event: WindowEvent::CloseRequested { .. },
+                event: WindowEvent::CloseRequested { api, .. },
                 ..
-            } = event
-            {
-                if label == MAIN_LABEL {
+            } if label == MAIN_LABEL => {
+                if crate::tray::should_hide_on_close(
+                    crate::tray::is_quitting(),
+                    crate::tray::is_available(),
+                ) {
+                    api.prevent_close();
+                    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+                        let _ = window.hide();
+                    }
+                } else {
                     app.exit(0);
                 }
             }
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                let _ = show_main(app);
+            }
+            _ => {}
         })
         .build()
 }

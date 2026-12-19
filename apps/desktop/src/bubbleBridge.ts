@@ -85,22 +85,25 @@ export function startDictationBubbleBridge(): () => void {
     let startedAt: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
     let lastShown: string | undefined;
-    let escapeRegistered = false;
+    let registeredCancelKey: string | null = null;
 
-    const setEscape = async (active: boolean) => {
-      if (active === escapeRegistered) return;
-      escapeRegistered = active;
+    const setCancelShortcut = async (active: boolean, shortcut: string) => {
+      const target = active ? shortcut : null;
+      if (target === registeredCancelKey) return;
+      const previous = registeredCancelKey;
+      registeredCancelKey = target;
       try {
         const shortcuts = await import("@tauri-apps/plugin-global-shortcut");
-        if (active) {
-          await shortcuts.register("Escape", (event) => {
+        if (previous) {
+          await shortcuts.unregister(previous).catch(() => undefined);
+        }
+        if (target) {
+          await shortcuts.register(target, (event) => {
             if (event.state === "Pressed") cancelDictation();
           });
-        } else {
-          await shortcuts.unregister("Escape");
         }
       } catch {
-        // Another app owns Escape; the ✕ button still cancels.
+        // Another app owns the cancel key; the ✕ button still cancels.
       }
     };
 
@@ -117,8 +120,8 @@ export function startDictationBubbleBridge(): () => void {
       return phase;
     };
 
-    // Esc and the bubble's ✕. Checked again here: the shortcut is taken and
-    // released asynchronously, and the bubble window only sends requests.
+    // Cancel shortcut and the bubble's ✕. Checked again here: the shortcut is
+    // taken and released asynchronously, and the bubble window only sends requests.
     const cancelDictation = () => {
       const st = useDesktopStore.getState();
       if (canCancel(computePhase(), isDictation(st.dictationSource))) {
@@ -133,6 +136,11 @@ export function startDictationBubbleBridge(): () => void {
       const dictation = isDictation(st.dictationSource);
       // In the interface language as it is now: the bubble follows it.
       const t = getT();
+      const mac = isMacPlatform();
+      const keyNames = {
+        Shift: t("studio.keys.shift"),
+        Escape: t("studio.keys.esc"),
+      };
       const state: BubbleState = {
         phase,
         startedAt: phase === "listening" ? startedAt : null,
@@ -141,11 +149,14 @@ export function startDictationBubbleBridge(): () => void {
           st.dictationOutcome,
           st.voiceError,
           t,
-          displayAccelerator("CommandOrControl+V", isMacPlatform()),
+          displayAccelerator("CommandOrControl+V", mac),
         ),
-        hotkey: displayAccelerator(DEFAULT_TOGGLE_SHORTCUT, isMacPlatform(), {
-          Shift: t("studio.keys.shift"),
-        }),
+        hotkey: displayAccelerator(
+          st.shortcuts.toggle || DEFAULT_TOGGLE_SHORTCUT,
+          mac,
+          keyNames,
+        ),
+        cancelKey: displayAccelerator(st.shortcuts.cancel, mac, keyNames),
         locale: getLocale(),
         dictation,
       };
@@ -153,9 +164,13 @@ export function startDictationBubbleBridge(): () => void {
         () => undefined,
       );
 
-      // Esc is taken from every other app while it is registered, and it
-      // discards the audio: only for a dictation, never a Studio recording.
-      void setEscape(canCancel(phase, dictation));
+      // The cancel key is taken from every other app while it is registered,
+      // and it discards the audio: only for a dictation, never a Studio
+      // recording, and never while the user is recording a new shortcut.
+      void setCancelShortcut(
+        canCancel(phase, dictation) && !st.shortcutsSuspended,
+        st.shortcuts.cancel,
+      );
 
       const size = bubbleSizeFor(phase);
       const visible = shouldShowBubble(visibility, phase);
@@ -186,14 +201,17 @@ export function startDictationBubbleBridge(): () => void {
           st.recordingState === previousState &&
           st.dictationOutcome === prev.dictationOutcome &&
           st.dictationSource === prev.dictationSource &&
-          st.voiceError === prev.voiceError
+          st.voiceError === prev.voiceError &&
+          st.shortcuts === prev.shortcuts &&
+          st.shortcutsSuspended === prev.shortcutsSuspended
         ) {
           return;
         }
         if (
           st.recordingState === "requesting-permission" ||
           (st.recordingState === "recording" &&
-            previousState !== "requesting-permission")
+            previousState !== "requesting-permission") ||
+          (st.recordingState === "error" && previousState !== "error")
         ) {
           generation += 1;
           startedAt = Date.now();
@@ -268,7 +286,7 @@ export function startDictationBubbleBridge(): () => void {
     }
     cleanups.push(unlistenReady, unlistenAction, () => {
       clearTimeout(lingerTimer);
-      void setEscape(false);
+      void setCancelShortcut(false, "");
     });
     push();
   })();

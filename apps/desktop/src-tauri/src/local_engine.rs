@@ -8,17 +8,61 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 use tauri::Manager;
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use whisper_rs::{
+    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
+};
 
 use super::model_download::{self, PinnedModel};
 
-/// The multilingual Whisper Base model, as published by whisper.cpp.
-const MODEL: PinnedModel = PinnedModel {
-    url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
-    sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
-    size: 147_951_465,
-};
-static ENGINE: OnceLock<Mutex<Option<(PathBuf, WhisperContext)>>> = OnceLock::new();
+struct ModelPreset {
+    id: &'static str,
+    filename: &'static str,
+    pin: PinnedModel,
+}
+
+const DEFAULT_PRESET_ID: &str = "base-q8_0";
+const LEGACY_MODEL_FILENAME: &str = "ggml-base.bin";
+
+/// Verified quantized multilingual Whisper models (Q8_0/Q5_0 so GGML_LLAMAFILE
+/// AVX2 SGEMM accelerates them on x86-64 CPUs).
+const PRESETS: [ModelPreset; 3] = [
+    ModelPreset {
+        id: "base-q8_0",
+        filename: "ggml-base-q8_0.bin",
+        pin: PinnedModel {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q8_0.bin",
+            sha256: "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9",
+            size: 81_768_585,
+        },
+    },
+    ModelPreset {
+        id: "small-q8_0",
+        filename: "ggml-small-q8_0.bin",
+        pin: PinnedModel {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q8_0.bin",
+            sha256: "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+            size: 264_464_607,
+        },
+    },
+    ModelPreset {
+        id: "large-v3-turbo-q5_0",
+        filename: "ggml-large-v3-turbo-q5_0.bin",
+        pin: PinnedModel {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+            sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+            size: 574_041_195,
+        },
+    },
+];
+
+struct LoadedEngine {
+    path: PathBuf,
+    // Declared before `_context` so the state drops before its context.
+    state: WhisperState,
+    _context: WhisperContext,
+}
+
+static ENGINE: OnceLock<Mutex<Option<LoadedEngine>>> = OnceLock::new();
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,21 +72,52 @@ pub struct ModelStatus {
     pub size_bytes: u64,
 }
 
-fn default_model(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            let bundled = parent.join("models").join("ggml-base.bin");
-            if bundled.is_file() {
-                return Ok(bundled);
-            }
-        }
-    }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalModelPresetStatus {
+    pub id: String,
+    pub filename: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub installed: bool,
+}
+
+fn find_preset(id: &str) -> Option<&'static ModelPreset> {
+    PRESETS.iter().find(|preset| preset.id == id)
+}
+
+fn models_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
-        .join("models")
-        .join("ggml-base.bin"))
+        .join("models"))
+}
+
+fn default_model(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            for filename in ["ggml-base-q8_0.bin", LEGACY_MODEL_FILENAME] {
+                let bundled = parent.join("models").join(filename);
+                if bundled.is_file() {
+                    return Ok(bundled);
+                }
+            }
+        }
+    }
+    let dir = models_dir(app)?;
+    for filename in [
+        "ggml-base-q8_0.bin",
+        "ggml-small-q8_0.bin",
+        "ggml-large-v3-turbo-q5_0.bin",
+        LEGACY_MODEL_FILENAME,
+    ] {
+        let candidate = dir.join(filename);
+        if is_ggml_model(&candidate) {
+            return Ok(candidate);
+        }
+    }
+    Ok(dir.join("ggml-base-q8_0.bin"))
 }
 
 /// A regular file over 1 MB that starts with the GGML magic number. Checked
@@ -61,10 +136,11 @@ fn is_ggml_model(path: &Path) -> bool {
             .unwrap_or(false)
 }
 
-/// Runs `work` with the loaded model, loading (or switching) it first.
+/// Runs `work` with the loaded model and persistent state, loading (or
+/// switching) the model first.
 fn with_engine<T>(
     model_path: &Path,
-    work: impl FnOnce(&WhisperContext) -> Result<T, String>,
+    work: impl FnOnce(&mut WhisperState) -> Result<T, String>,
 ) -> Result<T, String> {
     let mut engine = ENGINE
         .get_or_init(|| Mutex::new(None))
@@ -72,24 +148,33 @@ fn with_engine<T>(
         .map_err(|_| "Speech engine lock failed")?;
     if engine
         .as_ref()
-        .map(|(path, _)| path != model_path)
+        .map(|loaded| loaded.path != model_path)
         .unwrap_or(true)
     {
         let mut config = WhisperContextParameters::default();
-        config.use_gpu(false);
+        config.use_gpu(cfg!(target_os = "macos"));
+        config.flash_attn(true);
         let context = WhisperContext::new_with_params(
             model_path.to_str().ok_or("Invalid model path")?,
             config,
         )
         .map_err(|e| format!("Cannot load speech model: {e}"))?;
-        *engine = Some((model_path.to_path_buf(), context));
+        let state = context
+            .create_state()
+            .map_err(|e| format!("Cannot load speech model: {e}"))?;
+        *engine = Some(LoadedEngine {
+            path: model_path.to_path_buf(),
+            state,
+            _context: context,
+        });
     }
-    work(&engine.as_ref().ok_or("Speech engine unavailable")?.1)
+    work(&mut engine.as_mut().ok_or("Speech engine unavailable")?.state)
 }
 
 /// Loads the installed model in the background at startup, so the first
-/// dictation does not wait for ~150 MB to be read and initialised. A dictation
-/// that starts meanwhile waits on the same lock instead of loading it twice.
+/// dictation does not wait for the weights to be read and initialised. A
+/// dictation that starts meanwhile waits on the same lock instead of loading
+/// it twice.
 pub fn prewarm(app: &tauri::AppHandle) {
     let Ok(path) = default_model(app) else {
         return;
@@ -120,13 +205,42 @@ pub fn local_model_status(
     })
 }
 
+#[tauri::command]
+pub fn list_local_models(app: tauri::AppHandle) -> Result<Vec<LocalModelPresetStatus>, String> {
+    let dir = models_dir(&app)?;
+    Ok(PRESETS
+        .iter()
+        .map(|preset| {
+            let path = dir.join(preset.filename);
+            let installed = is_ggml_model(&path);
+            LocalModelPresetStatus {
+                id: preset.id.to_owned(),
+                filename: preset.filename.to_owned(),
+                path: path.to_string_lossy().into(),
+                size_bytes: preset.pin.size,
+                installed,
+            }
+        })
+        .collect())
+}
+
 /// Explicit model installation only. No audio or transcript is transmitted.
 #[tauri::command]
-pub async fn download_local_model(app: tauri::AppHandle) -> Result<ModelStatus, String> {
+pub async fn download_local_model(
+    app: tauri::AppHandle,
+    preset: Option<String>,
+) -> Result<ModelStatus, String> {
+    let preset_id = preset
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .unwrap_or(DEFAULT_PRESET_ID);
+    let chosen = find_preset(preset_id).ok_or("Choose a valid model from the catalog.")?;
     tauri::async_runtime::spawn_blocking(move || {
-        let path = default_model(&app)?;
-        model_download::download_verified(&app, &MODEL, &path, "local-model-progress")?;
-        local_model_status(app, None)
+        let path = models_dir(&app)?.join(chosen.filename);
+        model_download::download_verified(&app, &chosen.pin, &path, "local-model-progress")?;
+        let path_string = path.to_string_lossy().into_owned();
+        local_model_status(app, Some(path_string))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -191,6 +305,37 @@ pub fn resolve_model(app: &tauri::AppHandle, chosen: Option<String>) -> Result<P
 
 /// whisper.cpp returns nothing for less than a second of audio.
 const SHORTEST_INPUT: usize = 17_600;
+/// Beyond 24.32 s at 16 kHz, use Whisper's full 1500-frame encoder context (0).
+const FULL_CTX_THRESHOLD_SAMPLES: usize = 389_120;
+
+/// Picks an encoder context size that is an exact multiple of 256 (512..=1280)
+/// for clips up to 24.32 s, so flash-attention padding matches `n_ctx` and
+/// never exposes stale K/V entries across reused states. Floor 512 avoids
+/// short-utterance hallucinations.
+fn audio_ctx_for_samples(sample_count: usize) -> i32 {
+    if sample_count > FULL_CTX_THRESHOLD_SAMPLES {
+        return 0;
+    }
+    let frames = sample_count.div_ceil(320) + 64;
+    let padded = frames.div_ceil(256) * 256;
+    padded.clamp(512, 1280) as i32
+}
+
+/// Caps default CPU threads to 4 to match whisper.cpp and avoid spin-barrier
+/// stalls on hybrid P/E-core laptops. Honors `SONOLECT_WHISPER_THREADS`.
+fn default_threads() -> i32 {
+    if let Ok(value) = std::env::var("SONOLECT_WHISPER_THREADS") {
+        if let Ok(parsed) = value.trim().parse::<usize>() {
+            if parsed >= 1 {
+                return parsed.clamp(1, 16) as i32;
+            }
+        }
+    }
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(1, 4) as i32
+}
 
 /// Transcribes 16 kHz mono samples with an already checked model.
 pub fn transcribe_samples(
@@ -211,17 +356,16 @@ pub fn transcribe_samples(
         // A single short word: pad it with silence so it is not dropped.
         let mut padded = samples.to_vec();
         padded.resize(SHORTEST_INPUT, 0.0);
-        return with_engine(model_path, |context| run(context, &padded, language));
+        return with_engine(model_path, |state| run(state, &padded, language));
     }
-    with_engine(model_path, |context| run(context, samples, language))
+    with_engine(model_path, |state| run(state, samples, language))
 }
 
 fn run(
-    context: &WhisperContext,
+    state: &mut WhisperState,
     samples: &[f32],
     requested_language: Option<String>,
 ) -> Result<super::WhisperResult, String> {
-    let mut state = context.create_state().map_err(|e| e.to_string())?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     let language = requested_language
         .as_deref()
@@ -236,12 +380,10 @@ fn run(
     params.set_print_timestamps(false);
     params.set_no_context(true);
     params.set_suppress_blank(true);
-    params.set_n_threads(
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4)
-            .min(8) as i32,
-    );
+    params.set_suppress_nst(true);
+    params.set_temperature_inc(0.4);
+    params.set_audio_ctx(audio_ctx_for_samples(samples.len()));
+    params.set_n_threads(default_threads());
     state.full(params, samples).map_err(|e| e.to_string())?;
     let mut segments = vec![];
     for index in 0..state.full_n_segments() {
@@ -273,4 +415,48 @@ fn run(
         language,
         capture_id: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audio_ctx_uses_safe_multiples_of_256() {
+        assert_eq!(audio_ctx_for_samples(16_000), 512);
+        assert_eq!(audio_ctx_for_samples(3 * 16_000), 512);
+        assert_eq!(audio_ctx_for_samples(10 * 16_000), 768);
+        assert_eq!(audio_ctx_for_samples(15 * 16_000), 1024);
+        assert_eq!(audio_ctx_for_samples(20 * 16_000), 1280);
+        assert_eq!(audio_ctx_for_samples(FULL_CTX_THRESHOLD_SAMPLES), 1280);
+        assert_eq!(audio_ctx_for_samples(FULL_CTX_THRESHOLD_SAMPLES + 1), 0);
+        assert_eq!(audio_ctx_for_samples(30 * 16_000), 0);
+    }
+
+    #[test]
+    fn default_threads_is_capped_for_hybrid_cpus() {
+        let threads = default_threads();
+        assert!((1..=16).contains(&threads));
+        if std::env::var_os("SONOLECT_WHISPER_THREADS").is_none() {
+            assert!((1..=4).contains(&threads));
+        }
+    }
+
+    #[test]
+    fn finds_only_known_quantized_presets() {
+        assert_eq!(
+            find_preset("base-q8_0").unwrap().filename,
+            "ggml-base-q8_0.bin"
+        );
+        assert_eq!(
+            find_preset("small-q8_0").unwrap().filename,
+            "ggml-small-q8_0.bin"
+        );
+        assert_eq!(
+            find_preset("large-v3-turbo-q5_0").unwrap().filename,
+            "ggml-large-v3-turbo-q5_0.bin"
+        );
+        assert!(find_preset("base-q5_1").is_none());
+        assert!(find_preset("../etc/passwd").is_none());
+    }
 }

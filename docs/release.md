@@ -55,7 +55,10 @@ The installers ship no model. The app downloads two, each only when the user ask
 
 | Model                                                                                                | Size              | Where the pin is                                            | Asked for                                  |
 | ---------------------------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------- | ------------------------------------------ |
-| Whisper Base (`ggml-base.bin`)                                                                       | 147,951,465 bytes | `MODEL` in `apps/desktop/src-tauri/src/local_engine.rs`     | Settings                                   |
+| Whisper Base Q8_0 (`ggml-base-q8_0.bin`, default)                                                    | 81,768,585 bytes  | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
+| Whisper Small Q8_0 (`ggml-small-q8_0.bin`)                                                           | 264,464,607 bytes | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
+| Whisper Large v3 Turbo Q5_0 (`ggml-large-v3-turbo-q5_0.bin`)                                         | 574,041,195 bytes | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
+| Whisper Base (`ggml-base.bin`, legacy compatibility)                                                 | 147,951,465 bytes | Discovered in `default_model` if already installed          | Existing installs                          |
 | Speaker model, CAM++ from 3D-Speaker (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`) | 28,281,165 bytes  | `SPEAKER_MODEL` in `apps/desktop/src-tauri/src/speakers.rs` | Settings, or the first **Detect speakers** |
 
 Each pin is a `PinnedModel`: the URL, the size and the SHA-256. A download that does not match both is thrown away, and the speaker model is checked again before every load.

@@ -36,6 +36,8 @@ pub const MAX_SAMPLES: u64 = 4 * 3600 * SAMPLE_RATE;
 const FRAME: usize = 320;
 /// A chunk is never cut shorter than this, so the engine has context.
 const MIN_CHUNK: usize = 3 * SAMPLE_RATE as usize;
+/// Batch file transcription prefers longer chunks to cut encoder passes.
+const MIN_CHUNK_FILE: usize = 15 * SAMPLE_RATE as usize;
 /// Without any pause, a chunk is cut here (under Whisper's 30 s window).
 const MAX_CHUNK: usize = 25 * SAMPLE_RATE as usize;
 /// A pause is 300 ms of quiet.
@@ -76,13 +78,33 @@ pub(crate) fn quiet_level(loudest: f32) -> f32 {
 }
 
 /// Cuts a stream of samples into chunks at pauses in the speech.
-#[derive(Default)]
 pub struct Chunker {
     pending: Vec<i16>,
     start: u64,
+    min_chunk: usize,
+}
+
+impl Default for Chunker {
+    fn default() -> Self {
+        Self {
+            pending: Vec::new(),
+            start: 0,
+            min_chunk: MIN_CHUNK,
+        }
+    }
 }
 
 impl Chunker {
+    /// Chunker for batch file transcription: waits longer before cutting so
+    /// Whisper runs fewer full encoder passes.
+    pub fn for_file() -> Self {
+        Self {
+            pending: Vec::new(),
+            start: 0,
+            min_chunk: MIN_CHUNK_FILE,
+        }
+    }
+
     /// Adds audio and returns the chunks that are now complete.
     pub fn push(&mut self, samples: &[i16]) -> Vec<Chunk> {
         self.pending.extend_from_slice(samples);
@@ -112,7 +134,7 @@ impl Chunker {
     }
 
     fn cut_point(&self) -> Option<usize> {
-        if self.pending.len() < MIN_CHUNK {
+        if self.pending.len() < self.min_chunk {
             return None;
         }
         let levels = frame_levels(&self.pending);
@@ -122,7 +144,7 @@ impl Chunker {
             return Some(levels.len() * FRAME);
         }
         let quiet = quiet_level(loudest);
-        let earliest = MIN_CHUNK / FRAME;
+        let earliest = self.min_chunk / FRAME;
         let mut run = 0;
         for (index, level) in levels.iter().enumerate() {
             run = if *level < quiet { run + 1 } else { 0 };
@@ -709,7 +731,7 @@ fn transcribe_samples(
     on_partial: PartialSink,
 ) -> Result<Outcome, String> {
     let mut transcript = Transcript::new(transcribe, on_partial);
-    let mut chunker = Chunker::default();
+    let mut chunker = Chunker::for_file();
     let mut block = Vec::with_capacity(SAMPLE_RATE as usize);
     let mut total = 0u64;
     for sample in samples {
@@ -791,9 +813,22 @@ fn transcriber(
         )?));
     }
     let model_path = super::local_engine::resolve_model(app, model_path)?;
+    let mut detected_language: Option<String> = None;
     Ok(Box::new(move |samples: &[i16]| {
         let audio: Vec<f32> = samples.iter().map(|s| f32::from(*s) / 32768.0).collect();
-        super::local_engine::transcribe_samples(&model_path, &audio, language.clone())
+        let chunk_lang = language.clone().or_else(|| detected_language.clone());
+        let result = super::local_engine::transcribe_samples(&model_path, &audio, chunk_lang)?;
+        if language.is_none()
+            && detected_language.is_none()
+            && !result.text.trim().is_empty()
+            && result
+                .language
+                .as_deref()
+                .is_some_and(|lang| !lang.trim().is_empty())
+        {
+            detected_language = result.language.clone();
+        }
+        Ok(result)
     }))
 }
 
@@ -1243,8 +1278,8 @@ mod tests {
         let (seen, sink) = collector();
         let outcome = transcribe_file(&wav, fake_engine(), sink).unwrap();
         assert_eq!(outcome.duration_ms, 60_000);
-        assert_eq!(outcome.segments.len(), 10);
-        assert_eq!(seen.lock().unwrap().len(), 10);
+        assert_eq!(outcome.segments.len(), 4);
+        assert_eq!(seen.lock().unwrap().len(), 4);
         assert!(outcome
             .segments
             .windows(2)
@@ -1255,6 +1290,23 @@ mod tests {
             transcribe_file(&wav, fake_engine(), Box::new(|_| {})).unwrap_err(),
             "No audio was recorded."
         );
+    }
+
+    #[test]
+    fn chunker_for_file_waits_fifteen_seconds_before_cutting() {
+        let mut live = Chunker::default();
+        let mut file = Chunker::for_file();
+        let mut audio = speech(5.0);
+        audio.extend(silence(1.0));
+        audio.extend(speech(5.0));
+        audio.extend(silence(1.0));
+        assert!(live.push(&audio).len() >= 2);
+        assert!(file.push(&audio).is_empty());
+        let mut more = speech(5.0);
+        more.extend(silence(1.0));
+        let chunks = file.push(&more);
+        assert_eq!(chunks.len(), 1);
+        assert!(chunks[0].samples.len() >= MIN_CHUNK_FILE);
     }
 
     #[test]
@@ -1301,8 +1353,8 @@ mod tests {
         let outcome = transcribe_file(&opus, fake_engine(), sink).unwrap();
         // Same length and the same pauses found as in the WAV.
         assert_eq!(outcome.duration_ms, 60_000);
-        assert_eq!(outcome.segments.len(), 10);
-        assert_eq!(seen.lock().unwrap().len(), 10);
+        assert_eq!(outcome.segments.len(), 4);
+        assert_eq!(seen.lock().unwrap().len(), 4);
 
         fs::write(&opus, b"not audio").unwrap();
         assert_eq!(
@@ -1375,10 +1427,10 @@ mod tests {
         let bytes = fs::read(&opus).unwrap();
         assert_eq!((bytes[28 + 9], &bytes[28..36]), (2, &b"OpusHead"[..]));
         assert_eq!(compact_audio::open(&opus).unwrap().count(), 12 * 16_000);
-        // And it is transcribed again like any recording.
+        // And it is transcribed again like any recording (longer file chunks).
         let again = transcribe_file(&opus, fake_engine(), Box::new(|_| {})).unwrap();
         assert_eq!(again.duration_ms, 12_000);
-        assert_eq!(again.segments.len(), 2);
+        assert_eq!(again.segments.len(), 1);
     }
 
     #[test]

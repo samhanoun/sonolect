@@ -9,13 +9,15 @@ use std::{
 
 static CLOUD_ENABLED: AtomicBool = AtomicBool::new(false);
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderModel {
     pub id: String,
     pub name: String,
     pub capabilities: Vec<String>,
     pub voices: Vec<String>,
+    #[serde(default)]
+    pub formats: Vec<String>,
 }
 
 /// Whether the user has chosen cloud processing (false means Local only).
@@ -66,6 +68,101 @@ fn speech_endpoint(provider: &str, task: &str) -> Result<&'static str, String> {
         ("openrouter", "tts") => Ok("https://openrouter.ai/api/v1/audio/speech"),
         _ => Err("OpenCode Zen does not advertise a dedicated speech API. Use OpenRouter for online speech, or local Whisper for transcription.".into()),
     }
+}
+fn push_unique(target: &mut Vec<String>, item: String) {
+    if !item.is_empty() && !target.iter().any(|existing| existing == &item) {
+        target.push(item);
+    }
+}
+fn merge_model(target: &mut ProviderModel, incoming: ProviderModel) {
+    if target.name == target.id && incoming.name != incoming.id {
+        target.name = incoming.name;
+    }
+    for cap in incoming.capabilities {
+        push_unique(&mut target.capabilities, cap);
+    }
+    for voice in incoming.voices {
+        push_unique(&mut target.voices, voice);
+    }
+    for format in incoming.formats {
+        push_unique(&mut target.formats, format);
+    }
+}
+fn collect_speech_params(
+    modalities: Option<&Vec<Value>>,
+    voices: &mut Vec<String>,
+    formats: &mut Vec<String>,
+) {
+    let Some(modalities) = modalities else {
+        return;
+    };
+    for modality in modalities {
+        if modality.get("type").and_then(Value::as_str) != Some("speech") {
+            continue;
+        }
+        if let Some(list) = modality
+            .pointer("/supported_parameters/voice/values")
+            .and_then(Value::as_array)
+        {
+            for value in list.iter().filter_map(Value::as_str) {
+                push_unique(voices, value.to_owned());
+            }
+        }
+        if let Some(list) = modality
+            .pointer("/supported_parameters/response_format/values")
+            .and_then(Value::as_array)
+        {
+            for value in list.iter().filter_map(Value::as_str) {
+                if matches!(value, "mp3" | "pcm" | "wav") {
+                    push_unique(formats, value.to_owned());
+                }
+            }
+        }
+    }
+}
+fn parse_speech_models(payload: &Value) -> Result<Vec<ProviderModel>, String> {
+    let entries = payload
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or("The provider returned an invalid model catalog.")?;
+    Ok(entries
+        .iter()
+        .filter_map(|entry| {
+            let id = entry.get("id")?.as_str()?;
+            if model_ok(id).is_err() {
+                return None;
+            }
+            let mut voices = vec![];
+            let mut formats = vec![];
+            collect_speech_params(
+                entry.get("output_modalities").and_then(Value::as_array),
+                &mut voices,
+                &mut formats,
+            );
+            if let Some(endpoints) = entry.get("endpoints").and_then(Value::as_array) {
+                for endpoint in endpoints {
+                    collect_speech_params(
+                        endpoint.get("output_modalities").and_then(Value::as_array),
+                        &mut voices,
+                        &mut formats,
+                    );
+                }
+            }
+            Some(ProviderModel {
+                id: id.into(),
+                name: entry
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(id)
+                    .chars()
+                    .take(200)
+                    .collect(),
+                capabilities: vec!["tts".into()],
+                voices,
+                formats,
+            })
+        })
+        .collect())
 }
 fn parse_models(provider: &str, payload: &Value) -> Result<Vec<ProviderModel>, String> {
     provider_ok(provider)?;
@@ -120,6 +217,7 @@ fn parse_models(provider: &str, payload: &Value) -> Result<Vec<ProviderModel>, S
                     .collect(),
                 capabilities,
                 voices,
+                formats: vec![],
             })
         })
         .collect())
@@ -144,16 +242,40 @@ fn request_timeout(bytes: usize) -> Duration {
     REQUEST_TIMEOUT
         + Duration::from_secs((bytes as u64).div_ceil(super::sync::UPLOAD_BYTES_PER_SECOND))
 }
+fn extract_error_detail(body: &[u8]) -> Option<String> {
+    let parsed: Value = serde_json::from_slice(body).ok()?;
+    let raw = parsed
+        .pointer("/error/message")
+        .and_then(Value::as_str)
+        .or_else(|| parsed.get("message").and_then(Value::as_str))?;
+    let cleaned: String = raw
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if cleaned.is_empty() {
+        return None;
+    }
+    Some(cleaned.chars().take(180).collect())
+}
 fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>, String> {
     let code = response.status().as_u16();
     if !(200..300).contains(&code) {
-        return Err(match code {
+        let base = match code {
             401 | 403 => "The provider rejected this API key or model permission.",
             402 => "The provider account needs credits.",
             429 => "The provider is rate-limiting requests. Try again later.",
             400 | 404 => "The model or voice is unavailable, or does not support these options. Refresh the catalog and check the selection.",
             _ => "The provider request failed. Check the connection and try again.",
-        }.into());
+        };
+        let mut error_body = vec![];
+        let _ = response.take(16 * 1024).read_to_end(&mut error_body);
+        return Err(match extract_error_detail(&error_body) {
+            Some(detail) => format!("{base} ({detail})"),
+            None => base.into(),
+        });
     }
     let mut bytes = vec![];
     response
@@ -217,18 +339,25 @@ pub async fn provider_models(provider: String) -> Result<Vec<ProviderModel>, Str
 }
 pub fn discover_models(provider: &str) -> Result<Vec<ProviderModel>, String> {
     provider_ok(provider)?;
+    let client = client()?;
+    let mut models = std::collections::BTreeMap::<String, ProviderModel>::new();
+    let mut insert_all = |incoming: Vec<ProviderModel>| {
+        for model in incoming {
+            models
+                .entry(model.id.clone())
+                .and_modify(|existing| merge_model(existing, model.clone()))
+                .or_insert(model);
+        }
+    };
     // Dedicated speech models are absent from OpenRouter's default text-model catalog.
     let urls = if provider == "openrouter" {
         vec![
             "https://openrouter.ai/api/v1/models",
             "https://openrouter.ai/api/v1/models?output_modalities=transcription",
-            "https://openrouter.ai/api/v1/models?output_modalities=speech",
         ]
     } else {
         vec!["https://opencode.ai/inference/v1/models"]
     };
-    let client = client()?;
-    let mut models = std::collections::BTreeMap::new();
     for url in urls {
         // Public discovery never sends the saved API key, audio, or text.
         let bytes = response_bytes(
@@ -237,11 +366,32 @@ pub fn discover_models(provider: &str) -> Result<Vec<ProviderModel>, String> {
                 .send()
                 .map_err(|_| "Could not load models. Check your internet connection.")?,
         )?;
-        for model in parse_models(
+        insert_all(parse_models(
             provider,
             &serde_json::from_slice(&bytes).map_err(|_| "Invalid model catalog JSON.")?,
-        )? {
-            models.insert(model.id.clone(), model);
+        )?);
+    }
+    if provider == "openrouter" {
+        let dedicated = client
+            .get("https://openrouter.ai/api/v1/audio/speech/models")
+            .send()
+            .ok()
+            .and_then(|resp| response_bytes(resp).ok())
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|json| parse_speech_models(&json).ok());
+        if let Some(speech_models) = dedicated {
+            insert_all(speech_models);
+        } else {
+            let bytes = response_bytes(
+                client
+                    .get("https://openrouter.ai/api/v1/models?output_modalities=speech")
+                    .send()
+                    .map_err(|_| "Could not load models. Check your internet connection.")?,
+            )?;
+            insert_all(parse_models(
+                provider,
+                &serde_json::from_slice(&bytes).map_err(|_| "Invalid model catalog JSON.")?,
+            )?);
         }
     }
     Ok(models.into_values().collect())
@@ -362,6 +512,56 @@ pub fn chunk_transcriber(
         )
     })
 }
+fn is_wav_bytes(bytes: &[u8]) -> bool {
+    bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE"
+}
+fn normalize_speech_audio(
+    format: &str,
+    content_type: &str,
+    bytes: Vec<u8>,
+    rate: u32,
+) -> Result<Vec<u8>, String> {
+    if bytes.is_empty() {
+        return Err("The provider returned empty audio.".into());
+    }
+    let ct = content_type.trim().to_ascii_lowercase();
+    if is_wav_bytes(&bytes)
+        && (format == "wav"
+            || format == "pcm"
+            || ct.starts_with("audio/wav")
+            || ct.starts_with("audio/x-wav")
+            || ct.starts_with("audio/wave"))
+    {
+        return Ok(bytes);
+    }
+    // Raw binary response: PCM is returned as WAV (audio/wav), MP3/WAV as-is;
+    // the web layer derives the MIME type from the format.
+    if format == "wav"
+        && (ct.starts_with("audio/wav")
+            || ct.starts_with("audio/x-wav")
+            || ct.starts_with("audio/wave")
+            || ct.starts_with("application/octet-stream"))
+    {
+        Ok(bytes)
+    } else if format == "pcm"
+        && (ct.starts_with("audio/pcm")
+            || ct.starts_with("audio/l16")
+            || ct.starts_with("application/octet-stream"))
+    {
+        wav_from_pcm(&bytes, rate)
+    } else if format == "mp3"
+        && (ct.starts_with("audio/mpeg")
+            || ct.starts_with("audio/mp3")
+            || ct.starts_with("application/octet-stream"))
+    {
+        Ok(bytes)
+    } else {
+        Err(
+            "The provider returned an unexpected audio format. Check the model's format settings."
+                .into(),
+        )
+    }
+}
 #[tauri::command]
 pub async fn provider_speak(
     provider: String,
@@ -378,8 +578,8 @@ pub async fn provider_speak(
         return Err("Enter between 1 and 12,000 characters and a valid voice.".into());
     }
     let format = response_format.unwrap_or_else(|| "mp3".into());
-    if !matches!(format.as_str(), "mp3" | "pcm") {
-        return Err("Choose MP3 or PCM output.".into());
+    if !matches!(format.as_str(), "mp3" | "pcm" | "wav") {
+        return Err("Choose MP3, WAV, or PCM output.".into());
     }
     let rate = sample_rate.unwrap_or(24000);
     if ![16000, 22050, 24000, 44100, 48000].contains(&rate) {
@@ -398,14 +598,12 @@ pub async fn provider_speak(
             .unwrap_or("")
             .to_owned();
         let bytes = response_bytes(response)?;
-        if bytes.is_empty() { return Err("The provider returned empty audio.".into()); }
-        // Raw binary response: PCM is returned as WAV (audio/wav), MP3 as-is
-        // (audio/mpeg); the web layer derives the MIME type from the format.
-        if format == "pcm" && (content_type.starts_with("audio/pcm") || content_type.starts_with("application/octet-stream")) {
-            Ok(tauri::ipc::Response::new(wav_from_pcm(&bytes, rate)?))
-        } else if format == "mp3" && (content_type.starts_with("audio/mpeg") || content_type.starts_with("audio/mp3") || content_type.starts_with("application/octet-stream")) {
-            Ok(tauri::ipc::Response::new(bytes))
-        } else { Err("The provider returned an unexpected audio format. Check the model's format settings.".into()) }
+        Ok(tauri::ipc::Response::new(normalize_speech_audio(
+            &format,
+            &content_type,
+            bytes,
+            rate,
+        )?))
     })
     .await
     .map_err(|_| "Speech generation was interrupted.".to_string())?
@@ -616,5 +814,82 @@ mod tests {
             transcription_body("vendor/stt", &[1], Some("fr-FR"))["language"],
             "fr"
         );
+    }
+
+    #[test]
+    fn parses_and_merges_dedicated_speech_models_including_endpoint_voices() {
+        let payload = json!({
+            "data": [{
+                "id": "vendor/tts-ep",
+                "name": "Vendor TTS",
+                "output_modalities": [{
+                    "type": "speech",
+                    "supported_parameters": {
+                        "voice": { "type": "unknown" },
+                        "response_format": { "values": ["wav", "pcm", "ogg"] }
+                    }
+                }],
+                "endpoints": [{
+                    "output_modalities": [{
+                        "type": "speech",
+                        "supported_parameters": {
+                            "voice": { "values": ["alice", "bob", "alice"] },
+                            "response_format": { "values": ["mp3", "pcm"] }
+                        }
+                    }]
+                }]
+            }]
+        });
+        let models = parse_speech_models(&payload).unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].capabilities, vec!["tts"]);
+        assert_eq!(models[0].voices, vec!["alice", "bob"]);
+        assert_eq!(models[0].formats, vec!["wav", "pcm", "mp3"]);
+
+        let mut merged = ProviderModel {
+            id: "vendor/tts-ep".into(),
+            name: "vendor/tts-ep".into(),
+            capabilities: vec!["text".into()],
+            voices: vec![],
+            formats: vec![],
+        };
+        merge_model(&mut merged, models[0].clone());
+        assert_eq!(merged.name, "Vendor TTS");
+        assert_eq!(merged.capabilities, vec!["text", "tts"]);
+        assert_eq!(merged.voices, vec!["alice", "bob"]);
+        assert_eq!(merged.formats, vec!["wav", "pcm", "mp3"]);
+    }
+
+    #[test]
+    fn normalizes_wav_pcm_and_case_insensitive_content_types() {
+        let wav = wav_from_pcm(&[0, 0, 1, 0], 24000).unwrap();
+        assert_eq!(
+            normalize_speech_audio("wav", "Audio/WAV; charset=binary", wav.clone(), 24000).unwrap(),
+            wav
+        );
+        // RIFF/WAVE returned for a pcm request is passed through without double-wrapping.
+        assert_eq!(
+            normalize_speech_audio("pcm", "application/octet-stream", wav.clone(), 24000).unwrap(),
+            wav
+        );
+        assert_eq!(
+            normalize_speech_audio("mp3", "AUDIO/MPEG", vec![1, 2, 3], 24000).unwrap(),
+            vec![1, 2, 3]
+        );
+        assert!(normalize_speech_audio("mp3", "application/json", vec![1, 2, 3], 24000).is_err());
+        assert!(normalize_speech_audio("mp3", "audio/mpeg", vec![], 24000).is_err());
+    }
+
+    #[test]
+    fn extracts_sanitized_provider_error_detail() {
+        assert_eq!(
+            extract_error_detail(br#"{"error":{"message":"voice is\nrequired"}}"#).as_deref(),
+            Some("voice is required")
+        );
+        assert_eq!(
+            extract_error_detail(br#"{"message":"bad format"}"#).as_deref(),
+            Some("bad format")
+        );
+        assert!(extract_error_detail(b"not json").is_none());
     }
 }

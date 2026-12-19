@@ -17,7 +17,14 @@ export type ProviderModel = {
   name: string;
   capabilities: string[];
   voices: string[];
+  formats?: string[];
 };
+export type LocalVoice = {
+  id: string;
+  name: string;
+  language: string;
+};
+export type SpeechFormat = "mp3" | "pcm" | "wav";
 export type ProviderPreferences = {
   stt: ModelChoice;
   tts: ModelChoice;
@@ -43,11 +50,9 @@ export function parseProviderPreferences(
   const choice = (task: ModelTask, fallback: ModelChoice): ModelChoice => {
     const value = parsed[task] as Partial<ModelChoice> | undefined;
     const allowed =
-      task === "stt"
+      task === "stt" || task === "tts"
         ? ["local", "openrouter"]
-        : task === "tts"
-          ? ["openrouter"]
-          : ["openrouter", "opencode"];
+        : ["openrouter", "opencode"];
     if (
       !value ||
       !allowed.includes(value.provider ?? "") ||
@@ -59,7 +64,7 @@ export function parseProviderPreferences(
   };
   return {
     stt: choice("stt", { provider: "local", model: "" }),
-    tts: choice("tts", { provider: "openrouter", model: "" }),
+    tts: choice("tts", { provider: "local", model: "" }),
     text: choice("text", { provider: "opencode", model: "" }),
     voice: typeof parsed.voice === "string" ? parsed.voice.slice(0, 200) : "",
   };
@@ -142,16 +147,31 @@ export async function transcribeUsingProvider(
     "x-sonolect-model": encodeURIComponent(choice.model),
   });
 }
-/** PCM is wrapped as WAV natively; MP3 is passed through. */
-export function speechMimeType(responseFormat: "mp3" | "pcm") {
-  return responseFormat === "pcm" ? "audio/wav" : "audio/mpeg";
+/** PCM is wrapped as WAV natively; MP3 and WAV are passed through. */
+export function speechMimeType(responseFormat: SpeechFormat) {
+  return responseFormat === "mp3" ? "audio/mpeg" : "audio/wav";
+}
+export async function listLocalVoices(): Promise<LocalVoice[]> {
+  return nativeProviderCall<LocalVoice[]>("local_tts_voices");
+}
+export async function speakLocally(
+  text: string,
+  voice: string,
+  rate = 1.0,
+): Promise<Blob> {
+  const audio = await nativeProviderCall<ArrayBuffer>("local_tts_synthesize", {
+    text,
+    voice,
+    rate,
+  });
+  return new Blob([audio], { type: "audio/wav" });
 }
 export async function speakUsingProvider(
   text: string,
   choice: ModelChoice,
   voice: string,
   allowed: () => boolean,
-  responseFormat: "mp3" | "pcm" = "mp3",
+  responseFormat: SpeechFormat = "mp3",
   sampleRate = 24000,
 ): Promise<Blob> {
   if (choice.provider !== "openrouter" || !choice.model)
