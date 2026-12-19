@@ -39,7 +39,7 @@ enigo = { version = "0.6", default-features = false }
 cpal = "0.18"
 # Sync key: written with CredWriteW so it stays on this computer.
 # Command-line modes: attached to the terminal they were started from.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Credentials",
