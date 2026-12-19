@@ -37,6 +37,13 @@ updates:
       # major by hand when that floor moves.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # @tauri-apps/api and @tauri-apps/cli must match the major.minor version
+      # of the Rust `tauri` crate in apps/desktop/src-tauri/Cargo.lock; bumping
+      # them independently in npm fails `tauri build`. Bump Tauri together across
+      # npm and Cargo.
+      - dependency-name: "@tauri-apps/*"
+        update-types:
+          ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       dev-tooling:
         dependency-type: development

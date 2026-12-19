@@ -1,0 +1,276 @@
+name: Release (Desktop Installers)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (for example v0.1.0-rc.1 or v0.1.0)"
+        required: true
+        type: string
+        default: "v0.1.0-rc.1"
+      prerelease:
+        description: "Mark the GitHub Release as a prerelease"
+        required: false
+        type: boolean
+        default: true
+      platforms:
+        description: "Desktop platforms to build installers for"
+        required: false
+        type: choice
+        default: "all"
+        options:
+          - all
+          - windows
+          - macos
+          - linux
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PNPM_VERSION: 9.15.0
+
+jobs:
+  prepare:
+    name: Prepare release matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      matrix: ${{ steps.meta.outputs.matrix }}
+    steps:
+      - name: Resolve release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            release_tag="$INPUT_TAG"
+            is_prerelease="$INPUT_PRERELEASE"
+            selected_platforms="${INPUT_PLATFORMS:-all}"
+          else
+            release_tag="$REF_NAME"
+            if [[ "$release_tag" == *-* ]]; then
+              is_prerelease="true"
+            else
+              is_prerelease="false"
+            fi
+            selected_platforms="all"
+          fi
+
+          if ! [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag: $release_tag (expected vMAJOR.MINOR.PATCH[-prerelease])"
+            exit 1
+          fi
+
+          win=$(jq -nc '{
+            platform: "windows",
+            os: "windows-latest",
+            bundles: "nsis,msi",
+            artifact_glob: "apps/desktop/src-tauri/target/release/bundle/nsis/*.exe\napps/desktop/src-tauri/target/release/bundle/msi/*.msi"
+          }')
+          mac=$(jq -nc '{
+            platform: "macos",
+            os: "macos-latest",
+            bundles: "dmg",
+            artifact_glob: "apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg"
+          }')
+          lin=$(jq -nc '{
+            platform: "linux",
+            os: "ubuntu-24.04",
+            bundles: "deb",
+            artifact_glob: "apps/desktop/src-tauri/target/release/bundle/deb/*.deb"
+          }')
+
+          case "$selected_platforms" in
+            all)
+              matrix=$(jq -nc --argjson w "$win" --argjson m "$mac" --argjson l "$lin" '[$w, $m, $l]')
+              ;;
+            windows)
+              matrix=$(jq -nc --argjson w "$win" '[$w]')
+              ;;
+            macos)
+              matrix=$(jq -nc --argjson m "$mac" '[$m]')
+              ;;
+            linux)
+              matrix=$(jq -nc --argjson l "$lin" '[$l]')
+              ;;
+            *)
+              echo "::error::Unsupported platforms selection: $selected_platforms"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "tag=$release_tag"
+            echo "prerelease=$is_prerelease"
+            echo "matrix=$matrix"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build installer (${{ matrix.platform }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Install Tauri Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libdbus-1-dev pkg-config libasound2-dev
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build desktop installer
+        shell: bash
+        env:
+          TARGET_BUNDLES: ${{ matrix.bundles }}
+          SONOLECT_SYNC_URL: ${{ vars.SONOLECT_SYNC_URL }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @sonolect/desktop tauri build --bundles "$TARGET_BUNDLES"
+
+      - name: Verify installer outputs
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          case "$PLATFORM" in
+            windows)
+              files=(apps/desktop/src-tauri/target/release/bundle/nsis/*.exe apps/desktop/src-tauri/target/release/bundle/msi/*.msi)
+              test "${#files[@]}" -gt 0
+              for f in "${files[@]}"; do
+                test -s "$f"
+                ls -lh "$f"
+              done
+              ;;
+            macos)
+              files=(apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg)
+              test "${#files[@]}" -gt 0
+              for f in "${files[@]}"; do
+                test -s "$f"
+                hdiutil verify "$f"
+              done
+              ;;
+            linux)
+              files=(apps/desktop/src-tauri/target/release/bundle/deb/*.deb)
+              test "${#files[@]}" -gt 0
+              for f in "${files[@]}"; do
+                test -s "$f"
+                ls -lh "$f"
+              done
+              ;;
+            *)
+              echo "::error::Unexpected platform: $PLATFORM"
+              exit 1
+              ;;
+          esac
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-desktop-${{ matrix.platform }}
+          path: ${{ matrix.artifact_glob }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs:
+      - prepare
+      - build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download built installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-desktop-*
+          path: release-assets
+
+      - name: Flatten installers and generate SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          mkdir -p flat-assets
+          find release-assets -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \) -exec cp -v {} flat-assets/ \;
+          count=$(find flat-assets -maxdepth 1 -type f | wc -l)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No installer files found in downloaded artifacts"
+            exit 1
+          fi
+          (cd flat-assets && sha256sum -- * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt flat-assets/SHA256SUMS.txt
+          cat flat-assets/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'EOF'
+          Unsigned desktop test installers built from GitHub Actions (`release.yml`).
+
+          ### Notes
+          - **Unsigned builds:** On Windows 11, SmartScreen may warn about an unrecognized app — click **More info** then **Run anyway**. On macOS, you may need to allow the app in System Settings → Privacy & Security.
+          - **100% offline speech:** Installers ship without bundled ML models. Open **Settings** after launch to download Whisper Base (`ggml-base.bin`) and, optionally, the speaker detection model.
+          - **Integrity:** Verify downloads against `SHA256SUMS.txt`.
+          EOF
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" flat-assets/* --repo "$GITHUB_REPO" --clobber
+          else
+            args=(
+              release create "$RELEASE_TAG" flat-assets/*
+              --repo "$GITHUB_REPO"
+              --target "$TARGET_SHA"
+              --title "Sonolect $RELEASE_TAG"
+              --notes-file release-notes.md
+            )
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            gh "${args[@]}"
+          fi
