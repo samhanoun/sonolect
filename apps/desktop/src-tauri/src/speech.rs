@@ -37,9 +37,13 @@ const FEWEST_VOICED: usize = 4;
 const SURE: f32 = 0.6;
 /// The engine's timings are rough: a voice this near still counts.
 const MARGIN_MS: u64 = 500;
-/// Enough voice to tell its language. Measured: 15 to 20 frames for one word,
-/// 38 and more for the shortest sentences, 27 for one in a hum as loud.
-const CLEAR_LANGUAGE: usize = 24;
+/// Enough voice for the engine to detect its language. Measured: 15 to 20
+/// frames for most single words, 38 and more for the shortest sentences, 27
+/// for one in a hum as loud.
+const FAIR_LANGUAGE: usize = 24;
+/// Enough voice to rely on the language that was detected. A slow word has up
+/// to 46 frames, and one in six was taken for another language.
+const CLEAR_LANGUAGE: usize = 50;
 
 /// For each 20 ms of 16 kHz samples, whether a voice is heard.
 pub fn voiced_frames(samples: &[f32]) -> Vec<bool> {
@@ -116,6 +120,9 @@ pub fn has_voice(voiced: &[bool]) -> bool {
 pub enum LanguageClue {
     /// Enough of it to be sure.
     Clear,
+    /// A short sentence, or one slow word: the engine can tell, but may be
+    /// wrong.
+    Fair,
     /// A word or two: a "oui" on its own is taken for Chinese.
     Weak,
     /// No voice: noise, or whispered words, which the engine tells well.
@@ -125,6 +132,7 @@ pub enum LanguageClue {
 pub fn language_clue(voiced: &[bool]) -> LanguageClue {
     match voiced.iter().filter(|voiced| **voiced).count() {
         CLEAR_LANGUAGE.. => LanguageClue::Clear,
+        FAIR_LANGUAGE.. => LanguageClue::Fair,
         FEWEST_VOICED.. => LanguageClue::Weak,
         _ => LanguageClue::Unvoiced,
     }
@@ -219,6 +227,20 @@ mod tests {
                 "{pitch} Hz in noise: {}",
                 count(&mixed)
             );
+            // Under a hum or rumble as loud as the voice, enough is left to
+            // know that somebody speaks.
+            for (name, low) in [
+                ("hum", hum(SECOND, 50.0, 0.1)),
+                ("rumble", rumble(SECOND, 0.15)),
+            ] {
+                let mixed: Vec<f32> = voice(SECOND, pitch, 0.1)
+                    .iter()
+                    .zip(low)
+                    .map(|(voice, low)| voice + low)
+                    .collect();
+                let heard = count(&mixed);
+                assert!(heard >= 2 * FEWEST_VOICED, "{pitch} Hz in {name}: {heard}");
+            }
         }
     }
 
@@ -270,7 +292,8 @@ mod tests {
 
     #[test]
     fn a_word_is_a_weak_clue_to_the_language_and_a_sentence_a_clear_one() {
-        assert_eq!(language_clue(&[true; 40]), LanguageClue::Clear);
+        assert_eq!(language_clue(&[true; 60]), LanguageClue::Clear);
+        assert_eq!(language_clue(&[true; 40]), LanguageClue::Fair);
         assert_eq!(language_clue(&[true; 16]), LanguageClue::Weak);
         assert_eq!(language_clue(&[false; 500]), LanguageClue::Unvoiced);
     }

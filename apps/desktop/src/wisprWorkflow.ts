@@ -28,9 +28,9 @@ const UM_IS_A_WORD = new Set(["de", "pt", "lb", "is", "fo"]);
 /** Words that give German and Portuguese away. */
 const GERMAN_OR_PORTUGUESE =
   /(?:^|\s)(?:und|nicht|ist|wir|ich|uhr|não|uma|você|muito)(?=[\s,.!?]|$)/i;
-/** Words that give French away. */
+/** Words that give French away, and are not German or Catalan. */
 const FRENCH =
-  /(?:^|\s)(?:je|j['’]ai|c['’]est|une|nous|vous|très)(?=[\s,.!?]|$)/i;
+  /(?:^|\s)(?:j['’]ai|c['’]est|une|vous|très|oui|est|dans|avec|pour|ça)(?=[\s,.!?]|$)/i;
 
 /**
  * Fillers that stand as whole words, one or several in a row, with the
@@ -52,21 +52,35 @@ function fillerPattern(text: string, language?: string): RegExp {
   );
 }
 
-/** Takes the fillers out, and keeps the end of a sentence that ended in one. */
+/**
+ * Takes the fillers out. A sentence that ended in one keeps its end, and loses
+ * the comma before it.
+ */
 function withoutFillers(text: string, language?: string): string {
   return text.replace(
     fillerPattern(text, language),
     (run: string, before: string, offset: number) => {
       const said = text.slice(0, offset);
       const rest = text.slice(offset + run.length);
-      const mark = /\s?[.!?…]+(?=[^.!?…]*$)/u.exec(run)?.[0];
-      const ended =
+      // Nothing ends here: it starts the text, follows an opening quote, a
+      // colon or a dash, or comes after a sentence that has its end.
+      if (
+        !/[\p{L}\p{N}]/u.test(said) ||
+        !/^[,\s]+$/.test(before) ||
+        /[([{«:;–—-]\s*$/.test(said) ||
+        ENDED.test(said)
+      )
+        return before;
+      const space = /[\t ]$/.test(run) ? " " : "";
+      const last = !rest || /^[\n\])}»”"]/.test(rest);
+      const mark = (/\s?[!?]+/.exec(run) ??
+        /\s?[.…]+(?=[^.…]*$)/.exec(run))?.[0];
+      if (
         mark &&
-        (!rest || rest.startsWith("\n") || /^\p{Lu}/u.test(rest)) &&
-        /[\p{L}\p{N}]/u.test(said) &&
-        !/[.!?…\n]\s*$/.test(said + before);
-      if (!ended) return before;
-      return rest && !rest.startsWith("\n") ? `${mark} ` : mark;
+        (/[!?]/.test(mark) || last || /^[\p{Lu}\p{N}«“„(]/u.test(rest))
+      )
+        return mark + space;
+      return last ? space : before;
     },
   );
 }
@@ -142,7 +156,7 @@ export function expandSnippets(text: string, snippets: Snippet[]): string {
 }
 
 /** A sentence that has its end: "Yes.", "Attends…", « Ça va ? ». */
-const ENDED = /[.!?…][\s\])}»"'’”]*$/;
+const ENDED = /[.!?…][\s\])}»"'’”“]*$/;
 
 /**
  * Tidies spoken text without changing its words. `language` is the one it was

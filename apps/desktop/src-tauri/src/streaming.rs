@@ -840,13 +840,15 @@ fn partial_sink(app: &tauri::AppHandle, id: &str) -> PartialSink {
 
 /// What transcribes each chunk: an online model when one is named, otherwise
 /// the local engine. Both are checked here, before any audio is recorded.
+/// In a `dictation`, a word or two are taken to be in the language of the one
+/// before.
 fn transcriber(
     app: &tauri::AppHandle,
     language: Option<String>,
     model_path: Option<String>,
     provider: Option<String>,
     model: Option<String>,
-    likely: LikelyLanguage,
+    dictation: bool,
 ) -> Result<Transcriber, String> {
     let language = language.filter(|l| !l.trim().is_empty() && l != "auto");
     if let Some(provider) = provider.filter(|p| is_online(Some(p))) {
@@ -859,15 +861,9 @@ fn transcriber(
     let model_path = super::local_engine::resolve_model(app, model_path)?;
     // Loaded while the user speaks, should it not be yet.
     super::local_engine::warm(model_path.clone());
-    let dictation = matches!(likely, LikelyLanguage::OfLastDictation);
     let mut spoken = SpokenLanguage {
         known: language,
-        likely: match likely {
-            LikelyLanguage::OfLastDictation => recent_language(),
-            LikelyLanguage::Is(language) => language,
-            LikelyLanguage::Unknown => None,
-        }
-        .filter(|language| !language.trim().is_empty() && language != "auto"),
+        likely: dictation.then(recent_language).flatten(),
     };
     Ok(Box::new(move |samples: &[i16]| {
         let audio = as_floats(samples);
@@ -878,24 +874,17 @@ fn transcriber(
         let result =
             super::local_engine::transcribe_samples(&model_path, &audio, spoken.of_chunk(clue))?;
         if spoken.learn(clue, &result) && dictation {
-            remember_language(spoken.known.clone());
+            remember_language(spoken.known.clone().or(spoken.likely.clone()));
         }
         Ok(result)
     }))
-}
-
-/// What a word or two are taken for when their language is to be detected.
-enum LikelyLanguage {
-    /// Somebody dictates, most likely in the language of the time before.
-    OfLastDictation,
-    Is(Option<String>),
-    Unknown,
 }
 
 /// The language of a recording, found out while it is transcribed.
 struct SpokenLanguage {
     /// Chosen by the user, or detected in enough speech to be sure of it.
     known: Option<String>,
+    /// What a word or two are taken for.
     likely: Option<String>,
 }
 
@@ -910,19 +899,32 @@ impl SpokenLanguage {
         })
     }
 
-    /// Whether the language is known now, and was not before.
+    /// Takes in the language of a chunk. Tells whether what is known or likely
+    /// has changed.
     fn learn(&mut self, clue: LanguageClue, result: &WhisperResult) -> bool {
-        if self.known.is_some()
-            || clue != LanguageClue::Clear
-            || (result.text.trim().is_empty() && result.segments.is_empty())
-        {
+        if self.known.is_some() || (result.text.trim().is_empty() && result.segments.is_empty()) {
             return false;
         }
-        self.known = result
-            .language
-            .clone()
-            .filter(|language| !language.trim().is_empty());
-        self.known.is_some()
+        let Some(language) = result.language.as_ref().filter(|l| !l.trim().is_empty()) else {
+            return false;
+        };
+        match clue {
+            LanguageClue::Clear => {
+                self.known = Some(language.clone());
+                true
+            }
+            // Not enough to rely on, but enough to doubt what was likely.
+            LanguageClue::Fair
+                if self
+                    .likely
+                    .as_ref()
+                    .is_some_and(|likely| likely != language) =>
+            {
+                self.likely = None;
+                true
+            }
+            _ => false,
+        }
     }
 }
 
@@ -999,11 +1001,7 @@ pub fn capture_begin(
         model_path,
         provider,
         model,
-        if dictation.unwrap_or(false) {
-            LikelyLanguage::OfLastDictation
-        } else {
-            LikelyLanguage::Unknown
-        },
+        dictation.unwrap_or(false),
     )?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1166,18 +1164,10 @@ pub fn retranscribe(
     let _hold = compact_audio::hold(id);
     // Audio whose record could not be read gets a new one. A note that the
     // user deletes while this runs stays deleted.
-    let record = local_history::read_record(&directory, id);
-    let had_record = record.is_some();
+    let had_record = local_history::read_record(&directory, id).is_some();
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
-    let transcribe = transcriber(
-        app,
-        language.clone(),
-        model_path,
-        None,
-        None,
-        LikelyLanguage::Is(record.and_then(|record| record.language)),
-    )?;
+    let transcribe = transcriber(app, language.clone(), model_path, None, None, false)?;
     let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
     // Read again now: a change that came through sync while this ran stays.
     local_history::change_record(
@@ -1348,8 +1338,13 @@ mod tests {
             likely: Some("fr".into()),
         };
         assert_eq!(spoken.of_chunk(LanguageClue::Weak).as_deref(), Some("fr"));
-        assert_eq!(spoken.of_chunk(LanguageClue::Clear), None);
-        assert_eq!(spoken.of_chunk(LanguageClue::Unvoiced), None);
+        for clue in [
+            LanguageClue::Fair,
+            LanguageClue::Clear,
+            LanguageClue::Unvoiced,
+        ] {
+            assert_eq!(spoken.of_chunk(clue), None);
+        }
         // Nothing settles it but a sentence with words in it.
         assert!(!spoken.learn(LanguageClue::Weak, &heard("Oui.", "fr")));
         assert!(!spoken.learn(LanguageClue::Clear, &heard("", "nn")));
@@ -1359,6 +1354,26 @@ mod tests {
         for clue in [LanguageClue::Weak, LanguageClue::Clear] {
             assert_eq!(spoken.of_chunk(clue).as_deref(), Some("en"));
         }
+    }
+
+    #[test]
+    fn one_slow_word_does_not_set_the_language_of_the_next_ones() {
+        let heard = |text: &str, language: &str| WhisperResult {
+            text: text.into(),
+            segments: vec![],
+            language: Some(language.into()),
+            capture_id: None,
+        };
+        let mut spoken = SpokenLanguage {
+            known: None,
+            likely: Some("fr".into()),
+        };
+        assert!(!spoken.learn(LanguageClue::Fair, &heard("Merci beaucoup.", "fr")));
+        assert_eq!(spoken.of_chunk(LanguageClue::Weak).as_deref(), Some("fr"));
+        // A slow "Allô ?", taken for Arabic: neither is likely any more.
+        assert!(spoken.learn(LanguageClue::Fair, &heard("Alo", "ar")));
+        assert_eq!(spoken.known, None);
+        assert_eq!(spoken.of_chunk(LanguageClue::Weak), None);
     }
 
     #[test]

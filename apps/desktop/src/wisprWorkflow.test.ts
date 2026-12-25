@@ -42,14 +42,44 @@ describe("Wispr-style dictation workflow helpers", () => {
       ["First point, um.\n\nSecond point.", "First point.\n\nSecond point."],
       ["Um. Yes.", "Yes."],
       ["Euh…", ""],
+      [
+        "Tu viens demain, euh ? Euh, je ne sais pas.",
+        "Tu viens demain ? Je ne sais pas.",
+      ],
+      ["Il demande : « Tu viens, euh ? »", "Il demande : « Tu viens ? »"],
+      [
+        "C'était bien, euh. 3 personnes sont venues.",
+        "C'était bien. 3 personnes sont venues.",
+      ],
+      ["Je voulais te dire que, euh", "Je voulais te dire que."],
+      ["Et puis, euh\n\nOn verra.", "Et puis.\n\nOn verra."],
+      ["Call me (tomorrow, um).", "Call me (tomorrow)."],
     ] as const)
       assert.equal(polishDictation(said, { language: "fr" }), written);
   });
 
+  it("ends no sentence at a filler that only opens or follows one", () => {
+    for (const [said, written] of [
+      [`He said, "Um... I don't know."`, `He said, "I don't know."`],
+      ["Il dit « Euh... Je ne sais pas. »", "Il dit « Je ne sais pas. »"],
+      ["We meet (um... Tuesday or later).", "We meet (Tuesday or later)."],
+      ['He said "yes." Um. Then he left.', 'He said "yes." Then he left.'],
+      ["Er sagte „ja.“ Uh. Dann ging er.", "Er sagte „ja.“ Dann ging er."],
+      ["Note: um. Call Marie.", "Note: Call Marie."],
+      ["I was thinking — um... Maybe not.", "I was thinking — Maybe not."],
+    ] as const)
+      assert.equal(polishDictation(said), written);
+  });
+
   it('keeps the word "heu" where it is one', () => {
-    const hay = "Das Heu liegt in der Scheune.";
-    for (const language of ["de", "auto", undefined])
-      assert.equal(polishDictation(hay, { language }), hay);
+    for (const hay of [
+      "Das Heu liegt in der Scheune.",
+      "Je nach Wetter wird das Heu im Juni gemacht.",
+    ])
+      for (const language of ["de", "auto", undefined])
+        assert.equal(polishDictation(hay, { language }), hay);
+    const catalan = "No heu vist els nous cotxes.";
+    assert.equal(polishDictation(catalan, { language: "auto" }), catalan);
     assert.equal(
       polishDictation("No heu de venir.", { language: "ca" }),
       "No heu de venir.",
