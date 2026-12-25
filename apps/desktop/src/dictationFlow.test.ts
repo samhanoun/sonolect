@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import type { DictationSource } from "./dictationBubble";
 import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
+import { useDictationSettings } from "./dictationSettings";
 
 /**
  * A dictation from the key press to the paste, with stand-ins for the
@@ -15,6 +16,10 @@ let nextId = 1;
 const callbacks = new Map<number, (value: unknown) => void>();
 let partialHandler = 0;
 let captures = 0;
+/** What the speech engine hears in the next dictations. */
+let heard = "Hello there.";
+/** What the last paste was asked for. */
+let pastedArgs: Record<string, unknown> = {};
 /** The commands that fail. */
 const failing = new Set<string>();
 
@@ -37,10 +42,12 @@ const tauri = {
     if (command === "capture_begin") return `capture-${++captures}`;
     if (command === "capture_append") return 1000;
     if (command === "capture_finish") {
-      return { text: "Hello there.", segments: [], captureId: args.id };
+      return { text: heard, segments: [], captureId: args.id };
     }
-    if (command === "insert_text_into_active_app")
+    if (command === "insert_text_into_active_app") {
+      pastedArgs = args;
       return { ok: true, method: "native-insert", status: "Inserted." };
+    }
     return undefined;
   },
 };
@@ -258,6 +265,40 @@ describe("a dictation from the key press to the paste", () => {
     state().toggleRecording("hotkey");
     release("capture_begin");
     await pasted();
+  });
+
+  it("carries out what a dictation says about itself", async () => {
+    state().addSnippet("my address", "1 Main Street,\nLyon");
+    useDictationSettings.setState({ spokenEnter: true });
+    for (const [words, text, pressEnter] of [
+      [
+        "Send it to my address, new line, thank you. Press enter.",
+        "Send it to 1 Main Street,\nLyon,\nThank you.",
+        true,
+      ],
+      // Nothing to paste, and still something to do.
+      ["Press enter.", "", true],
+      ["New line.", "\n", false],
+      ["Hello there.", "Hello there.", false],
+    ] as const) {
+      heard = words;
+      const before = count("insert_text_into_active_app");
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor(
+        "the paste",
+        () => count("insert_text_into_active_app") > before,
+      );
+      assert.deepEqual(pastedArgs, { text, pressEnter });
+      await waitFor(
+        "the outcome",
+        () => state().dictationOutcome?.kind === "inserted",
+      );
+      state().resetVoiceCapture();
+    }
+    state().snippets.forEach(({ id }) => state().removeSnippet(id));
+    useDictationSettings.setState({ spokenEnter: false });
   });
 
   it("starts the next dictation once the last one is pasted", async () => {

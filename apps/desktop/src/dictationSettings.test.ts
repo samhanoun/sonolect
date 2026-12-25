@@ -1,0 +1,21 @@
+import { strict as assert } from "node:assert";
+import { describe, it } from "node:test";
+import {
+  DEFAULT_DICTATION_SETTINGS,
+  parseDictationSettings,
+} from "./dictationSettings";
+
+describe("the dictation settings", () => {
+  it("are the defaults when nothing usable is saved", () => {
+    for (const raw of [null, "", "{", "null", "3", '{"spokenEnter":"yes"}'])
+      assert.deepEqual(parseDictationSettings(raw), DEFAULT_DICTATION_SETTINGS);
+    assert.equal(DEFAULT_DICTATION_SETTINGS.spokenEnter, false);
+  });
+
+  it("keep what was chosen", () => {
+    assert.equal(
+      parseDictationSettings('{"spokenEnter":true}').spokenEnter,
+      true,
+    );
+  });
+});

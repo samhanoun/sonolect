@@ -156,11 +156,15 @@ export async function restoreDictationTarget(): Promise<void> {
   }
 }
 
+/**
+ * Pastes `text` as it is into the app in front, then presses Enter there when
+ * the dictation asked for it.
+ */
 export async function insertTextIntoActiveApp(
   text: string,
+  pressEnter = false,
 ): Promise<NativeInsertionResult> {
-  const trimmed = text.trim();
-  if (!trimmed) {
+  if (!text && !pressEnter) {
     return {
       ok: false,
       method: "clipboard-fallback",
@@ -180,9 +184,7 @@ export async function insertTextIntoActiveApp(
     const { invoke } = await import("@tauri-apps/api/core");
     const result = await invoke<NativeInsertionResult>(
       "insert_text_into_active_app",
-      {
-        text: trimmed,
-      },
+      { text, pressEnter },
     );
     return result;
   } catch (error) {

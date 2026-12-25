@@ -939,9 +939,93 @@ body {
 .studio-form-grid label {
   margin: 0;
 }
+.studio-form-grid-text {
+  align-items: start;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+}
+.studio-form-grid textarea {
+  resize: vertical;
+}
+.studio-form-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.studio-form-grid-text .studio-form-buttons {
+  /* Beside the fields, not beside their labels. */
+  margin-top: 26px;
+}
+.studio-shell .studio-form-hint {
+  margin-top: 14px;
+  font-size: 12px;
+}
+.studio-vocabulary-search {
+  position: relative;
+  display: block;
+  margin: 0 0 6px;
+}
+.studio-vocabulary-search svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.studio-shell .studio-vocabulary-search input {
+  margin: 0;
+  padding-left: 36px;
+}
+.studio-spoken {
+  margin-top: 24px;
+}
+.studio-spoken h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.studio-spoken dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 28px;
+  margin-top: 16px;
+}
+.studio-spoken dl > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.studio-spoken dt {
+  font-weight: 500;
+}
+.studio-spoken dd {
+  margin: 0;
+}
+.studio-shell .studio-spoken-enter {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 11px;
+  margin: 18px 0 0;
+  font-size: 13px;
+}
+.studio-shell .studio-spoken-enter input {
+  width: auto;
+  margin: 3px 0 0;
+}
+.studio-spoken-enter span {
+  display: grid;
+  gap: 2px;
+}
+.studio-spoken-enter strong {
+  font-weight: 500;
+}
+.studio-shell .studio-spoken > p {
+  margin-top: 6px;
+  font-size: 13px;
+}
 .studio-vocabulary-row {
   display: flex;
-  gap: 20px;
+  gap: 12px;
   align-items: center;
   border-bottom: 1px solid #edf0e9;
   padding: 15px 0;
@@ -954,11 +1038,15 @@ body {
   min-width: 140px;
   font-weight: 500;
 }
-.studio-vocabulary-row > span {
-  color: #acb8a3;
-}
 .studio-vocabulary-row > p {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .studio-progress {
   width: 100%;

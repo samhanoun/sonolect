@@ -322,6 +322,10 @@ fn main() {
         return;
     }
     if args.get(1).map(String::as_str) == Some("--transcribe-file") {
+        // The dictionary, for a comparison with and without it.
+        if let Ok(words) = std::env::var("SONOLECT_EXPECTED_WORDS") {
+            local_engine::set_expected_words(words.split(',').map(str::to_owned).collect());
+        }
         let result = (|| -> Result<WhisperResult, String> {
             let audio_path = args
                 .get(2)
@@ -383,6 +387,7 @@ fn main() {
             local_engine::list_local_models,
             local_engine::download_local_model,
             local_engine::warm_local_model,
+            local_engine::set_expected_words,
             graphics_card::graphics_cards,
             graphics_card::choose_graphics_card,
             graphics_card::retry_graphics_cards,

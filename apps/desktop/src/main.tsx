@@ -15,6 +15,7 @@ import StudioShell from "./components/StudioShell";
 import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
+import { vocabularyOf } from "./dictationText";
 /* ── App Shell ───────────────────────────────────────────────── */
 
 const TRAY_TOGGLE_DICTATION_EVENT = "sonolect://tray/toggle-dictation";
@@ -73,6 +74,15 @@ function App() {
       modelPath: modelPath || null,
     }).catch(() => undefined);
   }, [modelPath, transcribesLocally]);
+
+  // The speech engine is told the names it would otherwise guess at.
+  const dictionaryEntries = useDesktopStore((state) => state.dictionaryEntries);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void nativeProviderCall("set_expected_words", {
+      words: vocabularyOf(dictionaryEntries),
+    }).catch(() => undefined);
+  }, [dictionaryEntries]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

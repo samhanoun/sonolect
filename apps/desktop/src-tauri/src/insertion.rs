@@ -49,10 +49,15 @@ fn result_for(outcome: Outcome) -> InsertionResult {
     }
 }
 
+/// Pastes `text` as it is, then presses Enter when `press_enter` says so.
 /// Runs off the main thread so a slow target app can never freeze the UI.
 #[tauri::command]
-pub async fn insert_text_into_active_app(text: String) -> InsertionResult {
-    tauri::async_runtime::spawn_blocking(move || insert_blocking(&text))
+pub async fn insert_text_into_active_app(
+    text: String,
+    press_enter: Option<bool>,
+) -> InsertionResult {
+    let press_enter = press_enter.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || insert_blocking(&text, press_enter))
         .await
         .unwrap_or_else(|_| result_for(Outcome::Failed("insertion was interrupted".to_owned())))
 }
@@ -86,6 +91,7 @@ fn original_text(pending: Option<&Restore>, current: Option<String>) -> Option<S
 /// choice of keys is tested on every system.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod vk {
+    pub const ENTER: u16 = 0x0D;
     pub const CONTROL: u16 = 0x11;
     pub const V: u16 = 0x56;
     pub const LEFT_WINDOWS: u16 = 0x5B;
@@ -164,16 +170,100 @@ fn paste_keys(held: impl Fn(u16) -> bool) -> Result<Vec<(u16, bool)>, String> {
     Ok(keys)
 }
 
-fn insert_blocking(text: &str) -> InsertionResult {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
+/// The same for an Enter: with Shift held it would be a new line in a chat,
+/// with Ctrl or Alt something else again.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn enter_keys(held: impl Fn(u16) -> bool) -> Result<Vec<(u16, bool)>, String> {
+    if held(vk::LEFT_WINDOWS) || held(vk::RIGHT_WINDOWS) || held(vk::RIGHT_ALT) {
+        return Err("Alt or the Windows key is held down".to_owned());
+    }
+    let lifted: Vec<u16> = [
+        vk::LEFT_SHIFT,
+        vk::RIGHT_SHIFT,
+        vk::LEFT_CONTROL,
+        vk::RIGHT_CONTROL,
+        vk::LEFT_ALT,
+    ]
+    .into_iter()
+    .filter(|key| held(*key))
+    .collect();
+    let apart = [(vk::UNASSIGNED, true), (vk::UNASSIGNED, false)];
+    let alt = lifted.contains(&vk::LEFT_ALT);
+    let mut keys = Vec::new();
+    // Alt that goes up with nothing pressed since would open the app's menu.
+    if alt {
+        keys.extend(apart);
+    }
+    keys.extend(lifted.iter().map(|key| (*key, false)));
+    keys.extend([(vk::ENTER, true), (vk::ENTER, false)]);
+    keys.extend(lifted.iter().map(|key| (*key, true)));
+    if alt {
+        keys.extend(apart);
+    }
+    Ok(keys)
+}
+
+/// What an app gets to take a paste in before the Enter that sends it.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+const ENTER_AFTER: std::time::Duration = std::time::Duration::from_millis(120);
+
+/// The window classes of terminals on Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const TERMINALS: [&str; 10] = [
+    "CASCADIA_HOSTING_WINDOW_CLASS",
+    "ConsoleWindowClass",
+    "PseudoConsoleWindow",
+    "VirtualConsoleClass",
+    "mintty",
+    "PuTTY",
+    "KiTTY",
+    "Window Class", // Alacritty
+    "org.wezfurlong.wezterm",
+    "TMobaXtermForm",
+];
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn is_terminal(class: &str) -> bool {
+    TERMINALS
+        .iter()
+        .any(|terminal| terminal.eq_ignore_ascii_case(class))
+}
+
+/// The text for the app in front. A terminal can take a line break at the end
+/// as the order to run what stands before it, which nobody asked for: that is
+/// what "press enter" is for.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", target_os = "windows")),
+    allow(dead_code)
+)]
+fn text_for(text: &str, terminal: bool) -> &str {
+    if terminal {
+        text.trim_end_matches(['\r', '\n'])
+    } else {
+        text
+    }
+}
+
+/// Only a line break was said, and it may be a terminal in front.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", target_os = "windows")),
+    allow(dead_code)
+)]
+fn nothing_left() -> Outcome {
+    Outcome::Failed("a line break could run a command here".to_owned())
+}
+
+fn insert_blocking(text: &str, press_enter: bool) -> InsertionResult {
+    // Spaces and line breaks around the text are the caller's to choose,
+    // except before a terminal.
+    if text.is_empty() && !press_enter {
         return InsertionResult {
             ok: false,
             method: "clipboard-fallback".to_owned(),
             status: "Nothing to insert yet.".to_owned(),
         };
     }
-    result_for(platform::insert(trimmed))
+    result_for(platform::insert(text, press_enter))
 }
 
 #[cfg(target_os = "windows")]
@@ -186,6 +276,7 @@ mod platform {
         GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
         KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
     };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
 
     /// Slow Electron and Office apps read the clipboard a little after the
     /// keystroke arrives; restoring sooner could paste the old clipboard.
@@ -230,11 +321,8 @@ mod platform {
         }
     }
 
-    fn send_paste() -> Result<(), String> {
-        let inputs: Vec<INPUT> = super::paste_keys(is_down)?
-            .into_iter()
-            .map(keyboard_input)
-            .collect();
+    fn send(keys: Vec<(u16, bool)>) -> Result<(), String> {
+        let inputs: Vec<INPUT> = keys.into_iter().map(keyboard_input).collect();
         // One call, so that nothing the user types comes in between.
         // SAFETY: the pointer and the length are those of a live slice, and
         // the size is that of its elements.
@@ -252,13 +340,68 @@ mod platform {
         }
     }
 
-    pub(super) fn insert(text: &str) -> Outcome {
-        // Before the clipboard is touched: a copy made meanwhile is the
-        // user's, and must neither be lost nor pasted.
+    fn wait_for_release() {
         super::wait_for_release(
             || super::IN_THE_WAY.into_iter().any(is_down),
             || std::thread::sleep(super::RELEASE_POLL),
         );
+    }
+
+    /// The window in front, to know it again.
+    fn in_front() -> isize {
+        // SAFETY: takes nothing and returns a handle, which is only compared.
+        (unsafe { GetForegroundWindow() }) as isize
+    }
+
+    /// A window whose class cannot be read counts as one.
+    fn may_be_terminal() -> bool {
+        let mut class = [0u16; 128];
+        let size = class.len() as i32;
+        // SAFETY: the pointer and the length are those of a live array, and a
+        // window that is gone makes the call return 0.
+        let length = unsafe { GetClassNameW(GetForegroundWindow(), class.as_mut_ptr(), size) };
+        match usize::try_from(length) {
+            Ok(length @ 1..) => {
+                let class = &class[..length.min(class.len())];
+                super::is_terminal(&String::from_utf16_lossy(class))
+            }
+            _ => true,
+        }
+    }
+
+    pub(super) fn insert(text: &str, press_enter: bool) -> Outcome {
+        // Held keys first: the app in front from here on gets all of it.
+        wait_for_release();
+        let window = in_front();
+        let text = super::text_for(text, may_be_terminal());
+        if text.is_empty() && !press_enter {
+            return super::nothing_left();
+        }
+        if !text.is_empty() {
+            let outcome = paste(text);
+            if !press_enter || outcome != Outcome::Pasted {
+                return outcome;
+            }
+            std::thread::sleep(super::ENTER_AFTER);
+        }
+        wait_for_release();
+        let enter = if in_front() == window {
+            super::enter_keys(is_down).and_then(send)
+        } else {
+            // An Enter in another window could confirm anything.
+            Err("another window came to the front".to_owned())
+        };
+        match enter {
+            Err(error) if text.is_empty() => Outcome::Failed(error),
+            // The text is in: only its Enter is left to the user.
+            _ => Outcome::Pasted,
+        }
+    }
+
+    fn paste(text: &str) -> Outcome {
+        // Before the clipboard is touched: a copy made meanwhile is the
+        // user's, and must neither be lost nor pasted.
+        wait_for_release();
         let mut pastes = lock_pastes();
         let mut clipboard = match Clipboard::new() {
             Ok(clipboard) => clipboard,
@@ -281,7 +424,7 @@ mod platform {
         pastes.turn += 1;
         let turn = pastes.turn;
         pastes.pending = None;
-        if let Err(error) = send_paste() {
+        if let Err(error) = super::paste_keys(is_down).and_then(send) {
             // Leave the dictation on the clipboard so the user can paste it.
             return Outcome::ClipboardOnly(error);
         }
@@ -329,13 +472,25 @@ mod platform {
 
     const INSERT_TIMEOUT: Duration = Duration::from_secs(10);
 
-    pub(super) fn insert(text: &str) -> Outcome {
+    pub(super) fn insert(text: &str, press_enter: bool) -> Outcome {
+        // What is in front is not known here: it may be a terminal.
+        let text = super::text_for(text, true);
+        if text.is_empty() && !press_enter {
+            return super::nothing_left();
+        }
         let mut command = Command::new("osascript");
+        let mut line = |script: &str| {
+            command.arg("-e").arg(script);
+        };
+        if !text.is_empty() {
+            line("set the clipboard to (system attribute \"SONOLECT_INSERT_TEXT\")");
+            line("tell application \"System Events\" to keystroke \"v\" using command down");
+        }
+        if press_enter {
+            line("delay 0.12");
+            line("tell application \"System Events\" to key code 36");
+        }
         command
-            .arg("-e")
-            .arg("set the clipboard to (system attribute \"SONOLECT_INSERT_TEXT\")")
-            .arg("-e")
-            .arg("tell application \"System Events\" to keystroke \"v\" using command down")
             .env("SONOLECT_INSERT_TEXT", text)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -411,21 +566,40 @@ mod platform {
         std::env::var_os(variable).is_some_and(|value| !value.is_empty())
     }
 
-    pub(super) fn insert(text: &str) -> Outcome {
+    const WAYLAND_ENTER: &str = "wtype -k Return";
+    const X11_ENTER: &str = "xdotool key --clearmodifiers Return";
+
+    pub(super) fn insert(text: &str, press_enter: bool) -> Outcome {
+        // What is in front is not known here: it may be a terminal.
+        let text = super::text_for(text, true);
+        if text.is_empty() && !press_enter {
+            return super::nothing_left();
+        }
         let wayland = session("WAYLAND_DISPLAY");
         let x11 = session("DISPLAY");
-        let script = if wayland && command_exists("wl-copy") && command_exists("wtype") {
-            WAYLAND
+        let (script, enter) = if wayland && command_exists("wl-copy") && command_exists("wtype") {
+            (WAYLAND, WAYLAND_ENTER)
         } else if x11 && command_exists("xclip") && command_exists("xdotool") {
-            XCLIP
+            (XCLIP, X11_ENTER)
         } else if x11 && command_exists("xsel") && command_exists("xdotool") {
-            XSEL
+            (XSEL, X11_ENTER)
         } else {
             return Outcome::Failed(
                 "Install wl-copy+wtype or xclip/xsel+xdotool for direct Linux insertion".to_owned(),
             );
         };
-        run(paste(script, text))
+        if !text.is_empty() {
+            let outcome = run(paste(script, text));
+            if !press_enter || outcome != Outcome::Pasted {
+                return outcome;
+            }
+            std::thread::sleep(super::ENTER_AFTER);
+        }
+        match run(paste(enter, "")) {
+            Outcome::Failed(error) if text.is_empty() => Outcome::Failed(error),
+            // The text is in: only its Enter is left to the user.
+            _ => Outcome::Pasted,
+        }
     }
 
     /// The text travels in an environment variable, never in the script.
@@ -492,7 +666,7 @@ mod platform {
 mod platform {
     use super::Outcome;
 
-    pub(super) fn insert(_text: &str) -> Outcome {
+    pub(super) fn insert(_text: &str, _press_enter: bool) -> Outcome {
         Outcome::Failed("direct insertion is unsupported on this operating system".to_owned())
     }
 }
@@ -503,7 +677,7 @@ mod tests {
 
     #[test]
     fn reports_empty_native_insertion_as_clipboard_fallback() {
-        let result = insert_blocking("   ");
+        let result = insert_blocking("", false);
 
         assert!(!result.ok);
         assert_eq!(result.method, "clipboard-fallback");
@@ -565,6 +739,53 @@ mod tests {
                 (vk::UNASSIGNED, press),
                 (vk::UNASSIGNED, lift),
                 (vk::CONTROL, lift),
+            ]
+        );
+        for key in [vk::LEFT_WINDOWS, vk::RIGHT_WINDOWS, vk::RIGHT_ALT] {
+            assert!(keys(&[key]).is_err());
+        }
+    }
+
+    #[test]
+    fn a_line_break_at_the_end_runs_nothing_in_a_terminal() {
+        assert!(is_terminal("CASCADIA_HOSTING_WINDOW_CLASS"));
+        assert!(is_terminal("consolewindowclass"));
+        assert!(!is_terminal("Chrome_WidgetWin_1"));
+        assert!(!is_terminal(""));
+        assert_eq!(text_for("git status\r\n\n", true), "git status");
+        assert_eq!(text_for("one\ntwo\n", true), "one\ntwo");
+        assert_eq!(text_for("\n", true), "");
+        assert_eq!(text_for("Hello,\n", false), "Hello,\n");
+    }
+
+    #[test]
+    fn an_enter_is_a_plain_enter_whatever_is_held() {
+        let keys = |held: &[u16]| enter_keys(|key| held.contains(&key));
+        let (press, lift) = (true, false);
+        assert_eq!(keys(&[]).unwrap(), [(vk::ENTER, press), (vk::ENTER, lift)]);
+        assert_eq!(
+            keys(&[vk::LEFT_CONTROL, vk::LEFT_SHIFT]).unwrap(),
+            [
+                (vk::LEFT_SHIFT, lift),
+                (vk::LEFT_CONTROL, lift),
+                (vk::ENTER, press),
+                (vk::ENTER, lift),
+                (vk::LEFT_SHIFT, press),
+                (vk::LEFT_CONTROL, press),
+            ]
+        );
+        // Alt is never up without another key pressed since it went down.
+        assert_eq!(
+            keys(&[vk::LEFT_ALT]).unwrap(),
+            [
+                (vk::UNASSIGNED, press),
+                (vk::UNASSIGNED, lift),
+                (vk::LEFT_ALT, lift),
+                (vk::ENTER, press),
+                (vk::ENTER, lift),
+                (vk::LEFT_ALT, press),
+                (vk::UNASSIGNED, press),
+                (vk::UNASSIGNED, lift),
             ]
         );
         for key in [vk::LEFT_WINDOWS, vk::RIGHT_WINDOWS, vk::RIGHT_ALT] {

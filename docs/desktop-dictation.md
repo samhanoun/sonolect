@@ -1,0 +1,54 @@
+# Desktop dictation
+
+What happens between the words you say and the text in the app in front. All of
+it runs on the computer, without a language model.
+
+1. The speech engine writes the words (`src-tauri/src/streaming.rs`,
+   `local_engine.rs`).
+2. `composeDictation` (`src/wisprWorkflow.ts`, `src/dictationText.ts`) removes
+   fillers, carries out spoken commands, applies the dictionary, puts snippets
+   in and finishes the sentences.
+3. `insert_text_into_active_app` (`src-tauri/src/insertion.rs`) pastes the
+   text, and presses Enter when the dictation asked for it.
+
+## Spoken commands
+
+They count only between two pauses, which the engine writes as punctuation:
+"we need a new line of products" stays a sentence.
+
+| Say                           | Also in French                            | Does                      |
+| ----------------------------- | ----------------------------------------- | ------------------------- |
+| "new line", "next line"       | "nouvelle ligne", "à la ligne"            | Goes to the next line     |
+| "new paragraph"               | "nouveau paragraphe"                      | Leaves an empty line      |
+| "scratch that", "delete that" | "efface ça", "supprime ça"                | Removes the last sentence |
+| "press enter", "hit enter"    | "appuie sur entrée", "appuyez sur entrée" | At the very end: sends it |
+
+Spanish and German have the main ones too (`COMMAND_PHRASES`).
+
+"Press enter" is off until it is switched on in Snippets, because an Enter can
+send a message or run a command. It is pressed only if the window that got the text is still in front. In a
+terminal, a line break at the end is left out, because it could run the
+command: that is what "press enter" is for.
+
+## Dictionary
+
+An entry is a word alone, or a word and what is heard in its place.
+
+- The spellings are given to the speech engine as the text that came before
+  (`set_expected_words`), only for audio with a voice in it.
+- A word that still comes back split or with a letter wrong is corrected:
+  one letter from 8 letters up, two from 11 up. Shorter names must match.
+- Everyday words that are also names or abbreviations ("us", "will") are left
+  alone, unless the entry says what is heard.
+
+To compare with and without the dictionary:
+
+```sh
+SONOLECT_EXPECTED_WORDS="Sonolect,Proxmox" sonolect_desktop --transcribe-file audio.wav model.bin en
+```
+
+## Snippets
+
+A snippet is called by any words. Its text goes in to the letter: nothing that
+tidies a dictation changes it. A trigger that starts with a slash also answers
+to "slash …".

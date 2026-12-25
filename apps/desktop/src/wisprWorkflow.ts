@@ -1,5 +1,16 @@
+import {
+  HELD,
+  applyKnownWords,
+  applySpokenCommands,
+  holdSnippets,
+  releaseSnippets,
+  wholeWord,
+  type SpokenText,
+} from "./dictationText";
+
 export type DictionaryEntry = {
   id: string;
+  /** What is heard. The same as `replacement` for a word to know. */
   spoken: string;
   replacement: string;
 };
@@ -92,8 +103,9 @@ export function createId(prefix: string, seed = Date.now()): string {
 export function normalizeDictionaryEntry(
   entry: Partial<DictionaryEntry>,
 ): DictionaryEntry | null {
-  const spoken = entry.spoken?.trim();
-  const replacement = entry.replacement?.trim();
+  // One spelling alone is a word to listen for and to write that way.
+  const spoken = entry.spoken?.trim() || entry.replacement?.trim();
+  const replacement = entry.replacement?.trim() || spoken;
   if (!spoken || !replacement) return null;
   return {
     id: entry.id?.trim() || createId("dict"),
@@ -108,55 +120,99 @@ export function normalizeSnippet(snippet: Partial<Snippet>): Snippet | null {
   if (!trigger || !body) return null;
   return {
     id: snippet.id?.trim() || createId("snippet"),
-    trigger: trigger.startsWith("/") ? trigger : `/${trigger}`,
+    trigger,
     body,
   };
 }
 
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** A letter, mark, digit or underscore in any script: part of a word. */
-const WORD_CHARACTER = "[\\p{L}\\p{M}\\p{N}_]";
-
 /**
- * Replaces each entry where it stands as a whole word. Unlike `\b`, which
- * knows only ASCII letters, a word may start or end with an accented letter
- * ("café", "Éric") or a symbol ("C++"). The character before is matched
- * rather than looked behind, which older WebKit cannot do.
+ * Replaces each entry where it stands as a whole word. A word given alone is
+ * left to `applyKnownWords`, which knows it from an everyday one.
  */
 export function applyDictionary(
   text: string,
   entries: DictionaryEntry[],
 ): string {
   return entries.reduce((current, entry) => {
-    const pattern = new RegExp(
-      `(^|[^\\p{L}\\p{M}\\p{N}_])${escapeRegex(entry.spoken)}(?!${WORD_CHARACTER})`,
-      "giu",
-    );
+    if (entry.spoken === entry.replacement) return current;
     return current.replace(
-      pattern,
+      new RegExp(wholeWord(entry.spoken), "giu"),
       (_match, before: string) => `${before}${entry.replacement}`,
     );
   }, text);
 }
 
 export function expandSnippets(text: string, snippets: Snippet[]): string {
-  return snippets.reduce((current, snippet) => {
-    const pattern = new RegExp(
-      `(^|\\s)${escapeRegex(snippet.trigger)}(?=\\s|$)`,
-      "g",
-    );
-    return current.replace(
-      pattern,
-      (_match, prefix: string) => `${prefix}${snippet.body}`,
-    );
-  }, text);
+  const held = holdSnippets(text, snippets);
+  return releaseSnippets(held.text, held.bodies);
 }
 
+/** The marks that end a sentence, in Asian and Arabic scripts too. */
+const END_MARKS = ".!?…。！？｡؟۔।॥";
 /** A sentence that has its end: "Yes.", "Attends…", « Ça va ? ». */
-const ENDED = /[.!?…][\s\])}»"'’”“]*$/;
+const ENDED = new RegExp(`[${END_MARKS}][\\s\\])}»"'’”“」』）]*$`, "u");
+
+/** The full stop for a sentence that ends like this one. */
+function fullStop(sentence: string): string {
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u.test(sentence))
+    return "。";
+  if (/[\p{Script=Devanagari}]$/u.test(sentence)) return "।";
+  return /[\p{Script=Thai}]$/u.test(sentence) ? "" : ".";
+}
+
+/** Nothing but a snippet, with the mark the engine put after it. */
+const SNIPPET_MARKS = `[,、，${END_MARKS}]`;
+const ONLY_A_SNIPPET = new RegExp(`^${HELD.source}${SNIPPET_MARKS}*$`, "u");
+const AFTER_A_SNIPPET = new RegExp(`${SNIPPET_MARKS}+$`, "u");
+const ENDS_WITH_A_SNIPPET = new RegExp(`${HELD.source}$`, "u");
+
+/**
+ * The words that keep their small first letter at the start of a sentence:
+ * "iPhone", and a word the dictionary was given alone, such as "npm".
+ */
+function smallWords(dictionary: readonly DictionaryEntry[]): string[] {
+  return dictionary
+    .filter(
+      ({ spoken, replacement }) =>
+        /^\p{Ll}/u.test(replacement) &&
+        (/^\S*\p{Lu}/u.test(replacement) || spoken === replacement),
+    )
+    .map((entry) => entry.replacement);
+}
+
+/** Gives one sentence its capital and its end. */
+function finishedSentence(
+  sentence: string,
+  last: boolean,
+  small: readonly string[],
+): string {
+  if (ONLY_A_SNIPPET.test(sentence))
+    return sentence.replace(AFTER_A_SNIPPET, "");
+  const capitalized = small.some(
+    (word) =>
+      sentence.startsWith(word) &&
+      !/^[\p{L}\p{M}\p{N}]/u.test(sentence.slice(word.length)),
+  )
+    ? sentence
+    : sentence.charAt(0).toUpperCase() + sentence.slice(1);
+  if (ENDED.test(capitalized) || ENDS_WITH_A_SNIPPET.test(capitalized))
+    return capitalized;
+  // "Hello John," and "To do:" end a line as they are.
+  if (/[,;:、，；：،؛]$/.test(capitalized)) {
+    if (!last || /[:：]$/.test(capitalized)) return capitalized;
+    const said = capitalized.slice(0, -1);
+    return said + fullStop(said);
+  }
+  return capitalized + fullStop(capitalized);
+}
+
+export type PolishOptions = {
+  dictionary?: DictionaryEntry[];
+  snippets?: Snippet[];
+  language?: string | undefined;
+  /** Whether "press enter" at the end asks for the key. */
+  spokenEnter?: boolean;
+};
 
 /**
  * Tidies spoken text without changing its words. `language` is the one it was
@@ -164,13 +220,36 @@ const ENDED = /[.!?…][\s\])}»"'’”“]*$/;
  */
 export function polishDictation(
   raw: string,
-  options: {
-    dictionary?: DictionaryEntry[];
-    snippets?: Snippet[];
-    language?: string | undefined;
-  } = {},
+  options: PolishOptions = {},
 ): string {
-  const cleaned = withoutFillers(raw, options.language)
+  return tidy(withoutFillers(raw, options.language), options);
+}
+
+/**
+ * The text of a dictation, ready to be pasted: tidied, and with the commands
+ * said in it carried out.
+ */
+export function composeDictation(
+  raw: string,
+  options: PolishOptions = {},
+): SpokenText {
+  const { text, pressEnter } = applySpokenCommands(
+    withoutFillers(raw, options.language),
+    options,
+  );
+  // A line break asked for first or last goes in the app too: the dictation
+  // may go on where another one stopped.
+  const [, start = "", said = "", end = ""] =
+    /^((?:[ \t]*\n)*)([^]*?)((?:\n[ \t]*)*)$/.exec(text) ?? [];
+  const breaks = (space: string) => space.replace(/[ \t]+/g, "");
+  return {
+    text: breaks(start) + tidy(said, options) + breaks(end),
+    pressEnter,
+  };
+}
+
+function tidy(text: string, options: PolishOptions): string {
+  const cleaned = text
     .replace(/[\t ]+/g, " ")
     // French puts a space before ? ! : and ;. A name such as ".env" keeps
     // the one before its dot.
@@ -178,25 +257,28 @@ export function polishDictation(
     .trim();
   if (!cleaned) return "";
 
-  const withDictionary = applyDictionary(cleaned, options.dictionary ?? []);
-  const withSnippets = expandSnippets(withDictionary, options.snippets ?? []);
-  return withSnippets
-    .split(/(\n+)/)
-    .map((paragraph) => {
+  const dictionary = options.dictionary ?? [];
+  const small = smallWords(dictionary);
+  const { text: held, bodies } = holdSnippets(cleaned, options.snippets ?? []);
+  const paragraphs = applyKnownWords(
+    applyDictionary(held, dictionary),
+    dictionary,
+  ).split(/(\n+)/);
+  const polished = paragraphs
+    .map((paragraph, index) => {
       if (/^\n+$/.test(paragraph)) return paragraph;
       const sentences = paragraph
         // Not before a closing quote, which French sets apart with a space.
         .split(/(?<=[.!?])\s+(?![\])}»”])/)
         .map((sentence) => sentence.trim())
         .filter(Boolean)
-        .map((sentence) => {
-          const capitalized =
-            sentence.charAt(0).toUpperCase() + sentence.slice(1);
-          return ENDED.test(capitalized) ? capitalized : `${capitalized}.`;
-        });
+        .map((sentence) =>
+          finishedSentence(sentence, index === paragraphs.length - 1, small),
+        );
       return sentences.join(" ");
     })
     .join("");
+  return releaseSnippets(polished, bodies);
 }
 
 export function buildInsertionPlan(

@@ -32,11 +32,11 @@ import {
   StudioOverview,
   StudioTranscribe,
   StudioLibrary,
-  StudioVocabulary,
   StudioSettings,
   useSavedCaptures,
 } from "./StudioWorkbench";
 import { StudioSpeech } from "./StudioSpeech";
+import { StudioVocabulary } from "./StudioVocabulary";
 import "../studio.css";
 import "../studio-night.css";
 
