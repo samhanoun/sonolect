@@ -813,6 +813,8 @@ fn transcriber(
         )?));
     }
     let model_path = super::local_engine::resolve_model(app, model_path)?;
+    // Loaded while the user speaks, should it not be yet.
+    super::local_engine::warm(model_path.clone());
     let mut detected_language: Option<String> = None;
     Ok(Box::new(move |samples: &[i16]| {
         let audio: Vec<f32> = samples.iter().map(|s| f32::from(*s) / 32768.0).collect();

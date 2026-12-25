@@ -529,6 +529,8 @@ export async function installMockTauri(
               }
               case "provider_key_status":
                 return false;
+              case "warm_local_model":
+                return null;
               case "local_model_status":
                 return { ready: true, path: "ggml-base-q8_0.bin" };
               case "list_local_models":

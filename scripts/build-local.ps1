@@ -14,6 +14,7 @@ try {
     if ($Release) { $cargoArguments += '--release'; $profile = 'release' }
     & cargo @cargoArguments
     if ($LASTEXITCODE -ne 0) { throw 'Native build failed.' }
+    & (Join-Path $PSScriptRoot 'check-speech-engine.ps1') -Profile $profile
     $destination = Join-Path $projectRoot 'build/Sonolect Local'
     New-Item -ItemType Directory -Force -Path $destination | Out-Null
     Copy-Item -LiteralPath (Join-Path $projectRoot "apps/desktop/src-tauri/target/$profile/sonolect_desktop.exe") -Destination (Join-Path $destination 'Sonolect.exe')

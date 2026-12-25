@@ -13,6 +13,7 @@ import { useSyncLifecycle } from "./sync/useSync";
 import "./tailwind.css";
 import StudioShell from "./components/StudioShell";
 import { useDesktopStore } from "./store/appStore";
+import { nativeProviderCall, useProviderStore } from "./providerSettings";
 /* ── App Shell ───────────────────────────────────────────────── */
 
 const TRAY_TOGGLE_DICTATION_EVENT = "sonolect://tray/toggle-dictation";
@@ -54,6 +55,19 @@ function App() {
   useEffect(() => {
     void loadTranscriptHistory();
   }, [loadTranscriptHistory]);
+
+  // The speech model is loaded before the first dictation needs it, and again
+  // when another one is chosen.
+  const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
+  const transcribesLocally = useProviderStore(
+    (state) => state.preferences.stt.provider === "local",
+  );
+  useEffect(() => {
+    if (!isTauriRuntime() || !transcribesLocally) return;
+    void nativeProviderCall("warm_local_model", {
+      modelPath: modelPath || null,
+    }).catch(() => undefined);
+  }, [modelPath, transcribesLocally]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
