@@ -752,7 +752,11 @@ export function StudioTranscribe({
             <button
               className="studio-button"
               onClick={() => state.toggleRecording()}
-              disabled={busy || state.recordingState === "uploading"}
+              disabled={
+                busy ||
+                state.recordingState === "uploading" ||
+                state.recordingState === "requesting-permission"
+              }
             >
               <Mic size={17} />
               {state.recordingState === "recording"

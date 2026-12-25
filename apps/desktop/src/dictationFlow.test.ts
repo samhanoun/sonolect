@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { DictationSource } from "./dictationBubble";
+import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
 
 /**
@@ -14,7 +15,8 @@ let nextId = 1;
 const callbacks = new Map<number, (value: unknown) => void>();
 let partialHandler = 0;
 let captures = 0;
-let failFinish = false;
+/** The commands that fail. */
+const failing = new Set<string>();
 
 const tauri = {
   transformCallback(callback: (value: unknown) => void) {
@@ -31,10 +33,10 @@ const tauri = {
     if (command !== "capture_append") commands.push(command);
     if (held.has(command))
       await new Promise<void>((resolve) => held.get(command)!.push(resolve));
+    if (failing.has(command)) throw new Error("The recorder failed.");
     if (command === "capture_begin") return `capture-${++captures}`;
     if (command === "capture_append") return 1000;
     if (command === "capture_finish") {
-      if (failFinish) throw new Error("The engine failed.");
       return { text: "Hello there.", segments: [], captureId: args.id };
     }
     if (command === "insert_text_into_active_app")
@@ -65,6 +67,7 @@ class FakeAudioContext {
     this.state = "closed";
   }
 }
+let speak: () => void = () => undefined;
 class FakeWorkletNode {
   port = {
     onmessage: null as ((event: { data: unknown }) => void) | null,
@@ -73,10 +76,9 @@ class FakeWorkletNode {
     },
   };
   constructor() {
-    setTimeout(
-      () => this.port.onmessage?.({ data: new Float32Array(1024).fill(0.1) }),
-      0,
-    );
+    speak = () =>
+      this.port.onmessage?.({ data: new Float32Array(1024).fill(0.1) });
+    setTimeout(speak, 0);
   }
   connect() {}
   disconnect() {}
@@ -110,6 +112,15 @@ describe("a dictation from the key press to the paste", () => {
     globals.AudioWorkletNode = FakeWorkletNode;
     globals.MediaRecorder = class {
       static isTypeSupported = () => true;
+      state = "inactive";
+      onstop: () => void = () => undefined;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        setTimeout(() => this.onstop(), 0);
+      }
     };
     Object.defineProperty(globalThis.navigator, "mediaDevices", {
       configurable: true,
@@ -140,7 +151,7 @@ describe("a dictation from the key press to the paste", () => {
   beforeEach(() => {
     commands.length = 0;
     held.clear();
-    failFinish = false;
+    failing.clear();
     openMicrophones = 0;
     useDesktopStore.setState({
       recordingState: "idle",
@@ -177,10 +188,43 @@ describe("a dictation from the key press to the paste", () => {
     start();
     await waitFor("the recorder", () => count("capture_begin") === 1);
     state().stopVoiceCapture();
+    // However long the recorder then takes to start.
+    await pause(320);
     release("capture_begin");
     await waitFor("the end", () => state().recordingState === "idle");
     assert.equal(count("capture_cancel"), 1);
     assert.equal(count("capture_finish"), 0);
+    assert.equal(openMicrophones, 0);
+  });
+
+  it("goes on when the key is pressed again before it had stopped", async () => {
+    for (const press of [
+      () => startPushToTalk("hotkey"),
+      () => state().toggleRecording("hotkey"),
+    ]) {
+      commands.length = 0;
+      hold("capture_begin");
+      start();
+      await waitFor("the recorder", () => count("capture_begin") === 1);
+      state().stopVoiceCapture();
+      press();
+      release("capture_begin");
+      await recording();
+      assert.equal(count("capture_begin"), 1);
+      assert.equal(openMicrophones, 1);
+      state().cancelVoiceCapture();
+    }
+  });
+
+  it("says what is wrong when the recorder cannot start for a phrase", async () => {
+    hold("capture_begin");
+    failing.add("capture_begin");
+    start();
+    await waitFor("the recorder", () => count("capture_begin") === 1);
+    await pause(320);
+    state().stopVoiceCapture();
+    release("capture_begin");
+    await waitFor("the reason", () => Boolean(state().voiceError));
     assert.equal(openMicrophones, 0);
   });
 
@@ -223,6 +267,105 @@ describe("a dictation from the key press to the paste", () => {
     state().cancelVoiceCapture();
   });
 
+  it("starts the next dictation after the paste, not during it", async () => {
+    start();
+    await recording();
+    hold("capture_finish");
+    hold("insert_text_into_active_app");
+    state().stopVoiceCapture();
+    state().toggleRecording("hotkey");
+    release("capture_finish");
+    await waitFor(
+      "the paste to begin",
+      () => count("insert_text_into_active_app") === 1,
+    );
+    await pause();
+    assert.equal(count("capture_begin"), 1);
+    release("insert_text_into_active_app");
+    await recording();
+    assert.equal(count("capture_begin"), 2);
+    state().cancelVoiceCapture();
+  });
+
+  it("takes a waiting dictation back while the last one is being pasted", async () => {
+    for (const takeBack of [
+      () => state().toggleRecording("hotkey"),
+      // The shortcut pressed while Sonolect itself is in front.
+      () => state().toggleRecording("app"),
+      () => state().cancelVoiceCapture(),
+    ]) {
+      commands.length = 0;
+      start();
+      await recording();
+      hold("insert_text_into_active_app");
+      hold("capture_finish");
+      state().stopVoiceCapture();
+      state().toggleRecording("hotkey");
+      release("capture_finish");
+      await waitFor(
+        "the paste to begin",
+        () => count("insert_text_into_active_app") === 1,
+      );
+      takeBack();
+      assert.equal(state().queuedCapture, undefined);
+      release("insert_text_into_active_app");
+      await pause(20);
+      assert.equal(count("capture_begin"), 1);
+      state().resetVoiceCapture();
+    }
+  });
+
+  it("starts the next push-to-talk only if the key is still held", async () => {
+    for (const held of [true, false]) {
+      commands.length = 0;
+      startPushToTalk("hotkey");
+      await recording();
+      hold("capture_finish");
+      stopPushToTalk();
+      startPushToTalk("hotkey");
+      assert.equal(state().queuedCapture, "hotkey");
+      if (!held) stopPushToTalk();
+      release("capture_finish");
+      await waitFor(
+        "the paste",
+        () => count("insert_text_into_active_app") === 1,
+      );
+      await pause(30);
+      assert.equal(count("capture_begin"), held ? 2 : 1);
+      if (held) state().cancelVoiceCapture();
+      else state().resetVoiceCapture();
+    }
+  });
+
+  it("waits behind no Studio recording, and no recorder that stopped by itself", async () => {
+    start("app");
+    await recording();
+    hold("capture_finish");
+    state().stopVoiceCapture();
+    state().toggleRecording("hotkey");
+    assert.equal(state().queuedCapture, undefined);
+    release("capture_finish");
+    await waitFor("the note", () => state().recordingState === "completed");
+    state().resetVoiceCapture();
+
+    hold("capture_finish");
+    start();
+    await recording();
+    failing.add("capture_append");
+    // Sent half a second at a time.
+    for (let block = 0; block < 10; block += 1) speak();
+    await waitFor(
+      "the recorder to stop by itself",
+      () => state().recordingState === "uploading",
+    );
+    // Meant to stop it, a moment too late.
+    state().toggleRecording("hotkey");
+    assert.equal(state().queuedCapture, undefined);
+    release("capture_finish");
+    await pasted();
+    assert.ok(state().voiceError, "and the reason is still there");
+  });
+
   it("takes a waiting dictation back when it is asked for again, or cancelled", async () => {
     start();
     await recording();
@@ -244,7 +387,7 @@ describe("a dictation from the key press to the paste", () => {
     start();
     await recording();
     hold("capture_finish");
-    failFinish = true;
+    failing.add("capture_finish");
     state().stopVoiceCapture();
     state().toggleRecording("hotkey");
     release("capture_finish");

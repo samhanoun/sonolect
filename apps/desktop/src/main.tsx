@@ -12,6 +12,7 @@ import { useDictationBubbleBridge } from "./bubbleBridge";
 import { useSyncLifecycle } from "./sync/useSync";
 import "./tailwind.css";
 import StudioShell from "./components/StudioShell";
+import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
 /* ── App Shell ───────────────────────────────────────────────── */
@@ -153,33 +154,13 @@ function App() {
     if (shortcutsSuspended) return;
     let cancelled = false;
     let unregister: (() => Promise<void>) | undefined;
-    const startPushToTalk = () => {
-      const { recordingState: rs } = useDesktopStore.getState();
-      if (rs === "idle" || rs === "completed" || rs === "error") {
-        if (rs === "completed" || rs === "error") {
-          useDesktopStore.getState().resetVoiceCapture();
-        }
-        void useDesktopStore.getState().startVoiceCapture(hotkeySource());
-      } else if (rs === "uploading") {
-        // The last phrase is still being transcribed: this one starts right
-        // after it, if the key is still held by then.
-        useDesktopStore.getState().queueCapture(hotkeySource());
-      }
-    };
-    const stopPushToTalk = () => {
-      const { recordingState: rs } = useDesktopStore.getState();
-      useDesktopStore.getState().queueCapture(undefined);
-      if (rs === "recording" || rs === "requesting-permission") {
-        useDesktopStore.getState().stopVoiceCapture();
-      }
-    };
 
     void registerNativeDictationShortcuts({
       toggleShortcut: shortcuts.toggle,
       pushToTalkShortcut: shortcuts.pushToTalk,
       onToggle: () =>
         useDesktopStore.getState().toggleRecording(hotkeySource()),
-      onPushToTalkStart: startPushToTalk,
+      onPushToTalkStart: () => startPushToTalk(hotkeySource()),
       onPushToTalkStop: stopPushToTalk,
     }).then((registration) => {
       if (cancelled) {
