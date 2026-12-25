@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -49,7 +57,7 @@ export function useCapturePlayer(): CapturePlayer {
 
   useEffect(() => () => playback.current?.close(), []);
 
-  const player = () => {
+  const player = useCallback(() => {
     if (playback.current) return playback.current;
     const created = new Audio();
     const position = () => Math.round(created.currentTime * 1000);
@@ -77,30 +85,38 @@ export function useCapturePlayer(): CapturePlayer {
       revokeUrl: (url) => URL.revokeObjectURL(url),
     });
     return playback.current;
-  };
+  }, []);
 
-  const play = async (captureId: string, fromMs = 0) => {
-    try {
-      // A newer click, or leaving the page, wins over this one, which then
-      // ends without an error.
-      await player().play(captureId, fromMs, () =>
-        setStatus({ captureId, playing: true, positionMs: fromMs, error: "" }),
-      );
-    } catch (error) {
-      setStatus((previous) => ({
-        ...previous,
-        playing: false,
-        error: error instanceof Error ? error.message : String(error),
-      }));
-    }
-  };
+  const play = useCallback(
+    async (captureId: string, fromMs = 0) => {
+      try {
+        // A newer click, or leaving the page, wins over this one, which then
+        // ends without an error.
+        await player().play(captureId, fromMs, () =>
+          setStatus({
+            captureId,
+            playing: true,
+            positionMs: fromMs,
+            error: "",
+          }),
+        );
+      } catch (error) {
+        setStatus((previous) => ({
+          ...previous,
+          playing: false,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      }
+    },
+    [player],
+  );
 
-  const pause = () => {
+  const pause = useCallback(() => {
     playback.current?.pause();
     // Shown at once: while the audio is still being read nothing plays yet,
     // so the element may not report the pause.
     setStatus((current) => ({ ...current, playing: false }));
-  };
+  }, []);
 
   return { ...status, play, pause };
 }
@@ -188,6 +204,148 @@ function SpeakerLegend({
     </ul>
   );
 }
+
+/**
+ * One segment. Memoised, so that a key press or a tick of the player redraws
+ * the rows it changes and not the whole transcript: every prop is a plain
+ * value, or stays the same object from one render to the next.
+ */
+const SegmentRow = memo(function SegmentRow({
+  segment,
+  number,
+  last,
+  color,
+  selected,
+  active,
+  playing,
+  playable,
+  speakerListId,
+  caret,
+  play,
+  pause,
+}: {
+  segment: TranscriptSegment;
+  number: number;
+  last: boolean;
+  color: number | undefined;
+  selected: boolean;
+  active: boolean;
+  playing: boolean;
+  playable: boolean;
+  speakerListId: string;
+  caret: RefObject<{ id: string; index: number } | null>;
+  play: CapturePlayer["play"];
+  pause: CapturePlayer["pause"];
+}) {
+  // Only the actions, which never change: no render for unrelated state.
+  const actions = useDesktopStore.getState();
+  const t = useT();
+  const time = `${segment.approx ? "~" : ""}${formatTimestamp(segment.startMs)}`;
+  const captureId = segment.captureId;
+  return (
+    <li
+      className={[
+        "studio-segment",
+        selected ? "selected" : "",
+        active ? "active" : "",
+        color === undefined ? "" : `speaker-${color}`,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <input
+        type="checkbox"
+        aria-label={t("studio.segments.select", { number })}
+        checked={selected}
+        onChange={() => actions.toggleSegmentSelection(segment.id)}
+      />
+      <div className="studio-segment-meta">
+        {playable && captureId ? (
+          <button
+            className="studio-segment-time"
+            title={segment.approx ? t("studio.segments.approx") : undefined}
+            aria-label={
+              playing
+                ? t("studio.segments.pauseAt", { time })
+                : t("studio.segments.playFrom", { time })
+            }
+            onClick={() =>
+              playing ? pause() : void play(captureId, segment.startMs)
+            }
+          >
+            {playing ? <Pause size={12} /> : <Play size={12} />}
+            {time}
+          </button>
+        ) : (
+          <span
+            className="studio-segment-time"
+            title={
+              captureId && segment.approx
+                ? t("studio.segments.approx")
+                : undefined
+            }
+          >
+            {captureId ? time : `#${number}`}
+          </span>
+        )}
+        <SpeakerField
+          value={segment.speaker ?? ""}
+          label={t("studio.segments.speakerOf", { number })}
+          placeholder={t("studio.segments.speakerPlaceholder")}
+          listId={speakerListId}
+          onCommit={(speaker) =>
+            actions.updateSegmentSpeaker(segment.id, speaker)
+          }
+        />
+      </div>
+      <textarea
+        data-transcript-editor
+        className="studio-segment-text"
+        aria-label={t("studio.segments.textOf", { number })}
+        rows={Math.max(1, Math.ceil(segment.text.length / 70))}
+        value={segment.text}
+        onChange={(event) =>
+          actions.updateSegmentText(segment.id, event.target.value)
+        }
+        onSelect={(event) => {
+          caret.current = {
+            id: segment.id,
+            index: event.currentTarget.selectionStart,
+          };
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
+            return;
+          event.preventDefault();
+          const at = event.currentTarget.selectionStart;
+          // Nothing to split with the cursor at either end.
+          if (segment.text.slice(0, at).trim() && segment.text.slice(at).trim())
+            actions.splitSegment(segment.id, at);
+        }}
+      />
+      <div className="studio-segment-move">
+        <button
+          className="studio-icon-button"
+          aria-label={t("studio.segments.moveUp", { number })}
+          title={t("studio.segments.moveUp", { number })}
+          disabled={number === 1}
+          onClick={() => actions.moveSegment(segment.id, "up")}
+        >
+          <ArrowUp size={13} />
+        </button>
+        <button
+          className="studio-icon-button"
+          aria-label={t("studio.segments.moveDown", { number })}
+          title={t("studio.segments.moveDown", { number })}
+          disabled={last}
+          onClick={() => actions.moveSegment(segment.id, "down")}
+        >
+          <ArrowDown size={13} />
+        </button>
+      </div>
+    </li>
+  );
+});
 
 /** The transcript as timed segments: edit, merge, split, reorder, label, play. */
 export function SegmentEditor({ player }: { player: CapturePlayer }) {
@@ -310,127 +468,26 @@ export function SegmentEditor({ player }: { player: CapturePlayer }) {
         aria-label={t("studio.segments.listLabel")}
       >
         {segments.map((segment, index) => {
-          const number = index + 1;
           const speaker = segment.speaker?.trim();
-          const color = speaker ? colors.get(speaker) : undefined;
-          const isSelected = chosen.has(segment.id);
-          const time = `${segment.approx ? "~" : ""}${formatTimestamp(segment.startMs)}`;
           const isActive = segment.id === activeId;
-          const isPlaying = isActive && player.playing;
-          const captureId = segment.captureId;
           return (
-            <li
+            <SegmentRow
               key={segment.id}
-              className={[
-                "studio-segment",
-                isSelected ? "selected" : "",
-                isActive ? "active" : "",
-                color === undefined ? "" : `speaker-${color}`,
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              <input
-                type="checkbox"
-                aria-label={t("studio.segments.select", { number })}
-                checked={isSelected}
-                onChange={() => actions.toggleSegmentSelection(segment.id)}
-              />
-              <div className="studio-segment-meta">
-                {canPlay && hasPlayableAudio(captureId, audioless) ? (
-                  <button
-                    className="studio-segment-time"
-                    title={
-                      segment.approx ? t("studio.segments.approx") : undefined
-                    }
-                    aria-label={
-                      isPlaying
-                        ? t("studio.segments.pauseAt", { time })
-                        : t("studio.segments.playFrom", { time })
-                    }
-                    onClick={() =>
-                      isPlaying
-                        ? player.pause()
-                        : void player.play(captureId, segment.startMs)
-                    }
-                  >
-                    {isPlaying ? <Pause size={12} /> : <Play size={12} />}
-                    {time}
-                  </button>
-                ) : (
-                  <span
-                    className="studio-segment-time"
-                    title={
-                      captureId && segment.approx
-                        ? t("studio.segments.approx")
-                        : undefined
-                    }
-                  >
-                    {captureId ? time : `#${number}`}
-                  </span>
-                )}
-                <SpeakerField
-                  value={segment.speaker ?? ""}
-                  label={t("studio.segments.speakerOf", { number })}
-                  placeholder={t("studio.segments.speakerPlaceholder")}
-                  listId={speakerListId}
-                  onCommit={(speaker) =>
-                    actions.updateSegmentSpeaker(segment.id, speaker)
-                  }
-                />
-              </div>
-              <textarea
-                data-transcript-editor
-                className="studio-segment-text"
-                aria-label={t("studio.segments.textOf", { number })}
-                rows={Math.max(1, Math.ceil(segment.text.length / 70))}
-                value={segment.text}
-                onChange={(event) =>
-                  actions.updateSegmentText(segment.id, event.target.value)
-                }
-                onSelect={(event) => {
-                  caret.current = {
-                    id: segment.id,
-                    index: event.currentTarget.selectionStart,
-                  };
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    event.key !== "Enter" ||
-                    !(event.ctrlKey || event.metaKey)
-                  )
-                    return;
-                  event.preventDefault();
-                  const at = event.currentTarget.selectionStart;
-                  // Nothing to split with the cursor at either end.
-                  if (
-                    segment.text.slice(0, at).trim() &&
-                    segment.text.slice(at).trim()
-                  )
-                    actions.splitSegment(segment.id, at);
-                }}
-              />
-              <div className="studio-segment-move">
-                <button
-                  className="studio-icon-button"
-                  aria-label={t("studio.segments.moveUp", { number })}
-                  title={t("studio.segments.moveUp", { number })}
-                  disabled={index === 0}
-                  onClick={() => actions.moveSegment(segment.id, "up")}
-                >
-                  <ArrowUp size={13} />
-                </button>
-                <button
-                  className="studio-icon-button"
-                  aria-label={t("studio.segments.moveDown", { number })}
-                  title={t("studio.segments.moveDown", { number })}
-                  disabled={index === segments.length - 1}
-                  onClick={() => actions.moveSegment(segment.id, "down")}
-                >
-                  <ArrowDown size={13} />
-                </button>
-              </div>
-            </li>
+              segment={segment}
+              number={index + 1}
+              last={index === segments.length - 1}
+              color={speaker ? colors.get(speaker) : undefined}
+              selected={chosen.has(segment.id)}
+              active={isActive}
+              playing={isActive && player.playing}
+              playable={
+                canPlay && hasPlayableAudio(segment.captureId, audioless)
+              }
+              speakerListId={speakerListId}
+              caret={caret}
+              play={player.play}
+              pause={player.pause}
+            />
           );
         })}
       </ol>

@@ -46,7 +46,10 @@ export function createTranscriptUndoStack(
     push(snapshot) {
       const next = cloneSnapshot(snapshot);
       // The same text is no new step, but it may come with a newer version.
-      if (snapshotKey(next) === snapshotKey(present)) {
+      if (
+        next.transcript === present.transcript &&
+        snapshotKey(next) === snapshotKey(present)
+      ) {
         present = next;
         return;
       }
@@ -115,10 +118,9 @@ function cloneSnapshot(
   };
 }
 
-/** What makes a step: the text and the selection, not the version. */
+/** What makes a step besides the text: not the version. */
 function snapshotKey(snapshot: TranscriptUndoSnapshot) {
   return JSON.stringify([
-    snapshot.transcript,
     snapshot.transcriptSegments,
     snapshot.selectedSegmentIds,
   ]);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Check,
@@ -255,53 +255,69 @@ export function useSavedCaptures() {
   const synced = useSyncedNotes((state) => state.version);
   const [captures, setCaptures] = useState<SavedCapture[]>([]);
   const [error, setError] = useState("");
-  const refresh = async () => {
-    if (!isTauriRuntime()) return;
+  // The newest load wins: an older one that ends later is out of date.
+  const load = useRef(0);
+  const show = useCallback(async (list: () => Promise<SavedCapture[]>) => {
+    const mine = ++load.current;
     try {
-      setCaptures(await listSavedCaptures());
+      const captures = await list();
+      if (mine !== load.current) return;
+      setCaptures(captures);
       setError("");
     } catch (error) {
+      if (mine !== load.current) return;
       setError(error instanceof Error ? error.message : String(error));
     }
-  };
+  }, []);
+  const refresh = useCallback(async () => {
+    if (isTauriRuntime()) await show(listSavedCaptures);
+  }, [show]);
+  useEffect(
+    () => () => {
+      load.current += 1;
+    },
+    [],
+  );
+  // Starting to record adds nothing to the library: reading it all then would
+  // only compete with the recording.
+  const seen = useRef(synced);
+  const settled =
+    recordingState === "requesting-permission" || recordingState === "recording"
+      ? "capturing"
+      : recordingState;
   useEffect(() => {
-    let cancelled = false;
-    if (isTauriRuntime()) {
+    const unchanged = settled === "capturing" && seen.current === synced;
+    seen.current = synced;
+    if (isTauriRuntime() && !unchanged) {
       // With compressed storage, a recording that just finished is turned
       // into Opus in the background; the list does not wait for it.
       // A recording in progress is skipped by the recorder itself.
-      if (["idle", "completed", "error"].includes(recordingState))
+      if (settled !== "uploading" && settled !== "capturing")
         void applyCaptureFormat(nativeProviderCall).catch(() => undefined);
       // Enforce the retention setting whenever the list is refreshed.
-      void applyCaptureRetention(nativeProviderCall)
-        .catch(() => 0)
-        .then(listSavedCaptures)
-        .then((result) => {
-          if (!cancelled) {
-            setCaptures(result);
-            setError("");
-          }
-        })
-        .catch((error) => {
-          if (!cancelled)
-            setError(error instanceof Error ? error.message : String(error));
-        });
+      void show(() =>
+        applyCaptureRetention(nativeProviderCall)
+          .catch(() => 0)
+          .then(listSavedCaptures),
+      );
     }
-    return () => {
-      cancelled = true;
-    };
-  }, [recordingState, synced]);
+  }, [settled, synced, show]);
   return { captures, error, refresh };
 }
 export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
-  const { setActiveView, recordingState, toggleRecording, shortcuts } =
-    useDesktopStore();
+  const recordingState = useDesktopStore((state) => state.recordingState);
+  const shortcuts = useDesktopStore((state) => state.shortcuts);
+  const { setActiveView, toggleRecording } = useDesktopStore.getState();
   const t = useT();
-  const words = captures.reduce(
-    (count, item) =>
-      count +
-      (item.transcript?.trim().split(/\s+/).filter(Boolean).length ?? 0),
-    0,
+  const words = useMemo(
+    () =>
+      captures.reduce(
+        (count, item) =>
+          count +
+          (item.transcript?.trim().split(/\s+/).filter(Boolean).length ?? 0),
+        0,
+      ),
+    [captures],
   );
   return (
     <div className="studio-page">

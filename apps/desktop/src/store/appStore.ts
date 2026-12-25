@@ -187,7 +187,6 @@ export type DesktopState = {
    * one recording at a time, so a new one waits until the file is done.
    */
   importingAudio: boolean;
-  polishedPreview: string;
   insertionStatus: string | undefined;
   dictionaryEntries: DictionaryEntry[];
   snippets: Snippet[];
@@ -513,10 +512,6 @@ export async function completeCapture(
       return {
         ...nextBaseState,
         ...withUndoSnapshot(state, next),
-        polishedPreview: polishDictation(next.transcript, {
-          dictionary: state.dictionaryEntries,
-          snippets: state.snippets,
-        }),
       };
     }
     const next = syncTranscriptText(
@@ -526,10 +521,6 @@ export async function completeCapture(
     return {
       ...nextBaseState,
       ...withUndoSnapshot(state, next),
-      polishedPreview: polishDictation(next.transcript, {
-        dictionary: state.dictionaryEntries,
-        snippets: state.snippets,
-      }),
     };
   });
   const { dictationSource } = useDesktopStore.getState();
@@ -788,13 +779,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   voiceError: undefined,
   liveTranscript: "",
   importingAudio: false,
-  polishedPreview: polishDictation(initialTranscriptSnapshot.transcript, {
-    dictionary: loadJsonArray<DictionaryEntry>(
-      SETTINGS_KEYS.dictionaryEntries,
-      normalizeDictionaryEntry,
-    ),
-    snippets: loadJsonArray<Snippet>(SETTINGS_KEYS.snippets, normalizeSnippet),
-  }),
   insertionStatus: undefined,
   dictionaryEntries: loadJsonArray<DictionaryEntry>(
     SETTINGS_KEYS.dictionaryEntries,
@@ -1387,10 +1371,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         activeSessionId: fallback.id,
         ...next,
         ...undoFlags(),
-        polishedPreview: polishDictation(next.transcript, {
-          dictionary: get().dictionaryEntries,
-          snippets: get().snippets,
-        }),
         draftRestored: false,
       });
     }
@@ -1411,10 +1391,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           activeSessionId: detail.id,
           ...next,
           ...undoFlags(),
-          polishedPreview: polishDictation(next.transcript, {
-            dictionary: state.dictionaryEntries,
-            snippets: state.snippets,
-          }),
           draftRestored: false,
           transcriptHistory: state.transcriptHistory.map((item) =>
             item.id === detail.id ? detail : item,
@@ -1440,10 +1416,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       activeSessionId: sessionId,
       ...next,
       ...undoFlags(),
-      polishedPreview: polishDictation(next.transcript, {
-        dictionary: get().dictionaryEntries,
-        snippets: get().snippets,
-      }),
       draftRestored: false,
     });
   },
@@ -1460,7 +1432,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       activeSessionId: null,
       ...next,
       ...undoFlags(),
-      polishedPreview: "",
       insertionStatus: undefined,
       draftRestored: false,
     });
@@ -1471,33 +1442,21 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         state,
         syncTranscriptText(value, state.transcriptSegments),
       ),
-      polishedPreview: polishDictation(value, {
-        dictionary: state.dictionaryEntries,
-        snippets: state.snippets,
-      }),
     })),
-  applyPolishedPreview: () => {
-    const { polishedPreview } = get();
-    if (!polishedPreview.trim()) return;
+  applyPolishedPreview: () =>
     set((state) => {
-      const next = syncTranscriptText(
-        polishedPreview,
-        state.transcriptSegments,
+      const polished = polishedForState(state);
+      if (!polished.trim()) return state;
+      return withUndoSnapshot(
+        state,
+        syncTranscriptText(polished, state.transcriptSegments),
       );
-      return {
-        ...withUndoSnapshot(state, next),
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
-      };
-    });
-  },
+    }),
   insertPolishedDictation: async () => {
-    const { polishedPreview, transcript, addToast } = get();
+    const { transcript, addToast } = get();
     const clipboardAvailable = Boolean(navigator.clipboard?.writeText);
     const plan = buildInsertionPlan(
-      polishedPreview || transcript,
+      polishedForState(get()) || transcript,
       clipboardAvailable,
       isTauriRuntime(),
     );
@@ -1542,10 +1501,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       saveJsonSetting(SETTINGS_KEYS.dictionaryEntries, dictionaryEntries);
       return {
         dictionaryEntries,
-        polishedPreview: polishDictation(state.transcript, {
-          dictionary: dictionaryEntries,
-          snippets: state.snippets,
-        }),
       };
     });
   },
@@ -1557,10 +1512,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       saveJsonSetting(SETTINGS_KEYS.dictionaryEntries, dictionaryEntries);
       return {
         dictionaryEntries,
-        polishedPreview: polishDictation(state.transcript, {
-          dictionary: dictionaryEntries,
-          snippets: state.snippets,
-        }),
       };
     }),
   addSnippet: (trigger, body) => {
@@ -1571,10 +1522,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       saveJsonSetting(SETTINGS_KEYS.snippets, snippets);
       return {
         snippets,
-        polishedPreview: polishDictation(state.transcript, {
-          dictionary: state.dictionaryEntries,
-          snippets,
-        }),
       };
     });
   },
@@ -1584,10 +1531,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       saveJsonSetting(SETTINGS_KEYS.snippets, snippets);
       return {
         snippets,
-        polishedPreview: polishDictation(state.transcript, {
-          dictionary: state.dictionaryEntries,
-          snippets,
-        }),
       };
     }),
   setOnboardingStep: (step, complete) =>
@@ -1607,10 +1550,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       ...undoFlags(),
       // Undo can go back past opening a recording, or another version of it.
       openedVersion: snapshot.openedVersion ?? null,
-      polishedPreview: polishedForState({
-        ...state,
-        transcript: snapshot.transcript,
-      }),
     }));
   },
   redoTranscriptEdit: () => {
@@ -1620,10 +1559,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       ...snapshot,
       ...undoFlags(),
       openedVersion: snapshot.openedVersion ?? null,
-      polishedPreview: polishedForState({
-        ...state,
-        transcript: snapshot.transcript,
-      }),
     }));
   },
   toggleSegmentSelection: (segmentId) =>
@@ -1640,13 +1575,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         ),
         state.selectedSegmentIds,
       );
-      return {
-        ...withUndoSnapshot(state, next),
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
-      };
+      return withUndoSnapshot(state, next);
     }),
   updateSegmentSpeaker: (segmentId, speaker) =>
     set((state) => {
@@ -1658,13 +1587,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         ),
         state.selectedSegmentIds,
       );
-      return {
-        ...withUndoSnapshot(state, next),
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
-      };
+      return withUndoSnapshot(state, next);
     }),
   mergeSelectedSegments: () => {
     const { transcriptSegments, selectedSegmentIds } = get();
@@ -1672,13 +1595,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (merged === transcriptSegments) return;
     set((state) => {
       const next = syncSegments(merged, []);
-      return {
-        ...withUndoSnapshot(state, next),
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
-      };
+      return withUndoSnapshot(state, next);
     });
   },
   splitSelectedSegment: () => {
@@ -1701,13 +1618,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (split === transcriptSegments) return;
     set((state) => {
       const next = syncSegments(split, []);
-      return {
-        ...withUndoSnapshot(state, next),
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
-      };
+      return withUndoSnapshot(state, next);
     });
   },
   moveSegment: (segmentId, direction) => {
@@ -1719,13 +1630,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (moved === get().transcriptSegments) return;
     set((state) => {
       const next = syncSegments(moved, state.selectedSegmentIds);
-      return {
-        ...withUndoSnapshot(state, next),
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
-      };
+      return withUndoSnapshot(state, next);
     });
   },
   setSpeakerForSelection: (speaker) =>
@@ -1829,10 +1734,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             : { id: capture.id, hlc: capture.hlc },
         ),
         activeSessionId: null,
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
       };
     }),
   addToast: (message) => {
@@ -1864,10 +1765,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       const next = syncTranscriptText(transformed, state.transcriptSegments);
       return {
         ...withUndoSnapshot(state, next),
-        polishedPreview: polishedForState({
-          ...state,
-          transcript: next.transcript,
-        }),
         transforming: false,
       };
     });

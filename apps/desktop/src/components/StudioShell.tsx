@@ -101,7 +101,9 @@ const navigationGroups: { id: NavigationGroup; label: LocaleKeys }[] = [
   { id: "personalize", label: "studio.group.personalize" },
 ];
 function QuickNavigation() {
-  const { commandOpen, setCommandOpen, setActiveView } = useDesktopStore();
+  const commandOpen = useDesktopStore((state) => state.commandOpen);
+  // Actions never change: no render for them.
+  const { setCommandOpen, setActiveView } = useDesktopStore.getState();
   const t = useT();
   const [query, setQuery] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -186,9 +188,6 @@ function RecordingDock() {
     recordingState,
     voiceError,
     liveTranscript,
-    toggleRecording,
-    cancelVoiceCapture,
-    resetVoiceCapture,
     captureSource,
     dictationSource,
   } = useDesktopStore(
@@ -196,13 +195,12 @@ function RecordingDock() {
       recordingState: state.recordingState,
       voiceError: state.voiceError,
       liveTranscript: state.liveTranscript,
-      toggleRecording: state.toggleRecording,
-      cancelVoiceCapture: state.cancelVoiceCapture,
-      resetVoiceCapture: state.resetVoiceCapture,
       captureSource: state.captureSource,
       dictationSource: state.dictationSource,
     })),
   );
+  const { toggleRecording, cancelVoiceCapture, resetVoiceCapture } =
+    useDesktopStore.getState();
   const t = useT();
   // Only a recording started here can take the computer's sound.
   const listening =
@@ -287,16 +285,19 @@ function StudioNotices() {
   );
 }
 export default function StudioShell() {
-  const {
-    activeView,
-    setActiveView,
-    privacyLevel,
-    setPrivacyLevel,
-    setCommandOpen,
-    toggleRecording,
-    recordingState,
-    shortcuts,
-  } = useDesktopStore();
+  // Not the whole store: this draws the open page again, and the transcript
+  // changes on every key press.
+  const { activeView, privacyLevel, recordingState, shortcuts } =
+    useDesktopStore(
+      useShallow((state) => ({
+        activeView: state.activeView,
+        privacyLevel: state.privacyLevel,
+        recordingState: state.recordingState,
+        shortcuts: state.shortcuts,
+      })),
+    );
+  const { setActiveView, setPrivacyLevel, setCommandOpen, toggleRecording } =
+    useDesktopStore.getState();
   const t = useT();
   const { captures, refresh, error } = useSavedCaptures();
   const refreshKeyStatus = useProviderStore((s) => s.refreshKeyStatus);
