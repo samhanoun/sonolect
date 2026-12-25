@@ -82,6 +82,88 @@ fn original_text(pending: Option<&Restore>, current: Option<String>) -> Option<S
     }
 }
 
+/// Windows virtual-key codes. Here, not in the Windows module, so that the
+/// choice of keys is tested on every system.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod vk {
+    pub const CONTROL: u16 = 0x11;
+    pub const V: u16 = 0x56;
+    pub const LEFT_WINDOWS: u16 = 0x5B;
+    pub const RIGHT_WINDOWS: u16 = 0x5C;
+    pub const LEFT_SHIFT: u16 = 0xA0;
+    pub const RIGHT_SHIFT: u16 = 0xA1;
+    pub const LEFT_CONTROL: u16 = 0xA2;
+    pub const RIGHT_CONTROL: u16 = 0xA3;
+    pub const LEFT_ALT: u16 = 0xA4;
+    pub const RIGHT_ALT: u16 = 0xA5;
+    /// Assigned to nothing: a press that only tells apps a key was pressed.
+    pub const UNASSIGNED: u16 = 0xE8;
+}
+
+/// The keys that turn Ctrl+V into another shortcut while they are held.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const IN_THE_WAY: [u16; 6] = [
+    vk::LEFT_SHIFT,
+    vk::RIGHT_SHIFT,
+    vk::LEFT_ALT,
+    vk::RIGHT_ALT,
+    vk::LEFT_WINDOWS,
+    vk::RIGHT_WINDOWS,
+];
+
+/// How often, and how many times, to look whether those keys are up: 200 ms
+/// in all.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const RELEASE_POLL: std::time::Duration = std::time::Duration::from_millis(10);
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const RELEASE_POLLS: usize = 20;
+
+/// Gives the user a moment to let go of the shortcut that ended the
+/// dictation: a short phrase is transcribed before they do.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn wait_for_release(mut held: impl FnMut() -> bool, mut pause: impl FnMut()) {
+    for _ in 0..RELEASE_POLLS {
+        if !held() {
+            return;
+        }
+        pause();
+    }
+}
+
+/// The keys to press (`true`) and to let go of (`false`), in one go, for a
+/// Ctrl+V while the user holds some keys: a push-to-talk shortcut held for the
+/// next phrase, say. Shift and Alt are lifted and put back. Left up, the rest
+/// of the held shortcut would be typed into the app, over and over.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn paste_keys(held: impl Fn(u16) -> bool) -> Result<Vec<(u16, bool)>, String> {
+    if held(vk::LEFT_WINDOWS) || held(vk::RIGHT_WINDOWS) || held(vk::RIGHT_ALT) {
+        // Lifting a Windows key could open the Start menu. On many keyboards
+        // the right Alt is AltGr, which comes with a Ctrl of its own.
+        return Err("Alt or the Windows key is held down".to_owned());
+    }
+    let control = held(vk::LEFT_CONTROL) || held(vk::RIGHT_CONTROL);
+    let lifted: Vec<u16> = [vk::LEFT_SHIFT, vk::RIGHT_SHIFT, vk::LEFT_ALT]
+        .into_iter()
+        .filter(|key| held(*key))
+        .collect();
+    let mut keys = Vec::new();
+    // Before Alt goes up: Alt alone would open the app's menu.
+    if !control {
+        keys.push((vk::CONTROL, true));
+    }
+    keys.extend(lifted.iter().map(|key| (*key, false)));
+    keys.extend([(vk::V, true), (vk::V, false)]);
+    keys.extend(lifted.iter().map(|key| (*key, true)));
+    if lifted.contains(&vk::LEFT_ALT) {
+        // The same, for when the user lets go of it.
+        keys.extend([(vk::UNASSIGNED, true), (vk::UNASSIGNED, false)]);
+    }
+    if !control {
+        keys.push((vk::CONTROL, false));
+    }
+    Ok(keys)
+}
+
 fn insert_blocking(text: &str) -> InsertionResult {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -98,9 +180,12 @@ fn insert_blocking(text: &str) -> InsertionResult {
 mod platform {
     use super::{Outcome, Restore};
     use arboard::{Clipboard, SetExtWindows};
-    use enigo::{Direction, Enigo, Key, Keyboard, Settings};
     use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::Duration;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+        KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
+    };
 
     /// Slow Electron and Office apps read the clipboard a little after the
     /// keystroke arrives; restoring sooner could paste the old clipboard.
@@ -121,20 +206,59 @@ mod platform {
         PASTES.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn is_down(key: u16) -> bool {
+        // SAFETY: takes a key code and only reads the state of the keyboard.
+        (unsafe { GetAsyncKeyState(key.into()) }) < 0
+    }
+
+    fn keyboard_input((key, down): (u16, bool)) -> INPUT {
+        // SAFETY: takes a key code and returns its scan code, or 0.
+        let scan = unsafe { MapVirtualKeyW(key.into(), MAPVK_VK_TO_VSC) };
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    // A virtual key does not depend on the layout: this is
+                    // also Ctrl+V on AZERTY and Cyrillic keyboards.
+                    wVk: key,
+                    wScan: scan as u16,
+                    dwFlags: if down { 0 } else { KEYEVENTF_KEYUP },
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        }
+    }
+
     fn send_paste() -> Result<(), String> {
-        let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
-        enigo
-            .key(Key::Control, Direction::Press)
-            .map_err(|e| e.to_string())?;
-        // Key::V is the layout-independent virtual key, so this also works on
-        // AZERTY, Cyrillic and other layouts.
-        let pasted = enigo.key(Key::V, Direction::Click);
-        let released = enigo.key(Key::Control, Direction::Release);
-        pasted.map_err(|e| e.to_string())?;
-        released.map_err(|e| e.to_string())
+        let inputs: Vec<INPUT> = super::paste_keys(is_down)?
+            .into_iter()
+            .map(keyboard_input)
+            .collect();
+        // One call, so that nothing the user types comes in between.
+        // SAFETY: the pointer and the length are those of a live slice, and
+        // the size is that of its elements.
+        let sent = unsafe {
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            )
+        };
+        if sent as usize == inputs.len() {
+            Ok(())
+        } else {
+            Err("the app in front does not accept keys from Sonolect".to_owned())
+        }
     }
 
     pub(super) fn insert(text: &str) -> Outcome {
+        // Before the clipboard is touched: a copy made meanwhile is the
+        // user's, and must neither be lost nor pasted.
+        super::wait_for_release(
+            || super::IN_THE_WAY.into_iter().any(is_down),
+            || std::thread::sleep(super::RELEASE_POLL),
+        );
         let mut pastes = lock_pastes();
         let mut clipboard = match Clipboard::new() {
             Ok(clipboard) => clipboard,
@@ -279,8 +403,8 @@ mod platform {
     // Theirs goes nowhere, so the paste does not wait for them to end.
     pub(super) const WAYLAND: &str =
         "printf %s \"$SONOLECT_INSERT_TEXT\" | wl-copy >/dev/null 2>&1 && wtype -M ctrl v -m ctrl";
-    pub(super) const XCLIP: &str = "printf %s \"$SONOLECT_INSERT_TEXT\" | xclip -selection clipboard >/dev/null 2>&1 && xdotool key ctrl+v";
-    pub(super) const XSEL: &str = "printf %s \"$SONOLECT_INSERT_TEXT\" | xsel --clipboard --input >/dev/null 2>&1 && xdotool key ctrl+v";
+    pub(super) const XCLIP: &str = "printf %s \"$SONOLECT_INSERT_TEXT\" | xclip -selection clipboard >/dev/null 2>&1 && xdotool key --clearmodifiers ctrl+v";
+    pub(super) const XSEL: &str = "printf %s \"$SONOLECT_INSERT_TEXT\" | xsel --clipboard --input >/dev/null 2>&1 && xdotool key --clearmodifiers ctrl+v";
 
     /// Whether the session has this kind of display.
     fn session(variable: &str) -> bool {
@@ -387,6 +511,68 @@ mod tests {
     }
 
     #[test]
+    fn a_paste_waits_a_moment_for_the_shortcut_to_be_let_go() {
+        // Nothing held: the paste goes out at once.
+        wait_for_release(|| false, || panic!("no need to wait"));
+        // Let go after a moment: it goes out then.
+        let (mut looks, mut pauses) = (0, 0);
+        wait_for_release(
+            || {
+                looks += 1;
+                looks <= 4
+            },
+            || pauses += 1,
+        );
+        assert_eq!((looks, pauses), (5, 4));
+        // Never let go: it stops waiting.
+        pauses = 0;
+        wait_for_release(|| true, || pauses += 1);
+        assert_eq!(pauses, RELEASE_POLLS);
+    }
+
+    #[test]
+    fn a_paste_is_ctrl_v_whatever_is_held_and_puts_the_keys_back() {
+        let keys = |held: &[u16]| paste_keys(|key| held.contains(&key));
+        let (press, lift) = (true, false);
+        assert_eq!(
+            keys(&[]).unwrap(),
+            [
+                (vk::CONTROL, press),
+                (vk::V, press),
+                (vk::V, lift),
+                (vk::CONTROL, lift),
+            ]
+        );
+        // Ctrl+Shift+something: the user's own Ctrl is used and left alone.
+        assert_eq!(
+            keys(&[vk::LEFT_CONTROL, vk::RIGHT_SHIFT]).unwrap(),
+            [
+                (vk::RIGHT_SHIFT, lift),
+                (vk::V, press),
+                (vk::V, lift),
+                (vk::RIGHT_SHIFT, press),
+            ]
+        );
+        // Alt is never up without another key pressed since it went down.
+        assert_eq!(
+            keys(&[vk::LEFT_ALT]).unwrap(),
+            [
+                (vk::CONTROL, press),
+                (vk::LEFT_ALT, lift),
+                (vk::V, press),
+                (vk::V, lift),
+                (vk::LEFT_ALT, press),
+                (vk::UNASSIGNED, press),
+                (vk::UNASSIGNED, lift),
+                (vk::CONTROL, lift),
+            ]
+        );
+        for key in [vk::LEFT_WINDOWS, vk::RIGHT_WINDOWS, vk::RIGHT_ALT] {
+            assert!(keys(&[key]).is_err());
+        }
+    }
+
+    #[test]
     fn a_failed_keystroke_keeps_the_text_on_the_clipboard() {
         let result = result_for(Outcome::ClipboardOnly("blocked".to_owned()));
         assert!(!result.ok);
@@ -477,7 +663,7 @@ mod tests {
         );
         let read = |name: &str| std::fs::read_to_string(folder.path().join(name)).unwrap();
         assert_eq!(read("clipboard"), "hello there");
-        assert_eq!(read("keys"), "key ctrl+v\n");
+        assert_eq!(read("keys"), "key --clearmodifiers ctrl+v\n");
     }
 
     #[cfg(target_os = "linux")]

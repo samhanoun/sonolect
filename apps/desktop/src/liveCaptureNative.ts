@@ -25,6 +25,8 @@ export type PcmSource = {
   channels?: number;
   /** "worklet" on the audio thread, or the older "processor" fallback. */
   kind: "worklet" | "processor";
+  /** Hands over the audio that does not fill a block yet. */
+  flush?: () => Promise<void>;
   close: () => Promise<void>;
 };
 
@@ -80,6 +82,7 @@ export async function openPcmSource(
 
   let node: AudioNode;
   let kind: PcmSource["kind"];
+  let flush: PcmSource["flush"];
   try {
     await context.audioWorklet.addModule(WORKLET_URL);
     const worklet = new AudioWorkletNode(context, "pcm-capture", {
@@ -89,8 +92,18 @@ export async function openPcmSource(
       channelCountMode: "explicit",
       processorOptions: { channels },
     });
-    worklet.port.onmessage = (event: MessageEvent<Float32Array>) =>
-      onBlock(event.data, sampleRate, channels);
+    let flushed = () => {};
+    worklet.port.onmessage = (
+      event: MessageEvent<Float32Array | "flushed">,
+    ) => {
+      if (event.data === "flushed") flushed();
+      else onBlock(event.data, sampleRate, channels);
+    };
+    flush = () =>
+      new Promise<void>((resolve) => {
+        flushed = resolve;
+        worklet.port.postMessage("flush");
+      });
     node = worklet;
     kind = "worklet";
   } catch {
@@ -121,6 +134,7 @@ export async function openPcmSource(
     sampleRate,
     channels,
     kind,
+    ...(flush ? { flush } : {}),
     close: async () => {
       source.disconnect();
       node.disconnect();
@@ -192,6 +206,8 @@ export type LiveRecording = {
 
 /** How long the first block of microphone audio may take to arrive. */
 const FIRST_AUDIO_MS = 1500;
+/** How long the last frames may take to arrive when a recording ends. */
+const FLUSH_MS = 100;
 
 /**
  * Records a microphone stream through the native recorder: no length limit
@@ -201,6 +217,9 @@ const FIRST_AUDIO_MS = 1500;
  * processing for a recording started without a click), so the caller can
  * fall back to the short-recording path. The stream itself stays the
  * caller's to stop.
+ *
+ * The recorder and the microphone feed start together, so that the first
+ * words are not lost while the recorder creates its files.
  */
 export async function recordLive(
   stream: MediaStream,
@@ -210,30 +229,36 @@ export async function recordLive(
   open: typeof openPcmSource = openPcmSource,
   firstAudioMs = FIRST_AUDIO_MS,
 ): Promise<LiveRecording | undefined> {
-  let session: LiveCaptureSession;
-  try {
-    session = await LiveCaptureSession.start(transport, settings, handlers);
-  } catch {
-    return undefined;
-  }
+  let recorder: LiveCaptureSession | undefined;
+  /** What was said before the recorder was ready. */
+  const early: Parameters<LiveCaptureSession["push"]>[] = [];
   let heard = () => {};
   const firstAudio = new Promise<boolean>((resolve) => {
     heard = () => resolve(true);
   });
-  let source: PcmSource;
-  try {
-    source = await open(
+  const [started, opened] = await Promise.allSettled([
+    LiveCaptureSession.start(transport, settings, handlers),
+    open(
       stream,
       (block, sampleRate, channels) => {
         heard();
-        session.push(block, sampleRate, channels);
+        if (recorder) recorder.push(block, sampleRate, channels);
+        else early.push([block, sampleRate, channels]);
       },
       settings.quality,
-    );
-  } catch {
-    await session.cancel().catch(() => undefined);
+    ),
+  ]);
+  if (started.status === "rejected" || opened.status === "rejected") {
+    if (opened.status === "fulfilled")
+      await opened.value.close().catch(() => undefined);
+    if (started.status === "fulfilled")
+      await started.value.cancel().catch(() => undefined);
     return undefined;
   }
+  const session = started.value;
+  const source = opened.value;
+  recorder = session;
+  for (const block of early) session.push(...block);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const flowing = await Promise.race([
     firstAudio,
@@ -250,7 +275,14 @@ export async function recordLive(
   return {
     captureId: session.captureId,
     finish: async () => {
-      await source.close().catch(() => undefined);
+      if (source.flush)
+        await Promise.race([
+          source.flush().catch(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, FLUSH_MS)),
+        ]);
+      // No block arrives from here on. The transcript does not wait for the
+      // audio device to close.
+      void source.close().catch(() => undefined);
       const result = await session.finish();
       return { ...result, durationMs: session.durationMs };
     },

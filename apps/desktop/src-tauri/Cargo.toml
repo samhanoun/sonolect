@@ -35,7 +35,6 @@ audioadapter-buffers = "=5.2.0"
 keyring = { version = "3.6", features = ["windows-native"] }
 # In-process paste: clipboard write kept out of clipboard history, then Ctrl+V via SendInput.
 arboard = { version = "3.7", default-features = false }
-enigo = { version = "0.6", default-features = false }
 # Dictation bubble: remember the app being dictated into and give focus back to it.
 # System audio: WASAPI loopback recording of the default playback device.
 cpal = "0.18"
@@ -48,6 +47,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Console",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

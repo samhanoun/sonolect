@@ -213,6 +213,12 @@ export type DesktopState = {
   /** Where the current/last capture was started from. Bubble and hotkey
    * captures are pasted into the focused app when transcription finishes. */
   dictationSource: DictationSource;
+  /**
+   * A dictation asked for while the last one is still being transcribed. It
+   * starts as soon as that one is done.
+   */
+  queuedCapture?: DictationSource | undefined;
+  queueCapture: (source: DictationSource | undefined) => void;
   /** Result of the last bubble/hotkey dictation, shown on the bubble. */
   dictationOutcome: DictationOutcome | undefined;
   toggleRecording: (source?: DictationSource) => void;
@@ -306,6 +312,27 @@ let activeStartedAt = 0;
 let captureTimer: ReturnType<typeof setTimeout> | undefined;
 let cloudAbort: AbortController | undefined;
 let permissionCancelled = false;
+/** When a recording that was still starting was stopped: it ends once it has. */
+let stoppedAt: number | undefined;
+/** The microphone of a recording that is still starting. */
+let openingStream: MediaStream | undefined;
+/**
+ * Between the stop and the moment such a recording can end, the microphone
+ * gives silence: nothing said after the key was let go is kept.
+ */
+const muteOpeningStream = (muted: boolean) =>
+  openingStream?.getTracks().forEach((track) => {
+    track.enabled = !muted;
+  });
+/** Less audio than this is a key pressed by accident, not a phrase. */
+const SHORTEST_CAPTURE_MS = 300;
+/**
+ * How long a dictation asked for with the toggle waits for the last one.
+ * There is no key to let go of: forgotten, it must not open the microphone
+ * long after.
+ */
+const QUEUE_EXPIRES_MS = 10_000;
+let queueTimer: ReturnType<typeof setTimeout> | undefined;
 /** Why the recorder stopped by itself (the four-hour limit, say). */
 let stallNotice: string | undefined;
 let discardCapture = false;
@@ -324,6 +351,33 @@ function discardCancelledCapture(captureId: string | undefined) {
   void nativeProviderCall("delete_local_capture", { id: captureId }).catch(
     () => undefined,
   );
+}
+
+/**
+ * Starts the dictation asked for while the last one was still being
+ * transcribed. Not after a failure, when the text could not be pasted or when
+ * the recorder stopped by itself: the user has to see that first.
+ */
+function startQueuedCapture() {
+  const {
+    queuedCapture,
+    recordingState,
+    dictationOutcome,
+    queueCapture,
+    resetVoiceCapture,
+    startVoiceCapture,
+  } = useDesktopStore.getState();
+  if (!queuedCapture) return;
+  queueCapture(undefined);
+  if (
+    recordingState !== "completed" ||
+    stallNotice ||
+    dictationOutcome?.kind === "error" ||
+    dictationOutcome?.kind === "copied"
+  )
+    return;
+  resetVoiceCapture();
+  void startVoiceCapture(queuedCapture);
 }
 
 type LevelListener = (level: number) => void;
@@ -799,14 +853,30 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       stopVoiceCapture,
       resetVoiceCapture,
     } = get();
-    if (recordingState === "recording") {
-      stopVoiceCapture();
+    if (recordingState === "requesting-permission" && stoppedAt !== undefined) {
+      // Stopped, and pressed again before it had started.
+      void startVoiceCapture(source);
       return;
     }
     if (
-      recordingState === "requesting-permission" ||
-      recordingState === "uploading"
+      recordingState === "recording" ||
+      recordingState === "requesting-permission"
     ) {
+      stopVoiceCapture();
+      return;
+    }
+    // A second press takes back the dictation that waits, also while the last
+    // one is being pasted.
+    if (get().queuedCapture) {
+      get().queueCapture(undefined);
+      return;
+    }
+    if (recordingState === "uploading") {
+      get().queueCapture(source);
+      queueTimer = setTimeout(
+        () => get().queueCapture(undefined),
+        QUEUE_EXPIRES_MS,
+      );
       return;
     }
     if (recordingState === "completed" || recordingState === "error") {
@@ -814,9 +884,34 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     }
     void startVoiceCapture(source);
   },
+  queueCapture: (source) => {
+    clearTimeout(queueTimer);
+    // Only a dictation waits, only behind another dictation, and not when that
+    // one stopped by itself: the press was meant to stop it.
+    const waits =
+      source !== "app" && get().dictationSource !== "app" && !stallNotice;
+    set({ queuedCapture: waits ? source : undefined });
+  },
   startVoiceCapture: async (source = "app") => {
+    if (get().recordingState === "requesting-permission") {
+      // Asked for again before it had stopped: the same start goes on, with
+      // the sound it already has.
+      stoppedAt = undefined;
+      muteOpeningStream(false);
+      return;
+    }
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
-    set({ dictationSource: source, dictationOutcome: undefined });
+    set({
+      dictationSource: source,
+      dictationOutcome: undefined,
+      queuedCapture: undefined,
+    });
+    // Live text that arrives after this recording was cancelled is dropped.
+    const generation = captureGeneration;
+    const onPartial = (segments: TranscriptSegment[]) => {
+      if (generation !== captureGeneration) return;
+      set({ liveTranscript: segments.map(({ text }) => text).join(" ") });
+    };
 
     // Starting now would take the recorder away from the file being
     // transcribed and lose it.
@@ -857,6 +952,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       isTauriRuntime()
     ) {
       permissionCancelled = false;
+      stoppedAt = undefined;
       stallNotice = undefined;
       discardCapture = false;
       cloudAbort = new AbortController();
@@ -880,12 +976,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             ...(online ? { provider: stt.provider, model: stt.model } : {}),
           },
           {
-            onPartial: (segments) =>
-              set({
-                liveTranscript: segments
-                  .map((segment) => segment.text)
-                  .join(" "),
-              }),
+            onPartial,
             onLevel: (level) =>
               levelListeners.forEach((listener) => listener(level)),
             // The feed ended by itself or the recorder is full: keep what
@@ -896,7 +987,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             },
           },
         );
-        if (permissionCancelled) {
+        if (permissionCancelled || stoppedAt !== undefined) {
           await live.cancel().catch(() => undefined);
           set({ recordingState: "idle" });
           return;
@@ -938,6 +1029,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     };
     const onlineChoice = { ...useProviderStore.getState().preferences.stt };
     permissionCancelled = false;
+    stoppedAt = undefined;
+    openingStream = undefined;
     stallNotice = undefined;
     discardCapture = false;
     cloudAbort = new AbortController();
@@ -958,11 +1051,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         captureQuality(liveFormat),
       );
       if (fellBack) get().addToast("toast.micFellBack");
-      if (permissionCancelled) {
+      // Stopped before the microphone opened, nothing was recorded.
+      if (permissionCancelled || stoppedAt !== undefined) {
         stream.getTracks().forEach((track) => track.stop());
         set({ recordingState: "idle" });
         return;
       }
+      openingStream = stream;
+      const openedAt = Date.now();
       if (isTauriRuntime()) {
         // The app's own recorder: no length limit short of four hours, the
         // audio goes to disk as it is spoken, and text arrives at each pause.
@@ -981,12 +1077,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               : {}),
           },
           {
-            onPartial: (segments) =>
-              set({
-                liveTranscript: segments
-                  .map((segment) => segment.text)
-                  .join(" "),
-              }),
+            onPartial,
             // The recorder takes no more audio (four hours, say): keep what
             // was recorded and say why it stopped.
             onStalled: (message) => {
@@ -995,7 +1086,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             },
           },
         );
-        if (permissionCancelled) {
+        if (
+          permissionCancelled ||
+          (stoppedAt !== undefined &&
+            stoppedAt - openedAt < SHORTEST_CAPTURE_MS)
+        ) {
           await live?.cancel().catch(() => undefined);
           stream.getTracks().forEach((track) => track.stop());
           set({ recordingState: "idle" });
@@ -1006,9 +1101,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           activeLiveOnline = online;
           activeLiveFormat = liveFormat;
           activeStream = stream;
-          activeStartedAt = Date.now();
+          activeStartedAt = openedAt;
           startLevelMeter(stream);
           set({ recordingState: "recording" });
+          // The key was let go meanwhile: what was said until then counts.
+          if (stoppedAt !== undefined) get().stopVoiceCapture();
           return;
         }
         // The recorder could not start (no speech model yet, say). The
@@ -1086,11 +1183,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               return;
             }
             await completeCapture(api, metadata, URL.createObjectURL(blob));
+            startQueuedCapture();
           })
           .catch((error: unknown) => {
             if (generation !== captureGeneration) return;
             set({
               recordingState: "error",
+              queuedCapture: undefined,
               voiceError:
                 error instanceof Error ? error.message : "error.sendFailed",
             });
@@ -1099,8 +1198,12 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
 
       startLevelMeter(stream);
       activeRecorder.start();
-      captureTimer = setTimeout(() => get().stopVoiceCapture(), 179_000);
+      captureTimer = setTimeout(() => {
+        stallNotice = "audio.tooLong";
+        get().stopVoiceCapture();
+      }, 179_000);
       set({ recordingState: "recording" });
+      if (stoppedAt !== undefined) get().stopVoiceCapture();
     } catch (error) {
       stopActiveStream();
       activeRecorder = undefined;
@@ -1114,7 +1217,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   stopVoiceCapture: () => {
     clearTimeout(captureTimer);
     if (get().recordingState === "requesting-permission") {
-      permissionCancelled = true;
+      stoppedAt ??= Date.now();
+      muteOpeningStream(true);
       return;
     }
     if (activeLive) {
@@ -1148,6 +1252,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             savedCaptureMetadata(durationMs, format),
             "",
           );
+          startQueuedCapture();
         })
         .catch((error: unknown) => {
           // A recording that could not be transcribed is kept for a retry,
@@ -1161,6 +1266,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           set({
             recordingState: "error",
             liveTranscript: "",
+            queuedCapture: undefined,
             // Unless nothing was recorded, the audio is saved and can be
             // transcribed again from the Library.
             voiceError:
@@ -1181,6 +1287,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   },
   cancelVoiceCapture: () => {
     const { recordingState } = get();
+    get().queueCapture(undefined);
+    if (recordingState === "requesting-permission") {
+      permissionCancelled = true;
+      return;
+    }
     if (recordingState === "recording" && activeLive) {
       const live = activeLive;
       activeLive = undefined;
@@ -1203,7 +1314,10 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       // The result is dropped, and the recording deleted once it is saved.
       captureGeneration += 1;
       cloudAbort?.abort();
-      set({ recordingState: "idle", liveTranscript: "" });
+      set({
+        recordingState: "idle",
+        liveTranscript: "",
+      });
       return;
     }
     get().stopVoiceCapture();

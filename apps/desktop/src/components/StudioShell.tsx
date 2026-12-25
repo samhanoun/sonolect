@@ -302,7 +302,10 @@ export default function StudioShell() {
             setActiveView("transcribe");
             toggleRecording();
           }}
-          disabled={recordingState === "uploading"}
+          disabled={
+            recordingState === "uploading" ||
+            recordingState === "requesting-permission"
+          }
         >
           <Mic size={18} />
           {recordingState === "recording"

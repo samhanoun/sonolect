@@ -127,23 +127,75 @@ describe("recordLive", () => {
     assert.deepEqual(calls, ["listen", "begin", "cancel", "unlisten"]);
   });
 
-  it("gives up without touching the microphone when the recorder cannot start", async () => {
+  it("closes the microphone feed when the recorder cannot start", async () => {
     const { transport, calls } = fakeTransport(true);
-    let opened = false;
+    const microphone = fakeMicrophone();
     const recording = await recordLive(
       stream,
       {},
       {},
       transport,
-      async () => {
-        opened = true;
-        throw new Error("unreachable");
-      },
+      microphone.open,
       20,
     );
     assert.equal(recording, undefined);
-    assert.equal(opened, false);
+    assert.equal(microphone.state.closed, true);
     assert.deepEqual(calls, ["listen", "unlisten"]);
+  });
+
+  it("keeps what is said while the recorder is still starting", async () => {
+    const { transport, calls } = fakeTransport();
+    const microphone = fakeMicrophone();
+    let ready = () => {};
+    const slow: LiveCaptureTransport = {
+      ...transport,
+      begin: async (settings) => {
+        await new Promise<void>((resolve) => {
+          ready = resolve;
+        });
+        return transport.begin(settings);
+      },
+    };
+    const starting = recordLive(stream, {}, {}, slow, microphone.open, 500);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    microphone.state.feed!(second(), 16000);
+    assert.ok(!calls.includes("begin"));
+    ready();
+    const recording = await starting;
+    assert.ok(recording);
+    microphone.state.feed!(second(), 16000);
+    assert.equal((await recording.finish()).durationMs, 2000);
+  });
+
+  it("asks for the last frames before it ends the recording", async () => {
+    const { transport, calls } = fakeTransport();
+    const microphone = fakeMicrophone();
+    const open: typeof microphone.open = async (stream, onBlock) => {
+      const source = await microphone.open(stream, onBlock);
+      setTimeout(() => onBlock(second(), 16000), 0);
+      return {
+        ...source,
+        flush: async () => onBlock(new Float32Array(160).fill(0.1), 16000),
+      };
+    };
+    const recording = await recordLive(stream, {}, {}, transport, open, 500);
+    assert.ok(recording);
+    assert.equal((await recording.finish()).durationMs, 1010);
+    assert.deepEqual(calls.slice(-3), ["append 320", "finish", "unlisten"]);
+  });
+
+  it("does not wait for a microphone that never hands over its last frames", async () => {
+    const { transport } = fakeTransport();
+    const microphone = fakeMicrophone();
+    const open: typeof microphone.open = async (stream, onBlock) => {
+      const source = await microphone.open(stream, onBlock);
+      setTimeout(() => onBlock(second(), 16000), 0);
+      return { ...source, flush: () => new Promise<void>(() => {}) };
+    };
+    const recording = await recordLive(stream, {}, {}, transport, open, 500);
+    assert.ok(recording);
+    assert.equal((await recording.finish()).text, "Hello.");
+    assert.equal(microphone.state.closed, true);
   });
 
   it("cancel closes the microphone feed and deletes the recording", async () => {

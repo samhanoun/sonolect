@@ -732,6 +732,7 @@ export const en = {
   "bubble.phase.inserted": "Inserted",
   "bubble.phase.copied": "Copied",
   "bubble.phase.error": "Couldn't dictate",
+  "bubble.queued": "The next dictation starts after this one.",
   "bubble.copiedDetail": "Copied. Press {key} to paste.",
   "bubble.pasteFailed": "Couldn't paste. Your words are saved in Sonolect.",
   "bubble.error.generic": "Something went wrong.",

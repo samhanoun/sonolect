@@ -1577,6 +1577,7 @@ mod tests {
 
     /// Records `sent` (48 kHz stereo) in speech quality, in half-second
     /// pieces: what a high-quality recording whose copy fails must equal.
+    #[cfg(unix)]
     fn speech_quality_samples(folder: &Path, id: &str, sent: &[i16]) -> (Vec<i16>, Outcome) {
         let mut audio = live(folder, id, Quality::Speech);
         for piece in sent.chunks(2 * 24_000) {
@@ -1593,6 +1594,7 @@ mod tests {
         (samples, outcome)
     }
 
+    #[cfg(unix)]
     fn wav_samples(path: &Path) -> Vec<i16> {
         hound::WavReader::open(path)
             .unwrap()

@@ -144,13 +144,16 @@ export function startDictationBubbleBridge(): () => void {
       const state: BubbleState = {
         phase,
         startedAt: phase === "listening" ? startedAt : null,
-        detail: bubbleDetailFor(
-          phase,
-          st.dictationOutcome,
-          st.voiceError,
-          t,
-          displayAccelerator("CommandOrControl+V", mac),
-        ),
+        detail:
+          phase === "transcribing" && st.queuedCapture
+            ? t("bubble.queued")
+            : bubbleDetailFor(
+                phase,
+                st.dictationOutcome,
+                st.voiceError,
+                t,
+                displayAccelerator("CommandOrControl+V", mac),
+              ),
         hotkey: displayAccelerator(
           st.shortcuts.toggle || DEFAULT_TOGGLE_SHORTCUT,
           mac,
@@ -201,6 +204,7 @@ export function startDictationBubbleBridge(): () => void {
           st.recordingState === previousState &&
           st.dictationOutcome === prev.dictationOutcome &&
           st.dictationSource === prev.dictationSource &&
+          st.queuedCapture === prev.queuedCapture &&
           st.voiceError === prev.voiceError &&
           st.shortcuts === prev.shortcuts &&
           st.shortcutsSuspended === prev.shortcutsSuspended
