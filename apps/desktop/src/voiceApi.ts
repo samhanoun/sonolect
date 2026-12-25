@@ -60,6 +60,8 @@ export type TranscriptJobResult = {
   transcriptId?: string;
   transcript?: string;
   segments?: TranscriptSegment[];
+  /** The language it was spoken in, when the engine tells. */
+  language?: string;
   /** The saved recording behind this transcript, for playback in the editor. */
   captureId?: string;
   status: "submitted" | "completed" | "offline";

@@ -33,6 +33,8 @@ export type LiveCaptureSettings = {
   /** An online speech model; the local engine when absent or "local". */
   provider?: string;
   model?: string;
+  /** Somebody at the microphone, not a file or the computer's sound. */
+  dictation?: boolean;
   /** "high" keeps a 48 kHz copy of a live recording; speech when absent. */
   quality?: CaptureQuality;
 };

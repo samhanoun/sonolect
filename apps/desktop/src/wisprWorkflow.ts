@@ -23,7 +23,67 @@ export type InsertionPlan = {
   status: string;
 };
 
-const FILLER_PATTERN = /\b(um+|uh+|erm+)\b[,.!?\t ]*/gi;
+/** Languages in which "um" is a common word. */
+const UM_IS_A_WORD = new Set(["de", "pt", "lb", "is", "fo"]);
+/** Words that give German and Portuguese away. */
+const GERMAN_OR_PORTUGUESE =
+  /(?:^|\s)(?:und|nicht|ist|wir|ich|uhr|não|uma|você|muito)(?=[\s,.!?]|$)/i;
+/** Words that give French away, and are not German or Catalan. */
+const FRENCH =
+  /(?:^|\s)(?:j['’]ai|c['’]est|une|vous|très|oui|est|dans|avec|pour|ça)(?=[\s,.!?]|$)/i;
+
+/**
+ * Fillers that stand as whole words, one or several in a row, with the
+ * punctuation around them. "uh-huh" is an answer, not a filler.
+ */
+function fillerPattern(text: string, language?: string): RegExp {
+  const known =
+    language && language !== "auto"
+      ? language.toLowerCase().split("-")[0]
+      : undefined;
+  const fillers = ["uh+", "erm+", "euh+"];
+  if (!(known ? UM_IS_A_WORD.has(known) : GERMAN_OR_PORTUGUESE.test(text)))
+    fillers.push("um+");
+  // Hay in German, and a common verb in Catalan.
+  if (known ? known === "fr" : FRENCH.test(text)) fillers.push("heu+");
+  return new RegExp(
+    `(^|[,\\t ]+|[^\\p{L}\\p{M}\\p{N}_-])(?:(?:${fillers.join("|")})(?![\\p{L}\\p{M}\\p{N}_-])[,.!?…\\t ]*)+`,
+    "giu",
+  );
+}
+
+/**
+ * Takes the fillers out. A sentence that ended in one keeps its end, and loses
+ * the comma before it.
+ */
+function withoutFillers(text: string, language?: string): string {
+  return text.replace(
+    fillerPattern(text, language),
+    (run: string, before: string, offset: number) => {
+      const said = text.slice(0, offset);
+      const rest = text.slice(offset + run.length);
+      // Nothing ends here: it starts the text, follows an opening quote, a
+      // colon or a dash, or comes after a sentence that has its end.
+      if (
+        !/[\p{L}\p{N}]/u.test(said) ||
+        !/^[,\s]+$/.test(before) ||
+        /[([{«:;–—-]\s*$/.test(said) ||
+        ENDED.test(said)
+      )
+        return before;
+      const space = /[\t ]$/.test(run) ? " " : "";
+      const last = !rest || /^[\n\])}»”"]/.test(rest);
+      const mark = (/\s?[!?]+/.exec(run) ??
+        /\s?[.…]+(?=[^.…]*$)/.exec(run))?.[0];
+      if (
+        mark &&
+        (/[!?]/.test(mark) || last || /^[\p{Lu}\p{N}«“„(]/u.test(rest))
+      )
+        return mark + space;
+      return last ? space : before;
+    },
+  );
+}
 
 export function createId(prefix: string, seed = Date.now()): string {
   return `${prefix}-${seed.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -95,14 +155,26 @@ export function expandSnippets(text: string, snippets: Snippet[]): string {
   }, text);
 }
 
+/** A sentence that has its end: "Yes.", "Attends…", « Ça va ? ». */
+const ENDED = /[.!?…][\s\])}»"'’”“]*$/;
+
+/**
+ * Tidies spoken text without changing its words. `language` is the one it was
+ * spoken in, when that is known.
+ */
 export function polishDictation(
   raw: string,
-  options: { dictionary?: DictionaryEntry[]; snippets?: Snippet[] } = {},
+  options: {
+    dictionary?: DictionaryEntry[];
+    snippets?: Snippet[];
+    language?: string | undefined;
+  } = {},
 ): string {
-  const cleaned = raw
-    .replace(FILLER_PATTERN, "")
+  const cleaned = withoutFillers(raw, options.language)
     .replace(/[\t ]+/g, " ")
-    .replace(/[\t ]+([,.!?;:])/g, "$1")
+    // French puts a space before ? ! : and ;. A name such as ".env" keeps
+    // the one before its dot.
+    .replace(/ +([,.])(?![\p{L}\p{N}])/gu, "$1")
     .trim();
   if (!cleaned) return "";
 
@@ -113,13 +185,14 @@ export function polishDictation(
     .map((paragraph) => {
       if (/^\n+$/.test(paragraph)) return paragraph;
       const sentences = paragraph
-        .split(/(?<=[.!?])\s+/)
+        // Not before a closing quote, which French sets apart with a space.
+        .split(/(?<=[.!?])\s+(?![\])}»”])/)
         .map((sentence) => sentence.trim())
         .filter(Boolean)
         .map((sentence) => {
           const capitalized =
             sentence.charAt(0).toUpperCase() + sentence.slice(1);
-          return /[.!?]$/.test(capitalized) ? capitalized : `${capitalized}.`;
+          return ENDED.test(capitalized) ? capitalized : `${capitalized}.`;
         });
       return sentences.join(" ");
     })

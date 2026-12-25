@@ -175,6 +175,7 @@ export const nativeLiveCapture: LiveCaptureTransport = {
       provider: settings.provider,
       model: settings.model,
       quality: settings.quality,
+      dictation: settings.dictation,
     }),
   append: (captureId, pcm, format) =>
     nativeProviderCall<number>(
@@ -237,7 +238,11 @@ export async function recordLive(
     heard = () => resolve(true);
   });
   const [started, opened] = await Promise.allSettled([
-    LiveCaptureSession.start(transport, settings, handlers),
+    LiveCaptureSession.start(
+      transport,
+      { ...settings, dictation: true },
+      handlers,
+    ),
     open(
       stream,
       (block, sampleRate, channels) => {
