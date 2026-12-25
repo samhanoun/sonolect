@@ -10,7 +10,8 @@
 # CMAKE_PROJECT_INCLUDE in .cargo/config.toml. Other compilers keep their flags.
 if(MSVC)
   foreach(sonolect_lang C CXX)
-    # RelWithDebInfo is what whisper-rs-sys builds in a debug build of the app.
+    # whisper-rs-sys always builds Release. In a debug build of the app, the
+    # crate replaces the flags of RelWithDebInfo instead.
     foreach(sonolect_type RELEASE RELWITHDEBINFO)
       set(sonolect_flags "CMAKE_${sonolect_lang}_FLAGS_${sonolect_type}")
       if(NOT "${${sonolect_flags}}" MATCHES "[/-]O[12x]")

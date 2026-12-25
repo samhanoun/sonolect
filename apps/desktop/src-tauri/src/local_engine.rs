@@ -333,15 +333,22 @@ fn audio_ctx_for_samples(sample_count: usize) -> i32 {
     padded.clamp(512, 1280) as i32
 }
 
-/// How many threads whisper.cpp gets on a machine with this many logical
-/// processors: about one per physical core, from 4 (or all there are) up to 6.
+/// How many threads whisper.cpp gets: one per fast core, from 4 (or all the
+/// logical processors there are) up to 6.
 ///
-/// Its threads wait for each other by spinning, so more of them than there are
-/// free cores makes a phrase slower, not faster, and starves the interface. On
-/// an 8-core, 16-thread laptop, a 6 s phrase took 0.27 s with 4 threads,
-/// 0.25 s with 6, 0.23 s with 8, up to 1 s with 12 and over 20 s with 16.
-fn threads_for(logical_processors: usize) -> usize {
-    (logical_processors / 2).clamp(logical_processors.clamp(1, 4), 6)
+/// Each thread gets an equal share of the work, and they wait for each other
+/// by spinning. So a share on a slow core, or more threads than free cores,
+/// makes a phrase slower and starves the interface. On an 8-core, 16-thread
+/// laptop, a 6 s phrase took 0.27 s with 4 threads, 0.25 s with 6, 0.23 s with
+/// 8, up to 1 s with 12 and over 20 s with 16.
+///
+/// The fast cores are those that run two threads: every core of most
+/// processors, and only the performance cores of a hybrid one. A processor
+/// without such cores does not tell, and gets 4.
+fn threads_for(logical: usize, physical: usize) -> usize {
+    logical
+        .saturating_sub(physical)
+        .clamp(logical.clamp(1, 4), 6)
 }
 
 /// The number of threads to transcribe with. `SONOLECT_WHISPER_THREADS`
@@ -357,7 +364,7 @@ fn default_threads() -> i32 {
     let logical = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4);
-    threads_for(logical) as i32
+    threads_for(logical, num_cpus::get_physical()) as i32
 }
 
 /// Makes the next language detection look at `audio_ctx` frames only.
@@ -366,7 +373,9 @@ fn default_threads() -> i32 {
 /// call, with the size the previous call left in the state: at first all 30 s.
 /// For a short phrase, that pass took several times as long as the
 /// transcription itself. This call only leaves the right size there: it stops
-/// before the encoder runs, and takes about 3 ms.
+/// before the encoder runs, and takes about 3 ms. whisper.cpp reports the stop
+/// on stderr ("encoder_begin_callback returned false - aborting"); that is
+/// expected.
 fn limit_language_detection(state: &mut WhisperState, audio_ctx: i32) {
     unsafe extern "C" fn stop_before_encoding(
         _: *mut WhisperSysContext,
@@ -492,19 +501,30 @@ mod tests {
     }
 
     #[test]
-    fn threads_follow_the_physical_cores_up_to_six() {
+    fn threads_follow_the_fast_cores_up_to_six() {
         let cases = [
-            (1, 1),
-            (2, 2),
-            (4, 4),
-            (6, 4),
-            (8, 4),
-            (12, 6),
-            (16, 6),
-            (32, 6),
+            // Two threads on every core.
+            (2, 1, 2),
+            (4, 2, 4),
+            (8, 4, 4),
+            (12, 6, 6),
+            (16, 8, 6),
+            // Hybrid: 4 performance cores with 4 or 8 efficient ones, then 6 with 8.
+            (12, 8, 4),
+            (16, 12, 4),
+            (20, 14, 6),
+            // One thread per core.
+            (1, 1, 1),
+            (8, 8, 4),
+            // More cores than processors, as a limited container can report.
+            (2, 8, 2),
         ];
-        for (logical, threads) in cases {
-            assert_eq!(threads_for(logical), threads, "{logical} processors");
+        for (logical, physical, threads) in cases {
+            assert_eq!(
+                threads_for(logical, physical),
+                threads,
+                "{logical} processors, {physical} cores"
+            );
         }
     }
 

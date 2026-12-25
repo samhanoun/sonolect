@@ -59,8 +59,12 @@ function App() {
   // The speech model is loaded before the first dictation needs it, and again
   // when another one is chosen.
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const transcribesLocally = useProviderStore(
+  const localProvider = useProviderStore(
     (state) => state.preferences.stt.provider === "local",
+  );
+  // In Local only mode, a recording never uses the online model chosen.
+  const transcribesLocally = useDesktopStore(
+    (state) => localProvider || state.privacyLevel !== "cloud",
   );
   useEffect(() => {
     if (!isTauriRuntime() || !transcribesLocally) return;

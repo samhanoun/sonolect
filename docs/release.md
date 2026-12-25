@@ -47,7 +47,7 @@ The workflow builds unsigned native installers (`.exe`/`.msi` on Windows, `.dmg`
 
 whisper.cpp is compiled by the `cmake` crate, which leaves `/O2` out when CMake uses a Visual Studio generator. The app then works, but transcribes 10 to 15 times too slowly. `.cargo/config.toml` points CMake at `apps/desktop/src-tauri/cmake/optimize-msvc.cmake`, which puts the flags back, and `scripts/check-speech-engine.ps1` fails the Windows builds (CI, the release workflow and `scripts/build-local.ps1`) when they are missing.
 
-A `target` folder from before this change keeps its old whisper.cpp. Run `cargo clean -p whisper-rs-sys` in `apps/desktop/src-tauri` once.
+A `target` folder from before this change keeps its old whisper.cpp. Run `cargo clean --release -p whisper-rs-sys` in `apps/desktop/src-tauri` once.
 
 ## Note sync in release builds
 
