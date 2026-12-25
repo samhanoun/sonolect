@@ -101,6 +101,8 @@ const count = (command: string) =>
 describe("a dictation from the key press to the paste", () => {
   const globals = globalThis as unknown as Record<string, unknown>;
   let openMicrophones = 0;
+  /** The microphone opened last. */
+  let microphone = { enabled: true, stop: () => undefined as void };
 
   before(() => {
     globals.window = globalThis;
@@ -127,8 +129,13 @@ describe("a dictation from the key press to the paste", () => {
       value: {
         getUserMedia: async () => {
           openMicrophones += 1;
+          const track = {
+            enabled: true,
+            stop: () => void (openMicrophones -= 1),
+          };
+          microphone = track;
           return {
-            getTracks: () => [{ stop: () => void (openMicrophones -= 1) }],
+            getTracks: () => [track],
             getAudioTracks: () => [],
           };
         },
@@ -207,7 +214,9 @@ describe("a dictation from the key press to the paste", () => {
       start();
       await waitFor("the recorder", () => count("capture_begin") === 1);
       state().stopVoiceCapture();
+      assert.equal(microphone.enabled, false, "silent once let go");
       press();
+      assert.equal(microphone.enabled, true);
       release("capture_begin");
       await recording();
       assert.equal(count("capture_begin"), 1);
@@ -344,6 +353,8 @@ describe("a dictation from the key press to the paste", () => {
     state().stopVoiceCapture();
     state().toggleRecording("hotkey");
     assert.equal(state().queuedCapture, undefined);
+    startPushToTalk("hotkey");
+    assert.equal(state().queuedCapture, undefined, "nor with the key held");
     release("capture_finish");
     await waitFor("the note", () => state().recordingState === "completed");
     state().resetVoiceCapture();

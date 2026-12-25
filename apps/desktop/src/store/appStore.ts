@@ -314,6 +314,16 @@ let cloudAbort: AbortController | undefined;
 let permissionCancelled = false;
 /** When a recording that was still starting was stopped: it ends once it has. */
 let stoppedAt: number | undefined;
+/** The microphone of a recording that is still starting. */
+let openingStream: MediaStream | undefined;
+/**
+ * Between the stop and the moment such a recording can end, the microphone
+ * gives silence: nothing said after the key was let go is kept.
+ */
+const muteOpeningStream = (muted: boolean) =>
+  openingStream?.getTracks().forEach((track) => {
+    track.enabled = !muted;
+  });
 /** Less audio than this is a key pressed by accident, not a phrase. */
 const SHORTEST_CAPTURE_MS = 300;
 /**
@@ -862,10 +872,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       return;
     }
     if (recordingState === "uploading") {
-      // Only behind another dictation, and not when that one stopped by
-      // itself: this press was meant to stop it.
-      if (source === "app" || get().dictationSource === "app" || stallNotice)
-        return;
       get().queueCapture(source);
       queueTimer = setTimeout(
         () => get().queueCapture(undefined),
@@ -880,13 +886,18 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   },
   queueCapture: (source) => {
     clearTimeout(queueTimer);
-    set({ queuedCapture: source });
+    // Only a dictation waits, only behind another dictation, and not when that
+    // one stopped by itself: the press was meant to stop it.
+    const waits =
+      source !== "app" && get().dictationSource !== "app" && !stallNotice;
+    set({ queuedCapture: waits ? source : undefined });
   },
   startVoiceCapture: async (source = "app") => {
     if (get().recordingState === "requesting-permission") {
       // Asked for again before it had stopped: the same start goes on, with
       // the sound it already has.
       stoppedAt = undefined;
+      muteOpeningStream(false);
       return;
     }
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
@@ -1019,6 +1030,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     const onlineChoice = { ...useProviderStore.getState().preferences.stt };
     permissionCancelled = false;
     stoppedAt = undefined;
+    openingStream = undefined;
     stallNotice = undefined;
     discardCapture = false;
     cloudAbort = new AbortController();
@@ -1045,6 +1057,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         set({ recordingState: "idle" });
         return;
       }
+      openingStream = stream;
       const openedAt = Date.now();
       if (isTauriRuntime()) {
         // The app's own recorder: no length limit short of four hours, the
@@ -1205,6 +1218,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     clearTimeout(captureTimer);
     if (get().recordingState === "requesting-permission") {
       stoppedAt ??= Date.now();
+      muteOpeningStream(true);
       return;
     }
     if (activeLive) {
