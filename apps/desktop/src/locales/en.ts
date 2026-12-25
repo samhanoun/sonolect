@@ -483,7 +483,7 @@ export const en = {
   "studio.settings.whisperUseInstalled": "Use this model",
   "studio.settings.whisperActive": "Active model",
   "studio.settings.whisperSwitched": "Local speech model updated.",
-  "studio.settings.modelInUse": "In use: {model}",
+  "studio.settings.modelInUse": "Local model in use: {model}",
   "studio.settings.modelSlow":
     "Without a graphics card, this model takes several seconds for each phrase. Base answers in about one second.",
   "studio.settings.modelMissing":

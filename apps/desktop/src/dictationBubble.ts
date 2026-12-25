@@ -145,12 +145,27 @@ export function previewDetail(text: string, max = DETAIL_MAX): string {
   return `${flat.slice(0, max - 1).trimEnd()}…`;
 }
 
-/** The end of the live text, from the start of a word. */
+/** Chinese, Japanese and Korean characters are about twice as wide. */
+const WIDE =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/;
+
+/**
+ * The end of the live text, from the start of a word. `max` counts wide
+ * characters as two.
+ */
 export function liveTail(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (flat.length <= max) return flat;
-  const tail = flat.slice(-max);
-  return `…${tail.slice(tail.indexOf(" ") + 1)}`;
+  const characters = [...text.replace(/\s+/g, " ").trim()];
+  let start = characters.length;
+  let width = 0;
+  while (start > 0) {
+    width += WIDE.test(characters[start - 1]!) ? 2 : 1;
+    if (width > max) break;
+    start -= 1;
+  }
+  const tail = characters.slice(start).join("");
+  if (start === 0) return tail;
+  // Wide characters are not written in words with spaces between them.
+  return `…${WIDE.test(tail[0] ?? "") ? tail : tail.slice(tail.indexOf(" ") + 1)}`;
 }
 
 /** The last words heard so far, or null before the first ones. */

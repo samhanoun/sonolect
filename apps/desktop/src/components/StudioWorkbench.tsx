@@ -86,11 +86,8 @@ import {
   type RetentionDays,
 } from "../privacyControls";
 import { rememberAudioless } from "../captureAudio";
-import {
-  getSyncController,
-  useSyncView,
-  useSyncedNotes,
-} from "../sync/useSync";
+import { useNotesChanged } from "../notesChanged";
+import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
   LAUNCH_LOCALES,
@@ -251,8 +248,7 @@ async function listSavedCaptures(): Promise<SavedCapture[]> {
 }
 export function useSavedCaptures() {
   const recordingState = useDesktopStore((state) => state.recordingState);
-  // Bumped when sync wrote notes here.
-  const synced = useSyncedNotes((state) => state.version);
+  const changed = useNotesChanged((state) => state.version);
   const [captures, setCaptures] = useState<SavedCapture[]>([]);
   const [error, setError] = useState("");
   // The newest load wins: an older one that ends later is out of date.
@@ -280,14 +276,14 @@ export function useSavedCaptures() {
   );
   // Starting to record adds nothing to the library: reading it all then would
   // only compete with the recording.
-  const seen = useRef(synced);
+  const seen = useRef(changed);
   const settled =
     recordingState === "requesting-permission" || recordingState === "recording"
       ? "capturing"
       : recordingState;
   useEffect(() => {
-    const unchanged = settled === "capturing" && seen.current === synced;
-    seen.current = synced;
+    const unchanged = settled === "capturing" && seen.current === changed;
+    seen.current = changed;
     if (isTauriRuntime() && !unchanged) {
       // With compressed storage, a recording that just finished is turned
       // into Opus in the background; the list does not wait for it.
@@ -301,7 +297,7 @@ export function useSavedCaptures() {
           .then(listSavedCaptures),
       );
     }
-  }, [settled, synced, show]);
+  }, [settled, changed, show]);
   return { captures, error, refresh };
 }
 export function StudioOverview({ captures }: { captures: SavedCapture[] }) {

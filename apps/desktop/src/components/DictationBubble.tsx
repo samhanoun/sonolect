@@ -191,6 +191,11 @@ export default function DictationBubble() {
         )}
 
         <div className="bubble__center">
+          {inProgress && !starting && (
+            // What this status region announces: the clock changes every
+            // second, and is hidden from it.
+            <span className="bubble__announced">{t(PHASE_LABELS[phase])}</span>
+          )}
           {starting ? (
             <span className="bubble__starting">
               {t("studio.dock.starting")}
@@ -230,7 +235,9 @@ export default function DictationBubble() {
 
         {phase === "listening" && !starting ? (
           <>
-            <span className="bubble__timer">{formatElapsed(elapsedMs)}</span>
+            <span className="bubble__timer" aria-hidden="true">
+              {formatElapsed(elapsedMs)}
+            </span>
             <button
               type="button"
               className="bubble__stop"
@@ -242,7 +249,7 @@ export default function DictationBubble() {
             </button>
           </>
         ) : phase === "transcribing" ? (
-          <span className="bubble__timer">
+          <span className="bubble__timer" aria-hidden="true">
             {elapsedMs < TRANSCRIBING_TIMER_DELAY_MS
               ? "…"
               : formatElapsed(elapsedMs)}

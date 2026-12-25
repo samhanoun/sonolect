@@ -207,6 +207,13 @@ describe("dictation bubble phases", () => {
     assert.match(line, /^…\S+ .*the last words\.$/);
     // One long word has no start to cut at, and still shows its end.
     assert.equal(liveTail("x".repeat(20), 5), "…xxxxx");
+    // Wide characters take the room of two.
+    const japanese =
+      "明日の会議の資料を 準備しておいてください。佐藤さんにも連絡をお願いします";
+    const shown = bubbleLiveDetail(japanese) ?? "";
+    assert.equal(shown.length, 22, shown);
+    assert.ok(japanese.endsWith(shown.slice(1)));
+    assert.equal(bubbleLiveDetail("明日の 会議"), "明日の 会議");
   });
 
   it("shows other errors as the store reports them", () => {

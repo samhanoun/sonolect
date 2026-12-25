@@ -176,9 +176,11 @@ function useElapsedMs(running: boolean) {
   useEffect(() => {
     if (!running) return;
     const startedAt = Date.now();
-    setElapsed(0);
     const timer = setInterval(() => setElapsed(Date.now() - startedAt), 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      setElapsed(0);
+    };
   }, [running]);
   return elapsed;
 }
@@ -190,6 +192,7 @@ function RecordingDock() {
     liveTranscript,
     captureSource,
     dictationSource,
+    startCancelled,
   } = useDesktopStore(
     useShallow((state) => ({
       recordingState: state.recordingState,
@@ -197,6 +200,7 @@ function RecordingDock() {
       liveTranscript: state.liveTranscript,
       captureSource: state.captureSource,
       dictationSource: state.dictationSource,
+      startCancelled: state.startCancelled,
     })),
   );
   const { toggleRecording, cancelVoiceCapture, resetVoiceCapture } =
@@ -212,15 +216,14 @@ function RecordingDock() {
   if (recordingState === "idle") return null;
   const starting = recordingState === "requesting-permission";
   const processing = recordingState === "uploading";
+  const lasting = processing && processingFor >= TRANSCRIBING_TIMER_DELAY_MS;
   const clock =
-    recordingState === "recording"
-      ? elapsed
-      : processing && processingFor >= TRANSCRIBING_TIMER_DELAY_MS
-        ? processingFor
-        : null;
+    recordingState === "recording" ? elapsed : lasting ? processingFor : null;
   // Cancelling a transcription deletes its audio: offered for a dictation, as
-  // in the bubble, and never for a recording made here.
-  const cancellable = starting || (processing && isDictation(dictationSource));
+  // in the bubble, and never for a recording made here. Only after a moment:
+  // the button takes the place of Stop, and a double click there must not
+  // delete what was just said.
+  const cancellable = starting || (lasting && isDictation(dictationSource));
   return (
     <div className="studio-recording-dock" role="status">
       <span
@@ -257,7 +260,10 @@ function RecordingDock() {
           {t("studio.dock.stop")}
         </button>
       ) : cancellable ? (
-        <button onClick={cancelVoiceCapture}>{t("studio.dock.cancel")}</button>
+        // A start that was cancelled ends once the microphone has answered.
+        <button onClick={cancelVoiceCapture} disabled={startCancelled}>
+          {t("studio.dock.cancel")}
+        </button>
       ) : (
         !processing && (
           <button onClick={resetVoiceCapture}>

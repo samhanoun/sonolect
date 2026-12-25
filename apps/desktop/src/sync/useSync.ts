@@ -5,9 +5,9 @@
  * syncs. In the browser preview there is no controller.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { create } from "zustand";
 
 import { isTauriRuntime } from "../desktopNative";
+import { useNotesChanged } from "../notesChanged";
 import { loadCaptureRetentionDays } from "../privacyControls";
 import { appPlatform } from "./platform";
 import { SyncController, type SyncView } from "./syncController";
@@ -18,14 +18,6 @@ export const LOCAL_CHANGE_EVENT = "sync-local-change";
 /** True when this build has a sync server: set by vite.config.ts from SONOLECT_SYNC_URL. */
 export const SYNC_IN_BUILD =
   typeof __SONOLECT_SYNC__ !== "undefined" && __SONOLECT_SYNC__;
-
-/** Bumped whenever sync changed the notes here, so the library reloads. */
-export const useSyncedNotes = create<{ version: number; bump: () => void }>(
-  (set) => ({
-    version: 0,
-    bump: () => set((state) => ({ version: state.version + 1 })),
-  }),
-);
 
 function preferenceStorage() {
   try {
@@ -43,7 +35,7 @@ export function getSyncController(): SyncController | undefined {
     controller = new SyncController({
       platform: appPlatform(),
       retentionDays: () => loadCaptureRetentionDays(),
-      onNotesChanged: () => useSyncedNotes.getState().bump(),
+      onNotesChanged: () => useNotesChanged.getState().bump(),
       storage: preferenceStorage(),
     });
   return controller;

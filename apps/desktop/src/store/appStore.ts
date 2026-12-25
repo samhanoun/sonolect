@@ -104,6 +104,7 @@ import {
   type LiveRecording,
 } from "../liveCaptureNative";
 import { localizeNativeMessage } from "../nativeMessages";
+import { useNotesChanged } from "../notesChanged";
 
 export type PrivacyLevel = "local" | "cloud";
 export type RecordingState =
@@ -217,6 +218,8 @@ export type DesktopState = {
    * starts as soon as that one is done.
    */
   queuedCapture?: DictationSource | undefined;
+  /** A start that was cancelled, and ends once the microphone has answered. */
+  startCancelled?: boolean;
   queueCapture: (source: DictationSource | undefined) => void;
   /** Result of the last bubble/hotkey dictation, shown on the bubble. */
   dictationOutcome: DictationOutcome | undefined;
@@ -347,9 +350,10 @@ let meterContext: AudioContext | undefined;
  */
 function discardCancelledCapture(captureId: string | undefined) {
   if (!captureId) return;
-  void nativeProviderCall("delete_local_capture", { id: captureId }).catch(
-    () => undefined,
-  );
+  void nativeProviderCall("delete_local_capture", { id: captureId })
+    .catch(() => undefined)
+    // The library may have listed it meanwhile, as one to retry.
+    .finally(() => useNotesChanged.getState().bump());
 }
 
 /**
@@ -889,6 +893,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       dictationSource: source,
       dictationOutcome: undefined,
       queuedCapture: undefined,
+      startCancelled: false,
     });
     // Live text that arrives after this recording was cancelled is dropped.
     const generation = captureGeneration;
@@ -1274,6 +1279,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     get().queueCapture(undefined);
     if (recordingState === "requesting-permission") {
       permissionCancelled = true;
+      set({ startCancelled: true });
       return;
     }
     if (recordingState === "recording" && activeLive) {
