@@ -12,14 +12,15 @@ import {
   BUBBLE_STATE_EVENT,
   BUBBLE_VISIBILITY_KEY,
   BUBBLE_WINDOW_LABEL,
-  OUTCOME_LINGER_MS,
   bubbleDetailFor,
+  bubbleLiveDetail,
   bubblePhaseFor,
   bubbleSizeFor,
   canCancel,
   displayAccelerator,
   isBubbleAction,
   isDictation,
+  lingerMsFor,
   parseBubbleVisibility,
   shouldShowBubble,
   type BubblePhase,
@@ -83,6 +84,7 @@ export function startDictationBubbleBridge(): () => void {
     let generation = 0;
     let dismissedGeneration = -1;
     let startedAt: number | null = null;
+    let transcribingSince: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
     let lastShown: string | undefined;
     let registeredCancelKey: string | null = null;
@@ -129,6 +131,29 @@ export function startDictationBubbleBridge(): () => void {
       }
     };
 
+    /** The line under the pill. */
+    const computeDetail = (phase: BubblePhase): string | null => {
+      const st = useDesktopStore.getState();
+      const t = getT();
+      if (phase === "listening" || phase === "transcribing") {
+        if (phase === "transcribing" && st.queuedCapture) {
+          return t("bubble.queued");
+        }
+        // Only for a dictation: the bubble is above every other window, and a
+        // Studio recording can be a meeting on a shared screen.
+        return isDictation(st.dictationSource)
+          ? bubbleLiveDetail(st.liveTranscript)
+          : null;
+      }
+      return bubbleDetailFor(
+        phase,
+        st.dictationOutcome,
+        st.voiceError,
+        t,
+        displayAccelerator("CommandOrControl+V", isMacPlatform()),
+      );
+    };
+
     const push = () => {
       if (disposed) return;
       const st = useDesktopStore.getState();
@@ -143,17 +168,14 @@ export function startDictationBubbleBridge(): () => void {
       };
       const state: BubbleState = {
         phase,
-        startedAt: phase === "listening" ? startedAt : null,
-        detail:
-          phase === "transcribing" && st.queuedCapture
-            ? t("bubble.queued")
-            : bubbleDetailFor(
-                phase,
-                st.dictationOutcome,
-                st.voiceError,
-                t,
-                displayAccelerator("CommandOrControl+V", mac),
-              ),
+        starting: st.recordingState === "requesting-permission",
+        startedAt:
+          phase === "listening"
+            ? startedAt
+            : phase === "transcribing"
+              ? transcribingSince
+              : null,
+        detail: computeDetail(phase),
         hotkey: displayAccelerator(
           st.shortcuts.toggle || DEFAULT_TOGGLE_SHORTCUT,
           mac,
@@ -193,7 +215,7 @@ export function startDictationBubbleBridge(): () => void {
         lingerTimer = setTimeout(() => {
           dismissedGeneration = lingerFor;
           push();
-        }, OUTCOME_LINGER_MS);
+        }, lingerMsFor(phase));
       }
     };
 
@@ -205,6 +227,7 @@ export function startDictationBubbleBridge(): () => void {
           st.dictationOutcome === prev.dictationOutcome &&
           st.dictationSource === prev.dictationSource &&
           st.queuedCapture === prev.queuedCapture &&
+          st.liveTranscript === prev.liveTranscript &&
           st.voiceError === prev.voiceError &&
           st.shortcuts === prev.shortcuts &&
           st.shortcutsSuspended === prev.shortcutsSuspended
@@ -218,7 +241,10 @@ export function startDictationBubbleBridge(): () => void {
           (st.recordingState === "error" && previousState !== "error")
         ) {
           generation += 1;
-          startedAt = Date.now();
+        }
+        if (st.recordingState !== previousState) {
+          if (st.recordingState === "recording") startedAt = Date.now();
+          if (st.recordingState === "uploading") transcribingSince = Date.now();
         }
         previousState = st.recordingState;
         push();

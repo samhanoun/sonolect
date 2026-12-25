@@ -27,6 +27,10 @@ html.bubble-window #root {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  box-sizing: border-box;
+  /* Always room for one line under the pill: it does not jump when live text
+     or the result appears. */
+  min-height: 86px;
   padding: 4px 8px 6px;
 }
 
@@ -229,6 +233,16 @@ html.bubble-window #root {
   text-align: right;
 }
 
+/* For screen readers only. */
+.bubble__announced {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .bubble__spacer {
   width: 34px;
   flex: none;
@@ -241,6 +255,19 @@ html.bubble-window #root {
   font-size: 13px;
   font-weight: 600;
   color: var(--lime);
+}
+
+/* The microphone usually opens at once: said only when it takes longer. */
+.bubble__starting {
+  font-size: 12px;
+  color: var(--muted);
+  animation: bubble-starting 160ms ease 300ms backwards;
+}
+
+@keyframes bubble-starting {
+  from {
+    opacity: 0;
+  }
 }
 
 .bubble__detail {
@@ -257,8 +284,19 @@ html.bubble-window #root {
   text-overflow: ellipsis;
 }
 
+/* What went wrong and what to do about it: up to three lines. */
+.bubble--error + .bubble__detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  border-radius: 10px;
+  white-space: normal;
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bubble,
+  .bubble__starting,
   .bubble__wave.is-thinking span,
   .bubble__wave.is-ambient span {
     animation: none;

@@ -104,6 +104,37 @@ test.describe("dictation with the app's recorder", () => {
     );
   });
 
+  test("a double click on Stop does not cancel the dictation", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { hold: ["capture_finish"] });
+    await page.goto("/");
+    await nav(page, "Library").click();
+    const dock = page.locator(".studio-recording-dock");
+    await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
+    await expect(dock).toContainText("Listening…");
+    await expect.poll(() => recordedBytes(page)).toBeGreaterThan(32000);
+    await dock.getByRole("button", { name: "Stop" }).dblclick();
+    await expect(dock).toContainText("Processing…");
+
+    // Cancel takes the place of Stop a moment later. The dictation it
+    // cancels leaves the library too, once the recorder is done with it.
+    await dock.getByRole("button", { name: "Cancel" }).click();
+    await expect(dock).toHaveCount(0);
+    expect(await nativeCalls(page, "delete_local_capture")).toEqual([]);
+    const lists = (await nativeCalls(page, "list_local_captures")).length;
+    await releaseNative(page, "capture_finish");
+    await expect
+      .poll(
+        async () => (await nativeCalls(page, "delete_local_capture")).length,
+      )
+      .toBe(1);
+    await expect
+      .poll(async () => (await nativeCalls(page, "list_local_captures")).length)
+      .toBeGreaterThan(lists);
+    expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
+  });
+
   test("cancelling from the bubble throws the recording away", async ({
     page,
   }) => {

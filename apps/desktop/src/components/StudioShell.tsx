@@ -15,11 +15,17 @@ import {
   Quote,
   X,
 } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { useProviderStore, setProviderMode } from "../providerSettings";
 import { useT, type LocaleKeys } from "../i18n";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
-import { compactAccelerator } from "../dictationBubble";
+import {
+  TRANSCRIBING_TIMER_DELAY_MS,
+  compactAccelerator,
+  isDictation,
+  liveTail,
+} from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
 import StudioModels from "./StudioModels";
 import {
@@ -95,7 +101,9 @@ const navigationGroups: { id: NavigationGroup; label: LocaleKeys }[] = [
   { id: "personalize", label: "studio.group.personalize" },
 ];
 function QuickNavigation() {
-  const { commandOpen, setCommandOpen, setActiveView } = useDesktopStore();
+  const commandOpen = useDesktopStore((state) => state.commandOpen);
+  // Actions never change: no render for them.
+  const { setCommandOpen, setActiveView } = useDesktopStore.getState();
   const t = useT();
   const [query, setQuery] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -159,26 +167,22 @@ function QuickNavigation() {
     </dialog>
   );
 }
-/** How long the current recording has run, ticking once a second. */
+/** The dock has room for a line or two of live text. */
+const DOCK_LIVE_MAX = 120;
+
+/** How long something has been running, ticking once a second. */
 function useElapsedMs(running: boolean) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!running) return;
     const startedAt = Date.now();
-    setElapsed(0);
     const timer = setInterval(() => setElapsed(Date.now() - startedAt), 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      setElapsed(0);
+    };
   }, [running]);
   return elapsed;
-}
-
-/** The end of the live text: the dock has room for a line or two. */
-function liveTail(text: string, max = 120) {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return trimmed;
-  const tail = trimmed.slice(-max);
-  // Start at a word, not in the middle of one.
-  return `…${tail.slice(tail.indexOf(" ") + 1)}`;
 }
 
 function RecordingDock() {
@@ -186,11 +190,21 @@ function RecordingDock() {
     recordingState,
     voiceError,
     liveTranscript,
-    toggleRecording,
-    resetVoiceCapture,
     captureSource,
     dictationSource,
-  } = useDesktopStore();
+    startCancelled,
+  } = useDesktopStore(
+    useShallow((state) => ({
+      recordingState: state.recordingState,
+      voiceError: state.voiceError,
+      liveTranscript: state.liveTranscript,
+      captureSource: state.captureSource,
+      dictationSource: state.dictationSource,
+      startCancelled: state.startCancelled,
+    })),
+  );
+  const { toggleRecording, cancelVoiceCapture, resetVoiceCapture } =
+    useDesktopStore.getState();
   const t = useT();
   // Only a recording started here can take the computer's sound.
   const listening =
@@ -198,10 +212,18 @@ function RecordingDock() {
       ? "studio.dock.recordingSystem"
       : "studio.dock.listening";
   const elapsed = useElapsedMs(recordingState === "recording");
+  const processingFor = useElapsedMs(recordingState === "uploading");
   if (recordingState === "idle") return null;
-  const processing =
-    recordingState === "uploading" ||
-    recordingState === "requesting-permission";
+  const starting = recordingState === "requesting-permission";
+  const processing = recordingState === "uploading";
+  const lasting = processing && processingFor >= TRANSCRIBING_TIMER_DELAY_MS;
+  const clock =
+    recordingState === "recording" ? elapsed : lasting ? processingFor : null;
+  // Cancelling a transcription deletes its audio: offered for a dictation, as
+  // in the bubble, and never for a recording made here. Only after a moment:
+  // the button takes the place of Stop, and a double click there must not
+  // delete what was just said.
+  const cancellable = starting || (lasting && isDictation(dictationSource));
   return (
     <div className="studio-recording-dock" role="status">
       <span
@@ -209,34 +231,46 @@ function RecordingDock() {
       />
       <AudioLines size={24} />
       <span>
-        {recordingState === "recording"
-          ? `${t(listening)} ${formatTimestamp(elapsed)}`
-          : processing
-            ? t("studio.dock.processing")
-            : recordingState === "error"
-              ? t("studio.dock.error")
-              : t("studio.dock.ready")}
+        <span>
+          {recordingState === "recording"
+            ? t(listening)
+            : starting
+              ? t("studio.dock.starting")
+              : processing
+                ? t("studio.dock.processing")
+                : recordingState === "error"
+                  ? t("studio.dock.error")
+                  : t("studio.dock.ready")}
+          {clock !== null && (
+            // Not announced: it changes every second.
+            <span aria-hidden="true"> {formatTimestamp(clock)}</span>
+          )}
+        </span>
         {voiceError && <small>{t.message(voiceError)}</small>}
         {liveTranscript && (recordingState === "recording" || processing) && (
           // Not announced: the dock is a status region and this changes
           // every few seconds. The finished transcript is what gets read.
           <small className="studio-dock-live" aria-hidden="true">
-            {liveTail(liveTranscript)}
+            {liveTail(liveTranscript, DOCK_LIVE_MAX)}
           </small>
         )}
       </span>
-      <button
-        onClick={
-          recordingState === "recording"
-            ? () => toggleRecording()
-            : resetVoiceCapture
-        }
-        disabled={processing}
-      >
-        {recordingState === "recording"
-          ? t("studio.dock.stop")
-          : t("studio.dock.dismiss")}
-      </button>
+      {recordingState === "recording" ? (
+        <button onClick={() => toggleRecording()}>
+          {t("studio.dock.stop")}
+        </button>
+      ) : cancellable ? (
+        // A start that was cancelled ends once the microphone has answered.
+        <button onClick={cancelVoiceCapture} disabled={startCancelled}>
+          {t("studio.dock.cancel")}
+        </button>
+      ) : (
+        !processing && (
+          <button onClick={resetVoiceCapture}>
+            {t("studio.dock.dismiss")}
+          </button>
+        )
+      )}
     </div>
   );
 }
@@ -257,16 +291,19 @@ function StudioNotices() {
   );
 }
 export default function StudioShell() {
-  const {
-    activeView,
-    setActiveView,
-    privacyLevel,
-    setPrivacyLevel,
-    setCommandOpen,
-    toggleRecording,
-    recordingState,
-    shortcuts,
-  } = useDesktopStore();
+  // Not the whole store: this draws the open page again, and the transcript
+  // changes on every key press.
+  const { activeView, privacyLevel, recordingState, shortcuts } =
+    useDesktopStore(
+      useShallow((state) => ({
+        activeView: state.activeView,
+        privacyLevel: state.privacyLevel,
+        recordingState: state.recordingState,
+        shortcuts: state.shortcuts,
+      })),
+    );
+  const { setActiveView, setPrivacyLevel, setCommandOpen, toggleRecording } =
+    useDesktopStore.getState();
   const t = useT();
   const { captures, refresh, error } = useSavedCaptures();
   const refreshKeyStatus = useProviderStore((s) => s.refreshKeyStatus);

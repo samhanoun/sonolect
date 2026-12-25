@@ -13,6 +13,7 @@ import {
   BUBBLE_READY_EVENT,
   BUBBLE_STATE_EVENT,
   MAIN_WINDOW_LABEL,
+  TRANSCRIBING_TIMER_DELAY_MS,
   canCancel,
   formatElapsed,
   pushLevel,
@@ -109,15 +110,18 @@ export default function DictationBubble() {
   }, []);
 
   useEffect(() => {
-    if (state.phase !== "listening") {
-      levelsRef.current = Array.from({ length: BAR_COUNT }, () => 0);
-      setLevels(levelsRef.current);
-      setHasLevels(false);
-      return;
-    }
+    if (state.phase === "listening") return;
+    levelsRef.current = Array.from({ length: BAR_COUNT }, () => 0);
+    setLevels(levelsRef.current);
+    setHasLevels(false);
+  }, [state.phase]);
+
+  useEffect(() => {
+    if (state.startedAt === null) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
-  }, [state.phase]);
+  }, [state.startedAt]);
 
   const { phase } = state;
 
@@ -144,8 +148,9 @@ export default function DictationBubble() {
     );
   }
 
-  const elapsed =
-    state.startedAt !== null ? formatElapsed(now - state.startedAt) : "0:00";
+  const elapsedMs =
+    state.startedAt !== null ? Math.max(0, now - state.startedAt) : 0;
+  const starting = phase === "listening" && state.starting === true;
   const inProgress = phase === "listening" || phase === "transcribing";
   // Only a dictation is cancelled from here, with ✕ or Esc. A recording made
   // in the Studio can be stopped from the bubble, never thrown away.
@@ -163,7 +168,7 @@ export default function DictationBubble() {
         className={`bubble bubble--active bubble--${phase}`}
         role="status"
         aria-live="polite"
-        aria-label={t(PHASE_LABELS[phase])}
+        aria-label={t(starting ? "studio.dock.starting" : PHASE_LABELS[phase])}
       >
         {inProgress && !cancellable ? (
           <span className="bubble__spacer" />
@@ -186,7 +191,16 @@ export default function DictationBubble() {
         )}
 
         <div className="bubble__center">
-          {phase === "listening" || phase === "transcribing" ? (
+          {inProgress && !starting && (
+            // What this status region announces: the clock changes every
+            // second, and is hidden from it.
+            <span className="bubble__announced">{t(PHASE_LABELS[phase])}</span>
+          )}
+          {starting ? (
+            <span className="bubble__starting">
+              {t("studio.dock.starting")}
+            </span>
+          ) : phase === "listening" || phase === "transcribing" ? (
             <div
               className={`bubble__wave ${
                 phase === "transcribing"
@@ -219,9 +233,11 @@ export default function DictationBubble() {
           )}
         </div>
 
-        {phase === "listening" ? (
+        {phase === "listening" && !starting ? (
           <>
-            <span className="bubble__timer">{elapsed}</span>
+            <span className="bubble__timer" aria-hidden="true">
+              {formatElapsed(elapsedMs)}
+            </span>
             <button
               type="button"
               className="bubble__stop"
@@ -233,7 +249,11 @@ export default function DictationBubble() {
             </button>
           </>
         ) : phase === "transcribing" ? (
-          <span className="bubble__timer">…</span>
+          <span className="bubble__timer" aria-hidden="true">
+            {elapsedMs < TRANSCRIBING_TIMER_DELAY_MS
+              ? "…"
+              : formatElapsed(elapsedMs)}
+          </span>
         ) : (
           <span className="bubble__spacer" />
         )}

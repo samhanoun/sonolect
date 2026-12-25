@@ -269,10 +269,12 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.quickNav.empty": "Aucune page ne correspond à «\u00a0{query}\u00a0».",
   "studio.topbar.search": "Rechercher une page",
   "studio.dock.listening": "Écoute en cours…",
+  "studio.dock.starting": "Préparation…",
   "studio.dock.processing": "Traitement en cours…",
   "studio.dock.error": "L'enregistrement demande votre attention",
   "studio.dock.ready": "Votre texte est prêt",
   "studio.dock.stop": "Arrêter",
+  "studio.dock.cancel": "Annuler",
   "studio.dock.dismiss": "Fermer",
   "studio.dictation.new": "Nouvelle dictée",
   "studio.dictation.start": "Commencer à dicter",
@@ -488,8 +490,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.whisperUseInstalled": "Utiliser ce modèle",
   "studio.settings.whisperActive": "Modèle actif",
   "studio.settings.whisperSwitched": "Modèle vocal local mis à jour.",
-  "studio.settings.modelReady":
-    "Un modèle local est disponible sur cet ordinateur.",
+  "studio.settings.modelInUse": "Modèle local utilisé\u00a0: {model}",
+  "studio.settings.modelSlow":
+    "Sans carte graphique, ce modèle prend plusieurs secondes pour chaque phrase. Base répond en une seconde environ.",
   "studio.settings.modelMissing":
     "Installez un modèle une fois, puis dictez sans connexion Internet.",
   "studio.settings.downloading": "Téléchargement {progress}\u00a0%",

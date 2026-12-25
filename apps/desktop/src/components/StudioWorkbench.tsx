@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Check,
@@ -86,11 +86,8 @@ import {
   type RetentionDays,
 } from "../privacyControls";
 import { rememberAudioless } from "../captureAudio";
-import {
-  getSyncController,
-  useSyncView,
-  useSyncedNotes,
-} from "../sync/useSync";
+import { useNotesChanged } from "../notesChanged";
+import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
   LAUNCH_LOCALES,
@@ -251,57 +248,72 @@ async function listSavedCaptures(): Promise<SavedCapture[]> {
 }
 export function useSavedCaptures() {
   const recordingState = useDesktopStore((state) => state.recordingState);
-  // Bumped when sync wrote notes here.
-  const synced = useSyncedNotes((state) => state.version);
+  const changed = useNotesChanged((state) => state.version);
   const [captures, setCaptures] = useState<SavedCapture[]>([]);
   const [error, setError] = useState("");
-  const refresh = async () => {
-    if (!isTauriRuntime()) return;
+  // The newest load wins: an older one that ends later is out of date.
+  const load = useRef(0);
+  const show = useCallback(async (list: () => Promise<SavedCapture[]>) => {
+    const mine = ++load.current;
     try {
-      setCaptures(await listSavedCaptures());
+      const captures = await list();
+      if (mine !== load.current) return;
+      setCaptures(captures);
       setError("");
     } catch (error) {
+      if (mine !== load.current) return;
       setError(error instanceof Error ? error.message : String(error));
     }
-  };
+  }, []);
+  const refresh = useCallback(async () => {
+    if (isTauriRuntime()) await show(listSavedCaptures);
+  }, [show]);
+  useEffect(
+    () => () => {
+      load.current += 1;
+    },
+    [],
+  );
+  // Starting to record adds nothing to the library: reading it all then would
+  // only compete with the recording.
+  const seen = useRef(changed);
+  const settled =
+    recordingState === "requesting-permission" || recordingState === "recording"
+      ? "capturing"
+      : recordingState;
   useEffect(() => {
-    let cancelled = false;
-    if (isTauriRuntime()) {
+    const unchanged = settled === "capturing" && seen.current === changed;
+    seen.current = changed;
+    if (isTauriRuntime() && !unchanged) {
       // With compressed storage, a recording that just finished is turned
       // into Opus in the background; the list does not wait for it.
       // A recording in progress is skipped by the recorder itself.
-      if (["idle", "completed", "error"].includes(recordingState))
+      if (settled !== "uploading" && settled !== "capturing")
         void applyCaptureFormat(nativeProviderCall).catch(() => undefined);
       // Enforce the retention setting whenever the list is refreshed.
-      void applyCaptureRetention(nativeProviderCall)
-        .catch(() => 0)
-        .then(listSavedCaptures)
-        .then((result) => {
-          if (!cancelled) {
-            setCaptures(result);
-            setError("");
-          }
-        })
-        .catch((error) => {
-          if (!cancelled)
-            setError(error instanceof Error ? error.message : String(error));
-        });
+      void show(() =>
+        applyCaptureRetention(nativeProviderCall)
+          .catch(() => 0)
+          .then(listSavedCaptures),
+      );
     }
-    return () => {
-      cancelled = true;
-    };
-  }, [recordingState, synced]);
+  }, [settled, changed, show]);
   return { captures, error, refresh };
 }
 export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
-  const { setActiveView, recordingState, toggleRecording, shortcuts } =
-    useDesktopStore();
+  const recordingState = useDesktopStore((state) => state.recordingState);
+  const shortcuts = useDesktopStore((state) => state.shortcuts);
+  const { setActiveView, toggleRecording } = useDesktopStore.getState();
   const t = useT();
-  const words = captures.reduce(
-    (count, item) =>
-      count +
-      (item.transcript?.trim().split(/\s+/).filter(Boolean).length ?? 0),
-    0,
+  const words = useMemo(
+    () =>
+      captures.reduce(
+        (count, item) =>
+          count +
+          (item.transcript?.trim().split(/\s+/).filter(Boolean).length ?? 0),
+        0,
+      ),
+    [captures],
   );
   return (
     <div className="studio-page">
@@ -2016,6 +2028,12 @@ export function StudioSettings({
     (state.whisperConfig.modelPath === activePresetItem.path ||
       model?.path === activePresetItem.path),
   );
+  const presetInUse = presets.find((item) => item.path === model?.path);
+  const presetInUseLabel = presetInUse && WHISPER_PRESET_LABELS[presetInUse.id];
+  // A model file that is no preset goes by its name.
+  const modelInUse = presetInUseLabel
+    ? t(presetInUseLabel)
+    : (model?.path.split(/[\\/]/).at(-1) ?? "");
   const useInstalledPreset = () => {
     if (!activePresetItem?.installed) return;
     state.setWhisperConfig({
@@ -2106,9 +2124,12 @@ export function StudioSettings({
             {presetAlreadyActive
               ? t("studio.settings.whisperActive")
               : model?.ready
-                ? t("studio.settings.modelReady")
+                ? t("studio.settings.modelInUse", { model: modelInUse })
                 : t("studio.settings.modelMissing")}
           </p>
+          {selectedPreset === "large-v3-turbo-q5_0" && (
+            <p className="studio-muted">{t("studio.settings.modelSlow")}</p>
+          )}
           <div className="studio-editor-actions">
             {activePresetItem?.installed && !presetAlreadyActive && (
               <button

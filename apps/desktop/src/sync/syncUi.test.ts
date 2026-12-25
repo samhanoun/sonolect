@@ -64,6 +64,6 @@ describe("the sync interface", () => {
     assert.match(workbench, /forgetSync: \(\) => sync\.forgetLocal\(\)/);
     assert.match(workbench, /deleteServerCopy: true/);
     const segments = await source("../components/StudioSegments.tsx");
-    assert.match(segments, /hasPlayableAudio\(captureId, audioless\)/);
+    assert.match(segments, /hasPlayableAudio\(segment\.captureId, audioless\)/);
   });
 });
