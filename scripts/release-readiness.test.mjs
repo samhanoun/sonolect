@@ -125,6 +125,16 @@ describe("release and package readiness", () => {
       assert.match(workflow, /run: \.\/scripts\/check-speech-engine\.ps1/);
   });
 
+  it("builds Windows installers that can use the graphics card", () => {
+    for (const workflow of [ciWorkflow, releaseWorkflow]) {
+      assert.match(workflow, /run: \.\/scripts\/install-vulkan-sdk\.ps1/);
+      assert.match(
+        workflow,
+        /if \[ "\$RUNNER_OS" = Windows \]; then features=\(--features vulkan\); fi/,
+      );
+    }
+  });
+
   it("runs GitHub-hosted Node checks on active LTS/current versions", () => {
     assert.doesNotMatch(ciWorkflow, /node-version:\s*20\b/);
     assert.doesNotMatch(ciWorkflow, /node-version:\s*\[20,/);

@@ -416,6 +416,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # For speech on the graphics card.
+      - name: Install the Vulkan SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/install-vulkan-sdk.ps1
+
       - name: Build native installer bundle
         shell: bash
         run: |
@@ -431,7 +437,9 @@ jobs:
             export GGML_SSE42=ON
             export GGML_OPENMP=OFF
           fi
-          pnpm --filter @sonolect/desktop tauri build --bundles ${{ matrix.bundles }}
+          features=()
+          if [ "$RUNNER_OS" = Windows ]; then features=(--features vulkan); fi
+          pnpm --filter @sonolect/desktop tauri build --bundles ${{ matrix.bundles }} ${features[@]+"${features[@]}"}
 
       - name: Check that the speech engine is optimized
         if: runner.os == 'Windows'
@@ -486,8 +494,10 @@ jobs:
           SONOLECT_SPEAKER_MODEL: target/speaker-model/model.onnx
         run: |
           set -euo pipefail
-          # The profile, the feature and (on macOS) the deployment target of
+          # The profile, the features and (on macOS) the deployment target of
           # `tauri build`, so its compiled dependencies are reused.
+          features=tauri/custom-protocol
+          if [ "$RUNNER_OS" = Windows ]; then features+=,vulkan; fi
           if [ "$RUNNER_OS" = macOS ]; then
             export MACOSX_DEPLOYMENT_TARGET=10.15
           else
@@ -501,8 +511,8 @@ jobs:
             export GGML_SSE42=ON
             export GGML_OPENMP=OFF
           fi
-          cargo test --release --locked --features tauri/custom-protocol -- \
-            --include-ignored --skip write_dialogue_fixture speakers:: fbank:: model_download::
+          cargo test --release --locked --features "$features" -- \
+            --include-ignored --skip write_dialogue_fixture speakers:: fbank:: model_download:: graphics_card::
 
       - name: Validate macOS bundle
         if: runner.os == 'macOS'

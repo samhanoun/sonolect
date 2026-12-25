@@ -1,19 +1,20 @@
-//! Embedded CPU Whisper, adapted from sonolect/sonolect's whisper.rs at 021a50b.
+//! Embedded Whisper, adapted from sonolect/sonolect's whisper.rs at 021a50b.
 //! No command shell, external service, or test-stub backend is used here.
 use serde::Serialize;
 use std::{
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, MutexGuard, OnceLock},
 };
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use whisper_rs::{
     FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
     WhisperSysContext, WhisperSysState,
 };
 
 use super::{
+    graphics_card::{self, Card, Place},
     model_download::{self, PinnedModel},
     speech,
 };
@@ -61,6 +62,10 @@ const PRESETS: [ModelPreset; 3] = [
 
 struct LoadedEngine {
     path: PathBuf,
+    on_card: bool,
+    /// On the processor for now: the graphics card had no room, or its error
+    /// was not its fault.
+    try_card_again: bool,
     // Declared before `_context` so the state drops before its context.
     state: WhisperState,
     _context: WhisperContext,
@@ -147,47 +152,142 @@ fn is_ggml_model(path: &Path) -> bool {
             .unwrap_or(false)
 }
 
-/// Runs `work` with the loaded model and persistent state, loading (or
-/// switching) the model first.
-fn with_engine<T>(
-    model_path: &Path,
-    work: impl FnOnce(&mut WhisperState) -> Result<T, String>,
-) -> Result<T, String> {
-    let mut engine = ENGINE
+fn load(model_path: &Path, card: Option<&Card>) -> Result<LoadedEngine, String> {
+    let mut config = WhisperContextParameters::default();
+    config.use_gpu(cfg!(target_os = "macos") || card.is_some());
+    config.gpu_device(card.map_or(0, |card| card.index));
+    config.flash_attn(true);
+    let context =
+        WhisperContext::new_with_params(model_path.to_str().ok_or("Invalid model path")?, config)
+            .map_err(|e| format!("Cannot load speech model: {e}"))?;
+    let state = context
+        .create_state()
+        .map_err(|e| format!("Cannot load speech model: {e}"))?;
+    Ok(LoadedEngine {
+        path: model_path.to_path_buf(),
+        on_card: card.is_some(),
+        try_card_again: false,
+        state,
+        _context: context,
+    })
+}
+
+/// Loads the model on the graphics card if there is one to use, or else for
+/// the processor.
+fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
+    let place = place_for(model_path);
+    let mut card_error = None;
+    if let Place::Card(card) = &place {
+        let loading = graphics_card::begin_loading();
+        // Its first phrase takes longer than the next ones, since the driver
+        // prepares its programs then. A second of silence gets that done.
+        let ready = load(model_path, Some(card)).and_then(|mut engine| {
+            run(&mut engine.state, &[0.0; SHORTEST_INPUT], Some("en".into()))?;
+            Ok(engine)
+        });
+        loading.ended();
+        match ready {
+            Ok(engine) => return Ok(engine),
+            Err(error) => card_error = Some(error),
+        }
+    }
+    let mut engine = load(model_path, None)?;
+    engine.try_card_again = matches!(place, Place::NoRoom);
+    // Not before: a file that does not load here either is a bad file, not a
+    // bad card.
+    if let Some(error) = card_error {
+        graphics_card::give_up(&error);
+    }
+    Ok(engine)
+}
+
+fn place_for(model_path: &Path) -> Place {
+    graphics_card::for_model(fs::metadata(model_path).map(|m| m.len()).unwrap_or(0))
+}
+
+fn lock_engine() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
+    ENGINE
         .get_or_init(|| Mutex::new(None))
         .lock()
-        .map_err(|_| "Speech engine lock failed")?;
+        .map_err(|_| "Speech engine lock failed".into())
+}
+
+/// Frees the model, and does `then` before anything can load it again.
+pub fn unload(then: impl FnOnce()) {
+    let engine = lock_engine();
+    if let Ok(mut engine) = engine {
+        *engine = None;
+        then();
+    }
+}
+
+/// Loads the model, unless it is loaded already. One that is on the processor
+/// moves to the graphics card if that is possible by now.
+pub fn load_now(model_path: &Path) -> Result<(), String> {
+    let mut engine = lock_engine()?;
+    let stays = engine.as_ref().is_some_and(|loaded| {
+        loaded.path == model_path
+            && !(loaded.try_card_again && matches!(place_for(model_path), Place::Card(_)))
+    });
+    if !stays {
+        load_into(&mut engine, model_path)?;
+    }
+    Ok(())
+}
+
+fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(), String> {
+    // The old model is freed first, so that both need not fit in memory.
+    *engine = None;
+    *engine = Some(load_where_fastest(model_path)?);
+    Ok(())
+}
+
+/// Runs `work` with the loaded model and persistent state, loading (or
+/// switching) the model first. When it fails on the graphics card, it is done
+/// again on the processor.
+fn with_engine<T>(
+    model_path: &Path,
+    work: impl Fn(&mut WhisperState) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut engine = lock_engine()?;
     if engine
         .as_ref()
         .map(|loaded| loaded.path != model_path)
         .unwrap_or(true)
     {
-        let mut config = WhisperContextParameters::default();
-        config.use_gpu(cfg!(target_os = "macos"));
-        config.flash_attn(true);
-        let context = WhisperContext::new_with_params(
-            model_path.to_str().ok_or("Invalid model path")?,
-            config,
-        )
-        .map_err(|e| format!("Cannot load speech model: {e}"))?;
-        let state = context
-            .create_state()
-            .map_err(|e| format!("Cannot load speech model: {e}"))?;
-        *engine = Some(LoadedEngine {
-            path: model_path.to_path_buf(),
-            state,
-            _context: context,
-        });
+        load_into(&mut engine, model_path)?;
     }
-    work(&mut engine.as_mut().ok_or("Speech engine unavailable")?.state)
+    let loaded = engine.as_mut().ok_or("Speech engine unavailable")?;
+    if !loaded.on_card {
+        return work(&mut loaded.state);
+    }
+    let phrase = graphics_card::begin_phrase();
+    let result = work(&mut loaded.state);
+    phrase.ended();
+    let Err(error) = result else {
+        return result;
+    };
+    *engine = None;
+    let loaded = engine.insert(load(model_path, None)?);
+    let result = work(&mut loaded.state);
+    if result.is_ok() {
+        graphics_card::give_up(&error);
+    } else {
+        // It was the recording, then.
+        loaded.try_card_again = true;
+    }
+    result
 }
 
 /// Loads a model in the background, so that a dictation does not wait for its
 /// weights to be read. One that starts meanwhile waits on the same lock
 /// instead of loading it twice. Does nothing when it is loaded already.
-pub fn warm(model_path: PathBuf) {
+/// Settings, if open, then shows where it runs.
+pub fn warm(app: &tauri::AppHandle, model_path: PathBuf) {
+    let app = app.clone();
     std::thread::spawn(move || {
-        let _ = with_engine(&model_path, |_| Ok(()));
+        let _ = load_now(&model_path);
+        let _ = app.emit("local-model-loaded", ());
     });
 }
 
@@ -197,7 +297,7 @@ pub fn warm(model_path: PathBuf) {
 #[tauri::command(async)]
 pub fn warm_local_model(app: tauri::AppHandle, model_path: Option<String>) -> Result<(), String> {
     if let Ok(path) = resolve_model(&app, model_path) {
-        warm(path);
+        warm(&app, path);
     }
     Ok(())
 }
@@ -422,9 +522,9 @@ pub fn transcribe_samples(
         // A single short word: pad it with silence so it is not dropped.
         let mut padded = samples.to_vec();
         padded.resize(SHORTEST_INPUT, 0.0);
-        return with_engine(model_path, |state| run(state, &padded, language));
+        return with_engine(model_path, |state| run(state, &padded, language.clone()));
     }
-    with_engine(model_path, |state| run(state, samples, language))
+    with_engine(model_path, |state| run(state, samples, language.clone()))
 }
 
 /// Whisper's marks (end of text, languages, times) come after its words.

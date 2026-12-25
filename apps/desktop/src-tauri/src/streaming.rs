@@ -860,7 +860,7 @@ fn transcriber(
     }
     let model_path = super::local_engine::resolve_model(app, model_path)?;
     // Loaded while the user speaks, should it not be yet.
-    super::local_engine::warm(model_path.clone());
+    super::local_engine::warm(app, model_path.clone());
     let mut spoken = SpokenLanguage {
         known: language,
         likely: dictation.then(recent_language).flatten(),
