@@ -43,6 +43,12 @@ To publish permanent downloadable installers (instead of the 7-day CI artifacts)
 
 The workflow builds unsigned native installers (`.exe`/`.msi` on Windows, `.dmg` on macOS, `.deb` on Linux), verifies outputs, generates `SHA256SUMS.txt`, and creates or updates the GitHub Release. It reads `vars.SONOLECT_SYNC_URL` if configured.
 
+## Speech engine speed on Windows
+
+whisper.cpp is compiled by the `cmake` crate, which leaves `/O2` out when CMake uses a Visual Studio generator. The app then works, but transcribes 10 to 15 times too slowly. `.cargo/config.toml` points CMake at `apps/desktop/src-tauri/cmake/optimize-msvc.cmake`, which puts the flags back, and `scripts/check-speech-engine.ps1` fails the Windows builds (CI, the release workflow and `scripts/build-local.ps1`) when they are missing.
+
+A `target` folder from before this change keeps its old whisper.cpp. Run `cargo clean --release -p whisper-rs-sys` in `apps/desktop/src-tauri` once.
+
 ## Note sync in release builds
 
 Sync is compiled in but hidden unless the build sets `SONOLECT_SYNC_URL`, the `https://` URL of the hosted sync server ([sync-setup.md](sync-setup.md)). Both the webview build (`apps/desktop/vite.config.ts`) and the Rust build (`option_env!` in `apps/desktop/src-tauri/src/sync.rs`) read it at build time, so set it in the environment of the whole `tauri build`. A release build ignores a URL that is not https and then has no sync. The URL is public, so a repository variable is enough: to ship sync from CI, add `SONOLECT_SYNC_URL: ${{ vars.SONOLECT_SYNC_URL }}` to the `env` of the release job. Today's `Release package validation` job builds without it, so its packages have no sync.
@@ -58,7 +64,7 @@ The installers ship no model. The app downloads two, each only when the user ask
 | Whisper Base Q8_0 (`ggml-base-q8_0.bin`, default)                                                    | 81,768,585 bytes  | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
 | Whisper Small Q8_0 (`ggml-small-q8_0.bin`)                                                           | 264,464,607 bytes | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
 | Whisper Large v3 Turbo Q5_0 (`ggml-large-v3-turbo-q5_0.bin`)                                         | 574,041,195 bytes | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
-| Whisper Base (`ggml-base.bin`, legacy compatibility)                                                 | 147,951,465 bytes | Discovered in `default_model` if already installed          | Existing installs                          |
+| Whisper Base (`ggml-base.bin`, legacy compatibility)                                                 | 147,951,465 bytes | Discovered in `installed_model` if already installed        | Existing installs                          |
 | Speaker model, CAM++ from 3D-Speaker (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`) | 28,281,165 bytes  | `SPEAKER_MODEL` in `apps/desktop/src-tauri/src/speakers.rs` | Settings, or the first **Detect speakers** |
 
 Each pin is a `PinnedModel`: the URL, the size and the SHA-256. A download that does not match both is thrown away, and the speaker model is checked again before every load.

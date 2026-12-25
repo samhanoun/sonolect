@@ -10,6 +10,7 @@ use std::{
 use tauri::Manager;
 use whisper_rs::{
     FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
+    WhisperSysContext, WhisperSysState,
 };
 
 use super::model_download::{self, PinnedModel};
@@ -105,19 +106,26 @@ fn default_model(app: &tauri::AppHandle) -> Result<PathBuf, String> {
             }
         }
     }
-    let dir = models_dir(app)?;
-    for filename in [
-        "ggml-base-q8_0.bin",
-        "ggml-small-q8_0.bin",
-        "ggml-large-v3-turbo-q5_0.bin",
-        LEGACY_MODEL_FILENAME,
-    ] {
-        let candidate = dir.join(filename);
-        if is_ggml_model(&candidate) {
-            return Ok(candidate);
-        }
-    }
-    Ok(dir.join("ggml-base-q8_0.bin"))
+    Ok(installed_model(&models_dir(app)?))
+}
+
+/// Which installed model is used until one is chosen in Settings: the
+/// quickest. The large model takes many times as long per phrase, so it is
+/// never picked ahead of a small one that is there too.
+const FASTEST_FIRST: [&str; 4] = [
+    "ggml-base-q8_0.bin",
+    LEGACY_MODEL_FILENAME,
+    "ggml-small-q8_0.bin",
+    "ggml-large-v3-turbo-q5_0.bin",
+];
+
+/// The model to use from `dir`, or where the default one would be installed.
+fn installed_model(dir: &Path) -> PathBuf {
+    FASTEST_FIRST
+        .iter()
+        .map(|filename| dir.join(filename))
+        .find(|candidate| is_ggml_model(candidate))
+        .unwrap_or_else(|| dir.join(FASTEST_FIRST[0]))
 }
 
 /// A regular file over 1 MB that starts with the GGML magic number. Checked
@@ -171,20 +179,24 @@ fn with_engine<T>(
     work(&mut engine.as_mut().ok_or("Speech engine unavailable")?.state)
 }
 
-/// Loads the installed model in the background at startup, so the first
-/// dictation does not wait for the weights to be read and initialised. A
-/// dictation that starts meanwhile waits on the same lock instead of loading
-/// it twice.
-pub fn prewarm(app: &tauri::AppHandle) {
-    let Ok(path) = default_model(app) else {
-        return;
-    };
-    if !is_ggml_model(&path) {
-        return;
-    }
+/// Loads a model in the background, so that a dictation does not wait for its
+/// weights to be read. One that starts meanwhile waits on the same lock
+/// instead of loading it twice. Does nothing when it is loaded already.
+pub fn warm(model_path: PathBuf) {
     std::thread::spawn(move || {
-        let _ = with_engine(&path, |_| Ok(()));
+        let _ = with_engine(&model_path, |_| Ok(()));
     });
+}
+
+/// Loads the model dictation will use: the one chosen in Settings, which only
+/// the web layer knows, or else the installed one. Called at startup and when
+/// the choice changes. No model installed is no error: there is nothing to do.
+#[tauri::command(async)]
+pub fn warm_local_model(app: tauri::AppHandle, model_path: Option<String>) -> Result<(), String> {
+    if let Ok(path) = resolve_model(&app, model_path) {
+        warm(path);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -321,8 +333,26 @@ fn audio_ctx_for_samples(sample_count: usize) -> i32 {
     padded.clamp(512, 1280) as i32
 }
 
-/// Caps default CPU threads to 4 to match whisper.cpp and avoid spin-barrier
-/// stalls on hybrid P/E-core laptops. Honors `SONOLECT_WHISPER_THREADS`.
+/// How many threads whisper.cpp gets: one per fast core, from 4 (or all the
+/// logical processors there are) up to 6.
+///
+/// Each thread gets an equal share of the work, and they wait for each other
+/// by spinning. So a share on a slow core, or more threads than free cores,
+/// makes a phrase slower and starves the interface. On an 8-core, 16-thread
+/// laptop, a 6 s phrase took 0.27 s with 4 threads, 0.25 s with 6, 0.23 s with
+/// 8, up to 1 s with 12 and over 20 s with 16.
+///
+/// The fast cores are those that run two threads: every core of most
+/// processors, and only the performance cores of a hybrid one. A processor
+/// without such cores does not tell, and gets 4.
+fn threads_for(logical: usize, physical: usize) -> usize {
+    logical
+        .saturating_sub(physical)
+        .clamp(logical.clamp(1, 4), 6)
+}
+
+/// The number of threads to transcribe with. `SONOLECT_WHISPER_THREADS`
+/// overrides it.
 fn default_threads() -> i32 {
     if let Ok(value) = std::env::var("SONOLECT_WHISPER_THREADS") {
         if let Ok(parsed) = value.trim().parse::<usize>() {
@@ -331,10 +361,43 @@ fn default_threads() -> i32 {
             }
         }
     }
-    std::thread::available_parallelism()
+    let logical = std::thread::available_parallelism()
         .map(|n| n.get())
-        .unwrap_or(4)
-        .clamp(1, 4) as i32
+        .unwrap_or(4);
+    threads_for(logical, num_cpus::get_physical()) as i32
+}
+
+/// Makes the next language detection look at `audio_ctx` frames only.
+///
+/// whisper.cpp detects the language before it reads the `audio_ctx` of the
+/// call, with the size the previous call left in the state: at first all 30 s.
+/// For a short phrase, that pass took several times as long as the
+/// transcription itself. This call only leaves the right size there: it stops
+/// before the encoder runs, and takes about 3 ms. whisper.cpp reports the stop
+/// on stderr ("encoder_begin_callback returned false - aborting"); that is
+/// expected.
+fn limit_language_detection(state: &mut WhisperState, audio_ctx: i32) {
+    unsafe extern "C" fn stop_before_encoding(
+        _: *mut WhisperSysContext,
+        _: *mut WhisperSysState,
+        _: *mut std::ffi::c_void,
+    ) -> bool {
+        false
+    }
+    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    // Any language but "auto", which would run the detection.
+    params.set_language(Some("en"));
+    params.set_audio_ctx(audio_ctx);
+    params.set_n_threads(1);
+    params.set_print_progress(false);
+    params.set_print_realtime(false);
+    params.set_print_special(false);
+    params.set_print_timestamps(false);
+    // SAFETY: the callback only returns a constant and reads none of its
+    // arguments.
+    unsafe { params.set_start_encoder_callback(Some(stop_before_encoding)) };
+    // It has no result, and a failure only means a slower detection.
+    let _ = state.full(params, &[0.0; SHORTEST_INPUT]);
 }
 
 /// Transcribes 16 kHz mono samples with an already checked model.
@@ -371,6 +434,10 @@ fn run(
         .as_deref()
         .filter(|l| *l != "auto")
         .map(|l| l.split('-').next().unwrap_or(l));
+    let audio_ctx = audio_ctx_for_samples(samples.len());
+    if language.is_none() {
+        limit_language_detection(state, audio_ctx);
+    }
     params.set_language(language);
     params.set_detect_language(false);
     params.set_translate(false);
@@ -382,7 +449,7 @@ fn run(
     params.set_suppress_blank(true);
     params.set_suppress_nst(true);
     params.set_temperature_inc(0.4);
-    params.set_audio_ctx(audio_ctx_for_samples(samples.len()));
+    params.set_audio_ctx(audio_ctx);
     params.set_n_threads(default_threads());
     state.full(params, samples).map_err(|e| e.to_string())?;
     let mut segments = vec![];
@@ -434,12 +501,58 @@ mod tests {
     }
 
     #[test]
-    fn default_threads_is_capped_for_hybrid_cpus() {
-        let threads = default_threads();
-        assert!((1..=16).contains(&threads));
-        if std::env::var_os("SONOLECT_WHISPER_THREADS").is_none() {
-            assert!((1..=4).contains(&threads));
+    fn threads_follow_the_fast_cores_up_to_six() {
+        let cases = [
+            // Two threads on every core.
+            (2, 1, 2),
+            (4, 2, 4),
+            (8, 4, 4),
+            (12, 6, 6),
+            (16, 8, 6),
+            // Hybrid: 4 performance cores with 4 or 8 efficient ones, then 6 with 8.
+            (12, 8, 4),
+            (16, 12, 4),
+            (20, 14, 6),
+            // One thread per core.
+            (1, 1, 1),
+            (8, 8, 4),
+            // More cores than processors, as a limited container can report.
+            (2, 8, 2),
+        ];
+        for (logical, physical, threads) in cases {
+            assert_eq!(
+                threads_for(logical, physical),
+                threads,
+                "{logical} processors, {physical} cores"
+            );
         }
+    }
+
+    /// A file `is_ggml_model` accepts.
+    fn fake_model(dir: &Path, filename: &str) -> PathBuf {
+        let path = dir.join(filename);
+        let mut bytes = 0x67676d6cu32.to_le_bytes().to_vec();
+        bytes.resize(1_000_001, 0);
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn the_large_model_is_only_the_default_when_it_is_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            installed_model(dir.path()),
+            dir.path().join("ggml-base-q8_0.bin"),
+            "nothing installed: where the default model goes"
+        );
+        let large = fake_model(dir.path(), "ggml-large-v3-turbo-q5_0.bin");
+        assert_eq!(installed_model(dir.path()), large);
+        let small = fake_model(dir.path(), "ggml-small-q8_0.bin");
+        assert_eq!(installed_model(dir.path()), small);
+        let legacy = fake_model(dir.path(), LEGACY_MODEL_FILENAME);
+        assert_eq!(installed_model(dir.path()), legacy);
+        let base = fake_model(dir.path(), "ggml-base-q8_0.bin");
+        assert_eq!(installed_model(dir.path()), base);
     }
 
     #[test]

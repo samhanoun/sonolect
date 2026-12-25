@@ -362,10 +362,6 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(bubble::init())
-        .setup(|app| {
-            local_engine::prewarm(app.handle());
-            Ok(())
-        })
         .invoke_handler(tauri::generate_handler![
             bubble::bubble_show,
             bubble::bubble_hide,
@@ -383,6 +379,7 @@ fn main() {
             local_engine::local_model_status,
             local_engine::list_local_models,
             local_engine::download_local_model,
+            local_engine::warm_local_model,
             local_tts::local_tts_voices,
             local_tts::local_tts_synthesize,
             speakers::speaker_model_status,

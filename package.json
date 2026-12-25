@@ -49,6 +49,7 @@
       "js-yaml@>=4.0.0 <4.3.2": "^4.3.2",
       "ws@>=7.0.0 <7.5.11": "^7.5.11",
       "@expo/plist>@xmldom/xmldom": "^0.8.13",
+      "react-native-svg>css-select": "^7.0.0",
       "react-native-drawer-layout>react-native-reanimated": "-",
       "react-native-drawer-layout>react-native-gesture-handler": "-"
     },

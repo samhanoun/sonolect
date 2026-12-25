@@ -33,6 +33,15 @@ const ciWorkflow = readFileSync(
   "utf8",
 );
 
+const releaseWorkflow = readFileSync(
+  new URL("../.github/workflows/release.yml", import.meta.url),
+  "utf8",
+);
+const cargoConfig = readFileSync(
+  new URL("../.cargo/config.toml", import.meta.url),
+  "utf8",
+);
+
 const releaseDocs = readFileSync(
   new URL("../docs/release.md", import.meta.url),
   "utf8",
@@ -100,6 +109,20 @@ describe("release and package readiness", () => {
     assert.match(ciWorkflow, /tauri build --bundles/);
     assert.match(ciWorkflow, /Validate macOS bundle/);
     assert.match(ciWorkflow, /Validate Windows installer/);
+  });
+
+  it("builds the speech engine with optimization and checks it on Windows", () => {
+    const include = cargoConfig.match(
+      /^CMAKE_PROJECT_INCLUDE = \{ value = "([^"]+)", relative = true \}/m,
+    )?.[1];
+    assert.ok(include, ".cargo/config.toml sets CMAKE_PROJECT_INCLUDE");
+    const cmake = readFileSync(
+      new URL(`../${include}`, import.meta.url),
+      "utf8",
+    );
+    assert.match(cmake, /\/O2 \/Ob2 \/DNDEBUG/);
+    for (const workflow of [ciWorkflow, releaseWorkflow])
+      assert.match(workflow, /run: \.\/scripts\/check-speech-engine\.ps1/);
   });
 
   it("runs GitHub-hosted Node checks on active LTS/current versions", () => {

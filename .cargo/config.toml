@@ -1,0 +1,7 @@
+# Applies to every cargo command run in this repository: `tauri build` and
+# `tauri dev`, scripts/build-local.ps1, CI and the release workflow.
+[env]
+# whisper-rs-sys passes CMAKE_* variables on to CMake, which then includes this
+# file in whisper.cpp's build. Without it, whisper.cpp is compiled without
+# optimization on Windows; the file says why.
+CMAKE_PROJECT_INCLUDE = { value = "apps/desktop/src-tauri/cmake/optimize-msvc.cmake", relative = true }

@@ -176,6 +176,11 @@ jobs:
           fi
           pnpm --filter @sonolect/desktop tauri build --bundles "$TARGET_BUNDLES"
 
+      - name: Check that the speech engine is optimized
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-speech-engine.ps1
+
       - name: Verify installer outputs
         shell: bash
         env:
