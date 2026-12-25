@@ -2032,6 +2032,12 @@ export function StudioSettings({
     (state.whisperConfig.modelPath === activePresetItem.path ||
       model?.path === activePresetItem.path),
   );
+  const presetInUse = presets.find((item) => item.path === model?.path);
+  const presetInUseLabel = presetInUse && WHISPER_PRESET_LABELS[presetInUse.id];
+  // A model file that is no preset goes by its name.
+  const modelInUse = presetInUseLabel
+    ? t(presetInUseLabel)
+    : (model?.path.split(/[\\/]/).at(-1) ?? "");
   const useInstalledPreset = () => {
     if (!activePresetItem?.installed) return;
     state.setWhisperConfig({
@@ -2122,9 +2128,12 @@ export function StudioSettings({
             {presetAlreadyActive
               ? t("studio.settings.whisperActive")
               : model?.ready
-                ? t("studio.settings.modelReady")
+                ? t("studio.settings.modelInUse", { model: modelInUse })
                 : t("studio.settings.modelMissing")}
           </p>
+          {selectedPreset === "large-v3-turbo-q5_0" && (
+            <p className="studio-muted">{t("studio.settings.modelSlow")}</p>
+          )}
           <div className="studio-editor-actions">
             {activePresetItem?.installed && !presetAlreadyActive && (
               <button

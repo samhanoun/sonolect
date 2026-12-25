@@ -27,6 +27,10 @@ html.bubble-window #root {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  box-sizing: border-box;
+  /* Always room for one line under the pill: it does not jump when live text
+     or the result appears. */
+  min-height: 86px;
   padding: 4px 8px 6px;
 }
 

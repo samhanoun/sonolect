@@ -490,8 +490,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.whisperUseInstalled": "Utiliser ce modèle",
   "studio.settings.whisperActive": "Modèle actif",
   "studio.settings.whisperSwitched": "Modèle vocal local mis à jour.",
-  "studio.settings.modelReady":
-    "Un modèle local est disponible sur cet ordinateur.",
+  "studio.settings.modelInUse": "Modèle utilisé\u00a0: {model}",
+  "studio.settings.modelSlow":
+    "Sans carte graphique, ce modèle prend plusieurs secondes pour chaque phrase. Base répond en une seconde environ.",
   "studio.settings.modelMissing":
     "Installez un modèle une fois, puis dictez sans connexion Internet.",
   "studio.settings.downloading": "Téléchargement {progress}\u00a0%",
