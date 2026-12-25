@@ -479,8 +479,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.subtitle":
     "Modèles locaux, langue et confidentialité au même endroit.",
   "studio.settings.whisperTitle": "Whisper local",
-  "studio.settings.whisperMeta":
-    "Modèles multilingues quantifiés · CPU / Metal",
+  "studio.settings.whisperMeta": "Modèles multilingues quantifiés",
   "studio.settings.whisperPresetLabel": "Modèle recommandé",
   "studio.settings.whisperPresetBase": "Rapide — Base Q8_0 (82 Mo)",
   "studio.settings.whisperPresetSmall":
@@ -492,7 +491,20 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.whisperSwitched": "Modèle vocal local mis à jour.",
   "studio.settings.modelInUse": "Modèle local utilisé\u00a0: {model}",
   "studio.settings.modelSlow":
-    "Sans carte graphique, ce modèle prend plusieurs secondes pour chaque phrase. Base répond en une seconde environ.",
+    "Sur le processeur, ce modèle prend plusieurs secondes pour chaque phrase. Base répond en une seconde environ.",
+  "studio.settings.graphicsLabel": "Transcrire avec",
+  "studio.settings.graphicsProcessor": "Le processeur seulement",
+  "studio.settings.graphicsPreparing":
+    "Chargement du modèle. La première fois, cela peut prendre 15 secondes.",
+  "studio.settings.graphicsFailed":
+    "Cette carte graphique n'a pas pu utiliser le modèle. Sonolect utilise donc le processeur jusqu'à son prochain démarrage.",
+  "studio.settings.graphicsNoRoom":
+    "Cette carte graphique n'a pas assez de mémoire libre pour le modèle. Sonolect utilise donc le processeur, et réessaie avant chaque enregistrement.",
+  "studio.settings.graphicsStopped":
+    "Sonolect s'est fermé deux fois de façon inattendue pendant qu'il utilisait une carte graphique. Il utilise donc le processeur.",
+  "studio.settings.graphicsRetry": "Réessayer la carte graphique",
+  "studio.settings.graphicsRestart":
+    "Pour réessayer la carte graphique, quittez Sonolect depuis son icône près de l'horloge, puis rouvrez-le.",
   "studio.settings.modelMissing":
     "Installez un modèle une fois, puis dictez sans connexion Internet.",
   "studio.settings.downloading": "Téléchargement {progress}\u00a0%",

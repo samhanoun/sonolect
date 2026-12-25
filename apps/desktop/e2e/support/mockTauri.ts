@@ -56,6 +56,13 @@ export function nativeSyncState(page: Page) {
   }, SYNC_NATIVE_KEY);
 }
 
+/** What the native side says about the graphics cards. */
+export type MockGraphicsCards = {
+  names: string[];
+  chosen: string | null;
+  problem: "failed" | "noRoom" | "stopped" | "restart" | null;
+};
+
 export type MockTauriCall = { command: string; args: unknown };
 
 /** Who speaks from `startMs` to `endMs`, as speaker detection reports it. */
@@ -144,6 +151,10 @@ export async function installMockTauri(
     speakerModel?: boolean;
     /** Who speaks when in each saved recording, by its id. */
     speakerTurns?: Record<string, MockSpeakerTurn[]>;
+    /** The graphics cards speech can run on. None by default. */
+    graphicsCards?: MockGraphicsCards;
+    /** These cards cannot run the model once they are chosen. */
+    failingCards?: string[];
     /** These commands stop halfway until `releaseNative` lets them finish. */
     hold?: HeldCommand[];
   } = {},
@@ -165,6 +176,8 @@ export async function installMockTauri(
       holdWavReads,
       speakerModel,
       speakerTurns,
+      graphicsCards,
+      failingCards,
       hold,
     }) => {
       window.localStorage.clear();
@@ -531,6 +544,19 @@ export async function installMockTauri(
                 return false;
               case "warm_local_model":
                 return null;
+              case "choose_graphics_card":
+                graphicsCards.chosen = args.name as string | null;
+                graphicsCards.problem = failingCards.includes(
+                  args.name as string,
+                )
+                  ? "failed"
+                  : null;
+                return { ...graphicsCards };
+              case "retry_graphics_cards":
+                graphicsCards.problem = "restart";
+                return { ...graphicsCards };
+              case "graphics_cards":
+                return { ...graphicsCards };
               case "local_model_status":
                 return { ready: true, path: "ggml-base-q8_0.bin" };
               case "list_local_models":
@@ -751,6 +777,12 @@ export async function installMockTauri(
       recorder: options.recorder ?? true,
       recorderLimitMs: options.recorderLimitMs,
       transcribeAudio: options.transcribeAudio,
+      graphicsCards: options.graphicsCards ?? {
+        names: [],
+        chosen: null,
+        problem: null,
+      },
+      failingCards: options.failingCards ?? [],
       systemAudio: options.systemAudio ?? false,
       sync: options.sync ?? false,
       syncHook: SYNC_REQUEST_HOOK,

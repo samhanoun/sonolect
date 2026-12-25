@@ -21,7 +21,7 @@ npx --yes pnpm@9.15.0 test:release-readiness
 The `Release package validation` job in `.github/workflows/ci.yml` runs on:
 
 - `macos-latest`: `pnpm --filter @sonolect/desktop tauri build --bundles dmg`
-- `windows-latest`: `pnpm --filter @sonolect/desktop tauri build --bundles nsis,msi`
+- `windows-latest`: `pnpm --filter @sonolect/desktop tauri build --bundles nsis,msi --features vulkan`
 
 The jobs then perform installer sanity checks:
 
@@ -31,7 +31,7 @@ The jobs then perform installer sanity checks:
 
 Linux `.deb` and `.AppImage` are already covered by the existing desktop Tauri build path.
 
-After its build, each job also runs the speaker detection tests (`speakers`, `fbank`, `model_download`), including the ones that need the speaker model, with `cargo test --release` and the same `tauri/custom-protocol` feature as the build. Its compiled dependencies are reused, so this is much cheaper than a separate test job: on Linux, the test build after a release build took 19 s, and the 28 tests 4 s. It matters because tract chooses its SIMD code per CPU, and only Ubuntu runs Rust tests otherwise.
+After its build, each job also runs the speaker detection tests (`speakers`, `fbank`, `model_download`), including the ones that need the speaker model, with `cargo test --release` and the same features as the build (`tauri/custom-protocol`, and `vulkan` on Windows, where the `graphics_card` tests run too). Its compiled dependencies are reused, so this is much cheaper than a separate test job: on Linux, the test build after a release build took 19 s, and the 28 tests 4 s. It matters because tract chooses its SIMD code per CPU, and only Ubuntu runs Rust tests otherwise.
 
 ### GitHub Releases (`.github/workflows/release.yml`)
 
@@ -45,9 +45,18 @@ The workflow builds unsigned native installers (`.exe`/`.msi` on Windows, `.dmg`
 
 ## Speech engine speed on Windows
 
-whisper.cpp is compiled by the `cmake` crate, which leaves `/O2` out when CMake uses a Visual Studio generator. The app then works, but transcribes 10 to 15 times too slowly. `.cargo/config.toml` points CMake at `apps/desktop/src-tauri/cmake/optimize-msvc.cmake`, which puts the flags back, and `scripts/check-speech-engine.ps1` fails the Windows builds (CI, the release workflow and `scripts/build-local.ps1`) when they are missing.
+whisper.cpp is compiled by the `cmake` crate, which leaves `/O2` out when CMake uses a Visual Studio generator. The app then works, but transcribes 10 to 15 times too slowly. `.cargo/config.toml` points CMake at `apps/desktop/src-tauri/cmake/msvc.cmake`, which puts the flags back, and `scripts/check-speech-engine.ps1` fails the Windows builds (CI, the release workflow and `scripts/build-local.ps1`) when they are missing.
 
 A `target` folder from before this change keeps its old whisper.cpp. Run `cargo clean --release -p whisper-rs-sys` in `apps/desktop/src-tauri` once.
+
+## Speech on the graphics card (Windows)
+
+The Windows installers are built with the `vulkan` feature, so the speech engine can run on a graphics card. The large model then takes 0.1 s for a 3 s phrase on an RTX 4070 laptop, instead of 7 s on its processor. Settings has the choice between the cards and the processor. Without one, a card with its own memory is used.
+
+- To build with it, run `scripts/install-vulkan-sdk.ps1`, set `VULKAN_SDK` to the folder it prints, and add `--features vulkan`. `scripts/build-local.ps1` adds the feature by itself when `VULKAN_SDK` is set. Without the feature, nothing of this is needed.
+- The app also starts on a computer without a Vulkan driver: `vulkan-1.dll` is loaded on first use, and `src/graphics_card.rs` answers in its place when it is missing.
+- A driver that fails can end the app. After two times with no phrase that went well in between, Sonolect leaves the cards alone and says so in Settings. The note is the file `graphics-card-unfinished` in the app's local data folder, next to the choice in `graphics-card`.
+- To try it without the interface, set `SONOLECT_GRAPHICS_CARD=auto` and run `sonolect_desktop.exe --transcribe-file audio.wav model.bin en`.
 
 ## Note sync in release builds
 

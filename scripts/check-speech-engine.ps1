@@ -1,6 +1,6 @@
 # Fails when whisper.cpp was compiled without optimization in the given build.
 # Nothing else notices: the app works, only 10 to 15 times too slowly.
-# See apps/desktop/src-tauri/cmake/optimize-msvc.cmake.
+# See apps/desktop/src-tauri/cmake/msvc.cmake.
 param([ValidateSet('release', 'debug')][string]$Profile = 'release')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

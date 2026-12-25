@@ -9,7 +9,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
     } finally { Pop-Location }
     if (Test-Path 'C:\Program Files\LLVM\bin\libclang.dll') { $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin' }
-    $cargoArguments = @('build', '--locked', '--manifest-path', 'apps/desktop/src-tauri/Cargo.toml', '--features', 'tauri/custom-protocol')
+    # Speech on the graphics card needs the Vulkan SDK: scripts/install-vulkan-sdk.ps1.
+    $features = if ($env:VULKAN_SDK) { 'tauri/custom-protocol,vulkan' } else { 'tauri/custom-protocol' }
+    $cargoArguments = @('build', '--locked', '--manifest-path', 'apps/desktop/src-tauri/Cargo.toml', '--features', $features)
     $profile = 'debug'
     if ($Release) { $cargoArguments += '--release'; $profile = 'release' }
     & cargo @cargoArguments

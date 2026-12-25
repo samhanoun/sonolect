@@ -44,6 +44,7 @@ import { StudioSync } from "./StudioSync";
 import { StudioModelSelector } from "./StudioModels";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { SpeakerModelSettings } from "./StudioSpeakers";
+import { GraphicsCardSettings, useGraphicsCards } from "./StudioGraphicsCard";
 import {
   formatTimestamp,
   segmentsToSave,
@@ -2022,6 +2023,7 @@ export function StudioSettings({
     };
   }, [state.whisperConfig.modelPath, state.whisperConfig.modelName]);
 
+  const graphics = useGraphicsCards(state.whisperConfig.modelPath);
   const activePresetItem = presets.find((item) => item.id === selectedPreset);
   const presetAlreadyActive = Boolean(
     activePresetItem?.installed &&
@@ -2127,9 +2129,11 @@ export function StudioSettings({
                 ? t("studio.settings.modelInUse", { model: modelInUse })
                 : t("studio.settings.modelMissing")}
           </p>
-          {selectedPreset === "large-v3-turbo-q5_0" && (
-            <p className="studio-muted">{t("studio.settings.modelSlow")}</p>
-          )}
+          {selectedPreset === "large-v3-turbo-q5_0" &&
+            !mac &&
+            !graphics.inUse && (
+              <p className="studio-muted">{t("studio.settings.modelSlow")}</p>
+            )}
           <div className="studio-editor-actions">
             {activePresetItem?.installed && !presetAlreadyActive && (
               <button
@@ -2158,6 +2162,7 @@ export function StudioSettings({
           {busy && (
             <progress max={100} value={progress} className="studio-progress" />
           )}
+          <GraphicsCardSettings {...graphics} />
           <details className="studio-details">
             <summary>{t("studio.settings.existingModel")}</summary>
             <label>

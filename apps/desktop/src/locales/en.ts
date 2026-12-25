@@ -473,7 +473,7 @@ export const en = {
   "studio.settings.subtitle":
     "Local models, language, and privacy in one place.",
   "studio.settings.whisperTitle": "Local Whisper",
-  "studio.settings.whisperMeta": "Multilingual quantized models · CPU / Metal",
+  "studio.settings.whisperMeta": "Multilingual quantized models",
   "studio.settings.whisperPresetLabel": "Model preset",
   "studio.settings.whisperPresetBase": "Fast — Base Q8_0 (82 MB)",
   "studio.settings.whisperPresetSmall":
@@ -485,7 +485,20 @@ export const en = {
   "studio.settings.whisperSwitched": "Local speech model updated.",
   "studio.settings.modelInUse": "Local model in use: {model}",
   "studio.settings.modelSlow":
-    "Without a graphics card, this model takes several seconds for each phrase. Base answers in about one second.",
+    "On the processor, this model takes several seconds for each phrase. Base answers in about one second.",
+  "studio.settings.graphicsLabel": "Transcribe with",
+  "studio.settings.graphicsProcessor": "The processor only",
+  "studio.settings.graphicsPreparing":
+    "Loading the model there. The first time, this can take 15 seconds.",
+  "studio.settings.graphicsFailed":
+    "This graphics card could not run the model, so Sonolect uses the processor until it starts again.",
+  "studio.settings.graphicsNoRoom":
+    "This graphics card has too little free memory for the model, so Sonolect uses the processor. It tries again before each recording.",
+  "studio.settings.graphicsStopped":
+    "Sonolect closed unexpectedly twice while it was using a graphics card, so it now uses the processor.",
+  "studio.settings.graphicsRetry": "Try the graphics card again",
+  "studio.settings.graphicsRestart":
+    "To try the graphics card again, quit Sonolect from its icon near the clock, then open it.",
   "studio.settings.modelMissing":
     "Install a model once, then dictate without an internet connection.",
   "studio.settings.downloading": "Downloading {progress}%",

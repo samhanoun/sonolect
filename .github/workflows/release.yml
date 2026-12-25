@@ -156,6 +156,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # For speech on the graphics card.
+      - name: Install the Vulkan SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/install-vulkan-sdk.ps1
+
       - name: Build desktop installer
         shell: bash
         env:
@@ -174,7 +180,9 @@ jobs:
             export GGML_SSE42=ON
             export GGML_OPENMP=OFF
           fi
-          pnpm --filter @sonolect/desktop tauri build --bundles "$TARGET_BUNDLES"
+          features=()
+          if [ "$RUNNER_OS" = Windows ]; then features=(--features vulkan); fi
+          pnpm --filter @sonolect/desktop tauri build --bundles "$TARGET_BUNDLES" ${features[@]+"${features[@]}"}
 
       - name: Check that the speech engine is optimized
         if: runner.os == 'Windows'

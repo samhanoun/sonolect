@@ -4,4 +4,4 @@
 # whisper-rs-sys passes CMAKE_* variables on to CMake, which then includes this
 # file in whisper.cpp's build. Without it, whisper.cpp is compiled without
 # optimization on Windows; the file says why.
-CMAKE_PROJECT_INCLUDE = { value = "apps/desktop/src-tauri/cmake/optimize-msvc.cmake", relative = true }
+CMAKE_PROJECT_INCLUDE = { value = "apps/desktop/src-tauri/cmake/msvc.cmake", relative = true }
