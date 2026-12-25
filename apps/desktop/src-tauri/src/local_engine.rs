@@ -13,7 +13,10 @@ use whisper_rs::{
     WhisperSysContext, WhisperSysState,
 };
 
-use super::model_download::{self, PinnedModel};
+use super::{
+    model_download::{self, PinnedModel},
+    speech,
+};
 
 struct ModelPreset {
     id: &'static str,
@@ -424,6 +427,26 @@ pub fn transcribe_samples(
     with_engine(model_path, |state| run(state, samples, language))
 }
 
+/// Whisper's marks (end of text, languages, times) come after its words.
+const FIRST_MARK: i32 = 50_256;
+
+/// How sure the engine was of the words of a segment, from 0 to 1: the
+/// geometric mean, which one wild guess among them brings down. A word that
+/// is repeated counts once: the engine is sure of it only because it has just
+/// written it.
+fn sureness(segment: &whisper_rs::WhisperSegment<'_>) -> f32 {
+    let mut written = std::collections::HashSet::new();
+    let words: Vec<f32> = (0..segment.n_tokens())
+        .filter_map(|index| segment.get_token(index))
+        .filter(|token| token.token_id() < FIRST_MARK && written.insert(token.token_id()))
+        .map(|token| token.token_probability().max(1e-6).ln())
+        .collect();
+    if words.is_empty() {
+        return 1.0;
+    }
+    (words.iter().sum::<f32>() / words.len() as f32).exp()
+}
+
 fn run(
     state: &mut WhisperState,
     samples: &[f32],
@@ -452,6 +475,7 @@ fn run(
     params.set_audio_ctx(audio_ctx);
     params.set_n_threads(default_threads());
     state.full(params, samples).map_err(|e| e.to_string())?;
+    let voiced = speech::voiced_frames(samples);
     let mut segments = vec![];
     for index in 0..state.full_n_segments() {
         let segment = state.get_segment(index).ok_or("Missing speech segment")?;
@@ -460,12 +484,17 @@ fn run(
             .map_err(|e| e.to_string())?
             .trim()
             .to_owned();
-        if text.is_empty() {
+        let start_ms = segment.start_timestamp().max(0) as u64 * 10;
+        let end_ms = segment.end_timestamp().max(0) as u64 * 10;
+        // Dots or a dash on their own are not words either.
+        if !text.contains(char::is_alphanumeric)
+            || speech::is_invented(&voiced, start_ms, end_ms, sureness(&segment))
+        {
             continue;
         }
         segments.push(super::WhisperSegment {
-            start_ms: segment.start_timestamp().max(0) as u64 * 10,
-            end_ms: segment.end_timestamp().max(0) as u64 * 10,
+            start_ms,
+            end_ms,
             text,
             ..Default::default()
         });

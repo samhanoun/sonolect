@@ -23,7 +23,31 @@ export type InsertionPlan = {
   status: string;
 };
 
-const FILLER_PATTERN = /\b(um+|uh+|erm+)\b[,.!?\t ]*/gi;
+const FILLERS = "uh+|erm+|euh+|heu+";
+/**
+ * Fillers that stand as whole words, one or several in a row, with the
+ * punctuation after them. "uh-huh" is an answer, not a filler.
+ */
+const fillerPattern = (fillers: string) =>
+  new RegExp(
+    `(^|[^\\p{L}\\p{M}\\p{N}_-])(?:(?:${fillers})(?![\\p{L}\\p{M}\\p{N}_-])[,.!?…\\t ]*)+`,
+    "giu",
+  );
+const FILLER_PATTERN = fillerPattern(`um+|${FILLERS}`);
+const FILLER_PATTERN_WITHOUT_UM = fillerPattern(FILLERS);
+/** Languages in which "um" is a common word. */
+const UM_IS_A_WORD = new Set(["de", "pt", "lb", "is", "fo"]);
+/** Words that give German and Portuguese away. */
+const GERMAN_OR_PORTUGUESE =
+  /(?:^|\s)(?:und|nicht|ist|wir|ich|uhr|não|uma|você|muito)(?=[\s,.!?]|$)/i;
+
+function fillersOf(text: string, language?: string): RegExp {
+  const known = language && language !== "auto";
+  const umIsAWord = known
+    ? UM_IS_A_WORD.has(language.toLowerCase().split("-")[0]!)
+    : GERMAN_OR_PORTUGUESE.test(text);
+  return umIsAWord ? FILLER_PATTERN_WITHOUT_UM : FILLER_PATTERN;
+}
 
 export function createId(prefix: string, seed = Date.now()): string {
   return `${prefix}-${seed.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -95,14 +119,27 @@ export function expandSnippets(text: string, snippets: Snippet[]): string {
   }, text);
 }
 
+/** A sentence that has its end: "Yes.", "Attends…", « Ça va ? ». */
+const ENDED = /[.!?…][\s\])}»"'’”]*$/;
+
+/**
+ * Tidies spoken text without changing its words. `language` is the one it was
+ * spoken in, when that is known.
+ */
 export function polishDictation(
   raw: string,
-  options: { dictionary?: DictionaryEntry[]; snippets?: Snippet[] } = {},
+  options: {
+    dictionary?: DictionaryEntry[];
+    snippets?: Snippet[];
+    language?: string | undefined;
+  } = {},
 ): string {
   const cleaned = raw
-    .replace(FILLER_PATTERN, "")
+    .replace(fillersOf(raw, options.language), "$1")
     .replace(/[\t ]+/g, " ")
-    .replace(/[\t ]+([,.!?;:])/g, "$1")
+    // French puts a space before ? ! : and ;. A name such as ".env" keeps
+    // the one before its dot.
+    .replace(/ +([,.])(?![\p{L}\p{N}])/gu, "$1")
     .trim();
   if (!cleaned) return "";
 
@@ -113,13 +150,14 @@ export function polishDictation(
     .map((paragraph) => {
       if (/^\n+$/.test(paragraph)) return paragraph;
       const sentences = paragraph
-        .split(/(?<=[.!?])\s+/)
+        // Not before a closing quote, which French sets apart with a space.
+        .split(/(?<=[.!?])\s+(?![\])}»”])/)
         .map((sentence) => sentence.trim())
         .filter(Boolean)
         .map((sentence) => {
           const capitalized =
             sentence.charAt(0).toUpperCase() + sentence.slice(1);
-          return /[.!?]$/.test(capitalized) ? capitalized : `${capitalized}.`;
+          return ENDED.test(capitalized) ? capitalized : `${capitalized}.`;
         });
       return sentences.join(" ");
     })

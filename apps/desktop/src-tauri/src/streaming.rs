@@ -26,7 +26,7 @@ use tauri::Emitter;
 use super::{
     compact_audio, local_history,
     resample::{Converter, PcmFormat, HIGH_RATE},
-    WhisperResult, WhisperSegment,
+    speech, WhisperResult, WhisperSegment,
 };
 
 pub const SAMPLE_RATE: u64 = 16_000;
@@ -44,6 +44,12 @@ const MAX_CHUNK: usize = 25 * SAMPLE_RATE as usize;
 const PAUSE_FRAMES: usize = 15;
 /// Frames under this level (about -50 dBFS) count as silence.
 const SILENCE_RMS: f32 = 100.0;
+/// A sound shorter than this (100 ms) with no voice in it is a click or a
+/// knock.
+const CLICK_FRAMES: usize = 5;
+/// Chunks that wait for the engine are joined up to this length. Above it the
+/// engine looks at its whole 30 s window, which takes longer.
+const JOINED_CHUNK: usize = 389_120;
 /// The WAV header is brought up to date this often while recording.
 const HEADER_SYNC_SAMPLES: u64 = 5 * SAMPLE_RATE;
 
@@ -52,8 +58,8 @@ const HEADER_SYNC_SAMPLES: u64 = 5 * SAMPLE_RATE;
 pub struct Chunk {
     pub start_sample: u64,
     pub samples: Vec<i16>,
-    /// Nothing but silence: not worth sending to the engine, which tends to
-    /// invent words for silent audio.
+    /// Nothing but silence, or a click in it: not worth sending to the
+    /// engine, which tends to invent words for silent audio.
     pub silent: bool,
 }
 
@@ -75,6 +81,20 @@ pub(crate) fn frame_levels(samples: &[i16]) -> Vec<f32> {
 /// loudest speech around it, so a noisy room still has pauses.
 pub(crate) fn quiet_level(loudest: f32) -> f32 {
     (loudest * 0.08).max(SILENCE_RMS * 2.0)
+}
+
+fn is_silent(samples: &[i16]) -> bool {
+    let heard = frame_levels(samples)
+        .iter()
+        .filter(|level| **level >= SILENCE_RMS)
+        .count();
+    heard == 0
+        || (heard < CLICK_FRAMES && !speech::has_voice(&speech::voiced_frames(&as_floats(samples))))
+}
+
+/// 16-bit samples as the engine takes them, from -1 to 1.
+fn as_floats(samples: &[i16]) -> Vec<f32> {
+    samples.iter().map(|s| f32::from(*s) / 32768.0).collect()
 }
 
 /// Cuts a stream of samples into chunks at pauses in the speech.
@@ -124,9 +144,7 @@ impl Chunker {
         let samples: Vec<i16> = self.pending.drain(..cut).collect();
         let chunk = Chunk {
             start_sample: self.start,
-            silent: frame_levels(&samples)
-                .iter()
-                .all(|level| *level < SILENCE_RMS),
+            silent: is_silent(&samples),
             samples,
         };
         self.start += cut as u64;
@@ -288,6 +306,22 @@ struct Job {
     samples: usize,
 }
 
+/// The next chunk to transcribe. When the engine has fallen behind, chunks
+/// that follow one another are joined up to `joined` samples: it takes about
+/// as long for 20 seconds of audio as for two chunks of 3.
+fn next_job(queue: &mpsc::Receiver<Job>, held: &mut Option<Job>, joined: usize) -> Option<Job> {
+    let mut job = held.take().or_else(|| queue.recv().ok())?;
+    while let Ok(next) = queue.try_recv() {
+        let follows = next.start_sample == job.start_sample + job.samples as u64;
+        if !follows || job.samples + next.samples > joined {
+            *held = Some(next);
+            break;
+        }
+        job.samples += next.samples;
+    }
+    Some(job)
+}
+
 fn read_chunk(file: &mut File, job: &Job) -> std::io::Result<Chunk> {
     file.seek(SeekFrom::Start(44 + job.start_sample * 2))?;
     let mut bytes = vec![0u8; job.samples * 2];
@@ -318,10 +352,13 @@ pub struct Recorder {
 }
 
 impl Recorder {
+    /// `joined` is how long chunks that wait may get when they are joined; 0
+    /// keeps them apart.
     pub fn begin(
         wav_path: &Path,
         transcribe: Transcriber,
         on_partial: PartialSink,
+        joined: usize,
     ) -> Result<Self, String> {
         let mut file = File::create(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
         file.write_all(&wav_header(0))
@@ -332,7 +369,8 @@ impl Recorder {
         let cancelled = Arc::clone(&abandoned);
         let worker = thread::spawn(move || {
             let mut transcript = Transcript::new(transcribe, on_partial);
-            for job in queue {
+            let mut held = None;
+            while let Some(job) = next_job(&queue, &mut held, joined) {
                 if cancelled.load(Ordering::SeqCst) {
                     break;
                 }
@@ -528,9 +566,10 @@ impl LiveAudio {
         quality: Quality,
         transcribe: Transcriber,
         on_partial: PartialSink,
+        joined: usize,
     ) -> Result<Self, String> {
         let wav = directory.join(format!("{id}.wav"));
-        let recorder = Recorder::begin(&wav, transcribe, on_partial)?;
+        let recorder = Recorder::begin(&wav, transcribe, on_partial, joined)?;
         Ok(Self {
             wav,
             high_path: directory.join(format!("{id}.hq.opus")),
@@ -805,7 +844,7 @@ fn transcriber(
     model: Option<String>,
 ) -> Result<Transcriber, String> {
     let language = language.filter(|l| !l.trim().is_empty() && l != "auto");
-    if let Some(provider) = provider.filter(|p| !p.is_empty() && p != "local") {
+    if let Some(provider) = provider.filter(|p| is_online(Some(p))) {
         return Ok(Box::new(super::online::chunk_transcriber(
             provider,
             model.unwrap_or_default(),
@@ -815,23 +854,44 @@ fn transcriber(
     let model_path = super::local_engine::resolve_model(app, model_path)?;
     // Loaded while the user speaks, should it not be yet.
     super::local_engine::warm(model_path.clone());
-    let mut detected_language: Option<String> = None;
+    let mut known = language;
     Ok(Box::new(move |samples: &[i16]| {
-        let audio: Vec<f32> = samples.iter().map(|s| f32::from(*s) / 32768.0).collect();
-        let chunk_lang = language.clone().or_else(|| detected_language.clone());
-        let result = super::local_engine::transcribe_samples(&model_path, &audio, chunk_lang)?;
-        if language.is_none()
-            && detected_language.is_none()
-            && !result.text.trim().is_empty()
-            && result
+        let audio = as_floats(samples);
+        // Each chunk says its language until one says it clearly.
+        let clear = known.is_none() && speech::has_clear_language(&speech::voiced_frames(&audio));
+        let chunk_language = known
+            .clone()
+            .or_else(|| if clear { None } else { recent_language() });
+        let result = super::local_engine::transcribe_samples(&model_path, &audio, chunk_language)?;
+        if clear && !result.text.trim().is_empty() {
+            known = result
                 .language
-                .as_deref()
-                .is_some_and(|lang| !lang.trim().is_empty())
-        {
-            detected_language = result.language.clone();
+                .clone()
+                .filter(|lang| !lang.trim().is_empty());
+            remember_language(known.clone());
         }
         Ok(result)
     }))
+}
+
+/// The language last detected in enough speech to be sure of it. A word or
+/// two is not enough: a "oui" on its own is taken for Chinese. Such a phrase
+/// is in the language of the last one, most likely.
+static RECENT_LANGUAGE: Mutex<Option<String>> = Mutex::new(None);
+
+fn recent_language() -> Option<String> {
+    RECENT_LANGUAGE.lock().ok()?.clone()
+}
+
+fn remember_language(language: Option<String>) {
+    if let (Some(language), Ok(mut recent)) = (language, RECENT_LANGUAGE.lock()) {
+        *recent = Some(language);
+    }
+}
+
+/// An online speech model, when one is named.
+fn is_online(provider: Option<&str>) -> bool {
+    provider.is_some_and(|provider| !provider.is_empty() && provider != "local")
 }
 
 fn finished(
@@ -874,6 +934,12 @@ pub fn capture_begin(
     quality: Option<String>,
 ) -> Result<String, String> {
     let quality = Quality::parse(quality.as_deref())?;
+    // An online model may give no timings: a longer chunk would blur them.
+    let joined = if is_online(provider.as_deref()) {
+        0
+    } else {
+        JOINED_CHUNK
+    };
     let transcribe = transcriber(&app, language.clone(), model_path, provider, model)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -896,6 +962,7 @@ pub fn capture_begin(
         quality,
         transcribe,
         partial_sink(&app, &id),
+        joined,
     )?;
     local_history::write_record(&app, &mut record)?;
     let previous = LIVE
@@ -966,6 +1033,9 @@ fn take_live(id: &str) -> Result<Live, String> {
     }
 }
 
+/// The recording being finished, and the flag that ends its transcription.
+static FINISHING: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
+
 /// Ends the live recording and returns its full transcript.
 #[tauri::command]
 pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<WhisperResult, String> {
@@ -977,7 +1047,14 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Whisper
             audio,
             hold: _hold,
         } = take_live(&id)?;
-        let outcome = audio.finish()?;
+        if let Ok(mut finishing) = FINISHING.lock() {
+            *finishing = Some((id.clone(), Arc::clone(&audio.recorder.abandoned)));
+        }
+        let outcome = audio.finish();
+        if let Ok(mut finishing) = FINISHING.lock() {
+            finishing.take_if(|(finishing, _)| *finishing == id);
+        }
+        let outcome = outcome?;
         if outcome.duration_ms == 0 {
             local_history::discard(&app, &id)?;
             return Err("No audio was recorded.".into());
@@ -996,9 +1073,18 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Whisper
     .map_err(|e| e.to_string())?
 }
 
-/// Stops the live recording and throws its audio away.
+/// Stops the live recording and throws its audio away. One that is being
+/// finished only skips what is still to be transcribed, so that the next
+/// dictation does not wait for it; `capture_finish` returns as usual.
 #[tauri::command(async)]
 pub fn capture_cancel(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    if let Ok(Some((_, abandoned))) = FINISHING
+        .lock()
+        .map(|finishing| finishing.clone().filter(|(finishing, _)| *finishing == id))
+    {
+        abandoned.store(true, Ordering::SeqCst);
+        return Ok(());
+    }
     let live = take_live(&id)?;
     live.audio.cancel();
     local_history::discard(&app, &live.id)
@@ -1161,11 +1247,77 @@ mod tests {
     }
 
     #[test]
+    fn a_click_is_not_worth_transcribing_and_a_short_word_is() {
+        let mut click = silence(4.0);
+        let mut noise = 0x2545_F491u32;
+        for sample in &mut click[20_000..20_600] {
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            *sample = (noise >> 18) as i16 - 8192;
+        }
+        assert!(is_silent(&click));
+        let mut word = silence(4.0);
+        word[20_000..22_000].copy_from_slice(&speech(0.125));
+        assert!(!is_silent(&word));
+    }
+
+    #[test]
+    fn chunks_that_wait_for_the_engine_are_joined() {
+        let job = |start_sample, samples| Job {
+            start_sample,
+            samples,
+        };
+        let taken = |joined| {
+            let (jobs, queue) = mpsc::channel();
+            // The third one follows a silence that was left out.
+            for waiting in [job(0, 100), job(100, 50), job(300, 100), job(400, 200)] {
+                jobs.send(waiting).unwrap();
+            }
+            drop(jobs);
+            let mut held = None;
+            std::iter::from_fn(move || next_job(&queue, &mut held, joined))
+                .map(|job| (job.start_sample, job.samples))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(taken(1000), [(0, 150), (300, 300)]);
+        assert_eq!(taken(299), [(0, 150), (300, 100), (400, 200)]);
+        assert_eq!(taken(0), [(0, 100), (100, 50), (300, 100), (400, 200)]);
+    }
+
+    #[test]
+    fn an_abandoned_recording_skips_what_still_waits() {
+        let folder = tempfile::tempdir().unwrap();
+        let (started, starts) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let engine: Transcriber = Box::new(move |_| {
+            started.send(()).unwrap();
+            released.recv().unwrap();
+            Err("stopped".into())
+        });
+        let wav = folder.path().join("6-1.wav");
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        for _ in 0..4 {
+            let mut audio = speech(4.0);
+            audio.extend(silence(1.0));
+            recorder.append(&pcm(&audio)).unwrap();
+        }
+        // As `capture_cancel` does while `capture_finish` waits.
+        let abandoned = Arc::clone(&recorder.abandoned);
+        starts.recv().unwrap();
+        let finishing = thread::spawn(move || recorder.finish().unwrap());
+        abandoned.store(true, Ordering::SeqCst);
+        release.send(()).unwrap();
+        assert_eq!(finishing.join().unwrap().duration_ms, 20_000);
+        assert!(starts.recv().is_err(), "nothing else was transcribed");
+    }
+
+    #[test]
     fn records_a_valid_wav_and_times_segments_on_the_recording_clock() {
         let folder = tempfile::tempdir().unwrap();
         let wav = folder.path().join("1-1.wav");
         let (seen, sink) = collector();
-        let mut recorder = Recorder::begin(&wav, fake_engine(), sink).unwrap();
+        let mut recorder = Recorder::begin(&wav, fake_engine(), sink, 0).unwrap();
         let mut audio = speech(4.0);
         audio.extend(silence(6.0));
         audio.extend(speech(2.0));
@@ -1213,7 +1365,7 @@ mod tests {
             calls += 1;
             Err(format!("failure {calls}"))
         });
-        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {})).unwrap();
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
         for _ in 0..3 {
             let mut audio = speech(4.0);
             audio.extend(silence(1.0));
@@ -1232,6 +1384,7 @@ mod tests {
             &folder.path().join("3-1.wav"),
             fake_engine(),
             Box::new(|_| {}),
+            0,
         )
         .unwrap();
         assert!(recorder.append(&[]).is_err());
@@ -1257,7 +1410,7 @@ mod tests {
                 capture_id: None,
             })
         });
-        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {})).unwrap();
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
         recorder.append(&pcm(&silence(3.0))).unwrap();
         recorder.append(&pcm(&speech(2.0))).unwrap();
         let outcome = recorder.finish().unwrap();
@@ -1315,7 +1468,7 @@ mod tests {
     fn a_recording_cut_off_by_a_crash_is_transcribed_to_its_end() {
         let folder = tempfile::tempdir().unwrap();
         let recording = folder.path().join("7-1.wav");
-        let mut recorder = Recorder::begin(&recording, fake_engine(), Box::new(|_| {})).unwrap();
+        let mut recorder = Recorder::begin(&recording, fake_engine(), Box::new(|_| {}), 0).unwrap();
         let mut audio = speech(5.0);
         audio.extend(silence(1.0));
         audio.extend(speech(3.5));
@@ -1393,7 +1546,7 @@ mod tests {
     }
 
     fn live(folder: &Path, id: &str, quality: Quality) -> LiveAudio {
-        LiveAudio::begin(folder, id, quality, fake_engine(), Box::new(|_| {})).unwrap()
+        LiveAudio::begin(folder, id, quality, fake_engine(), Box::new(|_| {}), 0).unwrap()
     }
 
     #[test]
@@ -1401,7 +1554,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let (seen, sink) = collector();
         let mut audio =
-            LiveAudio::begin(folder.path(), "11-1", Quality::High, fake_engine(), sink).unwrap();
+            LiveAudio::begin(folder.path(), "11-1", Quality::High, fake_engine(), sink, 0).unwrap();
         let mut sent = high(4.0, 2);
         sent.extend(vec![0; 2 * 48_000 * 6]);
         sent.extend(high(2.0, 2));
@@ -1634,7 +1787,7 @@ mod tests {
         std::os::unix::fs::symlink("/dev/full", folder.path().join("21-1.hq.opus")).unwrap();
         let (seen, sink) = collector();
         let mut audio =
-            LiveAudio::begin(folder.path(), "21-1", Quality::High, fake_engine(), sink).unwrap();
+            LiveAudio::begin(folder.path(), "21-1", Quality::High, fake_engine(), sink, 0).unwrap();
         for piece in sent.chunks(2 * 24_000) {
             audio.append(stereo_48k(), piece).unwrap();
         }

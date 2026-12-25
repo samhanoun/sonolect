@@ -19,6 +19,44 @@ describe("Wispr-style dictation workflow helpers", () => {
     );
   });
 
+  it("removes fillers in French and in a row, and keeps words that look like one", () => {
+    for (const [said, written] of [
+      ["Euh, je pense que euh… oui.", "Je pense que oui."],
+      ["So, um, uh, we agree.", "So, we agree."],
+      ["Uh-huh, that works.", "Uh-huh, that works."],
+      ["The album is on the forum.", "The album is on the forum."],
+      ["Heureusement, il est là.", "Heureusement, il est là."],
+    ] as const)
+      assert.equal(polishDictation(said), written);
+  });
+
+  it('keeps the word "um" in German and Portuguese', () => {
+    const german = "Wir treffen uns um 5 Uhr um zu reden.";
+    assert.equal(polishDictation(german, { language: "de" }), german);
+    assert.equal(polishDictation(german, { language: "auto" }), german);
+    assert.equal(
+      polishDictation("Eu tenho um carro.", { language: "pt-BR" }),
+      "Eu tenho um carro.",
+    );
+    assert.equal(
+      polishDictation("Um, I have, uh, a car.", { language: "en" }),
+      "I have, a car.",
+    );
+  });
+
+  it("keeps French punctuation, and ends no sentence twice", () => {
+    for (const text of [
+      "Comment vas-tu ? Très bien !",
+      "Il a dit : « Bonjour. »",
+      "Attends…",
+      "Open the .env file.",
+      'She said "yes."',
+    ])
+      assert.equal(polishDictation(text), text);
+    assert.equal(polishDictation("Hello , world ."), "Hello, world.");
+    assert.equal(polishDictation("call me (tomorrow)"), "Call me (tomorrow).");
+  });
+
   it("applies personal dictionary entries before insertion", () => {
     assert.equal(
       polishDictation("send it to ismail hanoun", {

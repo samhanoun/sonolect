@@ -21,6 +21,7 @@ mod model_download;
 mod online;
 mod resample;
 mod speakers;
+mod speech;
 mod streaming;
 mod sync;
 mod system_audio;

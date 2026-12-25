@@ -340,6 +340,8 @@ let stallNotice: string | undefined;
 let discardCapture = false;
 /** Bumped when a capture is cancelled mid-transcription so its result is dropped. */
 let captureGeneration = 0;
+/** The app's own recording that was stopped last. */
+let finishingCapture: string | undefined;
 let meterContext: AudioContext | undefined;
 
 /**
@@ -545,6 +547,7 @@ export async function completeCapture(
   const polished = polishDictation(spoken, {
     dictionary: useDesktopStore.getState().dictionaryEntries,
     snippets: useDesktopStore.getState().snippets,
+    language: api.language ?? useDesktopStore.getState().sttLanguage,
   });
   const outcome = await deliverDictation(polished);
   useDesktopStore.setState({
@@ -613,11 +616,15 @@ function syncSegments(
 }
 
 function polishedForState(
-  state: Pick<DesktopState, "transcript" | "dictionaryEntries" | "snippets">,
+  state: Pick<
+    DesktopState,
+    "transcript" | "dictionaryEntries" | "snippets" | "sttLanguage"
+  >,
 ) {
   return polishDictation(state.transcript, {
     dictionary: state.dictionaryEntries,
     snippets: state.snippets,
+    language: state.sttLanguage,
   });
 }
 
@@ -1221,6 +1228,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       const finishing = live.finish();
       stopActiveStream();
       set({ recordingState: "uploading" });
+      finishingCapture = live.captureId;
       void finishing
         .then(async (result) => {
           if (generation !== captureGeneration) {
@@ -1233,6 +1241,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               status: "completed",
               transcript: result.text,
               segments: result.segments,
+              ...(result.language ? { language: result.language } : {}),
               ...(result.captureId ? { captureId: result.captureId } : {}),
               message: getT()(
                 online ? "voice.onlineModel" : "voice.localWhisper",
@@ -1304,6 +1313,12 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       // The result is dropped, and the recording deleted once it is saved.
       captureGeneration += 1;
       cloudAbort?.abort();
+      // What is still to be transcribed is skipped: the next dictation does
+      // not wait for it.
+      if (finishingCapture)
+        void nativeProviderCall("capture_cancel", {
+          id: finishingCapture,
+        }).catch(() => undefined);
       set({
         recordingState: "idle",
         liveTranscript: "",
