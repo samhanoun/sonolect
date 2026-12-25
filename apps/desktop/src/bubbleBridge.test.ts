@@ -225,6 +225,44 @@ describe("bubble bridge: cancelling", () => {
     assert.equal(lastBubbleState().detail, null);
   });
 
+  it("shows the words as they are heard, for a dictation only", async () => {
+    for (const source of ["hotkey", "app"] as const) {
+      capture(source, "recording");
+      useDesktopStore.setState({ liveTranscript: "Hello there." });
+      await settle();
+      const words = source === "hotkey" ? "Hello there." : null;
+      assert.equal(lastBubbleState().detail, words, source);
+      capture(source, "uploading");
+      await settle();
+      assert.equal(lastBubbleState().detail, words, source);
+      useDesktopStore.setState({ liveTranscript: "" });
+    }
+  });
+
+  it("counts from the first sound, then from the end of the recording", async () => {
+    const before = Date.now();
+    capture("hotkey", "requesting-permission");
+    await settle();
+    assert.equal(lastBubbleState().starting, true);
+
+    capture("hotkey", "recording");
+    await settle();
+    const listening = lastBubbleState();
+    assert.equal(listening.starting, false);
+    assert.ok((listening.startedAt ?? 0) > before, "not the key press");
+
+    capture("hotkey", "uploading");
+    await settle();
+    const transcribing = lastBubbleState().startedAt ?? 0;
+    assert.ok(transcribing > (listening.startedAt ?? 0));
+
+    // Transcribed, and being pasted: the same wait goes on.
+    capture("hotkey", "completed");
+    await settle();
+    assert.equal(lastBubbleState().phase, "transcribing");
+    assert.equal(lastBubbleState().startedAt, transcribing);
+  });
+
   it("gives Esc back as soon as the dictation is over", async () => {
     capture("hotkey", "recording");
     await waitFor("Esc to be registered", () => escapeHeld);

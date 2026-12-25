@@ -15,11 +15,17 @@ import {
   Quote,
   X,
 } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { useProviderStore, setProviderMode } from "../providerSettings";
 import { useT, type LocaleKeys } from "../i18n";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
-import { compactAccelerator } from "../dictationBubble";
+import {
+  TRANSCRIBING_TIMER_DELAY_MS,
+  compactAccelerator,
+  isDictation,
+  liveTail,
+} from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
 import StudioModels from "./StudioModels";
 import {
@@ -159,7 +165,10 @@ function QuickNavigation() {
     </dialog>
   );
 }
-/** How long the current recording has run, ticking once a second. */
+/** The dock has room for a line or two of live text. */
+const DOCK_LIVE_MAX = 120;
+
+/** How long something has been running, ticking once a second. */
 function useElapsedMs(running: boolean) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -172,25 +181,28 @@ function useElapsedMs(running: boolean) {
   return elapsed;
 }
 
-/** The end of the live text: the dock has room for a line or two. */
-function liveTail(text: string, max = 120) {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return trimmed;
-  const tail = trimmed.slice(-max);
-  // Start at a word, not in the middle of one.
-  return `…${tail.slice(tail.indexOf(" ") + 1)}`;
-}
-
 function RecordingDock() {
   const {
     recordingState,
     voiceError,
     liveTranscript,
     toggleRecording,
+    cancelVoiceCapture,
     resetVoiceCapture,
     captureSource,
     dictationSource,
-  } = useDesktopStore();
+  } = useDesktopStore(
+    useShallow((state) => ({
+      recordingState: state.recordingState,
+      voiceError: state.voiceError,
+      liveTranscript: state.liveTranscript,
+      toggleRecording: state.toggleRecording,
+      cancelVoiceCapture: state.cancelVoiceCapture,
+      resetVoiceCapture: state.resetVoiceCapture,
+      captureSource: state.captureSource,
+      dictationSource: state.dictationSource,
+    })),
+  );
   const t = useT();
   // Only a recording started here can take the computer's sound.
   const listening =
@@ -198,10 +210,19 @@ function RecordingDock() {
       ? "studio.dock.recordingSystem"
       : "studio.dock.listening";
   const elapsed = useElapsedMs(recordingState === "recording");
+  const processingFor = useElapsedMs(recordingState === "uploading");
   if (recordingState === "idle") return null;
-  const processing =
-    recordingState === "uploading" ||
-    recordingState === "requesting-permission";
+  const starting = recordingState === "requesting-permission";
+  const processing = recordingState === "uploading";
+  const clock =
+    recordingState === "recording"
+      ? elapsed
+      : processing && processingFor >= TRANSCRIBING_TIMER_DELAY_MS
+        ? processingFor
+        : null;
+  // Cancelling a transcription deletes its audio: offered for a dictation, as
+  // in the bubble, and never for a recording made here.
+  const cancellable = starting || (processing && isDictation(dictationSource));
   return (
     <div className="studio-recording-dock" role="status">
       <span
@@ -209,34 +230,43 @@ function RecordingDock() {
       />
       <AudioLines size={24} />
       <span>
-        {recordingState === "recording"
-          ? `${t(listening)} ${formatTimestamp(elapsed)}`
-          : processing
-            ? t("studio.dock.processing")
-            : recordingState === "error"
-              ? t("studio.dock.error")
-              : t("studio.dock.ready")}
+        <span>
+          {recordingState === "recording"
+            ? t(listening)
+            : starting
+              ? t("studio.dock.starting")
+              : processing
+                ? t("studio.dock.processing")
+                : recordingState === "error"
+                  ? t("studio.dock.error")
+                  : t("studio.dock.ready")}
+          {clock !== null && (
+            // Not announced: it changes every second.
+            <span aria-hidden="true"> {formatTimestamp(clock)}</span>
+          )}
+        </span>
         {voiceError && <small>{t.message(voiceError)}</small>}
         {liveTranscript && (recordingState === "recording" || processing) && (
           // Not announced: the dock is a status region and this changes
           // every few seconds. The finished transcript is what gets read.
           <small className="studio-dock-live" aria-hidden="true">
-            {liveTail(liveTranscript)}
+            {liveTail(liveTranscript, DOCK_LIVE_MAX)}
           </small>
         )}
       </span>
-      <button
-        onClick={
-          recordingState === "recording"
-            ? () => toggleRecording()
-            : resetVoiceCapture
-        }
-        disabled={processing}
-      >
-        {recordingState === "recording"
-          ? t("studio.dock.stop")
-          : t("studio.dock.dismiss")}
-      </button>
+      {recordingState === "recording" ? (
+        <button onClick={() => toggleRecording()}>
+          {t("studio.dock.stop")}
+        </button>
+      ) : cancellable ? (
+        <button onClick={cancelVoiceCapture}>{t("studio.dock.cancel")}</button>
+      ) : (
+        !processing && (
+          <button onClick={resetVoiceCapture}>
+            {t("studio.dock.dismiss")}
+          </button>
+        )
+      )}
     </div>
   );
 }

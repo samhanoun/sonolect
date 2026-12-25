@@ -42,9 +42,11 @@ export type DictationOutcome =
 
 export type BubbleState = {
   phase: BubblePhase;
-  /** Epoch ms when listening started, for the live timer. */
+  /** Listening, but the microphone is still opening: not the time to speak. */
+  starting?: boolean;
+  /** Epoch ms when listening, or transcribing, started, for the live timer. */
   startedAt: number | null;
-  /** Short status line under the pill (result preview or error). */
+  /** Short status line under the pill (live text, result preview or error). */
   detail: string | null;
   /** Accelerator shown in the idle hint, e.g. "Ctrl+Shift+M". */
   hotkey: string;
@@ -107,8 +109,9 @@ export function bubblePhaseFor(
       if (!outcome) return "transcribing";
       if (outcome.kind === "inserted") return "inserted";
       if (outcome.kind === "copied") return "copied";
-      if (outcome.kind === "error") return "error";
-      return "idle";
+      // A failure, or nothing heard: said, so it does not look like a paste
+      // that went missing.
+      return "error";
     default:
       return "idle";
   }
@@ -131,11 +134,28 @@ export function canCancel(phase: BubblePhase, dictation: boolean): boolean {
 }
 
 const DETAIL_MAX = 64;
+/** An error gets up to three lines: it says what to do next. */
+const ERROR_DETAIL_MAX = 150;
+/** One line under the pill. */
+const LIVE_DETAIL_MAX = 42;
 
 export function previewDetail(text: string, max = DETAIL_MAX): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
   return `${flat.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** The end of the live text, from the start of a word. */
+export function liveTail(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const tail = flat.slice(-max);
+  return `…${tail.slice(tail.indexOf(" ") + 1)}`;
+}
+
+/** The last words heard so far, or null before the first ones. */
+export function bubbleLiveDetail(text: string): string | null {
+  return liveTail(text, LIVE_DETAIL_MAX) || null;
 }
 
 /**
@@ -156,8 +176,13 @@ export function bubbleDetailFor(
     return t("bubble.copiedDetail", { key: pasteKey });
   }
   if (phase === "error") {
-    if (outcome?.kind === "error") return previewDetail(outcome.message);
-    if (voiceError) return previewDetail(humanizeVoiceError(voiceError, t));
+    if (outcome?.kind === "empty") return t("studio.transcribe.noSpeech");
+    if (outcome?.kind === "error") {
+      return previewDetail(outcome.message, ERROR_DETAIL_MAX);
+    }
+    if (voiceError) {
+      return previewDetail(humanizeVoiceError(voiceError, t), ERROR_DETAIL_MAX);
+    }
     return t("bubble.error.generic");
   }
   return null;
@@ -190,18 +215,26 @@ export function shouldShowBubble(
   return phase !== "idle";
 }
 
-/** How long a finished state (inserted / copied / error) stays before idle. */
-export const OUTCOME_LINGER_MS = 2200;
+/** How long a finished state stays before idle. An error takes longer to read. */
+export function lingerMsFor(phase: BubblePhase): number {
+  return phase === "error" ? 7000 : 2200;
+}
+
+/** A transcription shorter than this shows no timer: it would only flash. */
+export const TRANSCRIBING_TIMER_DELAY_MS = 1000;
 
 /** Bubble window sizes in logical pixels (the window hugs the pill). */
 export const BUBBLE_IDLE_SIZE = { width: 132, height: 40 } as const;
 export const BUBBLE_ACTIVE_SIZE = { width: 300, height: 92 } as const;
+/** Room for three lines under the pill. */
+export const BUBBLE_ERROR_SIZE = { width: 300, height: 124 } as const;
 
 export function bubbleSizeFor(phase: BubblePhase): {
   width: number;
   height: number;
 } {
-  return phase === "idle" ? BUBBLE_IDLE_SIZE : BUBBLE_ACTIVE_SIZE;
+  if (phase === "idle") return BUBBLE_IDLE_SIZE;
+  return phase === "error" ? BUBBLE_ERROR_SIZE : BUBBLE_ACTIVE_SIZE;
 }
 
 /** Root-mean-square of a block of PCM samples, scaled to a 0..1 meter value. */

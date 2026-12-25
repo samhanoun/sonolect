@@ -243,6 +243,19 @@ html.bubble-window #root {
   color: var(--lime);
 }
 
+/* The microphone usually opens at once: said only when it takes longer. */
+.bubble__starting {
+  font-size: 12px;
+  color: var(--muted);
+  animation: bubble-starting 160ms ease 300ms backwards;
+}
+
+@keyframes bubble-starting {
+  from {
+    opacity: 0;
+  }
+}
+
 .bubble__detail {
   margin: 0;
   max-width: 272px;
@@ -257,8 +270,19 @@ html.bubble-window #root {
   text-overflow: ellipsis;
 }
 
+/* What went wrong and what to do about it: up to three lines. */
+.bubble--error + .bubble__detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  border-radius: 10px;
+  white-space: normal;
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bubble,
+  .bubble__starting,
   .bubble__wave.is-thinking span,
   .bubble__wave.is-ambient span {
     animation: none;

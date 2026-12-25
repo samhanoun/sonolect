@@ -5,6 +5,7 @@ import {
   BUBBLE_ACTIVE_SIZE,
   BUBBLE_IDLE_SIZE,
   bubbleDetailFor,
+  bubbleLiveDetail,
   bubblePhaseFor,
   bubbleSizeFor,
   canCancel,
@@ -14,6 +15,8 @@ import {
   isBubbleAction,
   isDictation,
   levelFromSamples,
+  lingerMsFor,
+  liveTail,
   parseBubbleVisibility,
   previewDetail,
   pushLevel,
@@ -62,9 +65,15 @@ describe("dictation bubble phases", () => {
       bubblePhaseFor("completed", { kind: "error", message: "no" }, "hotkey"),
       "error",
     );
+    // Nothing heard is said too: a bubble that just goes away looks like a
+    // paste that went missing.
     assert.equal(
       bubblePhaseFor("completed", { kind: "empty" }, "hotkey"),
-      "idle",
+      "error",
+    );
+    assert.equal(
+      bubbleDetailFor("error", { kind: "empty" }, undefined, getT()),
+      "No speech was detected.",
     );
   });
 
@@ -170,6 +179,34 @@ describe("dictation bubble phases", () => {
       );
       assert.equal(pasteFailed, t("bubble.pasteFailed"));
     }
+  });
+
+  it("keeps what to do next in an error with a long cause", () => {
+    for (const t of [getT(), french(() => getT())]) {
+      const line =
+        bubbleDetailFor(
+          "error",
+          undefined,
+          t("capture.keptForRetry", { error: t("error.sendFailed") }),
+          t,
+        ) ?? "";
+      assert.ok(line.length > 64 && !line.endsWith("…"), line);
+    }
+    assert.ok(lingerMsFor("error") > lingerMsFor("inserted"));
+    assert.ok(bubbleSizeFor("error").height > bubbleSizeFor("copied").height);
+  });
+
+  it("shows the last words heard, from the start of a word", () => {
+    assert.equal(bubbleLiveDetail("  "), null);
+    assert.equal(bubbleLiveDetail("Hello\nthere."), "Hello there.");
+    const line =
+      bubbleLiveDetail(
+        "The first sentence is long gone by now. These are the last words.",
+      ) ?? "";
+    assert.ok(line.length <= 43, line);
+    assert.match(line, /^…\S+ .*the last words\.$/);
+    // One long word has no start to cut at, and still shows its end.
+    assert.equal(liveTail("x".repeat(20), 5), "…xxxxx");
   });
 
   it("shows other errors as the store reports them", () => {
