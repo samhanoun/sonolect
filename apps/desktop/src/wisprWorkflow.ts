@@ -23,30 +23,52 @@ export type InsertionPlan = {
   status: string;
 };
 
-const FILLERS = "uh+|erm+|euh+|heu+";
-/**
- * Fillers that stand as whole words, one or several in a row, with the
- * punctuation after them. "uh-huh" is an answer, not a filler.
- */
-const fillerPattern = (fillers: string) =>
-  new RegExp(
-    `(^|[^\\p{L}\\p{M}\\p{N}_-])(?:(?:${fillers})(?![\\p{L}\\p{M}\\p{N}_-])[,.!?…\\t ]*)+`,
-    "giu",
-  );
-const FILLER_PATTERN = fillerPattern(`um+|${FILLERS}`);
-const FILLER_PATTERN_WITHOUT_UM = fillerPattern(FILLERS);
 /** Languages in which "um" is a common word. */
 const UM_IS_A_WORD = new Set(["de", "pt", "lb", "is", "fo"]);
 /** Words that give German and Portuguese away. */
 const GERMAN_OR_PORTUGUESE =
   /(?:^|\s)(?:und|nicht|ist|wir|ich|uhr|não|uma|você|muito)(?=[\s,.!?]|$)/i;
+/** Words that give French away. */
+const FRENCH =
+  /(?:^|\s)(?:je|j['’]ai|c['’]est|une|nous|vous|très)(?=[\s,.!?]|$)/i;
 
-function fillersOf(text: string, language?: string): RegExp {
-  const known = language && language !== "auto";
-  const umIsAWord = known
-    ? UM_IS_A_WORD.has(language.toLowerCase().split("-")[0]!)
-    : GERMAN_OR_PORTUGUESE.test(text);
-  return umIsAWord ? FILLER_PATTERN_WITHOUT_UM : FILLER_PATTERN;
+/**
+ * Fillers that stand as whole words, one or several in a row, with the
+ * punctuation around them. "uh-huh" is an answer, not a filler.
+ */
+function fillerPattern(text: string, language?: string): RegExp {
+  const known =
+    language && language !== "auto"
+      ? language.toLowerCase().split("-")[0]
+      : undefined;
+  const fillers = ["uh+", "erm+", "euh+"];
+  if (!(known ? UM_IS_A_WORD.has(known) : GERMAN_OR_PORTUGUESE.test(text)))
+    fillers.push("um+");
+  // Hay in German, and a common verb in Catalan.
+  if (known ? known === "fr" : FRENCH.test(text)) fillers.push("heu+");
+  return new RegExp(
+    `(^|[,\\t ]+|[^\\p{L}\\p{M}\\p{N}_-])(?:(?:${fillers.join("|")})(?![\\p{L}\\p{M}\\p{N}_-])[,.!?…\\t ]*)+`,
+    "giu",
+  );
+}
+
+/** Takes the fillers out, and keeps the end of a sentence that ended in one. */
+function withoutFillers(text: string, language?: string): string {
+  return text.replace(
+    fillerPattern(text, language),
+    (run: string, before: string, offset: number) => {
+      const said = text.slice(0, offset);
+      const rest = text.slice(offset + run.length);
+      const mark = /\s?[.!?…]+(?=[^.!?…]*$)/u.exec(run)?.[0];
+      const ended =
+        mark &&
+        (!rest || rest.startsWith("\n") || /^\p{Lu}/u.test(rest)) &&
+        /[\p{L}\p{N}]/u.test(said) &&
+        !/[.!?…\n]\s*$/.test(said + before);
+      if (!ended) return before;
+      return rest && !rest.startsWith("\n") ? `${mark} ` : mark;
+    },
+  );
 }
 
 export function createId(prefix: string, seed = Date.now()): string {
@@ -134,8 +156,7 @@ export function polishDictation(
     language?: string | undefined;
   } = {},
 ): string {
-  const cleaned = raw
-    .replace(fillersOf(raw, options.language), "$1")
+  const cleaned = withoutFillers(raw, options.language)
     .replace(/[\t ]+/g, " ")
     // French puts a space before ? ! : and ;. A name such as ".env" keeps
     // the one before its dot.

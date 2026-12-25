@@ -26,8 +26,34 @@ describe("Wispr-style dictation workflow helpers", () => {
       ["Uh-huh, that works.", "Uh-huh, that works."],
       ["The album is on the forum.", "The album is on the forum."],
       ["Heureusement, il est là.", "Heureusement, il est là."],
+      ["Je crois, heu, que oui.", "Je crois, que oui."],
     ] as const)
       assert.equal(polishDictation(said), written);
+  });
+
+  it("keeps the end of a sentence that ends in a filler", () => {
+    for (const [said, written] of [
+      ["Tu viens demain, euh ?", "Tu viens demain ?"],
+      ["Je voulais te dire que, euh…", "Je voulais te dire que…"],
+      ["C'était bien, euh. On y va.", "C'était bien. On y va."],
+      ["Ça marche euh ? Oui.", "Ça marche ? Oui."],
+      ["Oui. Euh… Non.", "Oui. Non."],
+      ["You agree, um?", "You agree?"],
+      ["First point, um.\n\nSecond point.", "First point.\n\nSecond point."],
+      ["Um. Yes.", "Yes."],
+      ["Euh…", ""],
+    ] as const)
+      assert.equal(polishDictation(said, { language: "fr" }), written);
+  });
+
+  it('keeps the word "heu" where it is one', () => {
+    const hay = "Das Heu liegt in der Scheune.";
+    for (const language of ["de", "auto", undefined])
+      assert.equal(polishDictation(hay, { language }), hay);
+    assert.equal(
+      polishDictation("No heu de venir.", { language: "ca" }),
+      "No heu de venir.",
+    );
   });
 
   it('keeps the word "um" in German and Portuguese', () => {

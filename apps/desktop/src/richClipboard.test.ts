@@ -87,31 +87,6 @@ describe("copy with formatting", () => {
     });
   });
 
-  it("joins what was said without a pause, and nothing else", () => {
-    const said = (text: string, startMs: number, endMs: number) => ({
-      text,
-      startMs,
-      endMs,
-    });
-    const segments = [
-      said("The plan is to", 0, 3000),
-      said("leave at noon tomorrow.", 3200, 5000),
-      said("Something else now.", 8000, 9000),
-      said("- a point", 9100, 10_000),
-      { ...said("Typed here.", 10_000, 11_000), approx: true },
-      said("Said again.", 11_000, 12_000),
-    ];
-    const transcript = segments.map(({ text }) => text).join("\n\n");
-    assert.equal(
-      transcriptClipboard(transcript, segments).text,
-      "The plan is to leave at noon tomorrow.\n\nSomething else now.\n\n- a point\n\nTyped here.\n\nSaid again.",
-    );
-    assert.equal(
-      transcriptClipboard("Another text.", segments).text,
-      "Another text.",
-    );
-  });
-
   it("falls back to plain text when rich copy is unavailable or refused", async () => {
     const written: string[] = [];
     const plainOnly = {

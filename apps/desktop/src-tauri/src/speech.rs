@@ -8,6 +8,9 @@
 
 /// One answer per 20 ms of 16 kHz audio.
 const FRAME_MS: u64 = 20;
+/// Most hum and rumble is below this, and would hide a voice. A deep voice is
+/// still heard above it, in its overtones.
+const RUMBLE_HZ: f32 = 160.0;
 /// The voice is looked for at 4 kHz.
 const DECIMATION: usize = 4;
 const STEP: usize = 80;
@@ -21,6 +24,9 @@ const LONGEST_PERIOD: usize = 57;
 const ALIKE: f32 = 0.6;
 /// Quieter than this (about -58 dBFS) is not looked at.
 const FAINT: f32 = 40.0 / 32768.0;
+/// A tone that keeps its pitch for this long (0.5 s) is a machine: a voice
+/// glides.
+const STEADY_FRAMES: usize = 25;
 
 /// A stretch with fewer voiced frames than this (80 ms) has no voice in it.
 /// "Stop.", with its one short vowel, has five.
@@ -31,53 +37,97 @@ const FEWEST_VOICED: usize = 4;
 const SURE: f32 = 0.6;
 /// The engine's timings are rough: a voice this near still counts.
 const MARGIN_MS: u64 = 500;
-/// About two seconds of speech, enough to tell its language.
-const CLEAR_LANGUAGE: usize = 50;
+/// Enough voice to tell its language. Measured: 15 to 20 frames for one word,
+/// 38 and more for the shortest sentences, 27 for one in a hum as loud.
+const CLEAR_LANGUAGE: usize = 24;
 
 /// For each 20 ms of 16 kHz samples, whether a voice is heard.
 pub fn voiced_frames(samples: &[f32]) -> Vec<bool> {
-    let low: Vec<f32> = samples
+    let low: Vec<f32> = without_rumble(samples)
         .as_chunks::<DECIMATION>()
         .0
         .iter()
         .map(|four| four.iter().sum::<f32>() / DECIMATION as f32)
         .collect();
-    low.windows(WINDOW + LONGEST_PERIOD)
+    let periods: Vec<Option<usize>> = low
+        .windows(WINDOW + LONGEST_PERIOD)
         .step_by(STEP)
-        .map(is_voiced)
+        .map(period)
+        .collect();
+    periods
+        .chunk_by(|one, next| one == next)
+        .flat_map(|same| {
+            let voiced = same[0].is_some() && same.len() < STEADY_FRAMES;
+            std::iter::repeat_n(voiced, same.len())
+        })
         .collect()
 }
 
-fn is_voiced(sound: &[f32]) -> bool {
-    let mean = sound.iter().sum::<f32>() / sound.len() as f32;
-    let sound: Vec<f32> = sound.iter().map(|sample| sample - mean).collect();
+/// A fourth-order Butterworth high-pass filter.
+fn without_rumble(samples: &[f32]) -> Vec<f32> {
+    let mut samples = samples.to_vec();
+    let turn = std::f32::consts::TAU * RUMBLE_HZ / 16_000.0;
+    for q in [0.541_196_1, 1.306_563] {
+        let (sine, cosine) = turn.sin_cos();
+        let alpha = sine / (2.0 * q);
+        let scale = 1.0 / (1.0 + alpha);
+        let gain = (1.0 + cosine) / 2.0 * scale;
+        let (back1, back2) = (-2.0 * cosine * scale, (1.0 - alpha) * scale);
+        let (mut in1, mut in2, mut out1, mut out2) = (0.0, 0.0, 0.0, 0.0);
+        for sample in &mut samples {
+            let input = *sample;
+            let output = gain * (input - 2.0 * in1 + in2) - back1 * out1 - back2 * out2;
+            (in2, in1, out2, out1) = (in1, input, out1, output);
+            *sample = output;
+        }
+    }
+    samples
+}
+
+/// The period at which the sound repeats itself, if it does as a voice would.
+fn period(sound: &[f32]) -> Option<usize> {
     let energy = |part: &[f32]| part.iter().map(|sample| sample * sample).sum::<f32>();
     let first = energy(&sound[..WINDOW]);
     if first < FAINT * FAINT * WINDOW as f32 {
-        return false;
+        return None;
     }
     // Any sound is alike to itself a moment later. It only counts once it has
     // been different in between.
     let mut differed = false;
+    let mut best = (ALIKE, None);
     for period in 1..=LONGEST_PERIOD {
         let later = &sound[period..period + WINDOW];
         let product: f32 = sound.iter().zip(later).map(|(a, b)| a * b).sum();
         let alike = product / (first * energy(later)).sqrt().max(f32::MIN_POSITIVE);
         differed |= alike < ALIKE / 2.0;
-        if differed && period >= SHORTEST_PERIOD && alike > ALIKE {
-            return true;
+        if differed && period >= SHORTEST_PERIOD && alike > best.0 {
+            best = (alike, Some(period));
         }
     }
-    false
+    best.1
 }
 
 pub fn has_voice(voiced: &[bool]) -> bool {
     voiced.iter().filter(|voiced| **voiced).count() >= FEWEST_VOICED
 }
 
-/// Whether there is enough speech to tell its language.
-pub fn has_clear_language(voiced: &[bool]) -> bool {
-    voiced.iter().filter(|voiced| **voiced).count() >= CLEAR_LANGUAGE
+/// How well the language of some speech can be told from its sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LanguageClue {
+    /// Enough of it to be sure.
+    Clear,
+    /// A word or two: a "oui" on its own is taken for Chinese.
+    Weak,
+    /// No voice: noise, or whispered words, which the engine tells well.
+    Unvoiced,
+}
+
+pub fn language_clue(voiced: &[bool]) -> LanguageClue {
+    match voiced.iter().filter(|voiced| **voiced).count() {
+        CLEAR_LANGUAGE.. => LanguageClue::Clear,
+        FEWEST_VOICED.. => LanguageClue::Weak,
+        _ => LanguageClue::Unvoiced,
+    }
 }
 
 /// Whether text that the engine places from `start_ms` to `end_ms` was made
@@ -124,6 +174,30 @@ mod tests {
             .collect()
     }
 
+    /// Mains hum with its overtones.
+    fn hum(length: usize, pitch: f32, level: f32) -> Vec<f32> {
+        (0..length)
+            .map(|i| {
+                let phase = i as f32 / SECOND as f32 * pitch;
+                let overtones =
+                    (1..=5).map(|k| ((phase * k as f32).fract() * TAU).sin() / k as f32);
+                overtones.sum::<f32>() * level
+            })
+            .collect()
+    }
+
+    /// A car or a fan: noise that is all in its low notes.
+    fn rumble(length: usize, level: f32) -> Vec<f32> {
+        let mut last = 0.0;
+        noise(length)
+            .iter()
+            .map(|sample| {
+                last = last * 0.97 + sample * 0.03;
+                last * level * 8.0
+            })
+            .collect()
+    }
+
     fn count(samples: &[f32]) -> usize {
         voiced_frames(samples).iter().filter(|v| **v).count()
     }
@@ -151,20 +225,19 @@ mod tests {
     #[test]
     fn hears_no_voice_in_noise_a_click_hum_or_silence() {
         let loud: Vec<f32> = noise(5 * SECOND).iter().map(|s| s * 0.3).collect();
-        let mut rumble = loud.clone();
-        for i in 1..rumble.len() {
-            rumble[i] = rumble[i - 1] * 0.97 + rumble[i] * 0.03;
-        }
         let mut click = vec![0.0; 5 * SECOND];
         click[SECOND..SECOND + 300].copy_from_slice(&loud[..300]);
-        let hum: Vec<f32> = (0..5 * SECOND)
-            .map(|i| (i as f32 / SECOND as f32 * 50.0 * TAU).sin() * 0.05)
-            .collect();
+        for pitch in [50.0, 60.0, 100.0, 120.0] {
+            for level in [0.03, 0.003] {
+                let steady = hum(5 * SECOND, pitch, level);
+                let heard = count(&steady);
+                assert!(heard < FEWEST_VOICED, "{pitch} Hz hum at {level}: {heard}");
+            }
+        }
         for (name, sound) in [
             ("noise", loud),
-            ("rumble", rumble),
+            ("rumble", rumble(5 * SECOND, 0.3)),
             ("click", click),
-            ("hum", hum),
             ("silence", vec![0.0; SECOND]),
             ("nothing", vec![]),
         ] {
@@ -193,7 +266,12 @@ mod tests {
         // Rough timings: just after the words, or past the end of the audio.
         assert!(!is_invented(&voiced, 1100, 1400, 0.2));
         assert!(is_invented(&voiced, 20_000, 30_000, 0.2));
-        assert!(!has_clear_language(&voiced));
-        assert!(has_clear_language(&[true; 60]));
+    }
+
+    #[test]
+    fn a_word_is_a_weak_clue_to_the_language_and_a_sentence_a_clear_one() {
+        assert_eq!(language_clue(&[true; 40]), LanguageClue::Clear);
+        assert_eq!(language_clue(&[true; 16]), LanguageClue::Weak);
+        assert_eq!(language_clue(&[false; 500]), LanguageClue::Unvoiced);
     }
 }

@@ -7,10 +7,6 @@
 export type ClipboardSegment = {
   text: string;
   speaker?: string | null | undefined;
-  startMs?: number | undefined;
-  endMs?: number | undefined;
-  /** The times are estimated: the text was typed or changed. */
-  approx?: boolean | undefined;
 };
 
 export type ClipboardContent = { text: string; html: string };
@@ -85,42 +81,6 @@ export function textToHtml(text: string): string {
   return blocks.join("");
 }
 
-/** A pause this long starts a new paragraph. */
-const PARAGRAPH_PAUSE_MS = 1500;
-
-/** One line of speech with the engine's own times: no heading, no list. */
-function isSpokenLine({ text, startMs, endMs, approx }: ClipboardSegment) {
-  const line = text.trim();
-  return (
-    !approx &&
-    startMs !== undefined &&
-    endMs !== undefined &&
-    endMs > startMs &&
-    ![/\n/, HEADING, BULLET, NUMBERED].some((shape) => shape.test(line))
-  );
-}
-
-/**
- * The transcript as running text. The engine cuts speech every few seconds,
- * often in the middle of a sentence, and the editor shows each piece on its
- * own; pieces without a pause between them belong to one paragraph.
- */
-function runningText(transcript: string, segments: ClipboardSegment[]) {
-  const lines = segments.map((segment) => segment.text.trim());
-  // Only when these are the segments of that very text.
-  if (lines.join("\n\n") !== transcript.trim()) return transcript;
-  return lines.reduce((text, line, index) => {
-    const previous = segments[index - 1];
-    if (!previous) return line;
-    const next = segments[index]!;
-    const joined =
-      isSpokenLine(previous) &&
-      isSpokenLine(next) &&
-      next.startMs! - previous.endMs! < PARAGRAPH_PAUSE_MS;
-    return `${text}${joined ? " " : "\n\n"}${line}`;
-  }, "");
-}
-
 /**
  * What to put on the clipboard for a transcript. When segments carry speaker
  * names, each change of speaker starts a paragraph that opens with the name.
@@ -130,10 +90,8 @@ export function transcriptClipboard(
   segments: ClipboardSegment[] = [],
 ): ClipboardContent {
   const spoken = segments.filter((segment) => segment.text.trim());
-  if (!spoken.some((segment) => segment.speaker?.trim())) {
-    const text = runningText(transcript, spoken);
-    return { text, html: textToHtml(text) };
-  }
+  if (!spoken.some((segment) => segment.speaker?.trim()))
+    return { text: transcript, html: textToHtml(transcript) };
 
   const turns: { speaker: string; lines: string[] }[] = [];
   for (const segment of spoken) {

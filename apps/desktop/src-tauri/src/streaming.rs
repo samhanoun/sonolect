@@ -26,7 +26,8 @@ use tauri::Emitter;
 use super::{
     compact_audio, local_history,
     resample::{Converter, PcmFormat, HIGH_RATE},
-    speech, WhisperResult, WhisperSegment,
+    speech::{self, LanguageClue},
+    WhisperResult, WhisperSegment,
 };
 
 pub const SAMPLE_RATE: u64 = 16_000;
@@ -243,7 +244,6 @@ impl Transcript {
         let length_ms = chunk.samples.len() as u64 * 1000 / SAMPLE_RATE;
         match (self.transcribe)(&chunk.samples) {
             Ok(result) => {
-                self.language = self.language.take().or(result.language);
                 let mut found = result.segments;
                 let text = result.text.trim();
                 if found.is_empty() && !text.is_empty() {
@@ -260,6 +260,8 @@ impl Transcript {
                     segment.end_ms = segment.end_ms.min(length_ms) + offset_ms;
                 }
                 if !found.is_empty() {
+                    // The first words may have been too few to tell.
+                    self.language = result.language.or(self.language.take());
                     (self.on_partial)(&found);
                     self.segments.extend(found);
                 }
@@ -372,6 +374,7 @@ impl Recorder {
             let mut held = None;
             while let Some(job) = next_job(&queue, &mut held, joined) {
                 if cancelled.load(Ordering::SeqCst) {
+                    transcript.fail(INTERRUPTED.into());
                     break;
                 }
                 match read_chunk(&mut saved, &job) {
@@ -488,7 +491,7 @@ impl Recorder {
             .take()
             .ok_or("Speech engine unavailable")?
             .join()
-            .map_err(|_| "Processing was interrupted. Retry this recording.")?;
+            .map_err(|_| INTERRUPTED)?;
         Ok(transcript.into_outcome(self.samples))
     }
 
@@ -500,6 +503,7 @@ impl Recorder {
     }
 }
 
+const INTERRUPTED: &str = "Processing was interrupted. Retry this recording.";
 const INVALID_MONO_PCM: &str = "Invalid 16-bit mono PCM audio or sample rate.";
 const INVALID_PCM: &str = "Invalid 16-bit PCM audio or frame size.";
 const FOUR_HOURS: &str = "The recording reached the four-hour limit.";
@@ -842,6 +846,7 @@ fn transcriber(
     model_path: Option<String>,
     provider: Option<String>,
     model: Option<String>,
+    likely: LikelyLanguage,
 ) -> Result<Transcriber, String> {
     let language = language.filter(|l| !l.trim().is_empty() && l != "auto");
     if let Some(provider) = provider.filter(|p| is_online(Some(p))) {
@@ -854,29 +859,74 @@ fn transcriber(
     let model_path = super::local_engine::resolve_model(app, model_path)?;
     // Loaded while the user speaks, should it not be yet.
     super::local_engine::warm(model_path.clone());
-    let mut known = language;
+    let dictation = matches!(likely, LikelyLanguage::OfLastDictation);
+    let mut spoken = SpokenLanguage {
+        known: language,
+        likely: match likely {
+            LikelyLanguage::OfLastDictation => recent_language(),
+            LikelyLanguage::Is(language) => language,
+            LikelyLanguage::Unknown => None,
+        }
+        .filter(|language| !language.trim().is_empty() && language != "auto"),
+    };
     Ok(Box::new(move |samples: &[i16]| {
         let audio = as_floats(samples);
-        // Each chunk says its language until one says it clearly.
-        let clear = known.is_none() && speech::has_clear_language(&speech::voiced_frames(&audio));
-        let chunk_language = known
-            .clone()
-            .or_else(|| if clear { None } else { recent_language() });
-        let result = super::local_engine::transcribe_samples(&model_path, &audio, chunk_language)?;
-        if clear && !result.text.trim().is_empty() {
-            known = result
-                .language
-                .clone()
-                .filter(|lang| !lang.trim().is_empty());
-            remember_language(known.clone());
+        let clue = match spoken.known {
+            Some(_) => LanguageClue::Clear,
+            None => speech::language_clue(&speech::voiced_frames(&audio)),
+        };
+        let result =
+            super::local_engine::transcribe_samples(&model_path, &audio, spoken.of_chunk(clue))?;
+        if spoken.learn(clue, &result) && dictation {
+            remember_language(spoken.known.clone());
         }
         Ok(result)
     }))
 }
 
-/// The language last detected in enough speech to be sure of it. A word or
-/// two is not enough: a "oui" on its own is taken for Chinese. Such a phrase
-/// is in the language of the last one, most likely.
+/// What a word or two are taken for when their language is to be detected.
+enum LikelyLanguage {
+    /// Somebody dictates, most likely in the language of the time before.
+    OfLastDictation,
+    Is(Option<String>),
+    Unknown,
+}
+
+/// The language of a recording, found out while it is transcribed.
+struct SpokenLanguage {
+    /// Chosen by the user, or detected in enough speech to be sure of it.
+    known: Option<String>,
+    likely: Option<String>,
+}
+
+impl SpokenLanguage {
+    /// The language to transcribe a chunk in; the engine detects it when this
+    /// is `None`.
+    fn of_chunk(&self, clue: LanguageClue) -> Option<String> {
+        self.known.clone().or_else(|| {
+            (clue == LanguageClue::Weak)
+                .then(|| self.likely.clone())
+                .flatten()
+        })
+    }
+
+    /// Whether the language is known now, and was not before.
+    fn learn(&mut self, clue: LanguageClue, result: &WhisperResult) -> bool {
+        if self.known.is_some()
+            || clue != LanguageClue::Clear
+            || (result.text.trim().is_empty() && result.segments.is_empty())
+        {
+            return false;
+        }
+        self.known = result
+            .language
+            .clone()
+            .filter(|language| !language.trim().is_empty());
+        self.known.is_some()
+    }
+}
+
+/// The language last detected in a dictation.
 static RECENT_LANGUAGE: Mutex<Option<String>> = Mutex::new(None);
 
 fn recent_language() -> Option<String> {
@@ -884,8 +934,8 @@ fn recent_language() -> Option<String> {
 }
 
 fn remember_language(language: Option<String>) {
-    if let (Some(language), Ok(mut recent)) = (language, RECENT_LANGUAGE.lock()) {
-        *recent = Some(language);
+    if let Ok(mut recent) = RECENT_LANGUAGE.lock() {
+        *recent = language;
     }
 }
 
@@ -924,6 +974,8 @@ fn finished(
 
 /// Starts a live recording and returns its ID. `quality` is "speech" (the
 /// default) or "high", which keeps a 48 kHz Opus copy of what is recorded.
+/// `dictation` tells somebody at the microphone from a file or the sound of
+/// the computer.
 #[tauri::command(async)]
 pub fn capture_begin(
     app: tauri::AppHandle,
@@ -932,6 +984,7 @@ pub fn capture_begin(
     provider: Option<String>,
     model: Option<String>,
     quality: Option<String>,
+    dictation: Option<bool>,
 ) -> Result<String, String> {
     let quality = Quality::parse(quality.as_deref())?;
     // An online model may give no timings: a longer chunk would blur them.
@@ -940,7 +993,18 @@ pub fn capture_begin(
     } else {
         JOINED_CHUNK
     };
-    let transcribe = transcriber(&app, language.clone(), model_path, provider, model)?;
+    let transcribe = transcriber(
+        &app,
+        language.clone(),
+        model_path,
+        provider,
+        model,
+        if dictation.unwrap_or(false) {
+            LikelyLanguage::OfLastDictation
+        } else {
+            LikelyLanguage::Unknown
+        },
+    )?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?;
@@ -951,7 +1015,7 @@ pub fn capture_begin(
         created_at_ms: now.as_millis() as u64,
         duration_ms: 0,
         transcript: None,
-        error: Some("Processing was interrupted. Retry this recording.".into()),
+        error: Some(INTERRUPTED.into()),
         language,
         ..Default::default()
     };
@@ -1075,7 +1139,8 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Whisper
 
 /// Stops the live recording and throws its audio away. One that is being
 /// finished only skips what is still to be transcribed, so that the next
-/// dictation does not wait for it; `capture_finish` returns as usual.
+/// dictation does not wait for it; `capture_finish` then says that it was
+/// interrupted.
 #[tauri::command(async)]
 pub fn capture_cancel(app: tauri::AppHandle, id: String) -> Result<(), String> {
     if let Ok(Some((_, abandoned))) = FINISHING
@@ -1101,10 +1166,18 @@ pub fn retranscribe(
     let _hold = compact_audio::hold(id);
     // Audio whose record could not be read gets a new one. A note that the
     // user deletes while this runs stays deleted.
-    let had_record = local_history::read_record(&directory, id).is_some();
+    let record = local_history::read_record(&directory, id);
+    let had_record = record.is_some();
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
-    let transcribe = transcriber(app, language.clone(), model_path, None, None)?;
+    let transcribe = transcriber(
+        app,
+        language.clone(),
+        model_path,
+        None,
+        None,
+        LikelyLanguage::Is(record.and_then(|record| record.language)),
+    )?;
     let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
     // Read again now: a change that came through sync while this ran stays.
     local_history::change_record(
@@ -1263,6 +1336,61 @@ mod tests {
     }
 
     #[test]
+    fn only_a_word_or_two_borrow_the_language_of_the_last_dictation() {
+        let heard = |text: &str, language: &str| WhisperResult {
+            text: text.into(),
+            segments: vec![],
+            language: Some(language.into()),
+            capture_id: None,
+        };
+        let mut spoken = SpokenLanguage {
+            known: None,
+            likely: Some("fr".into()),
+        };
+        assert_eq!(spoken.of_chunk(LanguageClue::Weak).as_deref(), Some("fr"));
+        assert_eq!(spoken.of_chunk(LanguageClue::Clear), None);
+        assert_eq!(spoken.of_chunk(LanguageClue::Unvoiced), None);
+        // Nothing settles it but a sentence with words in it.
+        assert!(!spoken.learn(LanguageClue::Weak, &heard("Oui.", "fr")));
+        assert!(!spoken.learn(LanguageClue::Clear, &heard("", "nn")));
+        assert_eq!(spoken.of_chunk(LanguageClue::Clear), None);
+        assert!(spoken.learn(LanguageClue::Clear, &heard("Call me back.", "en")));
+        assert!(!spoken.learn(LanguageClue::Clear, &heard("Merci.", "fr")));
+        for clue in [LanguageClue::Weak, LanguageClue::Clear] {
+            assert_eq!(spoken.of_chunk(clue).as_deref(), Some("en"));
+        }
+    }
+
+    #[test]
+    fn a_recording_has_the_language_of_its_last_words() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut answers = [
+            ("", "nn"),
+            ("Also", "en"),
+            ("Wir treffen uns.", "de"),
+            ("", "nn"),
+        ]
+        .into_iter()
+        .map(|(text, language)| WhisperResult {
+            text: text.into(),
+            segments: vec![],
+            language: Some(language.into()),
+            capture_id: None,
+        });
+        let engine: Transcriber = Box::new(move |_| answers.next().ok_or("too many".into()));
+        let wav = folder.path().join("7-1.wav");
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        for _ in 0..4 {
+            let mut audio = speech(4.0);
+            audio.extend(silence(1.0));
+            recorder.append(&pcm(&audio)).unwrap();
+        }
+        let outcome = recorder.finish().unwrap();
+        assert_eq!(outcome.text, "Also Wir treffen uns.");
+        assert_eq!(outcome.language.as_deref(), Some("de"));
+    }
+
+    #[test]
     fn chunks_that_wait_for_the_engine_are_joined() {
         let job = |start_sample, samples| Job {
             start_sample,
@@ -1293,7 +1421,12 @@ mod tests {
         let engine: Transcriber = Box::new(move |_| {
             started.send(()).unwrap();
             released.recv().unwrap();
-            Err("stopped".into())
+            Ok(WhisperResult {
+                text: "The start.".into(),
+                segments: vec![],
+                language: None,
+                capture_id: None,
+            })
         });
         let wav = folder.path().join("6-1.wav");
         let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
@@ -1308,7 +1441,14 @@ mod tests {
         let finishing = thread::spawn(move || recorder.finish().unwrap());
         abandoned.store(true, Ordering::SeqCst);
         release.send(()).unwrap();
-        assert_eq!(finishing.join().unwrap().duration_ms, 20_000);
+        let outcome = finishing.join().unwrap();
+        assert_eq!(outcome.duration_ms, 20_000);
+        assert_eq!(outcome.text, "The start.");
+        assert_eq!(
+            outcome.error.as_deref(),
+            Some(INTERRUPTED),
+            "not passed off as whole"
+        );
         assert!(starts.recv().is_err(), "nothing else was transcribed");
     }
 
