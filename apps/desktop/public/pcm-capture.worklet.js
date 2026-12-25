@@ -10,6 +10,15 @@ class PcmCapture extends AudioWorkletProcessor {
     this.channels = options?.processorOptions?.channels === 2 ? 2 : 1;
     this.block = new Float32Array(FRAMES * this.channels);
     this.filled = 0;
+    // When the recording ends, the page asks for the frames that do not fill
+    // a block yet: the end of the last word.
+    this.port.onmessage = (event) => {
+      if (event.data !== "flush") return;
+      if (this.filled > 0)
+        this.port.postMessage(this.block.slice(0, this.filled * this.channels));
+      this.filled = 0;
+      this.port.postMessage("flushed");
+    };
   }
 
   process(inputs) {

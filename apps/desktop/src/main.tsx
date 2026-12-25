@@ -160,10 +160,15 @@ function App() {
           useDesktopStore.getState().resetVoiceCapture();
         }
         void useDesktopStore.getState().startVoiceCapture(hotkeySource());
+      } else if (rs === "uploading") {
+        // The last phrase is still being transcribed: this one starts right
+        // after it, if the key is still held by then.
+        useDesktopStore.getState().queueCapture(hotkeySource());
       }
     };
     const stopPushToTalk = () => {
       const { recordingState: rs } = useDesktopStore.getState();
+      useDesktopStore.getState().queueCapture(undefined);
       if (rs === "recording" || rs === "requesting-permission") {
         useDesktopStore.getState().stopVoiceCapture();
       }

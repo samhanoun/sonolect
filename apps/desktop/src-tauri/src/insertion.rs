@@ -82,6 +82,37 @@ fn original_text(pending: Option<&Restore>, current: Option<String>) -> Option<S
     }
 }
 
+/// Modifier keys that turn Ctrl+V into another shortcut while they are held.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Held {
+    shift: bool,
+    /// Alt or a Windows key.
+    other: bool,
+}
+
+/// How often, and how many times, to look whether the keys are up: half a
+/// second in all.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const RELEASE_POLL: std::time::Duration = std::time::Duration::from_millis(10);
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const RELEASE_POLLS: usize = 50;
+
+/// Waits for the user to let go of the shortcut that ended the dictation: a
+/// short phrase is transcribed before they do, and Ctrl+V with Shift held is
+/// Ctrl+Shift+V. That pastes nothing in many apps, and is Sonolect's own
+/// push-to-talk shortcut. Returns what is still held after half a second.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn wait_for_release(mut held: impl FnMut() -> Held, mut pause: impl FnMut()) -> Held {
+    for _ in 0..RELEASE_POLLS {
+        if held() == Held::default() {
+            return Held::default();
+        }
+        pause();
+    }
+    held()
+}
+
 fn insert_blocking(text: &str) -> InsertionResult {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -101,6 +132,9 @@ mod platform {
     use enigo::{Direction, Enigo, Key, Keyboard, Settings};
     use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::Duration;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    };
 
     /// Slow Electron and Office apps read the clipboard a little after the
     /// keystroke arrives; restoring sooner could paste the old clipboard.
@@ -121,8 +155,31 @@ mod platform {
         PASTES.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn held_modifiers() -> super::Held {
+        // SAFETY: takes a key code and only reads the state of the keyboard.
+        let down = |key: u16| unsafe { GetAsyncKeyState(key.into()) } < 0;
+        super::Held {
+            shift: down(VK_SHIFT),
+            other: down(VK_MENU) || down(VK_LWIN) || down(VK_RWIN),
+        }
+    }
+
     fn send_paste() -> Result<(), String> {
+        let held =
+            super::wait_for_release(held_modifiers, || std::thread::sleep(super::RELEASE_POLL));
+        if held.other {
+            // Letting go of these for the user could open the Start menu or
+            // the target app's menu bar.
+            return Err("Alt or the Windows key is held down".to_owned());
+        }
         let mut enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
+        if held.shift {
+            for key in [Key::LShift, Key::RShift] {
+                enigo
+                    .key(key, Direction::Release)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
         enigo
             .key(Key::Control, Direction::Press)
             .map_err(|e| e.to_string())?;
@@ -384,6 +441,38 @@ mod tests {
         assert!(!result.ok);
         assert_eq!(result.method, "clipboard-fallback");
         assert_eq!(result.status, "Nothing to insert yet.");
+    }
+
+    #[test]
+    fn a_paste_waits_until_the_shortcut_is_let_go() {
+        let shift = Held {
+            shift: true,
+            other: false,
+        };
+        // Nothing held: the paste goes out at once.
+        assert_eq!(
+            wait_for_release(Held::default, || panic!("no need to wait")),
+            Held::default()
+        );
+        // Let go after a moment: it goes out then.
+        let mut looks = 0;
+        let released = wait_for_release(
+            || {
+                looks += 1;
+                if looks > 4 {
+                    Held::default()
+                } else {
+                    shift
+                }
+            },
+            || (),
+        );
+        assert_eq!(released, Held::default());
+        assert_eq!(looks, 5);
+        // Never let go: it stops waiting and says what is held.
+        let mut pauses = 0;
+        assert_eq!(wait_for_release(|| shift, || pauses += 1), shift);
+        assert_eq!(pauses, RELEASE_POLLS);
     }
 
     #[test]

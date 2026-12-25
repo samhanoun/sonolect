@@ -213,6 +213,18 @@ describe("bubble bridge: cancelling", () => {
     assert.equal(asked.cancel, 1);
   });
 
+  it("says that the next dictation waits for this one", async () => {
+    capture("hotkey", "uploading");
+    await settle();
+    assert.equal(lastBubbleState().detail, null);
+    useDesktopStore.getState().toggleRecording("hotkey");
+    await settle();
+    assert.match(lastBubbleState().detail ?? "", /next dictation/);
+    useDesktopStore.getState().toggleRecording("hotkey");
+    await settle();
+    assert.equal(lastBubbleState().detail, null);
+  });
+
   it("gives Esc back as soon as the dictation is over", async () => {
     capture("hotkey", "recording");
     await waitFor("Esc to be registered", () => escapeHeld);

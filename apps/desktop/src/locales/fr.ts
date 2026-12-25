@@ -757,6 +757,7 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.phase.inserted": "Inséré",
   "bubble.phase.copied": "Copié",
   "bubble.phase.error": "Dictée impossible",
+  "bubble.queued": "La prochaine dictée démarre après celle-ci.",
   "bubble.copiedDetail": "Copié. Appuyez sur {key} pour coller.",
   "bubble.pasteFailed":
     "Collage impossible. Vos mots sont enregistrés dans Sonolect.",

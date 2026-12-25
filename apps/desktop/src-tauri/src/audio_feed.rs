@@ -113,12 +113,15 @@ pub fn pump(
 /// 16-bit little-endian audio read from a pipe, the output of a recorder
 /// process, in the format it was asked for. A frame split across two reads
 /// is carried over to the next.
+// Windows records the computer's sound without a recorder process.
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub struct Piped<R> {
     reader: R,
     format: PcmFormat,
     carry: Vec<u8>,
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 impl<R: Read> Piped<R> {
     pub fn new(reader: R, format: PcmFormat) -> Self {
         Self {

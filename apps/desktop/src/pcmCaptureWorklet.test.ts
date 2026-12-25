@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { runInNewContext } from "node:vm";
 
-type Processor = { process: (inputs: Float32Array[][]) => boolean };
+type Processor = {
+  process: (inputs: Float32Array[][]) => boolean;
+  port: { onmessage?: (event: { data: unknown }) => void };
+};
 type ProcessorClass = new (options?: unknown) => Processor;
 
 /**
@@ -12,12 +15,13 @@ type ProcessorClass = new (options?: unknown) => Processor;
  * finds there, and returns a processor and the blocks it posts.
  */
 function loadWorklet(options?: unknown) {
-  const posted: number[][] = [];
+  const posted: Array<number[] | string> = [];
   let registered: { name: string; processor: ProcessorClass } | undefined;
   class AudioWorkletProcessor {
     // Posting copies the block, as structured cloning does.
     readonly port = {
-      postMessage: (block: Float32Array) => void posted.push([...block]),
+      postMessage: (message: Float32Array | string) =>
+        void posted.push(typeof message === "string" ? message : [...message]),
     };
   }
   runInNewContext(
@@ -42,6 +46,23 @@ const quantum = (start: number, sign = 1) =>
   Float32Array.from({ length: 128 }, (_, index) => sign * (start + index));
 
 describe("the audio-thread capture script", () => {
+  it("hands over the frames that do not fill a block when asked", () => {
+    for (const channels of [1, 2]) {
+      const { processor, posted } = loadWorklet({
+        processorOptions: { channels },
+      });
+      processor.process([[quantum(0)]]);
+      processor.port.onmessage!({ data: "something else" });
+      assert.equal(posted.length, 0);
+      processor.port.onmessage!({ data: "flush" });
+      assert.equal(posted[0]!.length, 128 * channels);
+      assert.equal(posted[1], "flushed");
+      // Nothing is left: only the answer comes.
+      processor.port.onmessage!({ data: "flush" });
+      assert.deepEqual(posted.slice(2), ["flushed"]);
+    }
+  });
+
   it("posts mono blocks of 1024 frames", () => {
     const { processor, posted } = loadWorklet({ processorOptions: {} });
     for (let index = 0; index < 9; index++)
