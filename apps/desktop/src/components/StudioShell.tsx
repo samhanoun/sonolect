@@ -31,12 +31,12 @@ import StudioModels from "./StudioModels";
 import {
   StudioOverview,
   StudioTranscribe,
-  StudioSpeech,
   StudioLibrary,
   StudioVocabulary,
   StudioSettings,
   useSavedCaptures,
 } from "./StudioWorkbench";
+import { StudioSpeech } from "./StudioSpeech";
 import "../studio.css";
 import "../studio-night.css";
 
