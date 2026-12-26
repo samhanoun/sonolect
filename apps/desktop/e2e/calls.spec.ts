@@ -773,6 +773,42 @@ test.describe("Calls", () => {
         .toBe(online);
     });
 
+  test("a call whose names were cleared is still summed up", async ({
+    page,
+  }) => {
+    await openCalls(page, {
+      dictation: { textModel: "llama3.2" },
+      textModels: [{ id: "llama3.2" }],
+      textAnswer: "# Summary\nThe second drawing was chosen.",
+    });
+    await begin(page);
+    await heardInCall(
+      page,
+      "others",
+      1_000,
+      "We talked about the harbour plan. We take the second drawing. Ada sends the files on Monday. It was a long talk.",
+    );
+    await stop(page).click();
+    await page.getByRole("button", { name: "Open editor" }).click();
+    await page.getByRole("button", { name: "Segments", exact: true }).click();
+    const name = page.getByLabel(/^Speaker of segment 1/);
+    await expect(name).toHaveValue("Others");
+    await name.fill("");
+    await name.press("Enter");
+    await page.getByRole("button", { name: "Save to library" }).click();
+    await goTo(page, /^Calls/);
+    // The page still says which side it was, and so does the summary.
+    await expect(said(page)).toContainText("Others");
+    await page.getByRole("button", { name: "Sum up" }).click();
+    await expect(
+      page.getByText("The second drawing was chosen."),
+    ).toBeVisible();
+    const asked = await nativeCalls(page, "text_engine_run");
+    expect(JSON.stringify(asked)).toContain(
+      "Others: We talked about the harbour",
+    );
+  });
+
   test("the names of the voices go into the note that is open", async ({
     page,
   }) => {

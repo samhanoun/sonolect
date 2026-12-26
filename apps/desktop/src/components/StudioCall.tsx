@@ -75,7 +75,11 @@ import {
   type ProviderId,
 } from "../providerSettings";
 import { transcriptClipboard } from "../richClipboard";
-import { formatTimestamp, type CallTrack } from "../segmentEditor";
+import {
+  formatTimestamp,
+  segmentsToText,
+  type CallTrack,
+} from "../segmentEditor";
 import { askForSetting } from "../settingsPage";
 import { useDesktopStore } from "../store/appStore";
 import { readsHere, textModelFrom } from "../textEngine";
@@ -87,6 +91,12 @@ import { StudioOption } from "./StudioOption";
 import { StudioSummary } from "./StudioSummary";
 import "../styles/call.css";
 import "../styles/textai.css";
+
+/** What a side is called until the user gives a name. */
+const SIDE = {
+  you: "studio.call.you",
+  others: "studio.call.others",
+} as const satisfies Record<CallTrack, string>;
 
 const open = (page: "models" | "settings" | "library" | "transcribe") =>
   useDesktopStore.getState().setActiveView(page);
@@ -774,8 +784,7 @@ function WhatIsSaid({ live }: { live: boolean }) {
     })),
   );
   const turns = useMemo(() => callTurns(segments), [segments]);
-  const nameOf = (track: CallTrack) =>
-    t(track === "you" ? "studio.call.you" : "studio.call.others");
+  const nameOf = (track: CallTrack) => t(SIDE[track]);
   const others = useMemo(() => othersIn(turns), [turns]);
   const toneOf = (speaker: string, track: CallTrack | undefined) =>
     track === "you" ? 0 : toneOfOthers(others.indexOf(speaker));
@@ -938,7 +947,13 @@ function Summary({ captures }: { captures: SavedCapture[] }) {
   const withNotes = chosen ?? here === true;
   const written = notes.trim();
   const named = useMemo(() => {
-    const said = transcriptClipboard("", segments).text;
+    // As the page shows it: who has no name goes by the side.
+    const told = segments.map((segment) =>
+      segment.speaker?.trim() || !segment.track
+        ? segment
+        : { ...segment, speaker: t(SIDE[segment.track]) },
+    );
+    const said = transcriptClipboard(segmentsToText(told), told).text;
     return written && withNotes
       ? `${said}\n\n${t("studio.call.notes")}\n${written}`
       : said;
