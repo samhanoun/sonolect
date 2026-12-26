@@ -200,8 +200,7 @@ fn library(folder: &Path, settings: &AiTools) -> Vec<Record> {
         })
         .filter_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
         .filter(|record: &Record| {
-            !record.text().is_empty()
-                && (settings.dictations || record.kind() == Some("recording"))
+            !record.text().is_empty() && (settings.dictations || record.kind() == Some("recording"))
         })
         .collect();
     records.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms).then(b.id.cmp(&a.id)));
