@@ -38,6 +38,7 @@ let held = "";
 let release: () => void = () => undefined;
 let inFront = false;
 let modelOnline = false;
+let engineAddress = "";
 let pasted: Record<string, unknown> = {};
 let answer: (tell: (event: unknown) => void) => ChatReply | Promise<ChatReply>;
 
@@ -81,7 +82,7 @@ const tauri = {
         return {
           running: true,
           installed: true,
-          address: "http://127.0.0.1:11434",
+          address: engineAddress,
           unencrypted: false,
           models: [{ id: "ada-3b", online: modelOnline }],
         };
@@ -209,6 +210,7 @@ describe("the assistant and its window", () => {
     kind = "app";
     failing.clear();
     inFront = modelOnline = focused = false;
+    engineAddress = "http://127.0.0.1:11434";
     pasted = {};
     answer = () => said("Four.");
     await settle();
@@ -387,6 +389,22 @@ describe("the assistant and its window", () => {
     assert.deepEqual(asked, ["view settings"]);
     assert.equal(count("bubble_open_main"), 1);
     assert.equal(count("assistant_hide"), 1);
+  });
+
+  it("says where the model runs", async () => {
+    const place = async () => {
+      openAssistant();
+      await press({ do: "ask", question: "How are you?" });
+      return (await shown()).turns.at(-1)!.from;
+    };
+    assert.deepEqual(await place(), { place: "here", name: "" });
+    // Another computer, whose models Ollama lists as its own.
+    engineAddress = "http://192.168.1.20:11434";
+    assert.deepEqual(await place(), { place: "server", name: "192.168.1.20" });
+    // Ollama is here, and the model is not.
+    engineAddress = "http://127.0.0.1:11434";
+    modelOnline = true;
+    assert.deepEqual(await place(), { place: "online", name: "Ollama" });
   });
 
   it("asks no online model while Local only is on", async () => {

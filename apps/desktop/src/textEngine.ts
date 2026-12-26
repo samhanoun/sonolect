@@ -127,9 +127,22 @@ export const textEngineStatus = ({
   nativeProviderCall<EngineStatus>("text_engine_status", { source, address });
 
 /**
+ * Whether a model runs on this computer: its engine has to be here, and
+ * Ollama lists models that run on its own servers too. Undefined for a model
+ * that is not there.
+ */
+export function runsHere(
+  { address, models }: Pick<EngineStatus, "address" | "models">,
+  model: string,
+): boolean | undefined {
+  if (!isOnThisComputer(address)) return false;
+  const chosen = models.find(({ id }) => id === model);
+  return chosen && !chosen.online;
+}
+
+/**
  * Whether what the model reads stays on this computer. Undefined when that is
- * not known, as while Ollama is not running: it also lists models that run on
- * its own servers.
+ * not known, as while Ollama is not running.
  */
 export async function readsHere({
   source,
@@ -138,10 +151,7 @@ export async function readsHere({
 }: TextModelChoice): Promise<boolean | undefined> {
   if (isOnlineSource(source)) return false;
   try {
-    const engine = await textEngineStatus({ source, address });
-    if (!isOnThisComputer(engine.address)) return false;
-    const chosen = engine.models.find(({ id }) => id === model);
-    return chosen && !chosen.online;
+    return runsHere(await textEngineStatus({ source, address }), model);
   } catch {
     // Refused, as an address elsewhere is with "Local only".
     return address && !isOnThisComputer(address) ? false : undefined;
