@@ -67,27 +67,47 @@ const shown = (captureId: string) =>
 export const inEditor = (captureId: string) =>
   singleCaptureId(useDesktopStore.getState().transcriptSegments) === captureId;
 
-/** Saves the call with other names in it. */
-async function saveSegments(captureId: string, segments: TranscriptSegment[]) {
-  await nativeProviderCall("update_local_capture", {
-    id: captureId,
-    transcript: callTurns(segments)
-      .map(({ text }) => text)
-      .join("\n"),
-    segments: segmentsToSave(segments),
+/** What was saved last, for a change that waits while the page goes on. */
+let saved = { captureId: "", segments: [] as TranscriptSegment[] };
+let saving: Promise<unknown> = Promise.resolve();
+
+/**
+ * Saves the call with other names in it. The whole text is written each time,
+ * so one change waits for the other, or it would take it back.
+ */
+function saveSegments(
+  captureId: string,
+  change: (segments: TranscriptSegment[]) => TranscriptSegment[],
+): Promise<void> {
+  const before = useCall.getState().segments;
+  const latest = () => {
+    if (shown(captureId)) return useCall.getState().segments;
+    return saved.captureId === captureId ? saved.segments : before;
+  };
+  const next = saving.then(async () => {
+    const segments = change(latest());
+    await nativeProviderCall("update_local_capture", {
+      id: captureId,
+      transcript: callTurns(segments)
+        .map(({ text }) => text)
+        .join("\n"),
+      segments: segmentsToSave(segments),
+    });
+    saved = { captureId, segments };
+    if (!shown(captureId)) return;
+    useCall.setState({ segments });
+    useNotesChanged.getState().bump();
   });
-  if (!shown(captureId)) return;
-  useCall.setState({ segments });
-  useNotesChanged.getState().bump();
+  saving = next.catch(() => undefined);
+  return next;
 }
 
 /** Gives a voice of the others its name. The user's own side keeps its. */
 export async function nameVoice(from: string, to: string): Promise<void> {
-  const { captureId, segments } = useCall.getState();
+  const { captureId } = useCall.getState();
   const name = to.trim();
   if (!name || name === from || !shown(captureId)) return;
-  await saveSegments(
-    captureId,
+  await saveSegments(captureId, (segments) =>
     segments.map((segment) =>
       segment.track === "others" && segment.speaker === from
         ? assignSpeakerLabel(segment, name)
@@ -159,7 +179,6 @@ async function listen(captureId: string): Promise<void> {
       else show(captureId, { step: "listening", percent });
     });
     if (stopped()) return;
-    const { segments } = useCall.getState();
     const voices = new Set(turns.map(({ speaker }) => speaker)).size;
     if (voices > 1 && inEditor(captureId)) {
       // Saving is up to the user there, as for every other change.
@@ -167,11 +186,12 @@ async function listen(captureId: string): Promise<void> {
       return show(captureId, { step: "found", voices, inEditor: true });
     }
     if (voices > 1) {
-      const named = applySpeakerTurns(segments, turns, speakerLabel, {
-        otherLabels: speakerLabelsEverywhere,
-        everybody: othersEverywhere(),
-      });
-      await saveSegments(captureId, named);
+      await saveSegments(captureId, (segments) =>
+        applySpeakerTurns(segments, turns, speakerLabel, {
+          otherLabels: speakerLabelsEverywhere,
+          everybody: othersEverywhere(),
+        }),
+      );
     }
     show(captureId, { step: "found", voices });
   } catch (error) {

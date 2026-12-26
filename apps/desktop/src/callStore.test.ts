@@ -1050,3 +1050,41 @@ test("a voice of the others gets the name that the user gives it", async () => {
   assert.equal(useCall.getState().segments[1]!.speaker, "You");
   assert.equal(useCall.getState().segments[0]!.speaker, "Grace Hopper");
 });
+
+test("two names given one right after the other are both kept", async () => {
+  const names = () =>
+    (saved.at(-1)!.segments as { speaker: string }[]).map(
+      ({ speaker }) => speaker,
+    );
+  result.segments = [
+    { ...heard("others", 0, "Hello."), speaker: "Speaker 1" },
+    { ...heard("others", 2_000, "Hi!"), speaker: "Speaker 2" },
+  ];
+  await startCall();
+  await stopCall();
+  await Promise.all([
+    nameVoice("Speaker 1", "Ada Lovelace"),
+    nameVoice("Speaker 2", "Grace Hopper"),
+  ]);
+  assert.deepEqual(names(), ["Ada Lovelace", "Grace Hopper"]);
+  // Also when the page shows another call before the second one is saved.
+  const both = [
+    nameVoice("Ada Lovelace", "Speaker 1"),
+    nameVoice("Grace Hopper", "Speaker 2"),
+  ];
+  closeCall();
+  await Promise.all(both);
+  assert.deepEqual(names(), ["Speaker 1", "Speaker 2"]);
+  assert.deepEqual(useCall.getState().segments, []);
+});
+
+test("a name that could not be saved does not hold up the next one", async () => {
+  await startCall();
+  await stopCall();
+  answers.update_local_capture = new Error("The disk is full.");
+  const first = nameVoice("Others", "Ada Lovelace");
+  await assert.rejects(first);
+  delete answers.update_local_capture;
+  await nameVoice("Others", "Grace Hopper");
+  assert.equal(useCall.getState().segments[0]!.speaker, "Grace Hopper");
+});
