@@ -1,0 +1,8 @@
+/* Words that are still being spoken: dimmer, since they can change. */
+.live-provisional {
+  font-style: normal;
+  opacity: 0.68;
+}
+.studio-bubble-text {
+  margin-top: 14px;
+}

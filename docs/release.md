@@ -56,7 +56,9 @@ The Windows installers are built with the `vulkan` feature, so the speech engine
 
 - To build with it, run `scripts/install-vulkan-sdk.ps1`, set `VULKAN_SDK` to the folder it prints, and add `--features vulkan`. `scripts/build-local.ps1` adds the feature by itself when `VULKAN_SDK` is set. Without the feature, nothing of this is needed.
 - The app also starts on a computer without a Vulkan driver: `vulkan-1.dll` is loaded on first use, and `src/graphics_card.rs` answers in its place when it is missing.
-- A driver that fails can end the app. After two times with no phrase that went well in between, Sonolect leaves the cards alone and says so in Settings. The note is the file `graphics-card-unfinished` in the app's local data folder, next to the choice in `graphics-card`.
+- A driver that fails can end the program that uses it. The speech engine is therefore a process of its own: the same program, started with `--speech-worker` and spoken to over its standard input and output (`speech_worker.rs`, `speech_supervisor.rs`). When it dies or does not answer in time, the same piece is transcribed again on the processor, and the next recording tries the card again. After two crashes with no phrase that went well in between, or three in all, Sonolect leaves the cards alone and says so in Settings. The note is the file `graphics-card-unfinished` in the app's local data folder, next to the choice in `graphics-card`.
+- Overlays (games, screen recorders) add themselves to every program that loads Vulkan. Sonolect keeps them out with `VK_LOADER_LAYERS_DISABLE=~implicit~`, unless the variable is already set.
+- The engine runs apart on Windows only. On macOS and Linux it stays inside the app.
 - To try it without the interface, set `SONOLECT_GRAPHICS_CARD=auto` and run `sonolect_desktop.exe --transcribe-file audio.wav model.bin en`.
 
 ## Note sync in release builds

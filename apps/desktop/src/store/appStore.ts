@@ -135,6 +135,7 @@ import {
   type CaptureSource,
   type LiveRecording,
 } from "../liveCaptureNative";
+import { joinPieces } from "../liveText";
 import { localizeNativeMessage } from "../nativeMessages";
 import { useNotesChanged } from "../notesChanged";
 import { noteForDictation } from "../scratchpad";
@@ -220,6 +221,8 @@ export type DesktopState = {
    * app's recorder reports it; empty otherwise.
    */
   liveTranscript: string;
+  /** The words after it that are still being spoken. They can change. */
+  liveOpen: string;
   dictionaryEntries: DictionaryEntry[];
   snippets: Snippet[];
   onboardingChecklist: OnboardingChecklist;
@@ -1095,6 +1098,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   voiceCapture: undefined,
   voiceError: undefined,
   liveTranscript: "",
+  liveOpen: "",
   dictionaryEntries: loadJsonArray<DictionaryEntry>(
     SETTINGS_KEYS.dictionaryEntries,
     normalizeDictionaryEntry,
@@ -1278,12 +1282,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       queuedCapture: undefined,
       startCancelled: false,
       startedByHold: byHold,
+      liveOpen: "",
     });
     // Live text that arrives after this recording was cancelled is dropped.
     const generation = captureGeneration;
-    const onPartial = (segments: TranscriptSegment[]) => {
+    const onPartial = (segments: TranscriptSegment[], liveOpen: string) => {
       if (generation !== captureGeneration) return;
-      set({ liveTranscript: segments.map(({ text }) => text).join(" ") });
+      set({ liveTranscript: joinPieces(segments), liveOpen });
     };
 
     // The browser preview has no speech engine. Every way to start a

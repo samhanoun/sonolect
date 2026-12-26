@@ -6,6 +6,7 @@ import {
   CLEANUP_SECONDS,
   type CleanupSettings,
 } from "./cleanup";
+import { BUBBLE_TEXTS, type BubbleText } from "./dictationBubble";
 import type { TapToLock } from "./holdOrTap";
 import { TYPING_SPEEDS, USUAL_TYPING_SPEED } from "./insights";
 import {
@@ -57,6 +58,8 @@ export type DictationSettings = CleanupSettings & {
   soundVolume: number;
   /** What happens to music and other apps while a dictation is recorded. */
   mediaWhileDictating: MediaWhileDictating;
+  /** How much of what is heard the bubble shows during a dictation. */
+  bubbleText: BubbleText;
   /** Whether screen sharing and screenshots leave the bubble out. */
   hideBubbleFromSharing: boolean;
   /** How fast the user types, in words a minute, to tell the time saved. */
@@ -97,6 +100,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   sounds: true,
   soundVolume: 40,
   mediaWhileDictating: "off",
+  bubbleText: "line",
   hideBubbleFromSharing: false,
   typingSpeed: USUAL_TYPING_SPEED,
   name: "",
@@ -133,6 +137,7 @@ const CHOICES: Record<string, readonly unknown[] | undefined> = {
   textKeepMinutes: KEEP_MINUTES,
   mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],
   keepDictations: KEEP_DICTATIONS,
+  bubbleText: BUBBLE_TEXTS,
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */

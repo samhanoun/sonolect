@@ -12,6 +12,7 @@ import {
   type LiveCaptureSettings,
   type LiveCaptureTransport,
   type LivePartialEvent,
+  type LivePreviewEvent,
   type PcmFormat,
 } from "./liveCapture";
 import { localizeNativeMessage } from "./nativeMessages";
@@ -258,11 +259,17 @@ export const nativeLiveCapture: LiveCaptureTransport = {
     }),
   cancel: (captureId) =>
     nativeProviderCall<void>("capture_cancel", { id: captureId }),
-  listen: async (onPartial) => {
+  listen: async (onPartial, onPreview) => {
     const { listen } = await import("@tauri-apps/api/event");
-    return listen<LivePartialEvent>("capture-partial", (event) =>
-      onPartial(event.payload),
-    );
+    const unlisteners = [
+      await listen<LivePartialEvent>("capture-partial", (event) =>
+        onPartial(event.payload),
+      ),
+      await listen<LivePreviewEvent>("capture-preview", (event) =>
+        onPreview(event.payload),
+      ),
+    ];
+    return () => unlisteners.forEach((unlisten) => unlisten());
   },
 };
 

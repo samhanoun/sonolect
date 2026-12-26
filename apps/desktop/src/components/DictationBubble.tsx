@@ -30,6 +30,7 @@ import {
   type LocaleKeys,
 } from "../i18n";
 import { watchDrag } from "../bubbleDrag";
+import { LiveWords } from "./LiveWords";
 import "../dictation-bubble.css";
 
 const BAR_COUNT = 18;
@@ -197,7 +198,10 @@ export default function DictationBubble() {
     : t("studio.transcribe.stopRecording");
 
   return (
-    <div className="bubble-stack" onContextMenu={openMenu}>
+    <div
+      className={`bubble-stack ${state.panel ? "bubble-stack--panel" : ""}`}
+      onContextMenu={openMenu}
+    >
       <div
         className={`bubble bubble--active bubble--${phase} ${
           state.notice ? "bubble--notice" : ""
@@ -299,7 +303,18 @@ export default function DictationBubble() {
           <span className="bubble__spacer" />
         )}
       </div>
-      {state.detail && <p className="bubble__detail">{state.detail}</p>}
+      {state.detail && (
+        <p
+          className={`bubble__detail ${state.panel ? "bubble__detail--panel" : ""}`}
+        >
+          <span>
+            <LiveWords
+              text={state.detail}
+              provisional={state.provisional ?? 0}
+            />
+          </span>
+        </p>
+      )}
       {state.notice?.action && (
         <button
           type="button"

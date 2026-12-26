@@ -917,7 +917,7 @@ export const en = {
   "studio.settings.graphicsNoRoom":
     "This graphics card has too little free memory for the model, so Sonolect uses the processor. It tries again before each recording.",
   "studio.settings.graphicsStopped":
-    "Sonolect closed unexpectedly twice while it was using a graphics card, so it now uses the processor.",
+    "The graphics card stopped the speech engine twice, so Sonolect now uses the processor.",
   "studio.settings.graphicsRetry": "Try the graphics card again",
   "studio.settings.graphicsRestart":
     "To try the graphics card again, quit Sonolect from its icon near the clock, then open it.",
@@ -958,6 +958,12 @@ export const en = {
   "studio.settings.bubbleAlways": "Always (small pill when idle)",
   "studio.settings.bubbleDictating": "Only while dictating",
   "studio.settings.bubbleOff": "Off",
+  "studio.settings.bubbleText": "Words while you speak",
+  "studio.settings.bubbleTextOff": "Not shown",
+  "studio.settings.bubbleTextLine": "One line",
+  "studio.settings.bubbleTextPanel": "Three lines",
+  "studio.settings.bubbleTextHint":
+    "When a graphics card runs the speech model, words appear about a second after you say them. Otherwise, they appear at each pause.",
   "studio.settings.storageHint":
     "Recordings can run up to four hours and are saved on this device for as long as you choose above. API keys use Windows Credential Manager.",
   "studio.settings.previewNotice":

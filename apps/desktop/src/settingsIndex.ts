@@ -181,6 +181,12 @@ export const SETTINGS: readonly SettingEntry[] = [
     { words: ["studio.words.bubble"] },
     {
       show: ["studio.settings.bubbleShow", { words: ["studio.words.bubble"] }],
+      text: [
+        "studio.settings.bubbleText",
+        {
+          words: ["studio.settings.bubbleTextHint", "studio.words.bubble"],
+        },
+      ],
       place: [
         "studio.bubble.place",
         {

@@ -168,6 +168,28 @@ test.describe("Sonolect studio", () => {
     await expect(page.getByLabel("Keep recordings")).toHaveValue("0");
   });
 
+  test("nothing is saved again between deleting all data and the restart", async ({
+    page,
+  }) => {
+    await nav(page, "Settings").click();
+    // A slow computer: the frame after a scroll comes only while the page ends.
+    await page.evaluate(() => {
+      const late: FrameRequestCallback[] = [];
+      window.requestAnimationFrame = (frame) => late.push(frame);
+      window.addEventListener("pagehide", () =>
+        late.forEach((frame) => frame(0)),
+      );
+    });
+    page.once("dialog", (dialog) => void dialog.accept());
+    const reloaded = page.waitForEvent("load");
+    await page.getByRole("button", { name: "Delete all my data" }).click();
+    await reloaded;
+    const remaining = await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => key.startsWith("sonolect.")),
+    );
+    expect(remaining).toEqual([]);
+  });
+
   test("dictionary entries are saved and applied by cleanup", async ({
     page,
   }) => {

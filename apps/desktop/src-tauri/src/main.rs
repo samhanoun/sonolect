@@ -25,6 +25,7 @@ mod graphics_card;
 mod input_hook;
 mod insertion;
 mod ipc_audio;
+mod joining;
 mod local_engine;
 mod local_history;
 mod local_tts;
@@ -40,6 +41,8 @@ mod selection;
 mod speakers;
 mod speech;
 mod speech_services;
+mod speech_supervisor;
+mod speech_worker;
 mod spoken_text;
 mod startup;
 mod streaming;
@@ -79,7 +82,7 @@ struct WhisperSegment {
     extra: serde_json::Map<String, serde_json::Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WhisperResult {
     text: String,
@@ -322,9 +325,29 @@ fn attach_console() {
 #[cfg(not(target_os = "windows"))]
 fn attach_console() {}
 
+/// Overlays of games and recorders put themselves between an app and the
+/// graphics driver, and crash some that only compute. None of them is needed
+/// here. Set before anything loads Vulkan; a value of the user stays.
+#[cfg(windows)]
+fn keep_overlays_out() {
+    const LAYERS: &str = "VK_LOADER_LAYERS_DISABLE";
+    if std::env::var_os(LAYERS).is_none() {
+        std::env::set_var(LAYERS, "~implicit~");
+    }
+}
+
+#[cfg(not(windows))]
+fn keep_overlays_out() {}
+
 fn main() {
+    keep_overlays_out();
     // A local diagnostic path exercises the exact production engine without UI automation.
     let args: Vec<String> = std::env::args().collect();
+    // The process of the speech engine: it does nothing else.
+    if args.get(1).map(String::as_str) == Some(speech_worker::ARGUMENT) {
+        speech_worker::serve(args.get(2).map(String::as_str) == Some(speech_worker::WITH_CARDS));
+        return;
+    }
     // Before anything is written: an AI tool reads this output line by line.
     if args.get(1).map(String::as_str) == Some("--mcp") {
         if let Err(error) = ai_tools::serve() {
