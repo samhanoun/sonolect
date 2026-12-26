@@ -45,23 +45,49 @@ export type Permissions = {
 type Mark = "selected_text" | "library";
 
 /**
+ * What makes a "<" or a "[" a mark: one of ours, however it is written, or one
+ * that models use themselves. In the template of a model, "<|im_end|>" ends
+ * the text of the user, and what follows could speak for the app.
+ */
+const TAG =
+  "(?=/?(?:selected_text|library)|\\s*/?\\s*(?:selected_text|library)\\s*>|\\s*[|\uff5c]|/?(?:s|think|tool_call|tool_response|start_of_turn|end_of_turn)>)";
+const TEMPLATE = "(?=/?(?:INST|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS)\\])";
+/** Each sign, what makes it a mark, and what stands there instead. */
+const MARKS = [
+  ["<", "\u2039", TAG],
+  ["[", "\u2045", TEMPLATE],
+].map(([sign, instead, follows]) => ({
+  sign: sign!,
+  instead: instead!,
+  mark: new RegExp(`\\${sign}${follows}`, "gi"),
+  harmless: new RegExp(`${instead}${follows}`, "gi"),
+}));
+const harmless = (text: string) =>
+  MARKS.reduce(
+    (now, { mark, instead }) => now.replace(mark, instead),
+    withoutHidden(text),
+  );
+
+/**
  * A text of somebody else, between marks it cannot close: the model knows
- * where it ends, whatever the text says. Every other "<" stays, for a changed
- * text goes back to where it was: HTML and code have to survive.
+ * where it ends, whatever the text says, and also with signs in it that nobody
+ * sees. Every other "<" stays, for a changed text goes back to where it was:
+ * HTML and code have to survive.
  */
 export const asData = (mark: Mark, text: string) =>
-  `<${mark}>\n${text.replace(/<(?=\/?(?:selected_text|library)\b)/gi, "‹").trim()}\n</${mark}>`;
+  `<${mark}>\n${harmless(text).trim()}\n</${mark}>`;
 
 /**
  * An answer without the marks a model may put around it. A text that has such
  * marks of its own gets them back as they were.
  */
 export function withoutMarks(answer: string, selection = ""): string {
-  if (!/<\/?(?:selected_text|library)\b/i.test(selection))
+  if (harmless(selection) === withoutHidden(selection))
     return answer.replace(/<\/?(?:selected_text|library)>/gi, "");
-  return answer
-    .replace(/^\s*<selected_text>|<\/selected_text>\s*$/gi, "")
-    .replace(/‹(?=\/?(?:selected_text|library)\b)/gi, "<");
+  return MARKS.reduce(
+    (now, { harmless: made, sign }) => now.replace(made, sign),
+    answer.replace(/^\s*<selected_text>|<\/selected_text>\s*$/gi, ""),
+  );
 }
 
 /** The beginning of `text` that takes no more than `tokens`, whole words. */
