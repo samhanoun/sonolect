@@ -218,7 +218,7 @@ const OTHER_LANGUAGE: &str =
 
 /// Whether the model hears this language, as far as one was chosen. It would
 /// write something in another one instead, and nobody could use that.
-fn hears(model_path: &Path, language: Option<&str>) -> bool {
+pub fn hears(model_path: &Path, language: Option<&str>) -> bool {
     let chosen = language.filter(|code| *code != "auto");
     chosen.is_none_or(|code| {
         model_file::languages(model_path).is_none_or(|heard| heard.contains(&code))
@@ -1394,8 +1394,8 @@ fn goes_on(
     Some(joining::goes_on(before, open, stopped))
 }
 
-/// Parakeet takes nothing but the sound: of what is `heard`, only the language
-/// goes on, for those who ask in which one the text is.
+/// Parakeet takes nothing but the sound, and does not say which language it
+/// heard. The one it was told is no answer: the text can be in another.
 fn run_parakeet(
     model: &mut Parakeet,
     samples: &[f32],
@@ -1422,15 +1422,14 @@ fn run_parakeet(
         }
     }
     if let (Some(before), Some(first)) = (&heard.before, segments.first_mut()) {
-        if joining::goes_on_by_words(before, &first.text) {
+        if joining::goes_on_by_words(before, &first.text, heard.language.as_deref()) {
             first.text = joining::in_mid_sentence(&first.text);
         }
     }
-    let language = heard.language.clone().filter(|code| code != "auto");
     Ok(WhisperResult {
         text: text_of(&segments),
         segments,
-        language,
+        language: None,
         capture_id: None,
     })
 }
@@ -1816,7 +1815,7 @@ mod tests {
                 .transcribe(&hum(length), &heard, &|| false)
                 .ok()
                 .unwrap();
-            assert_eq!(result.language.as_deref(), Some("fr"));
+            assert_eq!(result.language, None, "it was told, not heard");
             let mut before = 0;
             for segment in &result.segments {
                 assert!(before <= segment.start_ms && segment.start_ms <= segment.end_ms);

@@ -195,7 +195,7 @@ Steps:
     - Copy a sentence and say a snippet with `{{clipboard}}`: it is pasted, the clipboard is as before, and the Library shows `{{clipboard}}`. Copy a password from a password manager and say it again: the password is not pasted.
     - Say a snippet with `{{cursor}}` in a text editor, a browser, a code editor and a terminal: the cursor stands in its place in the first two and, on one line, in the third. In the terminal it stays at the end.
 26. Words and imports:
-    - With ten words in the dictionary, record ten seconds of silence with a local model: none of the words appear. Then say three of them quickly: all three are there.
+    - With ten words in the dictionary and a local model of Whisper, record ten seconds of silence: none of the words appear. Then say three of them quickly: all three are there. (Parakeet is not told of the words: see 27.)
     - Import a real export of each app you can get (Wispr Flow, OpenWhispr, Otter, Zoom), and compare the preview with the file.
 27. The assistant, on Windows, with a text model chosen:
     - Set its shortcut, put the cursor in a text editor, press it, ask something and press it again: the window opens beside the bubble with the keyboard in it, and nothing is pasted. `Insert` puts the answer at the cursor and closes the window.
@@ -219,6 +219,7 @@ Steps:
 28. Parakeet, on a computer without a graphics card (or with `The processor only` in Settings), with four to eight processor cores:
     - Start with an empty profile: the first steps recommend `Fast and accurate`. Download it, pause, quit, start again and continue. Then dictate in the first steps.
     - Dictate short phrases in your language, one word such as "yes", and two long sentences: the text is there about a second after the end of the speech, words appear while you speak, and no word such as "and" or "uh" is added at the end.
+    - Pause in the middle of a sentence and go on with "and", then with a name such as "The Hague": "and" is small, the name keeps its capital.
     - Record a silent room, a fan, typing and music for ten seconds each: there is no text.
     - Change between two of its languages from one dictation to the next without a setting. Then choose Japanese in the tray menu and dictate: the bubble says that this model does not hear it, before anything is recorded.
     - Say a word of the dictionary that the model does not know, add what was written to the word, and say it again: the right word is there.

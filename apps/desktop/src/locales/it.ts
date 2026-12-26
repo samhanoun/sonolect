@@ -139,6 +139,12 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.others": "Altre",
   "studio.insights.noApps": "Qui compariranno le app in cui detti.",
   "studio.insights.noLanguages": "Per questo periodo la lingua non è nota.",
+  "studio.insights.languageUnknown.one":
+    "Di {count} altra dettatura non si conosce la lingua.",
+  "studio.insights.languageUnknown.other":
+    "Di altre {count} dettature non si conosce la lingua.",
+  "studio.insights.languageUntold":
+    "Il modello vocale in uso non dice quale lingua ha riconosciuto.",
   "studio.insights.appUnknown.one":
     "Di {count} altra dettatura non si conosce l’app.",
   "studio.insights.appUnknown.other":
@@ -663,7 +669,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.dictionary.hint":
     "Di solito basta la parola. Se al suo posto compare ancora qualcos’altro, modifica la voce e aggiungilo.",
   "studio.dictionary.noListening":
-    "Al modello vocale in uso non si può dire quali parole aspettarsi. Aggiungi ciò che compare al posto della tua parola: Sonolect lo sostituirà.",
+    "Al modello vocale in uso non si può dire quali parole aspettarsi. Aggiungi ciò che compare al posto della tua parola: Sonolect lo sostituirà nelle tue dettature. Nelle registrazioni e nei file lo fa «{clean}», nella pagina «{page}».",
   "studio.dictionary.heardAs": "anche quando sente {forms}",
   "studio.dictionary.form": "«{form}»",
   "studio.dictionary.removeForm": "Rimuovi «{form}»",
@@ -723,7 +729,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.modelSlow":
     "Con il processore, questo modello impiega diversi secondi per ogni frase. «{model}» risponde in meno di un secondo.",
   "studio.speechModels.parakeetLimits":
-    "Capisce la lingua da solo: non si può impostare. Non gli si può dire quali parole aspettarsi: il tuo dizionario corregge il testo dopo. Spesso scrive in lettere i numeri francesi: l’impostazione «{digits}» li trasforma in cifre.",
+    "Capisce la lingua da solo: non si può impostare. Non gli si può dire quali parole aspettarsi, e spesso scrive in lettere i numeri francesi. Il tuo dizionario e l’impostazione «{digits}» lo correggono dopo: nelle dettature da soli, nelle registrazioni e nei file con «{clean}».",
   "studio.speechModels.parakeetCredit":
     "Creato da NVIDIA, licenza CC BY 4.0 (creativecommons.org/licenses/by/4.0). Convertito e ridotto da ggml-org.",
   "studio.speechModels.unheard": "Non riconosce: {languages}.",
@@ -983,6 +989,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "La connessione a questo server non è crittografata: altre persone nella tua rete potrebbero ascoltare le registrazioni e leggere la chiave, se ne ha una.",
   "studio.speechModel.takesOver":
     "Se non risponde, subentra il modello locale e Sonolect te lo dice.",
+  "studio.speechModel.cannotTakeOver":
+    "Se non risponde, il modello locale non può subentrare, perché non riconosce: {languages}.",
   "studio.speechModel.nobodyTakesOver":
     "Non c’è ancora un modello locale. Se ne hai uno, la dettatura continua anche quando questo servizio non risponde.",
   "studio.speechModel.test": "Prova",
@@ -1330,8 +1338,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.capture.languages": "Le lingue che parlo",
   "studio.capture.languages.effect":
     "Quando la lingua è su «Rileva automaticamente», Sonolect sceglie solo tra queste. Anche il menu dell’icona vicino all’orologio mostra solo queste.",
-  "studio.capture.languages.menuOnly":
-    "Il modello vocale in uso capisce la lingua da solo. Questo elenco decide solo che cosa mostra il menu dell’icona vicino all’orologio.",
+  "studio.capture.languages.noHints":
+    "Il modello vocale in uso capisce la lingua da solo. Questo elenco decide che cosa mostra il menu dell’icona vicino all’orologio e quali modelli vocali fanno per te. Quando la lingua è su «Rileva automaticamente», la dettatura non parte con un modello che non ne riconosce nessuna.",
   "studio.capture.languages.any":
     "Nessuna scelta: viene riconosciuta qualsiasi lingua.",
   "studio.capture.languages.single":
@@ -1724,6 +1732,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.vocab.star": "Metti {name} in cima",
   "studio.vocab.star.effect":
     "Il riconoscimento vocale riceve per prime le parole con la stella.",
+  "studio.vocab.star.order":
+    "Le parole con la stella stanno in cima all’elenco.",
   "studio.vocab.more": "Mostra altro (ancora {count})",
   "studio.vocab.deleted.one": "{count} voce eliminata.",
   "studio.vocab.deleted.other": "{count} voci eliminate.",
@@ -2764,6 +2774,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Sonolect capisce da solo quale di queste stai parlando.",
   "studio.firstRun.language.none":
     "Nessuna scelta: Sonolect riconosce qualsiasi lingua. Fa meno errori quando conosce la tua.",
+  "studio.firstRun.language.next":
+    "Nel prossimo passaggio Sonolect ti propone un modello vocale che riconosce le lingue che parli.",
   "studio.firstRun.model.name": "Modello vocale",
   "studio.firstRun.model.title": "Scegli un modello vocale",
   "studio.firstRun.model.text":

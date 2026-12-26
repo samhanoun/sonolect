@@ -134,6 +134,12 @@ export const en = {
   "studio.insights.others": "Others",
   "studio.insights.noApps": "The apps you dictate into will be listed here.",
   "studio.insights.noLanguages": "No language is known for this period.",
+  "studio.insights.languageUnknown.one":
+    "For {count} more dictation, the language is not known.",
+  "studio.insights.languageUnknown.other":
+    "For {count} more dictations, the language is not known.",
+  "studio.insights.languageUntold":
+    "The speech model in use does not say which language it heard.",
   "studio.insights.appUnknown.one":
     "For {count} more dictation, the app is not known.",
   "studio.insights.appUnknown.other":
@@ -657,7 +663,7 @@ export const en = {
   "studio.dictionary.hint":
     "The word alone is usually enough. If something else still appears in its place, edit the entry and add it.",
   "studio.dictionary.noListening":
-    "The speech model in use cannot be told which words to expect. Add what appears instead of your word: Sonolect then replaces it.",
+    "The speech model in use cannot be told which words to expect. Add what appears instead of your word: Sonolect then replaces it in your dictations. In recordings and files, “{clean}” on the page “{page}” does it.",
   "studio.dictionary.heardAs": "also when it hears {forms}",
   "studio.dictionary.form": "“{form}”",
   "studio.dictionary.removeForm": "Remove “{form}”",
@@ -717,7 +723,7 @@ export const en = {
   "studio.settings.modelSlow":
     "On the processor, this model takes several seconds for each phrase. “{model}” answers in less than a second.",
   "studio.speechModels.parakeetLimits":
-    "It finds the language out by itself: none can be set. It cannot be told which words to expect: your dictionary corrects the text afterwards. It often writes French numbers in words: the setting “{digits}” turns them into digits.",
+    "It finds the language out by itself: none can be set. It cannot be told which words to expect, and it often writes French numbers in words. Your dictionary and the setting “{digits}” correct that afterwards: in dictations by themselves, in recordings and files with “{clean}”.",
   "studio.speechModels.parakeetCredit":
     "Made by NVIDIA, licence CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted and reduced in size by ggml-org.",
   "studio.speechModels.unheard": "It does not hear: {languages}.",
@@ -968,6 +974,8 @@ export const en = {
     "The connection to this server is not encrypted: others in your network could listen to your recordings, and read its key if it has one.",
   "studio.speechModel.takesOver":
     "If it does not answer, your local model takes over and Sonolect tells you.",
+  "studio.speechModel.cannotTakeOver":
+    "If it does not answer, your local model cannot take over, as it does not hear: {languages}.",
   "studio.speechModel.nobodyTakesOver":
     "There is no local model yet. With one, dictation goes on when this service does not answer.",
   "studio.speechModel.test": "Test",
@@ -1298,8 +1306,8 @@ export const en = {
   "studio.capture.languages": "The languages I speak",
   "studio.capture.languages.effect":
     "When the language is on Auto, Sonolect only chooses among these. The menu of the tray icon shows only these.",
-  "studio.capture.languages.menuOnly":
-    "The speech model in use finds the language out by itself. This list only says what the menu of the tray icon shows.",
+  "studio.capture.languages.noHints":
+    "The speech model in use finds the language out by itself. This list decides what the menu of the tray icon shows and which speech models suit you. When the language is on Auto, no dictation starts with a model that hears none of these.",
   "studio.capture.languages.any": "None chosen: any language is recognized.",
   "studio.capture.languages.single":
     "With a single language, dictation is faster: there is nothing to find out.",
@@ -1643,6 +1651,7 @@ export const en = {
   "studio.vocab.star": "Put {name} first",
   "studio.vocab.star.effect":
     "The speech engine is told of starred words first.",
+  "studio.vocab.star.order": "Starred words are at the top of the list.",
   "studio.vocab.more": "Show more ({count} left)",
   "studio.vocab.deleted.one": "{count} entry deleted.",
   "studio.vocab.deleted.other": "{count} entries deleted.",
@@ -2640,6 +2649,8 @@ export const en = {
     "Sonolect finds out by itself which of these you are speaking.",
   "studio.firstRun.language.none":
     "None chosen: Sonolect recognizes any language. It makes fewer mistakes when it knows yours.",
+  "studio.firstRun.language.next":
+    "In the next step, Sonolect suggests a speech model that hears the languages you speak.",
   "studio.firstRun.model.name": "Speech model",
   "studio.firstRun.model.title": "Choose a speech model",
   "studio.firstRun.model.text":

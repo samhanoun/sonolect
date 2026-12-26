@@ -151,7 +151,12 @@ export function ModelLimits({ id }: { id: ModelId }) {
   return (
     <>
       {limits && (
-        <small>{t(limits, { digits: t("studio.rules.digits") })}</small>
+        <small>
+          {t(limits, {
+            digits: t("studio.rules.digits"),
+            clean: t("studio.transcribe.cleanLocal"),
+          })}
+        </small>
       )}
       {credit && <small className="studio-model-credit">{t(credit)}</small>}
     </>

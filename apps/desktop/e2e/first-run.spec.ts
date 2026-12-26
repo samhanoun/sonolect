@@ -174,7 +174,7 @@ test.describe("First steps", () => {
     await expect(
       page.getByRole("checkbox", { name: "Français" }),
     ).toBeChecked();
-    await expect(page.getByText(/^Sonolect finds out by itself/)).toBeVisible();
+    await expect(page.getByText(/^In the next step, Sonolect/)).toBeVisible();
     await page.getByRole("button", { name: "Continue" }).focus();
     await page.keyboard.press("Enter");
     await expect(title(page)).toBeFocused();

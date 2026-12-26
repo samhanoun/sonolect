@@ -74,6 +74,7 @@ import {
   type TranscriptExportFormat,
 } from "../transcriptExport";
 import { Highlighted, StudioCaptureText, type Say } from "./StudioCaptureText";
+import { languageList } from "./StudioModelHints";
 import { useCapturePlayer } from "./StudioSegments";
 import { useTranscriptImport } from "./StudioTranscriptImport";
 import { useLanguagesInUse } from "./useSpeechModel";
@@ -282,10 +283,12 @@ const ONLINE = "online";
 
 /** Asks which model and language to transcribe a recording again with. */
 function RetryForm({
+  capture,
   busy,
   onStart,
   onClose,
 }: {
+  capture: SavedCapture;
   busy: boolean;
   onStart: (choice: RetryChoice) => void;
   onClose: () => void;
@@ -312,7 +315,10 @@ function RetryForm({
       gone = true;
     };
   }, []);
-  const spoken = useLanguagesInUse();
+  const mine = useLanguagesInUse();
+  // The language of this recording says more than those of the user.
+  const known = capture.language?.split("-")[0]?.toLowerCase();
+  const spoken = known && known !== "auto" ? [known] : mine;
   const inUse = useLocalModel((state) => state.model);
   const others = models.filter(
     (one) => one.path !== usual && !unheard(one, spoken).length,
@@ -322,16 +328,20 @@ function RetryForm({
     return name ? t(name) : one.filename;
   };
   const current = models.find(({ path }) => path === usual);
-  // Some models find the language out by themselves. One that was chosen and
-  // that they do not hear has to be changed all the same.
   const chosen =
     model === ONLINE
       ? undefined
       : (models.find(({ path }) => path === model) ??
         (model === (usual || "") ? inUse : undefined));
-  const asksLanguage =
-    !chosen?.languages ||
-    unheard(chosen, language === "auto" ? [] : [language]).length > 0;
+  // Some models find the language out by themselves. The field only depends on
+  // the model, so that it never goes away under somebody's hands.
+  const asksLanguage = !chosen?.languages;
+  const missed = chosen ? unheard(chosen, spoken) : [];
+  const told = asksLanguage
+    ? language
+    : known && !missed.length
+      ? known
+      : "auto";
   // The recording leaves the computer then: only where that is allowed.
   const mayGoOnline = usesSpeechService(cloud) && Boolean(online.model);
   return (
@@ -343,11 +353,14 @@ function RetryForm({
           model === ONLINE && mayGoOnline
             ? {
                 modelPath: null,
-                language,
+                language: told,
                 provider: online.provider,
                 model: online.model,
               }
-            : { modelPath: model && model !== ONLINE ? model : null, language },
+            : {
+                modelPath: model && model !== ONLINE ? model : null,
+                language: told,
+              },
         );
       }}
       onKeyDown={(event) => {
@@ -412,6 +425,10 @@ function RetryForm({
             : "studio.library.retryNote",
         )}
         {!asksLanguage && ` ${t("studio.library.retryNoLanguage")}`}
+        {missed.length > 0 &&
+          ` ${t("studio.speechModels.unheard", {
+            languages: languageList(missed, t),
+          })}`}
       </p>
     </form>
   );
@@ -843,6 +860,7 @@ const CaptureCard = memo(function CaptureCard({
       </div>
       {panel === "retry" && audio && (
         <RetryForm
+          capture={capture}
           busy={Boolean(retrying)}
           onClose={() => setPanel("")}
           onStart={(choice) => {

@@ -160,7 +160,7 @@ export function MyLanguages() {
       <p className="studio-muted" id="capture-languages-effect">
         {t(
           chooses
-            ? "studio.capture.languages.menuOnly"
+            ? "studio.capture.languages.noHints"
             : "studio.capture.languages.effect",
         )}
       </p>

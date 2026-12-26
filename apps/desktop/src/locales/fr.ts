@@ -137,6 +137,12 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.insights.others": "Autres",
   "studio.insights.noApps": "Les applications où vous dictez apparaîtront ici.",
   "studio.insights.noLanguages": "Aucune langue connue pour cette période.",
+  "studio.insights.languageUnknown.one":
+    "Pour {count} autre dictée, la langue n’est pas connue.",
+  "studio.insights.languageUnknown.other":
+    "Pour {count} autres dictées, la langue n’est pas connue.",
+  "studio.insights.languageUntold":
+    "Le modèle vocal utilisé ne dit pas quelle langue il a reconnue.",
   "studio.insights.appUnknown.one":
     "Pour {count} autre dictée, l’application n’est pas connue.",
   "studio.insights.appUnknown.other":
@@ -681,7 +687,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dictionary.hint":
     "Le mot seul suffit le plus souvent. Si autre chose apparaît encore à sa place, modifiez l'entrée et ajoutez-le.",
   "studio.dictionary.noListening":
-    "On ne peut pas dire au modèle vocal utilisé quels mots attendre. Ajoutez ce qui apparaît à la place de votre mot\u00a0: Sonolect le remplacera.",
+    "On ne peut pas dire au modèle vocal utilisé quels mots attendre. Ajoutez ce qui apparaît à la place de votre mot\u00a0: Sonolect le remplacera dans vos dictées. Dans les enregistrements et les fichiers, c’est «\u00a0{clean}\u00a0», sur la page «\u00a0{page}\u00a0», qui le fait.",
   "studio.dictionary.heardAs": "aussi quand {forms} est entendu",
   "studio.dictionary.form": "«\u00a0{form}\u00a0»",
   "studio.dictionary.removeForm": "Retirer «\u00a0{form}\u00a0»",
@@ -742,7 +748,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.modelSlow":
     "Sur le processeur, ce modèle prend plusieurs secondes pour chaque phrase. «\u00a0{model}\u00a0» répond en moins d’une seconde.",
   "studio.speechModels.parakeetLimits":
-    "Il détermine lui-même la langue\u00a0: on ne peut pas la choisir. On ne peut pas lui dire quels mots attendre\u00a0: votre dictionnaire corrige le texte ensuite. Il écrit souvent les nombres français en lettres\u00a0: le réglage «\u00a0{digits}\u00a0» les met en chiffres.",
+    "Il détermine lui-même la langue\u00a0: on ne peut pas la choisir. On ne peut pas lui dire quels mots attendre, et il écrit souvent les nombres français en lettres. Votre dictionnaire et le réglage «\u00a0{digits}\u00a0» corrigent cela ensuite\u00a0: tout seuls dans les dictées, avec «\u00a0{clean}\u00a0» dans les enregistrements et les fichiers.",
   "studio.speechModels.parakeetCredit":
     "Créé par NVIDIA, licence CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converti et réduit par ggml-org.",
   "studio.speechModels.unheard": "Il ne reconnaît pas\u00a0: {languages}.",
@@ -1007,6 +1013,8 @@ export const fr: Record<LocaleKeys, string> = {
     "La connexion à ce serveur n’est pas chiffrée\u00a0: d’autres personnes de votre réseau pourraient écouter vos enregistrements, et lire sa clé s’il en a une.",
   "studio.speechModel.takesOver":
     "S’il ne répond pas, votre modèle local prend le relais et Sonolect vous le dit.",
+  "studio.speechModel.cannotTakeOver":
+    "S’il ne répond pas, votre modèle local ne peut pas prendre le relais, car il ne reconnaît pas\u00a0: {languages}.",
   "studio.speechModel.nobodyTakesOver":
     "Il n’y a pas encore de modèle local. Avec lui, la dictée continue quand ce service ne répond pas.",
   "studio.speechModel.test": "Tester",
@@ -1359,8 +1367,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.capture.languages": "Les langues que je parle",
   "studio.capture.languages.effect":
     "Quand la langue est sur « Auto », Sonolect choisit seulement parmi celles-ci. Le menu de l’icône dans la zone de notification ne montre qu’elles.",
-  "studio.capture.languages.menuOnly":
-    "Le modèle vocal utilisé détermine lui-même la langue. Cette liste indique seulement ce que montre le menu de l’icône dans la zone de notification.",
+  "studio.capture.languages.noHints":
+    "Le modèle vocal utilisé détermine lui-même la langue. Cette liste décide de ce que montre le menu de l’icône dans la zone de notification et des modèles vocaux qui vous conviennent. Quand la langue est sur «\u00a0Auto\u00a0», aucune dictée ne démarre avec un modèle qui n’en reconnaît aucune.",
   "studio.capture.languages.any":
     "Aucune choisie : toutes les langues sont reconnues.",
   "studio.capture.languages.single":
@@ -1756,6 +1764,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.vocab.star": "Mettre {name} en premier",
   "studio.vocab.star.effect":
     "Le moteur vocal tient compte en premier des mots marqués d’une étoile.",
+  "studio.vocab.star.order":
+    "Les mots marqués d’une étoile sont en tête de la liste.",
   "studio.vocab.more": "Afficher la suite ({count} restantes)",
   "studio.vocab.deleted.one": "{count} entrée supprimée.",
   "studio.vocab.deleted.other": "{count} entrées supprimées.",
@@ -2800,6 +2810,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Sonolect trouve tout seul laquelle de ces langues vous parlez.",
   "studio.firstRun.language.none":
     "Aucune choisie\u00a0: Sonolect reconnaît toutes les langues. Il se trompe moins quand il connaît les vôtres.",
+  "studio.firstRun.language.next":
+    "À l’étape suivante, Sonolect vous propose un modèle vocal qui reconnaît les langues que vous parlez.",
   "studio.firstRun.model.name": "Modèle vocal",
   "studio.firstRun.model.title": "Choisissez un modèle vocal",
   "studio.firstRun.model.text":

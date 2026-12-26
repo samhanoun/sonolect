@@ -1543,7 +1543,8 @@ fn transcriber(
     )?;
     let here = super::local_engine::resolve_model(app, model_path)
         .or_else(|_| super::local_engine::resolve_model(app, None))
-        .ok();
+        .ok()
+        .filter(|model| can_take_over(model, language.as_deref(), &options().languages));
     // A file is sent at once: there is no time to find out before.
     let unreachable = if dictation {
         let (app, here) = (app.clone(), here.clone());
@@ -1562,6 +1563,35 @@ fn transcriber(
         speech_services::transcriber(service, local, unreachable, took_over.clone()),
         took_over,
     ))
+}
+
+/// Whether a local model is of any help when a service does not answer: it has
+/// to hear the language that was chosen, or one of those the user speaks. If it
+/// does not, the user is better told what is wrong with the service.
+fn can_take_over(model: &Path, language: Option<&str>, languages: &[String]) -> bool {
+    let hears = |code: &str| super::local_engine::hears(model, Some(code));
+    match language {
+        Some(language) => hears(language),
+        None => languages.is_empty() || languages.iter().any(|code| hears(code)),
+    }
+}
+
+/// The language to put down for a recording that begins: the chosen one, if
+/// what hears it is told. A local model that takes none may hear another.
+fn language_told(
+    app: &tauri::AppHandle,
+    language: Option<String>,
+    model_path: Option<String>,
+    provider: Option<&str>,
+) -> Option<String> {
+    let model = (!is_online(provider))
+        .then(|| super::local_engine::resolve_model(app, model_path).ok())
+        .flatten();
+    told_to(model.as_deref(), language)
+}
+
+fn told_to(model: Option<&Path>, language: Option<String>) -> Option<String> {
+    language.filter(|_| model.is_none_or(super::model_file::takes_hints))
 }
 
 /// Transcribes with a local model that was checked. In a `dictation`, a word
@@ -1864,6 +1894,12 @@ pub fn capture_begin(
     let model_for_words = shows_words
         .then(|| super::local_engine::resolve_model(&app, model_path.clone()).ok())
         .flatten();
+    let told = language_told(
+        &app,
+        language.clone(),
+        model_path.clone(),
+        provider.as_deref(),
+    );
     let (transcribe, took_over) = transcriber(
         &app,
         language.clone(),
@@ -1877,17 +1913,11 @@ pub fn capture_begin(
         .map_err(|e| e.to_string())?;
     let id = format!("{}-{}", now.as_nanos(), std::process::id());
     let directory = local_history::directory(&app)?;
-    let mut record = begun(
-        &id,
-        now.as_millis() as u64,
-        language,
-        file.as_deref(),
-        into_app,
-    );
+    let mut record = begun(&id, now.as_millis() as u64, told, file.as_deref(), into_app);
     let hold = compact_audio::hold(&id);
     let show = model_for_words.map(|model| {
         local_previewer(
-            record.language.clone(),
+            language.clone(),
             model,
             source == Source::Dictation,
             preview_sink(&app, &id),
@@ -2261,6 +2291,12 @@ pub fn retranscribe(
     // Audio whose record could not be read gets a new one. A note that the
     // user deletes while this runs stays deleted.
     let had_record = local_history::read_record(&directory, id).is_some();
+    let told = language_told(
+        app,
+        language.clone(),
+        model_path.clone(),
+        provider.as_deref(),
+    );
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
     let (outcome, took_over) = if calls::has_sides(&directory, id) {
@@ -2287,7 +2323,7 @@ pub fn retranscribe(
             (!had_record).then(|| local_history::Capture {
                 id: id.to_owned(),
                 created_at_ms: modified_ms(&wav),
-                language,
+                language: told,
                 ..Default::default()
             })
         },
@@ -2865,6 +2901,30 @@ mod tests {
         let whole = finished_with_gaps(&mut record, understood(2, fake_engine())).unwrap();
         assert_eq!(whole.problem, None);
         assert_eq!(record.error, None);
+    }
+
+    #[test]
+    fn a_model_that_takes_no_language_is_told_none_and_helps_only_where_it_hears() {
+        use super::super::model_file::{tests::looks_like, Kind};
+        let folder = tempfile::tempdir().unwrap();
+        let whisper = looks_like(Kind::Whisper, folder.path().join("whisper.bin"));
+        let parakeet = looks_like(Kind::Parakeet, folder.path().join("parakeet.bin"));
+        // What was chosen is no more than a guess there.
+        let put_down = |model| told_to(model, Some("fr".into()));
+        assert_eq!(put_down(Some(whisper.as_path())), Some("fr".into()));
+        assert_eq!(put_down(None), Some("fr".into()), "a service is told");
+        assert_eq!(put_down(Some(parakeet.as_path())), None);
+
+        let helps = |language, languages: &[&str]| {
+            let languages: Vec<String> = languages.iter().map(|&code| code.into()).collect();
+            assert!(can_take_over(&whisper, language, &languages));
+            can_take_over(&parakeet, language, &languages)
+        };
+        assert!(helps(None, &[]) && helps(Some("fr"), &["ja"]) && helps(None, &["ja", "fr"]));
+        // The service then says what is wrong with it.
+        assert!(
+            !helps(Some("ja"), &["fr"]) && !helps(None, &["ja"]) && !helps(None, &["ja", "ko"])
+        );
     }
 
     #[test]

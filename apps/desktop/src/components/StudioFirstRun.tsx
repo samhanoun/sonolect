@@ -164,15 +164,18 @@ function LanguageStep({
           )}
         </div>
         <p className="studio-muted" id="first-languages" role="status">
-          {model?.takesHints === false
-            ? t("studio.speechModels.findsLanguage")
-            : languages.length > 1
-              ? t("studio.firstRun.language.several")
-              : single
-                ? t("studio.firstRun.language.single", {
-                    language: single.nativeName,
-                  })
-                : t("studio.firstRun.language.none")}
+          {!model
+            ? // What is done with them depends on the one that is chosen next.
+              t("studio.firstRun.language.next")
+            : !model.takesHints
+              ? t("studio.speechModels.findsLanguage")
+              : languages.length > 1
+                ? t("studio.firstRun.language.several")
+                : single
+                  ? t("studio.firstRun.language.single", {
+                      language: single.nativeName,
+                    })
+                  : t("studio.firstRun.language.none")}
         </p>
       </fieldset>
     </>

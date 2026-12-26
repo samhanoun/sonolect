@@ -92,38 +92,123 @@ pub fn goes_on(before: &Before, open: f32, stopped: impl FnOnce() -> Option<f32>
     }
 }
 
-/// Small words that are never names, by which `goes_on_by_words` tells a
-/// sentence that goes on. Not "I" and "Sie", which keep their capital, nor the "i" of Italian.
-const SMALL_WORDS: [&str; 8] = [
-    "a an and are as at because but by for from he if in into is it of on or she so than \
-     that the their then there these they this to was we were when where which while who \
-     with you",
-    "à au aux avec car ce ces cette dans de des donc du elle elles en est et il ils je la \
-     le les leur mais nous on ou où par pas pour puis quand que qui sans ses si son sur un \
-     une vous",
-    "a al aunque como con cuando de del el ella ellos en es la las lo los más o para pero \
-     por porque que se si sin su sus un una y",
-    "aber als am an auf aus bei bis da das dass dem den der des die doch ein eine er es für \
-     im in ist mit nach nicht oder ob sich sind so um und von vor war weil wenn wie wir wo \
-     zu zum zur",
-    "a al anche che chi ci come con cui da dal del della di dove e gli il in la le lo ma \
-     non o per perché più poi quando se si su un una",
-    "a ao as com como da das de do dos e ela ele em mas na nas no nos não o os ou para pela \
-     pelo por porque quando que se sem um uma",
-    "als dan dat de die dit een en er het hij in is maar met naar niet of om omdat op te \
-     toen uit van voor want wat we wij ze zij zijn",
-    "а бы в где для и из или к как когда на не но о он по с у что это",
+/// The small words of a language, by which `goes_on_by_words` tells a sentence
+/// that goes on.
+struct SmallWords {
+    language: &'static str,
+    /// Hardly ever the first word of a name. Not "I" and "Sie", which keep
+    /// their capital, nor the "i" of Italian.
+    plain: &'static str,
+    /// Many names begin with them: The Hague, Los Angeles, De Gaulle. None in
+    /// German, where every noun has a capital and tells nothing.
+    in_names: &'static str,
+}
+
+const SMALL_WORDS: [SmallWords; 8] = [
+    SmallWords {
+        language: "en",
+        plain: "a an and are as at because but by for from he if in into is it of on or she so \
+                than that their then there these they this to was we were when where which while \
+                who with you",
+        in_names: "the",
+    },
+    SmallWords {
+        language: "fr",
+        plain: "à au aux avec car ce ces cette dans des donc elle elles en est et il ils je leur \
+                mais nous on ou où par pas pour puis quand que qui sans se ses si son sur un une \
+                vous",
+        in_names: "d de du l la le les",
+    },
+    SmallWords {
+        language: "es",
+        plain: "a al aunque como con cuando ella ellos en es lo más o para pero por porque que se \
+                si sin su sus un una y",
+        in_names: "de del el la las los",
+    },
+    SmallWords {
+        language: "de",
+        plain: "aber als am an auf aus bei bis da das dass dem den der des die doch ein eine er \
+                es für im in ist mit nach nicht oder ob sich sind so um und von vor war weil wenn \
+                wie wir wo zu zum zur",
+        in_names: "",
+    },
+    SmallWords {
+        language: "it",
+        plain: "a al anche che chi ci come con cui dove e in ma non o per perché più poi quando \
+                se si su un una",
+        in_names: "da dal del della di gli il l la le lo",
+    },
+    SmallWords {
+        language: "pt",
+        plain: "ao as com como e ela ele em mas na nas no nos não ou para pela pelo por porque \
+                quando que se sem um uma",
+        in_names: "a da das de do dos o os",
+    },
+    SmallWords {
+        language: "nl",
+        plain: "als dan dat die dit een en er hij in is maar met naar niet of om omdat op toen \
+                uit voor want wat we wij ze zij zijn",
+        in_names: "de het te van",
+    },
+    SmallWords {
+        language: "ru",
+        plain: "а бы в где для и из или к как когда на не но о он по с у что это",
+        in_names: "",
+    },
 ];
 
+impl SmallWords {
+    fn has(words: &str, word: &str) -> bool {
+        words.split_whitespace().any(|small| small == word)
+    }
+
+    /// How many of the words are small ones of this language.
+    fn count(&self, words: &[String]) -> usize {
+        let small = |word: &&String| Self::has(self.plain, word) || Self::has(self.in_names, word);
+        words.iter().filter(small).count()
+    }
+}
+
 /// The same for an engine that cannot be asked: only behind a comma or a bare
-/// word, where it heard no end, and only for a small word.
-pub fn goes_on_by_words(before: &Before, text: &str) -> bool {
-    let first = text.split(|c: char| !c.is_alphabetic()).next();
-    let first = first.unwrap_or_default().to_lowercase();
-    let mut small = SMALL_WORDS
+/// word, where it heard no end, and only for a small word. "Los" is one in
+/// Spanish and a part of a name in English, so the words around it have to
+/// tell the language. `told` is the one the user has named, which counts when
+/// they do not.
+pub fn goes_on_by_words(before: &Before, text: &str, told: Option<&str>) -> bool {
+    let end = text
+        .find(|c: char| !c.is_alphabetic())
+        .unwrap_or(text.len());
+    let (word, rest) = text.split_at(end);
+    // Not WHO or US, and not the A of A4 or of a list.
+    let mut letters = word.chars();
+    let capital = letters.next().is_some_and(char::is_uppercase);
+    let bare =
+        rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace() || ",'’".contains(c));
+    if before.stopped || !capital || !letters.all(char::is_lowercase) || !bare {
+        return false;
+    }
+    let word = word.to_lowercase();
+    let around: Vec<String> = [before.text.as_str(), rest]
         .iter()
-        .flat_map(|words| words.split_whitespace());
-    !before.stopped && small.any(|word| word == first)
+        .flat_map(|text| text.split(|c: char| !c.is_alphabetic()))
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let counts = SMALL_WORDS.each_ref().map(|small| small.count(&around));
+    let most = counts.into_iter().max().unwrap_or(0);
+    let named = rest
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .starts_with(char::is_uppercase);
+    SMALL_WORDS.iter().zip(counts).any(|(small, count)| {
+        let spoken = if most > 0 {
+            count == most
+        } else {
+            told == Some(small.language)
+        };
+        spoken
+            && (SmallWords::has(small.plain, &word)
+                || !named && SmallWords::has(small.in_names, &word))
+    })
 }
 
 /// The text of a piece whose sentence began before it.
@@ -217,13 +302,20 @@ mod tests {
     #[test]
     fn an_engine_that_cannot_be_asked_goes_on_with_small_words_only() {
         let goes_on =
-            |before: &str, text| goes_on_by_words(&Before::of(before, None).unwrap(), text);
-        assert!(goes_on("l'Allemagne capitule,", "Et l'Europe se réveille."));
-        assert!(goes_on(
-            "in a small village by the sea",
-            "There lived a man."
-        ));
-        assert!(goes_on("il pensait", "À la mer."));
+            |before: &str, text| goes_on_by_words(&Before::of(before, None).unwrap(), text, None);
+        for (before, text) in [
+            ("l'Allemagne capitule,", "Et l'Europe se réveille."),
+            ("in a small village by the sea", "There lived a man."),
+            ("in a small village by the sea", "The man lived there."),
+            ("il pensait", "À la mer."),
+            ("wir warten,", "Der Mann kommt auch nicht."),
+            ("he came to", "A house"),
+            ("we met them,", "And Ada was there."),
+            ("and then he left,", "In London we were alone."),
+            ("ella dijo que", "Los hombres se van."),
+        ] {
+            assert!(goes_on(before, text), "{before} {text}");
+        }
         for (before, text) in [
             ("We met.", "And that was all."),
             ("send it to the customer,", "Ada wrote."),
@@ -231,8 +323,39 @@ mod tests {
             ("Dann kam,", "Sie wissen schon, der Mann."),
             ("two of them,", "42 people."),
             ("two of them,", ""),
+            // Short for something.
+            ("this is what they say at the", "WHO in Geneva."),
+            ("it was made in the", "US and in Canada."),
+            ("print it on", "A4 paper."),
+            ("and then there is", "A. Lovelace"),
+            // Names, in their own language and in others.
+            ("we flew to", "Los Angeles in March."),
+            ("and then we went to", "The Hague."),
+            ("this is a painting by", "Van Gogh."),
+            ("he lives in", "Las Vegas and in Rome."),
+            ("we asked for", "La Traviata."),
+            ("volamos a", "Los Ángeles con ella."),
+            ("nous avons vu", "Le Havre et la mer."),
+            ("c'est ce que dit", "De Gaulle dans son discours."),
+            ("dat is een werk van", "Van Gogh."),
+            // Nothing says which language it is.
+            ("Ada Lovelace,", "Los"),
         ] {
             assert!(!goes_on(before, text), "{before} {text}");
+        }
+        let before = Before::of("Ada Lovelace,", None).unwrap();
+        for (told, text, expected) in [
+            (Some("fr"), "Et Charles Babbage.", true),
+            (Some("en"), "Et Charles Babbage.", false),
+            (Some("es"), "Los", true),
+            (Some("en"), "Los", false),
+            (Some("pl"), "Los", false),
+        ] {
+            assert_eq!(
+                goes_on_by_words(&before, text, told),
+                expected,
+                "{told:?} {text}"
+            );
         }
     }
 

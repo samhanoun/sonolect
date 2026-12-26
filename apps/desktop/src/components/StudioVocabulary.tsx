@@ -221,11 +221,12 @@ function Dictionary() {
           />
         </form>
         <p className="studio-form-hint">
-          {t(
-            listens
-              ? "studio.dictionary.hint"
-              : "studio.dictionary.noListening",
-          )}
+          {listens
+            ? t("studio.dictionary.hint")
+            : t("studio.dictionary.noListening", {
+                clean: t("studio.transcribe.cleanLocal"),
+                page: t("studio.nav.transcribe"),
+              })}
         </p>
         <p className="studio-form-hint">{t("studio.dictionary.files")}</p>
       </section>
@@ -240,6 +241,9 @@ function Dictionary() {
           second: heardAs(entry, t),
           starred: entry.starred,
         }))}
+        starEffect={t(
+          listens ? "studio.vocab.star.effect" : "studio.vocab.star.order",
+        )}
         onStar={(id) => {
           forget();
           setEntries(

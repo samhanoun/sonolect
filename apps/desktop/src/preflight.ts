@@ -46,12 +46,12 @@ type ModelStatus = Pick<LocalModel, "ready"> &
 
 let microphone: PermissionStatus | undefined;
 
-const localModel = (path: string): LocalModel | undefined => {
+/** What is known about the local model at `path`. */
+export const localModel = (path: string): LocalModel | undefined => {
   const { model } = useLocalModel.getState();
   return model?.path === path ? model : undefined;
 };
 
-/** What is known about the local model at `path`. */
 export const localModelReady = (path: string): boolean | undefined =>
   localModel(path)?.ready;
 

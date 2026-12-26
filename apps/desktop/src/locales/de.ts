@@ -142,6 +142,12 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.noApps": "Hier erscheinen die Apps, in die Sie diktieren.",
   "studio.insights.noLanguages":
     "Für diesen Zeitraum ist keine Sprache bekannt.",
+  "studio.insights.languageUnknown.one":
+    "Bei {count} weiteren Diktat ist die Sprache nicht bekannt.",
+  "studio.insights.languageUnknown.other":
+    "Bei {count} weiteren Diktaten ist die Sprache nicht bekannt.",
+  "studio.insights.languageUntold":
+    "Das verwendete Erkennungsmodell sagt nicht, welche Sprache es erkannt hat.",
   "studio.insights.appUnknown.one":
     "Bei {count} weiteren Diktat ist die App nicht bekannt.",
   "studio.insights.appUnknown.other":
@@ -676,7 +682,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.dictionary.hint":
     "Meist genügt das Wort allein. Erscheint trotzdem etwas anderes, bearbeiten Sie den Eintrag, und tragen Sie es nach.",
   "studio.dictionary.noListening":
-    "Dem verwendeten Erkennungsmodell lässt sich nicht sagen, welche Wörter es erwarten soll. Fügen Sie hinzu, was statt Ihres Wortes erscheint: Sonolect ersetzt es dann.",
+    "Dem verwendeten Erkennungsmodell lässt sich nicht sagen, welche Wörter es erwarten soll. Fügen Sie hinzu, was statt Ihres Wortes erscheint: Sonolect ersetzt es dann in Ihren Diktaten. In Aufnahmen und Dateien geschieht das mit „{clean}“ auf der Seite „{page}“.",
   "studio.dictionary.heardAs": "auch bei {forms}",
   "studio.dictionary.form": "„{form}“",
   "studio.dictionary.removeForm": "„{form}“ entfernen",
@@ -736,7 +742,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.modelSlow":
     "Auf dem Prozessor braucht dieses Modell für jeden Satz mehrere Sekunden. „{model}“ antwortet in weniger als einer Sekunde.",
   "studio.speechModels.parakeetLimits":
-    "Es findet die Sprache selbst heraus: Sie lässt sich nicht vorgeben. Welche Wörter es erwarten soll, lässt sich ihm nicht sagen: Ihr Wörterbuch berichtigt den Text danach. Französische Zahlen schreibt es oft in Worten: Die Einstellung „{digits}“ macht Ziffern daraus.",
+    "Es findet die Sprache selbst heraus: Sie lässt sich nicht vorgeben. Welche Wörter es erwarten soll, lässt sich ihm nicht sagen, und französische Zahlen schreibt es oft in Worten. Ihr Wörterbuch und die Einstellung „{digits}“ berichtigen das danach: in Diktaten von selbst, in Aufnahmen und Dateien mit „{clean}“.",
   "studio.speechModels.parakeetCredit":
     "Von NVIDIA, Lizenz CC BY 4.0 (creativecommons.org/licenses/by/4.0). Umgewandelt und verkleinert von ggml-org.",
   "studio.speechModels.unheard": "Es erkennt nicht: {languages}.",
@@ -1000,6 +1006,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Die Verbindung zu diesem Server ist nicht verschlüsselt: Andere in Ihrem Netzwerk könnten Ihre Aufnahmen mithören und den Schlüssel lesen, falls es einen gibt.",
   "studio.speechModel.takesOver":
     "Wenn er nicht antwortet, übernimmt Ihr lokales Modell, und Sonolect sagt es Ihnen.",
+  "studio.speechModel.cannotTakeOver":
+    "Wenn er nicht antwortet, kann Ihr lokales Modell nicht übernehmen, denn es erkennt nicht: {languages}.",
   "studio.speechModel.nobodyTakesOver":
     "Es gibt noch kein lokales Modell. Mit einem geht das Diktieren weiter, wenn dieser Dienst nicht antwortet.",
   "studio.speechModel.test": "Testen",
@@ -1353,8 +1361,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.capture.languages": "Die Sprachen, die ich spreche",
   "studio.capture.languages.effect":
     "Steht die Sprache auf „Automatisch erkennen“, wählt Sonolect nur unter diesen. Auch das Menü des Symbols neben der Uhr zeigt nur diese.",
-  "studio.capture.languages.menuOnly":
-    "Das verwendete Erkennungsmodell findet die Sprache selbst heraus. Diese Liste bestimmt nur, was das Menü des Symbols neben der Uhr zeigt.",
+  "studio.capture.languages.noHints":
+    "Das verwendete Erkennungsmodell findet die Sprache selbst heraus. Diese Liste bestimmt, was das Menü des Symbols neben der Uhr zeigt und welche Erkennungsmodelle zu Ihnen passen. Steht die Sprache auf „Automatisch erkennen“, beginnt kein Diktat mit einem Modell, das keine davon erkennt.",
   "studio.capture.languages.any": "Keine gewählt: Jede Sprache wird erkannt.",
   "studio.capture.languages.single":
     "Mit nur einer Sprache geht das Diktieren schneller: Es gibt nichts herauszufinden.",
@@ -1744,6 +1752,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.vocab.star": "{name} an den Anfang stellen",
   "studio.vocab.star.effect":
     "Wörter mit Stern werden der Spracherkennung zuerst mitgeteilt.",
+  "studio.vocab.star.order": "Wörter mit Stern stehen oben in der Liste.",
   "studio.vocab.more": "Mehr anzeigen (noch {count})",
   "studio.vocab.deleted.one": "{count} Eintrag gelöscht.",
   "studio.vocab.deleted.other": "{count} Einträge gelöscht.",
@@ -2785,6 +2794,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Sonolect findet selbst heraus, welche dieser Sprachen Sie gerade sprechen.",
   "studio.firstRun.language.none":
     "Keine gewählt: Sonolect erkennt jede Sprache. Es macht weniger Fehler, wenn es Ihre kennt.",
+  "studio.firstRun.language.next":
+    "Im nächsten Schritt schlägt Sonolect ein Erkennungsmodell vor, das die Sprachen erkennt, die Sie sprechen.",
   "studio.firstRun.model.name": "Erkennungsmodell",
   "studio.firstRun.model.title": "Wählen Sie ein Erkennungsmodell",
   "studio.firstRun.model.text":

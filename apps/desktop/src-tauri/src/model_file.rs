@@ -124,6 +124,9 @@ pub fn is_whole_parakeet(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The steps of the models there are: 0 to 4 pieces of 80 ms.
+const LONGEST_STEP: i32 = 4;
+
 fn reads_to_the_end(file: &mut BufReader<impl Read + Seek>, length: u64) -> io::Result<bool> {
     let Some(header) = header(file)? else {
         return Ok(false);
@@ -147,8 +150,15 @@ fn reads_to_the_end(file: &mut BufReader<impl Read + Seek>, length: u64) -> io::
         return Ok(false);
     }
     let window = number(file)?;
-    if !(1..=header[7]).contains(&window) || !skip(file, size(window + header[13])? * 4)? {
+    if !(1..=header[7]).contains(&window) || !skip(file, size(window)? * 4)? {
         return Ok(false);
+    }
+    // The engine goes on by one of these steps behind each word. It trusts
+    // them, and one that goes back or far away ends the program, or never ends.
+    for _ in 0..header[13] {
+        if !(0..=LONGEST_STEP).contains(&number(file)?) {
+            return Ok(false);
+        }
     }
     // The words.
     if number(file)? != header[0] {
@@ -333,6 +343,10 @@ pub mod tests {
         for (at, number, what) in [
             (filters, 1_000_000, "bands"),
             (filters + 4, -1, "bins"),
+            (words - 8, -1, "a step back"),
+            (words - 4, i32::MIN + 1, "a step far back"),
+            (words - 4, 5, "a step longer than any"),
+            (words - 4, i32::MAX, "a step far away"),
             (words, 9_000, "words"),
             (words + 4, i32::MAX, "the letters of a word"),
             (words + 4, -5, "fewer than no letters"),
@@ -346,6 +360,7 @@ pub mod tests {
             assert!(!changed(at, number), "{what}");
         }
         assert!(changed(filters + 8, 7), "the weights are not looked at");
+        assert!(changed(words - 4, 4), "a step as in the large models");
     }
 
     /// `LAB_MODEL` names a model of Parakeet.
