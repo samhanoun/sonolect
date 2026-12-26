@@ -15,6 +15,7 @@ import {
   bestOf,
   checkCall,
   foundIn,
+  harmless,
   libraryResult,
   prepare,
   saysNothing,
@@ -409,7 +410,7 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
       }
       messages.push({
         role: "assistant",
-        content: withoutThinking(reply.text).trim(),
+        content: harmless(withoutThinking(reply.text)).trim(),
         calls: reply.calls,
       });
       room -= tokensOf(JSON.stringify(reply.calls));

@@ -49,20 +49,31 @@ type Mark = "selected_text" | "library";
  * that models use themselves. In the template of a model, "<|im_end|>" ends
  * the text of the user, and what follows could speak for the app.
  */
-const TAG =
-  "(?=/?(?:selected_text|library)|\\s*/?\\s*(?:selected_text|library)\\s*>|\\s*[|\uff5c]|/?(?:s|think|tool_call|tool_response|start_of_turn|end_of_turn)>)";
-const TEMPLATE = "(?=/?(?:INST|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS)\\])";
+const TAG = [
+  // Spaces have a limit, or a long row of them takes for ever.
+  "/?(?:selected_text|library)",
+  "\\s{0,20}(?:/\\s{0,20})?(?:selected_text|library)\\s{0,20}>",
+  "\\s{0,20}[|\uff5c]",
+  "/?\\w{1,40}[|\uff5c]>",
+  "/?(?:s|bos|eos|pad|unk|think|tool_calls?|tool_responses?|start_of_\\w{1,20}|end_of_\\w{1,20})>",
+].join("|");
+const TEMPLATE =
+  "/?(?:INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS|TOOL_CONTENT|ARGS|CALL_ID|THINK|MODEL_SETTINGS|IMG|IMG_BREAK|IMG_END|AUDIO|BEGIN_AUDIO|PREFIX|MIDDLE|SUFFIX)\\]";
 /** Each sign, what makes it a mark, and what stands there instead. */
-const MARKS = [
-  ["<", "\u2039", TAG],
-  ["[", "\u2045", TEMPLATE],
-].map(([sign, instead, follows]) => ({
-  sign: sign!,
-  instead: instead!,
-  mark: new RegExp(`\\${sign}${follows}`, "gi"),
-  harmless: new RegExp(`${instead}${follows}`, "gi"),
+const MARKS = (
+  [
+    ["<", "\u2039", TAG, "gi"],
+    ["[", "\u2045", TEMPLATE, "g"],
+  ] as const
+).map(([sign, instead, follows, flags]) => ({
+  sign,
+  instead,
+  mark: new RegExp(`\\${sign}(?=${follows})`, flags),
+  harmless: new RegExp(`${instead}(?=${follows})`, flags),
 }));
-const harmless = (text: string) =>
+
+/** The text without marks in it. `withoutMarks` brings them back. */
+export const harmless = (text: string) =>
   MARKS.reduce(
     (now, { mark, instead }) => now.replace(mark, instead),
     withoutHidden(text),
@@ -689,7 +700,9 @@ export function prepare({
   left -= extra;
   const earlier: ChatMessage[] = [];
   let forHistory = Math.min(MOST_HISTORY, left);
-  for (const { question: asked, answer } of [...history].reverse()) {
+  for (const { question: asked, answer: shown } of [...history].reverse()) {
+    // What the user sees may have marks of the selected text again.
+    const answer = harmless(shown);
     forHistory -= tokensOf(asked) + tokensOf(answer) + 10;
     if (forHistory < 0) break;
     earlier.unshift(
