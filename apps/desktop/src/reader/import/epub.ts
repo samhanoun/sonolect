@@ -154,14 +154,17 @@ function isMarkup({ type, path }: Resource): boolean {
   return /x?html|dtbook/i.test(type) || /\.x?html?$/i.test(path);
 }
 
+/** The names of the two ways to hide a font. */
+const HIDDEN_FONT =
+  /^https?:\/\/(?:www\.idpf\.org\/2008\/embedding|ns\.adobe\.com\/pdf\/enc#RC)$/;
+
 /** The files behind a copy protection. Hidden fonts are not one. */
 function encryptedPaths(root: MarkupElement | undefined): Set<string> {
   const paths = new Set<string>();
   for (const data of root ? descendants(root, "EncryptedData") : []) {
     const [method] = childElements(data, "EncryptionMethod");
     const algorithm = (method && attribute(method, "Algorithm")) ?? "";
-    if (/idpf\.org\/2008\/embedding|ns\.adobe\.com\/pdf\/enc/.test(algorithm))
-      continue;
+    if (HIDDEN_FONT.test(algorithm)) continue;
     for (const reference of descendants(data, "CipherReference")) {
       const uri = attribute(reference, "URI");
       if (uri) paths.add(resolvePath("", uri).path.toLowerCase());

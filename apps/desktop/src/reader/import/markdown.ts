@@ -342,7 +342,10 @@ function plainText(source: string): string {
     )
     .replace(/<((?:https?:\/\/|mailto:)[^<>\s]+)>/g, "$1")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/?[a-z][^<>]*>/gi, "")
+    // What is left is shown and read as text, never as HTML, even when two
+    // halves of it look like a tag again (docs/security-scan-triage.md).
+    .split(/<\/?[a-z][^<>]*>/i)
+    .join("")
     .replace(/~~(?=\S)([^~]{1,5000})~~/g, "$1")
     .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/gi, readCharacter);
   // Twice: "**bold and *slanted* text**" has one pair in the other.
