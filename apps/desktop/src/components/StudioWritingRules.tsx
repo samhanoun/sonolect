@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { withSpokenNames } from "../codeNames";
 import {
   changeDictationSettings,
   useDictationSettings,
@@ -23,7 +24,8 @@ const PRESETS: [preset: RulePreset, name: LocaleKeys, effect: LocaleKeys][] = [
 
 /** The rules that are on or off. */
 const SWITCHES: [
-  rule: "capitals" | "fillers" | "punctuation" | "lists" | "digits",
+  rule:
+    "capitals" | "fillers" | "punctuation" | "lists" | "digits" | "codeNames",
   name: LocaleKeys,
   effect: LocaleKeys,
 ][] = [
@@ -36,6 +38,7 @@ const SWITCHES: [
   ],
   ["lists", "studio.rules.lists", "studio.rules.lists.effect"],
   ["digits", "studio.rules.digits", "studio.rules.digits.effect"],
+  ["codeNames", "studio.rules.codeNames", "studio.rules.codeNames.effect"],
 ];
 
 const STOPS: [stop: TextRules["finalStop"], name: LocaleKeys][] = [
@@ -95,12 +98,15 @@ export function StudioWritingRules() {
           <span id="writing-rules-result">{t("studio.rules.result")}</span>
           <output aria-labelledby="writing-rules-result">
             {
-              composeDictation(said, {
-                rules,
-                dictionary,
-                snippets,
-                language: t.locale,
-              }).text
+              composeDictation(
+                said,
+                withSpokenNames(said, {
+                  rules,
+                  dictionary,
+                  snippets,
+                  language: t.locale,
+                }),
+              ).text
             }
           </output>
         </div>

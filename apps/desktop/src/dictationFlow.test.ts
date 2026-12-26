@@ -52,7 +52,7 @@ const tauri = {
       return { text: heard, segments: [], captureId: args.id };
     }
     if (command === "dictation_target_remember")
-      return { id: front, window: front, app: null };
+      return { id: front, window: front, app: appInFront };
     if (command === "cursor_text" && beforeCursor !== undefined)
       return {
         before: beforeCursor,
@@ -71,6 +71,8 @@ const tauri = {
 };
 
 let begunArgs: Record<string, unknown> = {};
+
+let appInFront: object | null = null;
 
 const hold = (command: string) => held.set(command, []);
 function release(command: string) {
@@ -476,6 +478,31 @@ describe("a dictation from the key press to the paste", () => {
       await waitFor("the outcome", () => Boolean(state().dictationOutcome));
     }
     beforeCursor = undefined;
+    heard = "Hello there.";
+  });
+
+  it("writes names for code, and tags files where code is written", async () => {
+    heard = "Look at tag main dot tsx.";
+    for (const [app, pasted] of [
+      [null, "Look at tag main.tsx. "],
+      [
+        { exe: "code.exe", name: "Code", kind: "editor" },
+        "Look at @main.tsx. ",
+      ],
+    ] as const) {
+      appInFront = app;
+      const pastes = count("insert_text_into_active_app");
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor(
+        "the paste",
+        () => count("insert_text_into_active_app") > pastes,
+      );
+      assert.equal(pastedArgs.text, pasted);
+      await waitFor("the outcome", () => Boolean(state().dictationOutcome));
+    }
+    appInFront = null;
     heard = "Hello there.";
   });
 
