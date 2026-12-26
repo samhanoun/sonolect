@@ -54,6 +54,9 @@ const TAG = [
   "/?(?:selected_text|library)",
   "\\s{0,20}(?:/\\s{0,20})?(?:selected_text|library)\\s{0,20}>",
   "\\s{0,20}[|\uff5c]",
+  // Nobody writes that but to hide what follows.
+  "\\s{0,20}/?\\s{21}",
+  "\\s{0,20}/?\\s{0,20}(?:selected_text|library)\\s{21}",
   "/?\\w{1,40}[|\uff5c]>",
   "/?(?:s|bos|eos|pad|unk|think|tool_calls?|tool_responses?|start_of_\\w{1,20}|end_of_\\w{1,20})>",
 ].join("|");
