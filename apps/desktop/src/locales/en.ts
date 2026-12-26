@@ -298,7 +298,9 @@ export const en = {
   "studio.library.retryNote":
     "This happens on this computer. The text you have now is kept.",
   "studio.library.retryOnlineNote":
-    "The recording is sent to your online provider. The text you have now is kept.",
+    "The recording is sent to your speech service. The text you have now is kept.",
+  "studio.library.tookOver":
+    "done on this computer, the speech service did not answer",
   "studio.library.transcribed": "Recording transcribed.",
   "studio.library.transcribedAgain":
     "Transcribed again. The text from before is under “Before”.",
@@ -852,15 +854,50 @@ export const en = {
     "Models are filtered by the provider’s published capabilities.",
   "studio.models.zenNotice":
     "OpenCode Zen is available for text editing. Its public API does not currently advertise dedicated speech models.",
+  "studio.speechModel.hint":
+    "This turns what you say into text. On this computer, nothing leaves it. A speech service takes a key of your own.",
+  "studio.speechModel.another": "Another model…",
+  "studio.speechModel.name": "Name of the model",
+  "studio.speechModel.address.hint":
+    "Any server that takes recordings the way OpenAI does. Speaches usually is at http://127.0.0.1:8000. With Local only on, just this computer is allowed.",
+  "studio.speechModel.serverKey": "API key, if your server asks for one",
+  "studio.speechModel.looking": "Looking for your server…",
+  "studio.speechModel.running": "Running at {address}.",
+  "studio.speechModel.namesNoModels":
+    "Running at {address}. It does not list its models: type the name of one.",
+  "studio.speechModel.staysHere":
+    "This server runs on this computer: what you say does not leave it.",
+  "studio.speechModel.sent":
+    "Your recordings are sent to {provider}, with the words of your dictionary so that names are spelled right.",
+  "studio.speechModel.sentToServer":
+    "Your recordings are sent to this server, with the words of your dictionary so that names are spelled right.",
+  "studio.speechModel.noTraining":
+    "Deepgram is asked not to train its models with them.",
+  "studio.speechModel.blocked":
+    "Local only is on, so nothing is sent and this service is not used. Your local model does the work.",
+  "studio.speechModel.unencrypted":
+    "The connection to this server is not encrypted: others in your network could listen to your recordings.",
+  "studio.speechModel.takesOver":
+    "If it does not answer, your local model takes over and Sonolect tells you.",
+  "studio.speechModel.nobodyTakesOver":
+    "There is no local model yet. With one, dictation goes on when this service does not answer.",
+  "studio.speechModel.test": "Test",
+  "studio.speechModel.test.hint":
+    "Sends one second of a computer voice that comes with Sonolect.",
+  "studio.speechModel.testing": "Waiting for the answer…",
+  "studio.speechModel.works": "It works. The answer took {time}.",
+  "studio.speechModel.services": "For speech to text only",
+  "studio.speechModel.services.hint":
+    "Save a key here, then choose the service under Speech to text.",
   "provider.name.local": "Local Whisper",
   "provider.name.localTts": "Local system voice",
+  "provider.name.server": "Your own server",
   "provider.previewOnly":
     "This window is a browser preview. Local speech runs in the Sonolect desktop app. Saved API keys work only in the Windows app for now.",
   "provider.cloudRequired":
     "Choose cloud processing before sending audio or text online.",
   "provider.cloudCancelled": "Cloud processing was cancelled.",
-  "provider.selectStt":
-    "Select an OpenRouter speech-to-text model in Models & voices.",
+  "provider.selectStt": "Choose a speech model in Models & voices.",
   "provider.selectTts": "Select an OpenRouter text-to-speech model first.",
   "provider.selectText": "Select a text editing model in Models & voices.",
   "provider.modelsLoaded.one":
@@ -952,6 +989,11 @@ export const en = {
   "notice.stoppedLength": "Stopped: the dictation reached its time limit.",
   "notice.partMissing":
     "One part could not be transcribed. The recording is in the Library: try again there.",
+  "notice.tookOver":
+    "The speech service did not answer. Your local model took over.",
+  "notice.keyRefused":
+    "The speech service refused your key. The recording is in the Library.",
+  "notice.action.checkKey": "Check the key",
   "notice.action.getModel": "Get a model",
   "notice.action.chooseOnlineModel": "Choose a model",
   "notice.action.openMicSettings": "Open the system settings",
@@ -1068,6 +1110,12 @@ export const en = {
   "native.processingInterrupted":
     "Processing was interrupted. Retry this recording.",
   "native.tooLong": "Recording exceeds the three-minute limit.",
+  "native.speechServerAddress":
+    "Enter the address of your speech server in Models & voices first.",
+  "native.speechServerElsewhere":
+    "Local only is on. This speech server runs on another computer, so nothing was sent.",
+  "native.speechModelMissing":
+    "Choose a speech model in Models & voices first.",
   "native.saveKeyFirst":
     "Save this provider's API key in Models & voices first.",
   "native.speechInterrupted": "Speech generation was interrupted.",
@@ -1857,7 +1905,7 @@ export const en = {
   "native.textAddress":
     "Enter the address of the server, such as http://127.0.0.1:1234.",
   "native.textEncrypted":
-    "Use an https address: over the internet, others could read your text.",
+    "Use an https address: over the internet, others could read what you send.",
   "native.textChooseModel": "Choose a text model first.",
   "native.textConnection":
     "Could not prepare the connection to the text model.",

@@ -94,6 +94,10 @@ pub struct Local {
     /// How many words `final_text` has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<u32>,
+    /// The chosen speech service did not answer, and the local model wrote
+    /// this down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub took_over: Option<bool>,
     /// The text before the recording was last transcribed again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Previous>,
@@ -109,6 +113,8 @@ pub struct Previous {
     language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     final_is_older: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    took_over: Option<bool>,
 }
 
 impl Local {
@@ -354,6 +360,7 @@ fn keep_replaced_text(before: &Capture, record: &mut Capture) {
         segments: before.segments.clone(),
         language: before.language.clone(),
         final_is_older: before.local.final_is_older,
+        took_over: before.local.took_over,
     });
     record.local.transcript_changed();
     // The phone shows the refined text of a note that has one, and this one
@@ -953,6 +960,7 @@ fn swap_previous(record: &mut Capture) -> bool {
     };
     let final_is_older = record.local.final_is_older;
     record.local.final_is_older = previous.final_is_older;
+    let took_over = std::mem::replace(&mut record.local.took_over, previous.took_over);
     record.local.previous = Some(Previous {
         transcript: record
             .transcript
@@ -961,6 +969,7 @@ fn swap_previous(record: &mut Capture) -> bool {
         segments: std::mem::replace(&mut record.segments, previous.segments),
         language: std::mem::replace(&mut record.language, previous.language),
         final_is_older,
+        took_over,
     });
     record.refined_text = None;
     record.error = None;
@@ -2635,6 +2644,7 @@ mod tests {
                         record.transcript = text.map(Into::into);
                         record.language = Some("fr".into());
                         record.error = error.map(Into::into);
+                        record.local.took_over = Some(true);
                         keep_replaced_text(&before, record);
                     },
                 )
@@ -2647,6 +2657,7 @@ mod tests {
         assert_eq!(failed.transcript.as_deref(), Some("hello"));
         assert_eq!((failed.error, failed.language), (None, None));
         assert_eq!(failed.local.previous, None);
+        assert_eq!(failed.local.took_over, None);
 
         let done = again(Some("bonjour"), None);
         assert_eq!(done.transcript.as_deref(), Some("bonjour"));
@@ -2666,12 +2677,15 @@ mod tests {
         let back = swap();
         assert_eq!(back.transcript.as_deref(), Some("hello"));
         assert_eq!((back.language, back.local.final_is_older), (None, None));
+        // What wrote a text down belongs to that text.
+        assert_eq!(back.local.took_over, None);
         assert_eq!(back.local.previous.unwrap().transcript, "bonjour");
         // And the other way again.
         let forth = swap();
         assert_eq!(forth.transcript.as_deref(), Some("bonjour"));
         assert_eq!(forth.language.as_deref(), Some("fr"));
         assert_eq!(forth.local.final_is_older, Some(true));
+        assert_eq!(forth.local.took_over, Some(true));
 
         // The same words leave no copy behind.
         record(folder.path(), "1-1", 5);

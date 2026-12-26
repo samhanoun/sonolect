@@ -31,7 +31,14 @@ fn provider_ok(provider: &str) -> Result<(), String> {
         Err("Unknown model provider.".into())
     }
 }
-fn guard_cloud(enabled: bool) -> Result<(), String> {
+/// Whether a key can be saved for this provider.
+fn takes_key(provider: &str) -> Result<(), String> {
+    if super::speech_services::is_speech_only(provider) {
+        return Ok(());
+    }
+    provider_ok(provider)
+}
+pub(crate) fn guard_cloud(enabled: bool) -> Result<(), String> {
     if enabled {
         Ok(())
     } else {
@@ -61,7 +68,7 @@ fn model_ok(model: &str) -> Result<(), String> {
         Ok(())
     }
 }
-fn speech_endpoint(provider: &str, task: &str) -> Result<&'static str, String> {
+pub(crate) fn speech_endpoint(provider: &str, task: &str) -> Result<&'static str, String> {
     provider_ok(provider)?;
     match (provider, task) {
         ("openrouter", "stt") => Ok("https://openrouter.ai/api/v1/audio/transcriptions"),
@@ -238,16 +245,21 @@ fn client() -> Result<reqwest::blocking::Client, String> {
 /// The deadline of a provider request whose body has `bytes` bytes. It
 /// covers sending the body too, so it grows with it as a sync upload's does:
 /// three minutes of recording still reach the provider over a slow link.
-fn request_timeout(bytes: usize) -> Duration {
+pub(crate) fn request_timeout(bytes: usize) -> Duration {
     REQUEST_TIMEOUT
         + Duration::from_secs((bytes as u64).div_ceil(super::sync::UPLOAD_BYTES_PER_SECOND))
 }
-fn extract_error_detail(body: &[u8]) -> Option<String> {
+pub(crate) fn extract_error_detail(body: &[u8]) -> Option<String> {
     let parsed: Value = serde_json::from_slice(body).ok()?;
     let raw = parsed
         .pointer("/error/message")
         .and_then(Value::as_str)
-        .or_else(|| parsed.get("message").and_then(Value::as_str))?;
+        .or_else(|| {
+            // Deepgram has "err_msg", servers of the user's own have the rest.
+            ["message", "err_msg", "detail", "error"]
+                .iter()
+                .find_map(|name| parsed.get(name)?.as_str())
+        })?;
     let cleaned: String = raw
         .chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
@@ -260,16 +272,20 @@ fn extract_error_detail(body: &[u8]) -> Option<String> {
     }
     Some(cleaned.chars().take(180).collect())
 }
+/// What a status other than a yes means.
+pub(crate) fn reason_of(code: u16) -> &'static str {
+    match code {
+        401 | 403 => "The provider rejected this API key or model permission.",
+        402 => "The provider account needs credits.",
+        429 => "The provider is rate-limiting requests. Try again later.",
+        400 | 404 => "The model or voice is unavailable, or does not support these options. Refresh the catalog and check the selection.",
+        _ => "The provider request failed. Check the connection and try again.",
+    }
+}
 fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>, String> {
     let code = response.status().as_u16();
     if !(200..300).contains(&code) {
-        let base = match code {
-            401 | 403 => "The provider rejected this API key or model permission.",
-            402 => "The provider account needs credits.",
-            429 => "The provider is rate-limiting requests. Try again later.",
-            400 | 404 => "The model or voice is unavailable, or does not support these options. Refresh the catalog and check the selection.",
-            _ => "The provider request failed. Check the connection and try again.",
-        };
+        let base = reason_of(code);
         let mut error_body = vec![];
         let _ = response.take(16 * 1024).read_to_end(&mut error_body);
         return Err(match extract_error_detail(&error_body) {
@@ -288,11 +304,11 @@ fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>, Stri
     Ok(bytes)
 }
 fn entry(provider: &str) -> Result<keyring::Entry, String> {
-    provider_ok(provider)?;
+    takes_key(provider)?;
     keyring::Entry::new("com.sonolect.local.providers", provider)
         .map_err(|_| "OS credential storage is unavailable.".into())
 }
-fn read_key(provider: &str) -> Result<String, String> {
+pub(crate) fn read_key(provider: &str) -> Result<String, String> {
     entry(provider)?
         .get_password()
         .map_err(|_| "Save this provider's API key in Models & voices first.".into())
@@ -300,7 +316,7 @@ fn read_key(provider: &str) -> Result<String, String> {
 
 #[tauri::command]
 pub fn save_provider_key(provider: String, key: String) -> Result<(), String> {
-    provider_ok(&provider)?;
+    takes_key(&provider)?;
     let key = validate_key(&key)?;
     let item = entry(&provider)?;
     #[cfg(target_os = "windows")]
@@ -311,7 +327,7 @@ pub fn save_provider_key(provider: String, key: String) -> Result<(), String> {
 }
 #[tauri::command]
 pub fn provider_key_status(provider: String) -> Result<bool, String> {
-    provider_ok(&provider)?;
+    takes_key(&provider)?;
     match entry(&provider)?.get_password() {
         Ok(_) => Ok(true),
         Err(keyring::Error::NoEntry) => Ok(false),
@@ -320,7 +336,7 @@ pub fn provider_key_status(provider: String) -> Result<bool, String> {
 }
 #[tauri::command]
 pub fn delete_provider_key(provider: String) -> Result<(), String> {
-    provider_ok(&provider)?;
+    takes_key(&provider)?;
     match entry(&provider)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err("Could not delete the saved key.".into()),
@@ -396,7 +412,7 @@ pub fn discover_models(provider: &str) -> Result<Vec<ProviderModel>, String> {
     }
     Ok(models.into_values().collect())
 }
-fn transcription_body(model: &str, audio: &[u8], language: Option<&str>) -> Value {
+pub(crate) fn transcription_body(model: &str, audio: &[u8], language: Option<&str>) -> Value {
     let mut body =
         json!({"model":model,"input_audio":{"data":STANDARD.encode(audio),"format":"wav"}});
     if let Some(language) = language.filter(|l| !l.is_empty() && *l != "auto") {
@@ -449,68 +465,18 @@ pub async fn provider_transcribe(
 ) -> Result<super::WhisperResult, String> {
     let provider = super::ipc_audio::header(&request, "x-sonolect-provider").unwrap_or_default();
     let model = super::ipc_audio::header(&request, "x-sonolect-model").unwrap_or_default();
-    let endpoint = speech_endpoint(&provider, "stt")?;
-    model_ok(&model)?;
-    guard_cloud(CLOUD_ENABLED.load(Ordering::SeqCst))?;
     let payload = super::ipc_audio::whisper_payload(&request)?;
     tauri::async_runtime::spawn_blocking(move || {
         super::local_history::process_with(&app, payload, None, |payload| {
-            transcribe_wav(
-                &provider,
-                endpoint,
-                &model,
-                &payload.audio_bytes,
-                payload.language,
-            )
+            let language = payload
+                .language
+                .filter(|language| !language.is_empty() && language != "auto");
+            super::speech_services::Service::choose(&provider, &model, language, vec![])?
+                .transcribe_wav(&payload.audio_bytes)
         })
     })
     .await
     .map_err(|_| "Online transcription was interrupted.".to_string())?
-}
-/// Sends one WAV to the provider. The provider returns text without timings.
-fn transcribe_wav(
-    provider: &str,
-    endpoint: &str,
-    model: &str,
-    wav: &[u8],
-    language: Option<String>,
-) -> Result<super::WhisperResult, String> {
-    let body = transcription_body(model, wav, language.as_deref());
-    let bytes = response_bytes(post_json(provider, endpoint, &body)?)?;
-    let response: Value =
-        serde_json::from_slice(&bytes).map_err(|_| "Invalid transcription response.")?;
-    let text = response
-        .get("text")
-        .and_then(Value::as_str)
-        .ok_or("The provider returned no transcript field.")?
-        .to_owned();
-    Ok(super::WhisperResult {
-        text,
-        segments: vec![],
-        language,
-        capture_id: None,
-    })
-}
-/// Checks an online speech model before a live recording starts, and returns
-/// what transcribes each piece of it. Every piece is checked against Local
-/// only again when it is sent.
-pub fn chunk_transcriber(
-    provider: String,
-    model: String,
-    language: Option<String>,
-) -> Result<impl FnMut(&[i16]) -> Result<super::WhisperResult, String> + Send, String> {
-    let endpoint = speech_endpoint(&provider, "stt")?;
-    model_ok(&model)?;
-    guard_cloud(CLOUD_ENABLED.load(Ordering::SeqCst))?;
-    Ok(move |samples: &[i16]| {
-        transcribe_wav(
-            &provider,
-            endpoint,
-            &model,
-            &super::streaming::wav_bytes(samples),
-            language.clone(),
-        )
-    })
 }
 fn is_wav_bytes(bytes: &[u8]) -> bool {
     bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE"

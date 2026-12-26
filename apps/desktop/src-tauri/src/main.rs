@@ -33,6 +33,7 @@ mod resample;
 mod selection;
 mod speakers;
 mod speech;
+mod speech_services;
 mod startup;
 mod streaming;
 mod sync;
@@ -426,6 +427,9 @@ fn main() {
             online::provider_transcribe,
             online::provider_speak,
             online::provider_rewrite,
+            speech_services::set_speech_service_options,
+            speech_services::test_speech_service,
+            speech_services::speech_server_status,
             text_engine::text_engine_status,
             text_engine::text_engine_run,
             text_engine::text_engine_cancel,

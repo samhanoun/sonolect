@@ -52,6 +52,7 @@ import {
 import { watchCapture, type RunningWatchdog } from "../captureWatchdog";
 import {
   clearNotice,
+  isKeyRefusal,
   noticeFromWatchdog,
   showNotice,
 } from "../dictationNotices";
@@ -123,6 +124,7 @@ import {
   useProviderStore,
   transcribeUsingProvider,
   setProviderMode,
+  usesSpeechService,
 } from "../providerSettings";
 import {
   loadCaptureSource,
@@ -1312,9 +1314,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       });
       try {
         const stt = { ...useProviderStore.getState().preferences.stt };
-        const online =
-          stt.provider !== "local" && get().privacyLevel === "cloud";
-        if (online) await setProviderMode(true);
+        const cloud = get().privacyLevel === "cloud";
+        const online = usesSpeechService(cloud);
+        if (online) await setProviderMode(cloud);
         const format = loadCaptureFormat();
         const live = await recordSystemAudio(
           {
@@ -1377,9 +1379,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       modelPath: get().whisperConfig.modelPath,
     };
     const onlineChoice = { ...useProviderStore.getState().preferences.stt };
-    const online =
-      onlineChoice.provider !== "local" &&
-      captureSettings.processingMode === "cloud";
+    const online = usesSpeechService(
+      captureSettings.processingMode === "cloud",
+    );
     const native = isTauriRuntime() && !recordsOnServer();
     // The other way opens the microphone by itself.
     const early = native ? earlyEar : undefined;
@@ -1464,7 +1466,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       if (ear) {
         // The app's own recorder: no length limit short of four hours, the
         // audio goes to disk as it is spoken, and text arrives at each pause.
-        if (online) await setProviderMode(true);
+        if (online) await setProviderMode(get().privacyLevel === "cloud");
         if (isDictation(source)) watchDictation();
         const live = await recordLive(
           stream,
@@ -1672,7 +1674,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               ...(result.captureId ? { captureId: result.captureId } : {}),
               ...(result.notKept ? { notKept: true } : {}),
               message: getT()(
-                online ? "voice.onlineModel" : "voice.localWhisper",
+                online && !result.tookOver
+                  ? "voice.onlineModel"
+                  : "voice.localWhisper",
               ),
             },
             savedCaptureMetadata(durationMs, format),
@@ -1681,6 +1685,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           if (result.problem) {
             showNotice("partMissing");
             get().addToast("notice.partMissing");
+          } else if (result.tookOver) {
+            showNotice("tookOver");
+            get().addToast("notice.tookOver");
           }
           startQueuedCapture();
         })
@@ -1694,6 +1701,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           const message =
             error instanceof Error ? error.message : String(error);
           get().queueCapture(undefined);
+          if (isKeyRefusal(message)) showNotice("keyRefused");
           set({
             recordingState: "error",
             liveTranscript: "",

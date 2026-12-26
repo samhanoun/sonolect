@@ -30,7 +30,20 @@ export type MockCapture = {
   outcome?: "pasted" | "copied";
   writing?: string;
   words?: number;
+  tookOver?: boolean;
   previous?: { transcript: string };
+};
+
+/** The speech services, and the user's own server among them. */
+export type MockSpeechServices = {
+  /** The providers that have a key already. */
+  keys?: string[];
+  /** The models of the server at any address. Absent: nobody answers. */
+  serverModels?: string[];
+  /** Why the test of a service fails. Absent: it works. */
+  testFails?: string;
+  /** true: the local model has to do the recordings. */
+  tookOver?: boolean;
 };
 
 /** Commands the `hold` option can stop halfway. */
@@ -195,6 +208,7 @@ export async function installMockTauri(
     textAnswer?: string;
     /** What is selected in the app in front. Nothing by default. */
     selection?: string;
+    speechServices?: MockSpeechServices;
   } = {},
 ) {
   await page.addInitScript(
@@ -222,8 +236,10 @@ export async function installMockTauri(
       textModels,
       textAnswer,
       selection,
+      speechServices,
     }) => {
       window.localStorage.clear();
+      const keys = new Set(speechServices.keys);
       const library = structuredClone(captures);
       const notes: {
         id: string;
@@ -474,12 +490,14 @@ export async function installMockTauri(
                   error: null,
                   language: "en",
                   segments: finished.segments,
+                  ...(speechServices.tookOver ? { tookOver: true } : {}),
                 });
                 return {
                   text,
                   segments: finished.segments,
                   language: "en",
                   captureId: finished.id,
+                  ...(speechServices.tookOver ? { tookOver: true } : {}),
                 };
               }
               case "capture_cancel":
@@ -759,7 +777,28 @@ export async function installMockTauri(
                 };
               }
               case "provider_key_status":
-                return false;
+                return keys.has(args.provider as string);
+              case "save_provider_key":
+                keys.add(args.provider as string);
+                return null;
+              case "delete_provider_key":
+                keys.delete(args.provider as string);
+                return null;
+              case "speech_server_status": {
+                const address = args.address as string;
+                const { hostname } = new URL(address);
+                const here = ["127.0.0.1", "localhost"].includes(hostname);
+                return {
+                  running: speechServices.serverModels !== undefined,
+                  address,
+                  here,
+                  unencrypted: !here && address.startsWith("http:"),
+                  models: speechServices.serverModels ?? [],
+                };
+              }
+              case "test_speech_service":
+                if (speechServices.testFails) throw speechServices.testFails;
+                return 840;
               case "warm_local_model":
               case "set_expected_words":
                 return null;
@@ -1017,6 +1056,7 @@ export async function installMockTauri(
       textModels: options.textModels ?? [],
       textAnswer: options.textAnswer ?? "",
       selection: options.selection ?? "",
+      speechServices: options.speechServices ?? {},
     },
   );
 }

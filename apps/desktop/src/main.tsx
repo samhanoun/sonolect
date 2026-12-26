@@ -24,6 +24,7 @@ import { ShortcutSheet } from "./components/StudioShortcuts";
 import { bindDictationShortcuts } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
+import { goesToService } from "./speechServices";
 import { vocabularyOf } from "./dictationText";
 import { useDictationSettings } from "./dictationSettings";
 import { sendDictationOptions } from "./liveCaptureNative";
@@ -76,12 +77,11 @@ function App() {
   // The speech model is loaded before the first dictation needs it, and again
   // when another one is chosen.
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const localProvider = useProviderStore(
-    (state) => state.preferences.stt.provider === "local",
-  );
+  const providerPreferences = useProviderStore((state) => state.preferences);
   // In Local only mode, a recording never uses the online model chosen.
   const transcribesLocally = useDesktopStore(
-    (state) => localProvider || state.privacyLevel !== "cloud",
+    (state) =>
+      !goesToService(providerPreferences, state.privacyLevel === "cloud"),
   );
   useEffect(() => {
     if (!isTauriRuntime() || !transcribesLocally) return;
@@ -124,6 +124,14 @@ function App() {
       words: vocabularyOf(dictionaryEntries),
     }).catch(() => undefined);
   }, [dictionaryEntries]);
+  const { speechServer = "" } = providerPreferences;
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void nativeProviderCall("set_speech_service_options", {
+      address: speechServer,
+      words: vocabularyOf(dictionaryEntries),
+    }).catch(() => undefined);
+  }, [dictionaryEntries, speechServer]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

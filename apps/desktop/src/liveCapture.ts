@@ -75,11 +75,13 @@ export type LiveCaptureNativeResult = {
   problem?: string;
   /** The user wants no record of it, and there is none. */
   notKept?: boolean;
+  /** The speech service did not answer, and the local model did the rest. */
+  tookOver?: boolean;
 };
 
 /** What a finished recording gives. */
 export type LiveCaptureResult = DesktopWhisperResult &
-  Pick<LiveCaptureNativeResult, "problem" | "notKept">;
+  Pick<LiveCaptureNativeResult, "problem" | "notKept" | "tookOver">;
 
 /** The native side of a live recording. Replaced by a fake in tests. */
 export type LiveCaptureTransport = {
@@ -281,6 +283,7 @@ export class LiveCaptureSession {
         ...(result.captureId ? { captureId: result.captureId } : {}),
         ...(result.problem ? { problem: result.problem } : {}),
         ...(result.notKept ? { notKept: true } : {}),
+        ...(result.tookOver ? { tookOver: true } : {}),
       };
     } finally {
       this.ended = true;

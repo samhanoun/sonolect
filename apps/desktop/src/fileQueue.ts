@@ -11,6 +11,7 @@ import { useNotesChanged } from "./notesChanged";
 import {
   nativeProviderCall,
   setProviderMode,
+  usesSpeechService,
   useProviderStore,
 } from "./providerSettings";
 import {
@@ -89,8 +90,9 @@ async function wishes(): Promise<FileWishes> {
   const { sttLanguage, whisperConfig, privacyLevel } =
     useDesktopStore.getState();
   const { provider, model } = useProviderStore.getState().preferences.stt;
-  const online = provider !== "local" && privacyLevel === "cloud";
-  if (online) await setProviderMode(true);
+  const cloud = privacyLevel === "cloud";
+  const online = usesSpeechService(cloud);
+  if (online) await setProviderMode(cloud);
   return {
     language: sttLanguage,
     modelPath: whisperConfig.modelPath,

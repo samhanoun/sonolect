@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import type { WatchdogReport } from "./captureWatchdog";
 import { getT, type LocaleKeys, type Translator } from "./i18n";
+import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
 
 const TEXTS = {
@@ -23,6 +24,8 @@ const TEXTS = {
   stoppedSilence: "notice.stoppedSilence",
   stoppedLength: "notice.stoppedLength",
   partMissing: "notice.partMissing",
+  tookOver: "notice.tookOver",
+  keyRefused: "notice.keyRefused",
 } satisfies Record<string, LocaleKeys>;
 
 export type NoticeCode = keyof typeof TEXTS;
@@ -34,6 +37,7 @@ const ACTIONS = {
   chooseMicrophone: "notice.action.chooseMicrophone",
   goOn: "notice.action.goOn",
   openLibrary: "notice.action.openLibrary",
+  checkKey: "notice.action.checkKey",
 } satisfies Record<string, LocaleKeys>;
 
 export type NoticeAction = keyof typeof ACTIONS;
@@ -48,6 +52,7 @@ const ACTION_OF: Partial<Record<NoticeCode, NoticeAction>> = {
   silent: "chooseMicrophone",
   endsSoon: "goOn",
   partMissing: "openLibrary",
+  keyRefused: "checkKey",
 };
 
 /**
@@ -70,6 +75,8 @@ const TONES: Record<NoticeCode, "during" | "after" | "problem"> = {
   stoppedSilence: "after",
   stoppedLength: "after",
   partMissing: "after",
+  tookOver: "after",
+  keyRefused: "problem",
 };
 
 export type DictationNotice = {
@@ -143,6 +150,14 @@ export function noticeFromWatchdog(report: WatchdogReport): boolean {
   return ENDS.has(report);
 }
 
+/** Whether a recording failed because the speech service refused the key. */
+export const isKeyRefusal = (message: string): boolean =>
+  message.startsWith(
+    localizeNativeMessage(
+      "The provider rejected this API key or model permission.",
+    ),
+  );
+
 export type NoticeSteps = {
   /** Shows a page of the window, and the window with it. */
   open: (page: "models" | "settings" | "library") => void;
@@ -159,6 +174,7 @@ export async function doNoticeAction(
   switch (action) {
     case "getModel":
     case "chooseOnlineModel":
+    case "checkKey":
       steps.open("models");
       break;
     case "chooseMicrophone":

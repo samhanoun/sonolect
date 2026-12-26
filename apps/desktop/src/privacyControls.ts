@@ -9,6 +9,7 @@
  */
 
 import { getT } from "./i18n";
+import { KEY_OWNERS } from "./speechServices";
 
 /** 0 keeps recordings until the user deletes them. */
 export const RETENTION_DAY_CHOICES = [0, 1, 7, 30, 90] as const;
@@ -16,7 +17,6 @@ export type RetentionDays = (typeof RETENTION_DAY_CHOICES)[number];
 
 export const CAPTURE_RETENTION_KEY = "sonolect.captureRetentionDays";
 const STORAGE_PREFIX = "sonolect.";
-const PROVIDERS = ["openrouter", "opencode"] as const;
 
 type StorageLike = Pick<
   Storage,
@@ -139,7 +139,7 @@ export async function deleteAllLocalData(
       }),
     );
   }
-  for (const provider of PROVIDERS) {
+  for (const provider of KEY_OWNERS) {
     try {
       await call("delete_provider_key", { provider });
     } catch (error) {

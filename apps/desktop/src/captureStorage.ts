@@ -59,6 +59,8 @@ export type SavedCapture = {
   writing?: string;
   /** How many words `finalText` has. */
   words?: number;
+  /** The speech service did not answer, and the local model wrote it down. */
+  tookOver?: boolean;
   /** The text before the recording was last transcribed again. */
   previous?: {
     transcript: string;
