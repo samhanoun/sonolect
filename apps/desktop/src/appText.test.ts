@@ -79,7 +79,9 @@ describe("following a correction", () => {
           read: async () => {
             const look = looks[Math.min(read, looks.length - 1)];
             read += 1;
-            return typeof look === "string" ? { text: look, window: 7 } : look;
+            return typeof look === "string"
+              ? { text: look, window: 7, field: "a" }
+              : look;
           },
           wait: async () => {
             waits += 1;
@@ -141,12 +143,14 @@ describe("following a correction", () => {
     }
   });
 
-  it("does not take another window for the same field", async () => {
-    const { told } = await follow("I use sono lect daily.", [
-      before,
-      { text: after, window: 8 },
-    ]);
-    assert.deepEqual(told, []);
+  it("does not take another window or field for the same one", async () => {
+    for (const other of [
+      { text: after, window: 8, field: "a" },
+      { text: after, window: 7, field: "b" },
+    ]) {
+      const { told } = await follow("I use sono lect daily.", [before, other]);
+      assert.deepEqual(told, []);
+    }
   });
 
   it("learns from the dictation only, not from the text around it", async () => {
@@ -155,5 +159,16 @@ describe("following a correction", () => {
       "I use Sonolect. It works.",
     ]);
     assert.deepEqual(told, []);
+    // The same words stand before it, and only those were corrected.
+    const twice = await follow("I use sono lect daily.", [
+      "I use sono lect. I use sono lect daily.",
+      "I use Sonolect. I use sono lect daily.",
+    ]);
+    assert.deepEqual(twice.told, []);
+    const second = await follow("I use sono lect daily.", [
+      "I use sono lect. I use sono lect daily.",
+      "I use sono lect. I use Sonolect daily.",
+    ]);
+    assert.deepEqual(second.told, [["Sonolect"]]);
   });
 });

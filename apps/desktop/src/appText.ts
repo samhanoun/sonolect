@@ -11,13 +11,17 @@ import { wordsToLearn, type LearnedWord } from "./learnWords";
 
 /** `window` names the window it was read in, only to tell it from another. */
 export type AppText = CursorText & { password: boolean; window: number };
-export type FieldText = { text: string; window: number };
+/** `field` names the field itself: one window can have many. */
+export type FieldText = { text: string; window: number; field: string };
 
-async function ask<T>(command: string): Promise<T | undefined> {
+async function ask<T>(
+  command: string,
+  args?: Record<string, unknown>,
+): Promise<T | undefined> {
   if (!isTauriRuntime()) return undefined;
   try {
     const { invoke } = await import("@tauri-apps/api/core");
-    return (await invoke<T | null>(command)) ?? undefined;
+    return (await invoke<T | null>(command, args)) ?? undefined;
   } catch {
     // Most apps answer, none has to.
     return undefined;
@@ -26,7 +30,7 @@ async function ask<T>(command: string): Promise<T | undefined> {
 
 /** What stands around the cursor now, in the app in front. */
 export const readCursorText = () => ask<AppText>("cursor_text");
-const readField = () => ask<FieldText>("field_text");
+const readField = (field?: string) => ask<FieldText>("field_text", { field });
 
 /** Where a dictation goes, asked when it starts and again when it stops. */
 export type DictationPlace = {
@@ -62,7 +66,8 @@ const SHOWN_AFTER_MS = 600;
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export type Watch = {
-  read?: () => Promise<FieldText | undefined>;
+  /** With a field, only while the user is still in that one. */
+  read?: (field?: string) => Promise<FieldText | undefined>;
   wait?: (ms: number) => Promise<void>;
 };
 
@@ -70,7 +75,7 @@ export type Watch = {
  * Follows the field a dictation was pasted into for half a minute, and tells
  * which of its words the user spelled another way. `onChange` gets all of them
  * each time, so that a word learned half typed goes again. Returns what ends
- * it: the next dictation, say.
+ * it: the next dictation, say. Ended `unheard`, it tells nothing more.
  */
 export function followCorrections(
   pasted: string,
@@ -80,7 +85,7 @@ export function followCorrections(
     read = readField,
     wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   }: Watch = {},
-): () => void {
+): (unheard?: boolean) => void {
   let over = false;
   let before: FieldText | undefined;
   let latest = "";
@@ -102,10 +107,11 @@ export function followCorrections(
     let same = 0;
     for (let look = 0; look < LOOKS && !over; look += 1) {
       await wait(LOOK_EVERY_MS);
-      const now = over ? undefined : await read();
+      const now = over ? undefined : await read(before.field);
       if (over) return;
-      // Another window is in front: the user may come back.
-      if (!now || now.window !== before.window) continue;
+      // They are in another window or field: they may come back.
+      if (!now || now.window !== before.window || now.field !== before.field)
+        continue;
       if (now.text === latest) {
         same += 1;
         if (same === SETTLED_LOOKS) report();
@@ -118,9 +124,9 @@ export function followCorrections(
     }
     report();
   })();
-  return () => {
+  return (unheard = false) => {
     if (over) return;
     over = true;
-    report();
+    if (!unheard) report();
   };
 }

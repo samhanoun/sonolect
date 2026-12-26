@@ -22,7 +22,8 @@ function wordsOf(text: string): Word[] {
 const LONGEST_CHANGE = 300;
 const LONGEST_NAME = 3;
 
-type Change = { from: Word[]; to: Word[] };
+/** `at` is the place of the first word of `from` in the text before. */
+type Change = { at: number; from: Word[]; to: Word[] };
 
 /** The stretches in which two texts differ, word by word. */
 function changesBetween(before: Word[], after: Word[]): Change[] | undefined {
@@ -56,15 +57,15 @@ function changesBetween(before: Word[], after: Word[]): Change[] | undefined {
           ? common[i + 1]![j + 1]! + 1
           : Math.max(common[i + 1]![j]!, common[i]![j + 1]!);
   const changes: Change[] = [];
-  let change: Change = { from: [], to: [] };
+  let change: Change = { at: start, from: [], to: [] };
   let i = 0;
   let j = 0;
   while (i < from.length || j < to.length) {
     if (from[i] && to[j] && from[i]!.text === to[j]!.text) {
       changes.push(change);
-      change = { from: [], to: [] };
       i += 1;
       j += 1;
+      change = { at: start + i, from: [], to: [] };
     } else if (
       j >= to.length ||
       (i < from.length && common[i + 1]![j]! >= common[i]![j + 1]!)
@@ -126,6 +127,16 @@ function learned({ from, to }: Change): LearnedWord | undefined {
     : { spoken: heard, replacement: written };
 }
 
+/** Where the words of one part stand in a row in the whole text. */
+function placesOf(part: Word[], whole: Word[]): number[] {
+  if (part.length === 0) return [];
+  return whole.flatMap((_, at) =>
+    part.every(({ text }, index) => whole[at + index]?.text === text)
+      ? [at]
+      : [],
+  );
+}
+
 /**
  * The names and terms a correction teaches: near spellings only, never a
  * sentence put another way. Nothing when the text was largely rewritten.
@@ -145,9 +156,15 @@ export function wordsToLearn(
   if (from.length > 6 && changed > from.length / 2) return [];
   const has = new Set(known.map(({ spoken }) => spoken.toLowerCase()));
   const found = new Map<string, LearnedWord>();
-  const part = within && wordsOf(within).map(({ text }) => text);
+  const part = within === undefined ? undefined : wordsOf(within);
+  const places = part && placesOf(part, from);
   for (const change of changes) {
-    if (part && !change.from.every(({ text }) => part.includes(text))) continue;
+    const end = change.at + change.from.length;
+    if (
+      part &&
+      !places?.some((at) => at <= change.at && end <= at + part.length)
+    )
+      continue;
     const word = learned(change);
     const said = word?.spoken.toLowerCase();
     if (word && said && !has.has(said)) found.set(said, word);

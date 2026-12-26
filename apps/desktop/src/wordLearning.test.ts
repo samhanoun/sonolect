@@ -20,6 +20,8 @@ describe("words learned from corrections", () => {
   let end = () => {};
   /** What the field holds at each look. */
   let looks: string[] = [];
+  /** Holds up the next look. */
+  let waiting: Promise<void> | undefined;
 
   beforeEach(() => {
     useDictationSettings.setState({ learnWords: true });
@@ -32,8 +34,11 @@ describe("words learned from corrections", () => {
       read: async () => ({
         text: (looks.length > 1 ? looks.shift() : looks[0]) ?? "",
         window: 7,
+        field: "a",
       }),
-      wait: async () => {},
+      wait: async () => {
+        await waiting;
+      },
     });
   });
   afterEach(() => {
@@ -66,6 +71,22 @@ describe("words learned from corrections", () => {
     useDesktopStore.setState({ recordingState: "requesting-permission" });
     assert.deepEqual(learned(), []);
     assert.deepEqual(words(), ["Ada", "Sonolect"], "but stay learned");
+  });
+
+  it("are not learned once it is switched off", async () => {
+    looks = ["I use sono lect.", "I use Sonolect."];
+    let go = () => {};
+    paste("I use sono lect.");
+    // The field was read once, and the correction is there.
+    await Promise.resolve();
+    waiting = new Promise((resolve) => (go = resolve));
+    await pause();
+    useDictationSettings.setState({ learnWords: false });
+    go();
+    waiting = undefined;
+    await pause();
+    assert.deepEqual(words(), ["Ada"]);
+    assert.deepEqual(learned(), []);
   });
 
   it("are left alone when the user does not want it", async () => {
