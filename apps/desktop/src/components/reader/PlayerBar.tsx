@@ -243,15 +243,10 @@ function Status({ book }: { book: Book }) {
 /** Moves only while there is sound. */
 export function Meter({ live }: { live: boolean }) {
   return (
-    <span
-      className={`reader-meter studio-signal ${live ? "live" : ""}`}
-      aria-hidden="true"
-    >
-      <span className="studio-signal-bars">
-        {[0, 1, 2, 3].map((bar) => (
-          <i key={bar} />
-        ))}
-      </span>
+    <span className={`reader-meter ${live ? "live" : ""}`} aria-hidden="true">
+      {[0, 1, 2, 3].map((bar) => (
+        <i key={bar} />
+      ))}
     </span>
   );
 }

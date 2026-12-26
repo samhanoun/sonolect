@@ -790,25 +790,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.reader-meter.studio-signal {
-  display: block;
+.reader-meter {
+  display: flex;
   flex: none;
-  align-self: center;
+  gap: 2px;
   width: 20px;
   height: 20px;
-  padding: 0;
-  border: 0;
-  background: none;
 }
-.reader-meter .studio-signal-bars {
-  min-height: 0;
-  height: 100%;
-  gap: 2px;
+.reader-meter i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--n-signal);
+  transform: scaleY(0.35);
 }
-.reader-meter .studio-signal-bars i {
-  height: 100%;
+.reader-meter.live i {
+  background: var(--n-accent);
+  animation: studio-signal 900ms var(--n-ease) infinite alternate;
 }
-.reader-meter .studio-signal-bars i:nth-child(even) {
+.reader-meter.live i:nth-child(even) {
   animation-delay: 240ms;
 }
 
