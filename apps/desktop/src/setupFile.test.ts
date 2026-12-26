@@ -129,8 +129,20 @@ test("what is on this computer only is kept", () => {
   assert.equal(changes.words?.list.length, 3);
   assert.deepEqual(
     changes.transforms?.transforms?.map(({ id }) => id),
-    ["own", "here"],
+    ["here", "own"],
   );
+  // Only so many are kept: those of this computer are not pushed out.
+  const full = Array.from({ length: 30 }, (_, index) => ({
+    id: `here-${index}`,
+    name: `Mine ${index}`,
+    prompt: "As a haiku.",
+  }));
+  const crowded = read(file(FULL), {
+    ...now,
+    dictation: { ...now.dictation, transforms: full },
+  });
+  assert.deepEqual(crowded.transforms?.transforms, full);
+  assert.equal(crowded.transformsLeft, 1);
 });
 
 test("a damaged field is left out, and the rest is read", () => {
@@ -140,6 +152,8 @@ test("a damaged field is left out, and the rest is read", () => {
         soundVolume: "loud",
         tapToLock: "never",
         rules: null,
+        autoPaste: {},
+        transforms: {},
         spaceAfter: false,
       },
       words: [{ spoken: 7 }, "Ada", null],

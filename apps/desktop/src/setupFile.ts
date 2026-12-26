@@ -22,6 +22,7 @@ import {
   type ShortcutConfig,
 } from "./shortcuts";
 import { getLanguageByCode } from "./sttLanguages";
+import { MOST_OWN_TRANSFORMS } from "./transforms";
 import {
   mergeSnippets,
   mergeWords,
@@ -128,6 +129,8 @@ export type SetupChanges = {
   snippets?: Merged<Snippet>;
   writing?: Partial<DictationSettings>;
   transforms?: Partial<DictationSettings>;
+  /** How many transforms of the file find no room. */
+  transformsLeft?: number;
   shortcuts?: ShortcutConfig;
   switches?: {
     dictation: Partial<DictationSettings>;
@@ -184,8 +187,10 @@ export function changesOf(
       (name) =>
         name in written &&
         // A plain value that was not taken as it is, is damaged.
-        (typeof written[name] === "object"
-          ? written[name] !== null
+        (typeof read[name] === "object"
+          ? typeof written[name] === "object" &&
+            written[name] !== null &&
+            Array.isArray(written[name]) === Array.isArray(read[name])
           : written[name] === read[name]) &&
         !same(read[name], now.dictation[name]),
     );
@@ -196,8 +201,11 @@ export function changesOf(
   const writing = settings("writing");
   if (writing) changes.writing = writing;
   const transforms = settings("transforms");
-  if (transforms)
-    changes.transforms = withThoseThere(transforms, now.dictation);
+  if (transforms) {
+    const { change, left } = withThoseThere(transforms, now.dictation);
+    changes.transforms = change;
+    if (left) changes.transformsLeft = left;
+  }
   const keys = fields(file.shortcuts);
   if (Object.keys(keys).length) {
     const shortcuts = usableShortcuts(keys, now.shortcuts);
@@ -276,20 +284,24 @@ export function changedItems<Item extends { id: string }>(
     .filter(({ item, was }) => item !== was);
 }
 
-/** The transforms of a file beside those that are only on this computer. */
+/**
+ * The transforms of a file with those of this computer, which all stay: only
+ * so many are kept, and the last ones would be gone at the next start.
+ */
 function withThoseThere(
   change: Partial<DictationSettings>,
   now: DictationSettings,
-): Partial<DictationSettings> {
-  const loaded = change.transforms;
-  if (!loaded) return change;
-  const known = new Set(loaded.map(({ id }) => id));
+): { change: Partial<DictationSettings>; left: number } {
+  if (!change.transforms) return { change, left: 0 };
+  const all = new Map(
+    [...now.transforms, ...change.transforms].map((one) => [one.id, one]),
+  );
   return {
-    ...change,
-    transforms: [
-      ...loaded,
-      ...now.transforms.filter(({ id }) => !known.has(id)),
-    ],
+    change: {
+      ...change,
+      transforms: [...all.values()].slice(0, MOST_OWN_TRANSFORMS),
+    },
+    left: Math.max(0, all.size - MOST_OWN_TRANSFORMS),
   };
 }
 

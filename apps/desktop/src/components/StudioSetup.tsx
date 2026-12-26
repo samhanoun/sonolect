@@ -189,6 +189,8 @@ export function StudioSetup() {
     if (part === "words" && changes.words) return counts(changes.words);
     if (part === "snippets" && changes.snippets)
       return counts(changes.snippets);
+    if (part === "transforms" && changes.transformsLeft)
+      return t.count("studio.vocab.file.left", changes.transformsLeft);
     const effect = EFFECTS[part];
     return effect ? t(effect) : "";
   };
