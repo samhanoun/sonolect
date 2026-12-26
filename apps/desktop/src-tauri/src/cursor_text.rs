@@ -41,7 +41,7 @@ pub async fn cursor_text(window: tauri::WebviewWindow) -> Option<CursorText> {
     if window.label() != "main" {
         return None;
     }
-    ask(|| system::around()).await
+    ask(system::around).await
 }
 
 /// All the text of the field the user is in, unless it is long or a password.
@@ -50,7 +50,7 @@ pub async fn field_text(window: tauri::WebviewWindow) -> Option<FieldText> {
     if window.label() != "main" {
         return None;
     }
-    ask(|| system::whole()).await
+    ask(system::whole).await
 }
 
 async fn ask<T: Send + 'static>(
