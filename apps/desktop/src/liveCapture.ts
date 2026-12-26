@@ -35,6 +35,8 @@ export type LiveCaptureSettings = {
   model?: string;
   /** Somebody at the microphone, not a file or the computer's sound. */
   dictation?: boolean;
+  /** Whether what is said goes into another app. It stays with the record. */
+  intoApp?: boolean;
   /** "high" keeps a 48 kHz copy of a live recording; speech when absent. */
   quality?: CaptureQuality;
 };

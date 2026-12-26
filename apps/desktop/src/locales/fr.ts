@@ -1408,7 +1408,7 @@ export const fr: Record<LocaleKeys, string> = {
     "L’outil peut envoyer ce qu’il lit à son propre service en ligne, même si Sonolect ne travaille que sur cet ordinateur.",
   "studio.aiTools.dictations": "Les dictées aussi",
   "studio.aiTools.dictations.effect":
-    "Ce que vous avez dicté dans d’autres applications\u00a0: messages, e-mails, documents.",
+    "Ce que vous avez dicté dans d’autres applications\u00a0: messages, e-mails, documents. Les anciens enregistrements et les notes vocales du téléphone en font partie, car ils n’indiquent pas ce qu’ils sont.",
   "studio.aiTools.configure":
     "Mettez ceci dans la configuration de votre outil d’IA\u00a0:",
   "studio.aiTools.copied": "Configuration copiée.",

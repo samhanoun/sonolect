@@ -1322,7 +1322,7 @@ export const en = {
     "The tool may send what it reads to its own online service, also when Sonolect works on this computer only.",
   "studio.aiTools.dictations": "Dictations too",
   "studio.aiTools.dictations.effect":
-    "What you dictated into other apps: messages, emails, documents.",
+    "What you dictated into other apps: messages, emails, documents. Older recordings and voice notes from the phone belong here too, because they do not say what they are.",
   "studio.aiTools.configure": "Put this in the configuration of your AI tool:",
   "studio.aiTools.copied": "Configuration copied.",
   "studio.aiTools.used": "Last requests",

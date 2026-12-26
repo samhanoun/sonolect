@@ -64,6 +64,14 @@ struct Record {
     language: Option<String>,
     source: Option<String>,
     segments: Vec<Segment>,
+    extra: Extra,
+}
+
+/// The fields a synced note carries beyond those of its format.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Extra {
+    dictated: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -84,15 +92,21 @@ impl Record {
             .unwrap_or_default()
     }
 
-    fn dictated(&self) -> bool {
-        self.source.as_deref() == Some("dictation")
+    /// What it is, if it says so. Records from before the desktop app noted
+    /// it do not, nor do voice notes from the phone: they may be dictations.
+    fn kind(&self) -> Option<&'static str> {
+        match (self.extra.dictated, self.source.as_deref()) {
+            (Some(true), _) => Some("dictation"),
+            (Some(false), _) | (None, Some("file" | "system" | "typed")) => Some("recording"),
+            _ => None,
+        }
     }
 
     fn summary(&self, excerpt: &str) -> Value {
         json!({
             "id": self.id,
             "date": iso_date(self.created_at_ms),
-            "kind": if self.dictated() { "dictation" } else { "recording" },
+            "kind": self.kind(),
             "title": self.title,
             "seconds": self.duration_ms / 1000,
             "language": self.language,
@@ -186,7 +200,8 @@ fn library(folder: &Path, settings: &AiTools) -> Vec<Record> {
         })
         .filter_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
         .filter(|record: &Record| {
-            !record.text().is_empty() && (settings.dictations || !record.dictated())
+            !record.text().is_empty()
+                && (settings.dictations || record.kind() == Some("recording"))
         })
         .collect();
     records.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms).then(b.id.cmp(&a.id)));
@@ -586,6 +601,7 @@ mod tests {
                 json!({
                     "createdAtMs": 1_000, "durationMs": 61_000, "language": "en",
                     "title": "Garden", "transcript": "We plant the apple tree on Monday.",
+                    "extra": { "dictated": false },
                     "segments": [
                         { "startMs": 0, "endMs": 900, "text": " We plant ", "speaker": "Ada" },
                         { "startMs": 2_000, "endMs": 3_000, "text": "the apple tree on Monday." },
@@ -595,13 +611,16 @@ mod tests {
             (
                 "3000-1",
                 json!({
-                    "createdAtMs": 3_000, "source": "dictation",
+                    "createdAtMs": 3_000, "extra": { "dictated": true },
                     "transcript": "uh private apple", "finalText": "Private apple.",
                 }),
             ),
             (
                 "2000-1",
-                json!({ "createdAtMs": 2_000, "transcript": "Été à Lyon,\nun café." }),
+                json!({
+                    "createdAtMs": 2_000, "source": "typed",
+                    "transcript": "Été à Lyon,\nun café.",
+                }),
             ),
             (
                 "4000-1",
@@ -794,6 +813,64 @@ mod tests {
         assert_eq!(whole["structuredContent"]["said"][0]["speaker"], "Ada");
         assert_eq!(whole["structuredContent"]["said"][1]["seconds"], 2);
         assert!(read("2000-1")["structuredContent"].get("said").is_none());
+    }
+
+    /// The records the app itself makes, not ones written for this test.
+    #[test]
+    fn what_may_be_a_dictation_counts_as_one() {
+        let folder = library_with(&allowed());
+        let captures = folder.path().join("captures");
+        let begun = |id: &str, file: Option<&str>, into_app: Option<bool>| {
+            let mut record = crate::streaming::begun(id, 9_000, None, file, into_app);
+            record.transcript = Some("A pear.".into());
+            record.source = Some("microphone".into());
+            let path = captures.join(format!("{id}.json"));
+            fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+        };
+        begun("9000-1", None, Some(true));
+        begun("9000-2", None, Some(false));
+        begun("9000-3", Some("Talk.mp3"), None);
+        // From before this was noted, and from the phone.
+        begun("9000-4", None, None);
+        let found = || {
+            let result = use_tool(
+                folder.path(),
+                "search_recordings",
+                json!({ "query": "pear" }),
+            );
+            result["structuredContent"]["recordings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| (item["id"].to_string(), item["kind"].clone()))
+                .collect::<Vec<_>>()
+        };
+        let named = |id: &str, kind: Value| (format!("\"{id}\""), kind);
+        assert_eq!(
+            found(),
+            [
+                named("9000-3", json!("recording")),
+                named("9000-2", json!("recording")),
+            ]
+        );
+        let settings = AiTools {
+            enabled: true,
+            dictations: true,
+        };
+        fs::write(
+            folder.path().join(SETTINGS_FILE),
+            json!(settings).to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            found(),
+            [
+                named("9000-4", Value::Null),
+                named("9000-3", json!("recording")),
+                named("9000-2", json!("recording")),
+                named("9000-1", json!("dictation")),
+            ]
+        );
     }
 
     #[test]
