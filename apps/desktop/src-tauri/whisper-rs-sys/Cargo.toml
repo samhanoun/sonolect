@@ -1,0 +1,25 @@
+[package]
+name = "whisper-rs-sys"
+# The version that whisper-rs asks for, with another whisper.cpp in it.
+version = "0.15.0+whisper.cpp.1.9.6"
+edition = "2021"
+description = "The speech engine of Sonolect: whisper.cpp with Whisper and Parakeet, for whisper-rs"
+license = "Unlicense AND MIT"
+links = "whisper"
+publish = false
+
+# whisper-rs names all of these, so they have to exist. Only `metal` and
+# `vulkan` do something: the source of the others is not here.
+[features]
+coreml = []
+cuda = []
+hipblas = []
+intel-sycl = []
+metal = []
+openblas = []
+openmp = []
+vulkan = []
+
+[build-dependencies]
+bindgen = "0.72"
+cmake = "0.1"

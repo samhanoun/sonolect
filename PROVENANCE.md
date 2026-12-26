@@ -12,4 +12,6 @@ Verified size: 147951465 bytes.
 SHA-256: `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`.
 The checksum was read from the official Hugging Face model file metadata on 9 September 2026 and verified against the downloaded artifact. The binary is excluded from Git.
 
+The speech engine, whisper.cpp 1.9.6 (MIT), is in `apps/desktop/src-tauri/whisper-rs-sys/whisper.cpp`, taken from its tag. The README beside it gives the commit, the checksum and the two corrections.
+
 The two source snapshots retain their original licensing terms. This local integration does not relicense their code or grant redistribution rights. No repository push or public distribution was performed.

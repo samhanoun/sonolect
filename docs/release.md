@@ -44,6 +44,14 @@ To publish permanent downloadable installers (instead of the 7-day CI artifacts)
 
 The workflow builds unsigned native installers (`.exe`/`.msi` on Windows, `.dmg` on macOS, `.deb` on Linux), verifies outputs, generates `SHA256SUMS.txt`, and creates or updates the GitHub Release. It reads `vars.SONOLECT_SYNC_URL` if configured.
 
+## The speech engine
+
+Whisper and Parakeet run in one library, whisper.cpp 1.9.6. Its source is in the repository, in `apps/desktop/src-tauri/whisper-rs-sys`, and `[patch.crates-io]` in `apps/desktop/src-tauri/Cargo.toml` puts it in the place of the crate that `whisper-rs` comes with, which has an older version without Parakeet. A build downloads nothing of it. The [README](../apps/desktop/src-tauri/whisper-rs-sys/README.md) there says where it is from, how to check that, and how to take a newer version.
+
+- `node update.mjs <archive> --check` in that folder compares it with what its makers published. Run it before a release that changed the folder.
+- Prettier, CodeQL and Semgrep leave the folder `whisper.cpp` in it out: it is code of others. Look at the [security page of whisper.cpp](https://github.com/ggml-org/whisper.cpp/security) before a release, since no scan here does.
+- Before a newer version is merged, measure the wrong words and the time with the test `dictation_lab` in `apps/desktop/src-tauri/src/streaming.rs`, on a graphics card and on the processor.
+
 ## Speech engine speed on Windows
 
 whisper.cpp is compiled by the `cmake` crate, which leaves `/O2` out when CMake uses a Visual Studio generator. The app then works, but transcribes 10 to 15 times too slowly. `.cargo/config.toml` points CMake at `apps/desktop/src-tauri/cmake/msvc.cmake`, which puts the flags back, and `scripts/check-speech-engine.ps1` fails the Windows builds (CI, the release workflow and `scripts/build-local.ps1`) when they are missing.

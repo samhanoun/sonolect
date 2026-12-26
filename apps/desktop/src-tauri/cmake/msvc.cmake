@@ -10,8 +10,8 @@
 # 0.3 s.
 if(MSVC)
   foreach(sonolect_lang C CXX)
-    # whisper-rs-sys always builds Release. In a debug build of the app, the
-    # crate replaces the flags of RelWithDebInfo instead.
+    # whisper-rs-sys always builds Release. Other crates that use CMake follow
+    # the build of the app.
     foreach(sonolect_type RELEASE RELWITHDEBINFO)
       set(sonolect_flags "CMAKE_${sonolect_lang}_FLAGS_${sonolect_type}")
       if(NOT "${${sonolect_flags}}" MATCHES "[/-]O[12x]")
@@ -31,35 +31,4 @@ if(MSVC AND GGML_VULKAN)
   file(TO_CMAKE_PATH "$ENV{TEMP}" sonolect_temp)
   set_property(DIRECTORY PROPERTY EP_PREFIX
                "${sonolect_temp}/sonolect-vk-${sonolect_build}")
-endif()
-
-# Two corrections to the Vulkan backend. They change the copy of whisper.cpp that
-# whisper-rs-sys makes for the build, not the downloaded crate. The build stops
-# when a new version no longer has the text to change: check then whether the
-# correction is still needed.
-function(sonolect_correct file from to)
-  set(path "${CMAKE_SOURCE_DIR}/ggml/src/ggml-vulkan/${file}")
-  file(READ "${path}" text)
-  string(FIND "${text}" "${to}" corrected)
-  if(corrected EQUAL -1)
-    string(FIND "${text}" "${from}" found)
-    if(found EQUAL -1)
-      message(FATAL_ERROR "sonolect: ${file} has changed, see cmake/msvc.cmake")
-    endif()
-    string(REPLACE "${from}" "${to}" text "${text}")
-    file(WRITE "${path}" "${text}")
-  endif()
-endfunction()
-if(MSVC AND GGML_VULKAN)
-  # copy_to_quant.comp includes this file twice, which sets the same rounding
-  # mode twice. The compiler of recent Vulkan SDKs (seen with 1.4.370) refuses
-  # that. Later versions of whisper.cpp no longer have the file.
-  sonolect_correct(vulkan-shaders/rte.glsl "#if RTE16"
-                   "#if RTE16 && !defined(SONOLECT_RTE)\n#define SONOLECT_RTE")
-  # Without any card it supports, the backend takes the first one all the same.
-  # Loading a model there then ends the app.
-  set(sonolect_other_card
-      "devices[i].getProperties().deviceType != vk::PhysicalDeviceType::eCpu")
-  sonolect_correct(ggml-vulkan.cpp "if (${sonolect_other_card}) {"
-                   "if (${sonolect_other_card} && ggml_vk_device_is_supported(devices[i])) {")
 endif()
