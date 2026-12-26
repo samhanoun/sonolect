@@ -240,6 +240,9 @@ export async function installMockTauri(
     }) => {
       window.localStorage.clear();
       const keys = new Set(speechServices.keys);
+      // The one of an own server is saved together with its address.
+      const keyName = ({ provider, address }: Record<string, unknown>) =>
+        [provider, address].filter(Boolean).join(" ");
       const library = structuredClone(captures);
       const notes: {
         id: string;
@@ -777,12 +780,13 @@ export async function installMockTauri(
                 };
               }
               case "provider_key_status":
-                return keys.has(args.provider as string);
+                return keys.has(keyName(args));
               case "save_provider_key":
-                keys.add(args.provider as string);
+                keys.add(keyName(args));
                 return null;
               case "delete_provider_key":
-                keys.delete(args.provider as string);
+                for (const key of [...keys])
+                  if (key.split(" ")[0] === args.provider) keys.delete(key);
                 return null;
               case "speech_server_status": {
                 const address = args.address as string;

@@ -143,6 +143,28 @@ fn server_base(typed: &str) -> Result<Url, String> {
     server_address(typed.strip_suffix("/audio/transcriptions").unwrap_or(typed))
 }
 
+/// How the key of the user's own server is stored: with the server it is for.
+/// Another address may belong to somebody else, who must not get it.
+pub(crate) fn tied_key(address: &str, key: &str) -> Result<String, String> {
+    let server = server_base(address)?.origin().ascii_serialization();
+    Ok(format!("{server} {key}"))
+}
+
+fn key_for(stored: &str, server: &Url) -> Option<String> {
+    let (origin, key) = stored.split_once(' ')?;
+    (origin == server.origin().ascii_serialization()).then(|| key.to_owned())
+}
+
+/// Few people lock the server they run for themselves, so there may be none.
+fn server_key(server: &Url) -> Option<String> {
+    key_for(&online::read_key("server").ok()?, server)
+}
+
+/// Whether a key is stored for the server at this address.
+pub(crate) fn has_key(address: &str) -> bool {
+    server_base(address).is_ok_and(|server| server_key(&server).is_some())
+}
+
 fn endpoint(provider: &str, address: &str) -> Result<Url, String> {
     let fixed = match provider {
         "openai" => "https://api.openai.com/v1/audio/transcriptions",
@@ -228,10 +250,10 @@ impl Service {
         };
         let mut service = Self::new(provider, &address, model)?;
         guard(provider, service.here, online::cloud_enabled())?;
-        service.key = match online::read_key(provider) {
-            // Few people lock the server they run for themselves.
-            Err(_) if provider == "server" => None,
-            key => Some(key?),
+        service.key = if provider == "server" {
+            server_key(&service.endpoint)
+        } else {
+            Some(online::read_key(provider)?)
         };
         service.language = language;
         service.among = among;
@@ -518,9 +540,10 @@ fn failure(code: u16, body: &[u8], key: Option<&str>) -> Failure {
     if matches!(code, 401 | 403) {
         return Failure::Key(reason.into());
     }
-    let said = match online::extract_error_detail(body) {
+    // Looked for in the whole text: shortened, it could end within the key.
+    let said = match online::error_detail(body) {
         Some(detail) if !key.is_some_and(|key| detail.contains(key)) => {
-            format!("{reason} ({detail})")
+            format!("{reason} ({})", online::shortened(&detail))
         }
         _ => reason.into(),
     };
@@ -676,11 +699,8 @@ pub struct ServerStatus {
 #[tauri::command]
 pub async fn speech_server_status(address: String) -> Result<ServerStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        server_status(
-            &address,
-            online::cloud_enabled(),
-            online::read_key("server").ok(),
-        )
+        let key = server_key(&server_base(&address)?);
+        server_status(&address, online::cloud_enabled(), key)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1056,6 +1076,10 @@ mod tests {
                 .said()
                 .contains(KEY));
         }
+        // A long text is shortened, and the end could be a part of the key.
+        let long = format!(r#"{{"error":{{"message":"{} {KEY}"}}}}"#, "x".repeat(170));
+        let said = failure(400, long.as_bytes(), Some(KEY)).said();
+        assert_eq!(said, online::reason_of(400));
         let kind = |code: u16, body: &str| failure(code, body.as_bytes(), None);
         assert!(matches!(kind(403, "{}"), Failure::Key(_)));
         assert!(matches!(kind(402, "{}"), Failure::Key(_)));
@@ -1248,6 +1272,29 @@ mod tests {
         let fake = Fake::start(&[(401, "{}")]);
         service.endpoint = fake.service("server", "any").endpoint;
         assert_eq!(try_out(&mut service).unwrap_err(), online::reason_of(401));
+    }
+
+    #[test]
+    fn the_key_of_a_server_goes_to_no_other() {
+        let stored = tied_key("http://10.0.0.5:8000/v1", KEY).unwrap();
+        let key_at = |address: &str| key_for(&stored, &server_base(address).unwrap());
+        for same in [
+            "http://10.0.0.5:8000",
+            "10.0.0.5:8000/",
+            "http://10.0.0.5:8000/v1/audio/transcriptions",
+        ] {
+            assert_eq!(key_at(same).as_deref(), Some(KEY), "{same}");
+        }
+        for other in [
+            "http://10.0.0.6:8000",
+            "http://10.0.0.5:8001",
+            "https://10.0.0.5:8000",
+            "https://speech.example.com",
+        ] {
+            assert_eq!(key_at(other), None, "{other}");
+        }
+        assert_eq!(tied_key(" ", KEY).unwrap_err(), NO_ADDRESS);
+        assert!(!has_key(""));
     }
 
     #[test]

@@ -242,6 +242,13 @@ type ProviderState = {
   saveKey: (provider: ProviderId, key: string) => Promise<boolean>;
   removeKey: (provider: ProviderId) => Promise<void>;
 };
+/** The key of the user's own server is saved for its address alone. */
+const addressFor = (provider: ProviderId) =>
+  provider === "server"
+    ? {
+        address: useProviderStore.getState().preferences.speechServer ?? "",
+      }
+    : {};
 const forEach = <T>(value: T) =>
   Object.fromEntries(KEY_OWNERS.map((provider) => [provider, value])) as Record<
     ProviderId,
@@ -272,7 +279,7 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
     ),
   setVoice: (voice) => set(kept({ ...get().preferences, voice })),
   // The models of one server are not those of another.
-  setSpeechServer: (speechServer) =>
+  setSpeechServer: (speechServer) => {
     set(
       kept(
         parseProviderPreferences(
@@ -283,17 +290,24 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
           }),
         ),
       ),
-    ),
+    );
+    // The key that is saved belongs to the server before.
+    void get().refreshKeyStatus();
+  },
   refreshKeyStatus: async () => {
     if (!isTauriRuntime()) return;
+    const { speechServer } = get().preferences;
     const found = await Promise.all(
       KEY_OWNERS.map(async (provider) => [
         provider,
         await nativeProviderCall<boolean>("provider_key_status", {
           provider,
+          ...addressFor(provider),
         }).catch(() => false),
       ]),
     );
+    // Another server was chosen meanwhile, and is being asked about.
+    if (get().preferences.speechServer !== speechServer) return;
     set({ keys: Object.fromEntries(found) as Record<ProviderId, boolean> });
   },
   refreshModels: async (provider) => {
@@ -317,7 +331,11 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
   },
   saveKey: async (provider, key) => {
     try {
-      await nativeProviderCall("save_provider_key", { provider, key });
+      await nativeProviderCall("save_provider_key", {
+        provider,
+        key,
+        ...addressFor(provider),
+      });
       set({
         keys: { ...get().keys, [provider]: true },
         message: getT()("provider.keySaved", {

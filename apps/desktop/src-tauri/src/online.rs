@@ -249,7 +249,15 @@ pub(crate) fn request_timeout(bytes: usize) -> Duration {
     REQUEST_TIMEOUT
         + Duration::from_secs((bytes as u64).div_ceil(super::sync::UPLOAD_BYTES_PER_SECOND))
 }
-pub(crate) fn extract_error_detail(body: &[u8]) -> Option<String> {
+fn extract_error_detail(body: &[u8]) -> Option<String> {
+    error_detail(body).as_deref().map(shortened)
+}
+/// As much of an error text as a message has room for.
+pub(crate) fn shortened(detail: &str) -> String {
+    detail.chars().take(180).collect()
+}
+/// All that the provider says about an error, on one line.
+pub(crate) fn error_detail(body: &[u8]) -> Option<String> {
     let parsed: Value = serde_json::from_slice(body).ok()?;
     let raw = parsed
         .pointer("/error/message")
@@ -267,10 +275,7 @@ pub(crate) fn extract_error_detail(body: &[u8]) -> Option<String> {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    if cleaned.is_empty() {
-        return None;
-    }
-    Some(cleaned.chars().take(180).collect())
+    (!cleaned.is_empty()).then_some(cleaned)
 }
 /// What a status other than a yes means.
 pub(crate) fn reason_of(code: u16) -> &'static str {
@@ -315,9 +320,16 @@ pub(crate) fn read_key(provider: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn save_provider_key(provider: String, key: String) -> Result<(), String> {
+pub fn save_provider_key(
+    provider: String,
+    key: String,
+    address: Option<String>,
+) -> Result<(), String> {
     takes_key(&provider)?;
-    let key = validate_key(&key)?;
+    let mut key = validate_key(&key)?;
+    if provider == "server" {
+        key = super::speech_services::tied_key(&address.unwrap_or_default(), &key)?;
+    }
     let item = entry(&provider)?;
     #[cfg(target_os = "windows")]
     let saved = super::sync::local_credential::save(&item, &key);
@@ -326,8 +338,13 @@ pub fn save_provider_key(provider: String, key: String) -> Result<(), String> {
     saved.map_err(|_| "Could not save the key to OS credential storage.".into())
 }
 #[tauri::command]
-pub fn provider_key_status(provider: String) -> Result<bool, String> {
+pub fn provider_key_status(provider: String, address: Option<String>) -> Result<bool, String> {
     takes_key(&provider)?;
+    if provider == "server" {
+        return Ok(super::speech_services::has_key(
+            &address.unwrap_or_default(),
+        ));
+    }
     match entry(&provider)?.get_password() {
         Ok(_) => Ok(true),
         Err(keyring::Error::NoEntry) => Ok(false),

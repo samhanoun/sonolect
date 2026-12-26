@@ -876,7 +876,7 @@ export const en = {
   "studio.speechModel.blocked":
     "Local only is on, so nothing is sent and this service is not used. Your local model does the work.",
   "studio.speechModel.unencrypted":
-    "The connection to this server is not encrypted: others in your network could listen to your recordings.",
+    "The connection to this server is not encrypted: others in your network could listen to your recordings, and read its key if it has one.",
   "studio.speechModel.takesOver":
     "If it does not answer, your local model takes over and Sonolect tells you.",
   "studio.speechModel.nobodyTakesOver":

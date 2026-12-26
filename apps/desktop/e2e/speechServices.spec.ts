@@ -166,6 +166,29 @@ test.describe("Speech services", () => {
     await expect(page.getByText("is not encrypted")).toBeVisible();
   });
 
+  test("the key of a server is for its address alone", async ({ page }) => {
+    await open(page, {
+      services: { serverModels: ["whisper-small"] },
+      preferences: {
+        stt: { provider: "server", model: "whisper-small" },
+        speechServer: "http://127.0.0.1:8000",
+      },
+    });
+    await speechTab(page);
+    const key = page.locator("summary", { hasText: "API key" });
+    await key.click();
+    await page.getByLabel("API key", { exact: true }).fill("server-key-1234");
+    await page.getByRole("button", { name: "Save key" }).click();
+    await expect(key).toContainText("Key saved");
+    const address = page.getByLabel("Address");
+    await address.fill("http://127.0.0.1:9000");
+    await address.press("Enter");
+    await expect(key).toContainText("No key saved");
+    await address.fill("http://127.0.0.1:8000");
+    await address.press("Enter");
+    await expect(key).toContainText("Key saved");
+  });
+
   test("the keys of all services are on the first tab", async ({ page }) => {
     await open(page, { services: { keys: ["groq"] } });
     await go(page, "Models & voices");

@@ -904,7 +904,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.speechModel.blocked":
     "Le mode local uniquement est activé\u00a0: rien n’est envoyé et ce service n’est pas utilisé. Votre modèle local fait le travail.",
   "studio.speechModel.unencrypted":
-    "La connexion à ce serveur n’est pas chiffrée\u00a0: d’autres personnes de votre réseau pourraient écouter vos enregistrements.",
+    "La connexion à ce serveur n’est pas chiffrée\u00a0: d’autres personnes de votre réseau pourraient écouter vos enregistrements, et lire sa clé s’il en a une.",
   "studio.speechModel.takesOver":
     "S’il ne répond pas, votre modèle local prend le relais et Sonolect vous le dit.",
   "studio.speechModel.nobodyTakesOver":
