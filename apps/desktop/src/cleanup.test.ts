@@ -463,6 +463,14 @@ for (const [name, input, output, fault, level] of faults)
     );
   });
 
+test("a text with a long gap is checked at once", () => {
+  const input = `We meet at 5${" ".repeat(20_000)}no at 6.`;
+  const start = performance.now();
+  assert.equal(cleanupFault(input, input, "medium"), undefined);
+  assert.equal(cleanupFault(input, "We meet at 7.", "medium"), "numbers");
+  assert.ok(performance.now() - start < 1000);
+});
+
 test("a translation is checked for its language, numbers and links", () => {
   const input = "On se voit à 15 heures, écris à ada@example.com.";
   const good = "We meet at 15:00, write to ada@example.com.";
