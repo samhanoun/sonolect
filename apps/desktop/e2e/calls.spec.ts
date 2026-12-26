@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   aConversation,
+  calendarOf,
   callState,
   heardInCall,
   speaking,
   statesOfCalls,
+  workFile,
 } from "./support/calls";
 import { faintThings } from "./support/contrast";
 import {
@@ -771,6 +773,42 @@ test.describe("Calls", () => {
         .toBe(online);
     });
 
+  test("a call whose names were cleared is still summed up", async ({
+    page,
+  }) => {
+    await openCalls(page, {
+      dictation: { textModel: "llama3.2" },
+      textModels: [{ id: "llama3.2" }],
+      textAnswer: "# Summary\nThe second drawing was chosen.",
+    });
+    await begin(page);
+    await heardInCall(
+      page,
+      "others",
+      1_000,
+      "We talked about the harbour plan. We take the second drawing. Ada sends the files on Monday. It was a long talk.",
+    );
+    await stop(page).click();
+    await page.getByRole("button", { name: "Open editor" }).click();
+    await page.getByRole("button", { name: "Segments", exact: true }).click();
+    const name = page.getByLabel(/^Speaker of segment 1/);
+    await expect(name).toHaveValue("Others");
+    await name.fill("");
+    await name.press("Enter");
+    await page.getByRole("button", { name: "Save to library" }).click();
+    await goTo(page, /^Calls/);
+    // The page still says which side it was, and so does the summary.
+    await expect(said(page)).toContainText("Others");
+    await page.getByRole("button", { name: "Sum up" }).click();
+    await expect(
+      page.getByText("The second drawing was chosen."),
+    ).toBeVisible();
+    const asked = await nativeCalls(page, "text_engine_run");
+    expect(JSON.stringify(asked)).toContain(
+      "Others: We talked about the harbour",
+    );
+  });
+
   test("the names of the voices go into the note that is open", async ({
     page,
   }) => {
@@ -817,6 +855,257 @@ test.describe("Calls", () => {
     });
 });
 
+const eventOf = (page: Page) =>
+  page.getByRole("group", { name: "From your calendar" });
+
+test.describe("The calendar", () => {
+  test("a call has the title of its event, in the library too", async ({
+    page,
+  }) => {
+    await openCalls(page, {
+      calendar: { used: workFile, text: calendarOf("Plan of the week") },
+      hold: ["calendar_read"],
+      settings: { privacyLevel: "local" },
+      dictation: { textModel: "llama3.2" },
+      textModels: [{ id: "llama3.2" }],
+      textAnswer: "# Summary\nEverybody knows what to do.",
+    });
+    // The recording is on before the calendar was read.
+    await begin(page);
+    await expect(eventOf(page)).toBeHidden();
+    await releaseNative(page, "calendar_read");
+    await expect(eventOf(page)).toContainText(
+      /From your calendar: Plan of the week, \d.* to \d/,
+    );
+    await heardInCall(
+      page,
+      "others",
+      1_000,
+      "We begin with the harbour. Then we look at the drawings. Everybody gets one task until Friday. It was a long talk.",
+    );
+    await stop(page).click();
+    await expect(
+      page.getByRole("heading", { name: "Plan of the week" }),
+    ).toBeVisible();
+    // The summary is told what it was about, but not who was invited.
+    await page.getByRole("button", { name: "Sum up" }).click();
+    await expect(page.getByText("Everybody knows what to do.")).toBeVisible();
+    const asked = JSON.stringify(await nativeCalls(page, "text_engine_run"));
+    expect(asked).toContain("Plan of the week");
+    expect(asked).not.toContain("Hopper");
+    const kept = await nativeCalls(page, "call_event");
+    expect(kept).toHaveLength(1);
+    expect(kept[0]!.args).toMatchObject({
+      id: CALL_ID,
+      event: {
+        title: "Plan of the week",
+        people: ["Ada Lovelace", "Grace Hopper"],
+      },
+    });
+    await page.getByRole("button", { name: "Open the Library" }).click();
+    const card = page.locator("article").first();
+    await expect(card).toContainText("Plan of the week");
+    await expect(card).not.toContainText("Hopper");
+  });
+
+  test("another event can be taken, or none", async ({ page }) => {
+    await openCalls(page, {
+      calendar: { used: workFile, text: calendarOf("Plan", "Lunch") },
+    });
+    await begin(page);
+    const choice = page.getByLabel("From your calendar", { exact: true });
+    await expect(choice.getByRole("combobox")).toHaveValue("0");
+    await choice.getByRole("combobox").selectOption({ label: "No event" });
+    await stop(page).click();
+    await expect(saved(page)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Plan" })).toBeHidden();
+    // It can still be given one.
+    await choice.getByRole("combobox").selectOption("1");
+    await expect(page.getByRole("heading", { name: "Lunch" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lunch" })).toHaveCount(1);
+  });
+
+  test("an event is taken away and used again", async ({ page }) => {
+    await openCalls(page, {
+      calendar: { used: workFile, text: calendarOf("Plan") },
+    });
+    await begin(page);
+    await eventOf(page).getByRole("button", { name: "Do not use it" }).click();
+    await expect(eventOf(page)).toContainText("In your calendar at this time");
+    await eventOf(page).getByRole("button", { name: "Use it" }).click();
+    await expect(eventOf(page)).toContainText("From your calendar: Plan");
+    expect(
+      (await nativeCalls(page, "call_event")).map(
+        ({ args }) =>
+          (args as { event: { title: string } | null }).event?.title,
+      ),
+    ).toEqual(["Plan", undefined, "Plan"]);
+  });
+
+  test("nothing is shown when no event fits", async ({ page }) => {
+    await openCalls(page, { calendar: { used: workFile } });
+    await begin(page);
+    await heardInCall(page, "others", 1_000, "Good morning.");
+    await expect(said(page)).toContainText("Good morning.");
+    await expect(eventOf(page)).toBeHidden();
+    expect(await nativeCalls(page, "call_event")).toHaveLength(0);
+  });
+
+  test("a calendar that is gone is one quiet line, with a way to it", async ({
+    page,
+  }) => {
+    await openCalls(page, {
+      calendar: {
+        used: { ...workFile, found: false },
+        fails: "The calendar file is no longer there. Choose it again.",
+      },
+    });
+    await begin(page);
+    await expect(eventOf(page)).toContainText("is no longer there");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await stop(page).click();
+    await expect(saved(page)).toBeVisible();
+    await eventOf(page).getByRole("button", { name: "Settings" }).click();
+    const part = page.getByRole("group", { name: "Your calendar" });
+    await expect(part).toBeInViewport();
+    await expect(part).toContainText("This file is no longer there.");
+  });
+
+  test("a calendar made to take forever holds nothing up", async ({ page }) => {
+    await page.clock.install();
+    // Each of them is counted from the year 1000.
+    const endless = Array.from({ length: 2_000 }, (_, index) => [
+      "BEGIN:VEVENT",
+      "DTSTART:10000101T090000Z",
+      "DTEND:10000101T100000Z",
+      "RRULE:FREQ=MONTHLY;COUNT=99999;BYDAY=MO,TU,WE,TH,FR",
+      `SUMMARY:Event ${index}`,
+      "END:VEVENT",
+    ]);
+    await openCalls(page, {
+      calendar: {
+        used: workFile,
+        text: ["BEGIN:VCALENDAR", ...endless.flat(), "END:VCALENDAR"].join(
+          "\r\n",
+        ),
+      },
+      hold: ["calendar_read"],
+    });
+    await begin(page);
+    const reader = page.waitForEvent("worker");
+    await releaseNative(page, "calendar_read");
+    const ended = (await reader).waitForEvent("close");
+    // The page still listens to the user.
+    await stop(page).click({ timeout: 3_000 });
+    await expect(saved(page)).toBeVisible({ timeout: 3_000 });
+    await expect(eventOf(page)).toBeHidden();
+    await page.clock.fastForward(10_000);
+    await expect(eventOf(page)).toContainText(
+      "The calendar could not be read.",
+    );
+    await ended;
+  });
+
+  test("the invited people are suggested for the voices, nothing more", async ({
+    page,
+  }) => {
+    await openCalls(page, {
+      calendar: { used: workFile, text: calendarOf("Plan") },
+      speakerTurns: {
+        [CALL_ID]: [
+          { startMs: 0, endMs: 3_000, speaker: 1 },
+          { startMs: 6_000, endMs: 9_000, speaker: 2 },
+        ],
+      },
+    });
+    await begin(page);
+    await heardInCall(page, "others", 1_000, "Good morning.");
+    await heardInCall(page, "you", 3_500, "Hello.");
+    await heardInCall(page, "others", 6_500, "And from me.");
+    await stop(page).click();
+    const names = page.getByRole("group", { name: "Who is who?" });
+    await expect(names.getByRole("combobox")).toHaveCount(2);
+    // No voice has a name before the user gives it one.
+    await expect(said(page)).toContainText("Speaker 1");
+    await expect(said(page)).not.toContainText("Lovelace");
+    const second = names.getByRole("combobox", { name: /Speaker 2/ });
+    const list = (await second.getAttribute("list"))!;
+    expect(
+      await page
+        .locator(`datalist[id="${list}"] option`)
+        .evaluateAll((options) =>
+          options.map((option) => (option as HTMLOptionElement).value),
+        ),
+    ).toEqual(["Ada Lovelace", "Grace Hopper"]);
+    await second.fill("");
+    await second.press("Enter");
+    await expect(second).toHaveValue("Speaker 2");
+    await second.fill("Grace Hopper");
+    await second.press("Enter");
+    await expect(said(page)).toContainText("Grace Hopper");
+    await expect(said(page)).toContainText("Speaker 1");
+    // The editor suggests them too, after the names that are in use.
+    await page.getByRole("button", { name: "Open editor" }).click();
+    await expect(page.getByLabel("Transcript editor")).toHaveValue(
+      /Good morning/,
+    );
+    await page.getByRole("button", { name: "Segments", exact: true }).click();
+    const first = page.getByRole("combobox", { name: "Speaker of segment 1" });
+    const offered = (await first.getAttribute("list"))!;
+    await expect(
+      page.locator(`datalist[id="${offered}"] option[value="Ada Lovelace"]`),
+    ).toHaveCount(1);
+    await expect(
+      page.locator(`datalist[id="${offered}"] option[value="Grace Hopper"]`),
+    ).toHaveCount(1);
+  });
+
+  test("a calendar is chosen, and removed, in the settings", async ({
+    page,
+  }) => {
+    await openCalls(page, { settings: { privacyLevel: "local" } });
+    await goTo(page, "Settings");
+    const part = page.getByRole("group", { name: "Your calendar" });
+    // Whoever has the address can read the calendar: it is not shown.
+    const address = part.getByLabel("Or the private address");
+    await expect(address).toHaveAttribute("type", "password");
+    await address.fill("webcal://calendar.example.com/private-1234/basic.ics");
+    await part.getByRole("button", { name: "Use this address" }).click();
+    await expect(part.getByRole("status")).toContainText(
+      "Local only is on. Choose a file instead",
+    );
+    await part.getByRole("button", { name: "Choose a calendar file" }).click();
+    await expect(part.getByText("Work.ics")).toBeVisible();
+    await expect(part.getByRole("status")).toBeEmpty();
+    await part.getByRole("button", { name: "Use it no longer" }).click();
+    await expect(part.getByText("Work.ics")).toBeHidden();
+  });
+
+  test("an address is asked, and only its host is shown", async ({ page }) => {
+    await openCalls(page, { settings: ONLINE });
+    await goTo(page, "Settings");
+    const part = page.getByRole("group", { name: "Your calendar" });
+    const address = part.getByLabel("Or the private address");
+    await address.fill("https://calendar.example.com/private-1234/basic.ics");
+    await address.press("Enter");
+    await expect(part.getByText("calendar.example.com")).toBeVisible();
+    await expect(address).toHaveValue("");
+    await expect(page.locator("body")).not.toContainText("private-1234");
+    expect(
+      await page.evaluate(() => JSON.stringify({ ...window.localStorage })),
+    ).not.toContain("private-1234");
+    await expect(part).toContainText("Read online when a call begins.");
+    // With "Local only", it is left alone, and the card says so.
+    await page
+      .getByRole("combobox", { name: "Processing mode" })
+      .first()
+      .selectOption("local");
+    await expect(part).toContainText(
+      "Local only is on, so this address is not read.",
+    );
+  });
+});
+
 for (const theme of ["dark", "light"])
   test(`every state of a call is easy to read in the ${theme} theme`, async ({
     page,
@@ -830,6 +1119,7 @@ for (const theme of ["dark", "light"])
       textModels: [{ id: "llama3.2", online: true }],
       hold: ["call_finish"],
       speakerModel: false,
+      calendar: { used: workFile, text: calendarOf("Plan of the week") },
     });
     for await (const state of statesOfCalls(page)) {
       // Colours change over a moment.
@@ -851,6 +1141,13 @@ for (const [width, textSize] of [
       speakerModel: false,
       dictation: { callAgreementRead: false },
       captures: [savedCall],
+      calendar: {
+        used: workFile,
+        text: calendarOf(
+          "Plan of the week with everybody who would like to have a say in it",
+          "Lunch",
+        ),
+      },
     });
     for await (const state of statesOfCalls(page))
       expect(

@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import type { CalendarEvent } from "../../src/calendar";
+import type { CalendarState } from "../../src/calendarNative";
 import type { Book, ReaderVoice } from "../../src/reader/types";
 
 export type MockCapture = {
@@ -28,6 +30,8 @@ export type MockCapture = {
   kind?: "dictation" | "recording" | "file" | "call";
   /** What the user wrote during a call. */
   ownNotes?: string;
+  /** The event of the calendar that a call belongs to. */
+  event?: CalendarEvent;
   addedAtMs?: number;
   finalText?: string;
   finalIsOlder?: boolean;
@@ -53,6 +57,16 @@ export type MockSpeechServices = {
   tookOver?: boolean;
 };
 
+/** The calendar of the user, and what choosing another one gives. */
+export type MockCalendar = {
+  /** The one that is used already. None by default. */
+  used?: CalendarState;
+  /** Its text, in the .ics format. */
+  text?: string;
+  /** Why it cannot be read, or an address not be used. */
+  fails?: string;
+};
+
 /** Commands the `hold` option can stop halfway. */
 export type HeldCommand =
   | "download_local_model"
@@ -60,6 +74,7 @@ export type HeldCommand =
   | "detect_speakers"
   | "capture_finish"
   | "call_finish"
+  | "calendar_read"
   | "transcribe_audio"
   | "audio_file_transcribe"
   | "reader_save_book"
@@ -223,6 +238,10 @@ const toneOpus = readFileSync(
  * levels, come from the test with `emitNativeEvent` ("capture-partial" and
  * "call-state"); at the end the call has the segments that were sent.
  *
+ * The file dialog for calendars answers with "Work.ics". Any address gives a
+ * calendar, unless it `fails`. As in the app, only its host is told, and one
+ * that is read online is left alone while "Local only" is on.
+ *
  * A search for updates finds `update`, or that this is the newest version.
  *
  * The dictation shortcuts register with the global-shortcut plugin as they
@@ -281,6 +300,8 @@ export async function installMockTauri(
     keepSettings?: boolean;
     /** What a search for updates finds, or why it fails. */
     update?: MockUpdate;
+    /** The calendar that gives calls their titles. None by default. */
+    calendar?: MockCalendar;
   } = {},
 ) {
   await page.addInitScript(
@@ -315,6 +336,7 @@ export async function installMockTauri(
       models,
       keepSettings,
       update,
+      calendar,
       callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
@@ -412,8 +434,12 @@ export async function installMockTauri(
             startedAt: number;
             longestMinutes: number;
             provider: string | undefined;
+            event?: CalendarEvent | undefined;
           }
         | undefined;
+      /** Which calendar is used. */
+      let calendarUsed = calendar.used ?? null;
+      let online = false;
       /** Its last words were not waited for. */
       let callGivenUp = false;
       const INTERRUPTED = "Processing was interrupted. Retry this recording.";
@@ -868,8 +894,52 @@ export async function installMockTauri(
                       ownNotes: call.notes,
                       longestMinutes: call.longestMinutes,
                       provider: call.provider ?? null,
+                      event: call.event ?? null,
                     }
                   : null;
+              case "call_event": {
+                const event = (args.event ?? undefined) as
+                  CalendarEvent | undefined;
+                if (call) {
+                  call.event = event;
+                  return null;
+                }
+                const saved = library.find(({ id }) => id === args.id);
+                if (!saved) return null;
+                // A title that the user gave stays.
+                if (!saved.title || saved.title === saved.event?.title)
+                  saved.title = event?.title ?? "";
+                if (event) saved.event = event;
+                else delete saved.event;
+                return null;
+              }
+              case "set_online_enabled":
+                online = args.enabled as boolean;
+                return null;
+              case "calendar_state":
+                return calendarUsed;
+              case "calendar_choose":
+                calendarUsed = { kind: "file", name: "Work.ics", found: true };
+                return calendarUsed;
+              case "calendar_set_address": {
+                if (!online)
+                  throw "A calendar address is read online, and Local only is on. Choose a file instead, or turn Local only off.";
+                if (calendar.fails) throw calendar.fails;
+                const { host } = new URL(
+                  (args.address as string).replace(/^webcals?:/, "https:"),
+                );
+                calendarUsed = { kind: "address", host };
+                return calendarUsed;
+              }
+              case "calendar_forget":
+                calendarUsed = null;
+                return null;
+              case "calendar_read":
+                await halfway(command);
+                if (!calendarUsed) return null;
+                if (calendarUsed.kind === "address" && !online) return null;
+                if (calendar.fails) throw calendar.fails;
+                return calendar.text ?? "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n";
               case "call_notes": {
                 const saved = library.find(({ id }) => id === args.id);
                 if (call) call.notes = args.notes as string;
@@ -897,6 +967,9 @@ export async function installMockTauri(
                   segments: ended.segments,
                   kind: "call",
                   ...(ended.notes ? { ownNotes: ended.notes } : {}),
+                  ...(ended.event
+                    ? { title: ended.event.title, event: ended.event }
+                    : {}),
                 });
                 if (callGivenUp) throw INTERRUPTED;
                 return {
@@ -1570,6 +1643,7 @@ export async function installMockTauri(
       models: options.models ?? ["base-q8_0"],
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
+      calendar: options.calendar ?? {},
       callId: CALL_ID,
     },
   );

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LAUNCH_LOCALES, LOCALE_NAMES } from "../src/i18n";
 import { TEXTS } from "../scripts/locales";
-import { statesOfCalls } from "./support/calls";
+import { calendarOf, statesOfCalls, workFile } from "./support/calls";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
 const PAGES = 12;
@@ -32,6 +32,10 @@ const openIn = async (
   more: Parameters<typeof installMockTauri>[2] = {},
 ) => {
   await installMockTauri(page, recordings, {
+    calendar: {
+      used: { kind: "address", host: "calendar.example.com" },
+      text: calendarOf("Plan", "Lunch"),
+    },
     ...more,
     textModels: [{ id: "llama3.2" }],
     update: { state: "ready", version: "0.2.0", notes: "Faster start." },
@@ -140,6 +144,7 @@ for (const locale of LAUNCH_LOCALES) {
         hold: ["call_finish"],
         speakerModel: false,
         systemAudio: true,
+        calendar: { used: workFile, text: calendarOf("Plan", "Lunch") },
       });
       await pageButton(page, 2).click();
       for await (const state of statesOfCalls(page, locale)) {

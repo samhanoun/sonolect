@@ -61,6 +61,33 @@ export const speaking = (
     track,
   });
 
+/** A calendar whose events began five minutes ago, the first one last. */
+export const calendarOf = (...titles: string[]) => {
+  const from = Date.now() - 5 * 60_000;
+  const utc = (ms: number) =>
+    new Date(ms).toISOString().replace(/[-:]|\.\d+/g, "");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    ...titles.flatMap((title, index) => [
+      "BEGIN:VEVENT",
+      `UID:${index}@example.com`,
+      `DTSTART:${utc(from - index * 20 * 60_000)}`,
+      `DTEND:${utc(from + 45 * 60_000)}`,
+      `SUMMARY:${title}`,
+      "ATTENDEE;CN=Ada Lovelace:mailto:ada@example.com",
+      "ATTENDEE;CN=Grace Hopper:mailto:grace@example.com",
+      "END:VEVENT",
+    ]),
+    "END:VCALENDAR",
+  ].join("\r\n");
+};
+export const workFile = {
+  kind: "file",
+  name: "Work.ics",
+  found: true,
+} as const;
+
 /** A short call between Ada and somebody else, told in the wrong order. */
 export async function aConversation(page: Page) {
   await heardInCall(page, "others", 1_000, "Good morning. Can you hear me?");

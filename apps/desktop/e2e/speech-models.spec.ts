@@ -75,11 +75,15 @@ test.describe("the speech models", () => {
   test("a download says how fast it is, and that it waits", async ({
     page,
   }) => {
-    await page.clock.install();
+    const start = new Date("2026-03-02T09:00:00");
+    await page.clock.install({ time: start });
     await open(page, {
       models: ["base-q8_0"],
       hold: ["download_local_model"],
     });
+    // Time stands still from here: on a slow computer the seconds below would
+    // be longer than a second, and the speed lower.
+    await page.clock.pauseAt(start.getTime() + 3_600_000);
     const small = row(page, "Whisper Small");
     await press(page, "Whisper Small", /^Download/);
     await expect(small).toContainText("106 MB of 264 MB");

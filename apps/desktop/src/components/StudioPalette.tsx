@@ -917,7 +917,14 @@ export function StudioPalette({
       aria-label={t("studio.quickNav.label")}
       ref={dialog}
       className="studio-command studio-palette"
-      onClose={() => store().setCommandOpen(false)}
+      // At once: "close" comes later, and the keys that open it may be faster.
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onClose={() => {
+        if (!dialog.current?.open) store().setCommandOpen(false);
+      }}
       onClick={(event) => {
         // Beside the window: its own content covers all of it.
         if (event.target === event.currentTarget) close();

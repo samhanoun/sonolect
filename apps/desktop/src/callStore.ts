@@ -39,6 +39,7 @@ import {
 import { useReaderStore } from "./reader/readerStore";
 import { isCallTrack, type TranscriptSegment } from "./segmentEditor";
 import { useDesktopStore } from "./store/appStore";
+import { findEventOfCall, forgetEvent } from "./callCalendar";
 import { forgetVoices, voicesOfCall } from "./callVoices";
 
 export type CallPhase =
@@ -194,6 +195,7 @@ export async function startCall(agreed = false): Promise<void> {
   if (!callAgreementRead) changeDictationSettings({ callAgreementRead: true });
   await keepNotes();
   forgetVoices();
+  forgetEvent();
   const { privacyLevel, whisperConfig, sttLanguage } =
     useDesktopStore.getState();
   const cloud = privacyLevel === "cloud";
@@ -239,8 +241,10 @@ export async function startCall(agreed = false): Promise<void> {
       await native.discard(captureId).catch(() => undefined);
       return;
     }
-    set({ phase: "recording", captureId, startedAt: Date.now() });
+    const startedAt = Date.now();
+    set({ phase: "recording", captureId, startedAt });
     listenToMicrophone(captureId);
+    void findEventOfCall(captureId, startedAt);
     // Changed while it began.
     if (useDictationSettings.getState().longestCall !== longestCall)
       void followLongestCall();
@@ -301,6 +305,7 @@ export async function stopCall(why?: CallMessage): Promise<void> {
     const segments = withHeard([], result.segments ?? [], captureId);
     // Deleted meanwhile: there is nothing to show.
     if (!result.captureId) {
+      forgetEvent();
       set({ ...NOTHING, phase: "idle" });
       return;
     }
@@ -336,6 +341,7 @@ async function forgetCall(): Promise<void> {
   clearTimeout(waiting);
   unwritten = undefined;
   forgetVoices();
+  forgetEvent();
   set({ ...NOTHING, phase: "idle", noticed: undefined, message: undefined });
   await listening?.stop().catch(() => undefined);
 }
@@ -366,6 +372,7 @@ export function closeCall(): void {
   if (get().phase !== "done") return;
   void keepNotes();
   forgetVoices();
+  forgetEvent();
   set({ ...NOTHING, phase: "idle", message: undefined });
 }
 
@@ -523,12 +530,13 @@ export function startCalls(): () => void {
     if (!running || disposed || callIsBusy()) return;
     const { captureId, elapsedMs, segments, ownNotes, longestMinutes } =
       running;
+    const startedAt = Date.now() - elapsedMs;
     set({
       ...NOTHING,
       phase: "recording",
       captureId,
       elapsedMs,
-      startedAt: Date.now() - elapsedMs,
+      startedAt,
       longestMinutes,
       service: (running.provider ?? undefined) as ProviderId | undefined,
       segments: withHeard([], segments, captureId),
@@ -536,6 +544,9 @@ export function startCalls(): () => void {
       message: undefined,
     });
     listenToMicrophone(captureId);
+    void findEventOfCall(captureId, startedAt, {
+      event: running.event ?? undefined,
+    });
   })().catch(() => undefined);
 
   return () => {

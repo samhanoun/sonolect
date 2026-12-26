@@ -222,4 +222,13 @@ Steps:
 16. Start and stop from the tray, from the bubble, from the command palette and with a shortcut.
 17. With three people in the call, get the speaker model and check that the others are told apart. Rename one of them.
 18. Delete the call and check that no file with its number is left in the recordings folder. Start another one, write a note and select `Delete all my data` while it runs: after the restart the Library and the folder are empty.
-19. macOS with `ffmpeg` and BlackHole, Linux with `pactl` and `parec`: repeat 1 and 2. Then once without these programs: only your side is recorded, and the page says why.
+19. The calendar, with an event that is on now and has invited people:
+    - Google: copy the secret address of the calendar as the card says, paste it in Settings › Calls › Your calendar and select `Use this address`. The card shows the host only. Start a call: the recording begins at once, and a moment later the page shows the event with its time. After the call, its title is in the Library, in an export and in a summary, and the invited people are suggested under `Who is who?` and in the editor. Say one of the unusual names in the call: it is written as in the calendar.
+    - Outlook: save a calendar as an .ics file (or use the published ICS link) and choose the file. Look at an event of a weekly series and at one that was moved: title and local time are right, also in a week after the clocks changed. The same for an event that somebody in another time zone made.
+    - Apple: the address of a public calendar, which begins with `webcal://`.
+    - Start a call outside of any event: no title and no line about the calendar. With two events at the same time, take the other one, then `No event`, then rename the call in the Library and choose an event again: the name you gave stays.
+    - Turn `Local only` on: the card says that the address is not read, and a call begins without it. Try to save an address: it is refused with a sentence. Unplug the network with `Local only` off: the call is recorded, and one line says that the calendar did not answer.
+    - Move the file away: the card and the page of the next call say that it is no longer there.
+    - End the app in the Task Manager during a call that has an event. After the next start, the call has its title.
+    - Make a problem report and a setup file: neither has the address, the host, a title or a name in it. `Delete all my data` empties the card, and the entry `com.sonolect.local.calendar` is gone from the key store of the system.
+20. macOS with `ffmpeg` and BlackHole, Linux with `pactl` and `parec`: repeat 1 and 2. Then once without these programs: only your side is recorded, and the page says why.

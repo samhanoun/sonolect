@@ -111,6 +111,7 @@ describe("delete all my data", () => {
       ),
       { command: "forget_ai_tools" },
       { command: "own_program_forget" },
+      { command: "calendar_forget" },
       { command: "diagnostics_clear" },
       { command: "bubble_put", args: { edge: "bottom" } },
     ]);
@@ -207,6 +208,7 @@ describe("delete all my data", () => {
         "delete_provider_key",
         "forget_ai_tools",
         "own_program_forget",
+        "calendar_forget",
         "diagnostics_clear",
         "bubble_put",
       ],

@@ -1181,7 +1181,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.call.voicesListening": "Distinguindo as vozes dos outros… {percent}%",
   "studio.call.voicesFound.one": "Uma só voz foi ouvida do lado dos outros.",
   "studio.call.voicesFound.other":
-    "{count} vozes foram ouvidas do lado dos outros. Dê um nome a elas no editor.",
+    "{count} vozes foram ouvidas do lado dos outros.",
   "studio.call.voicesNone":
     "Não foi possível distinguir nenhuma voz do lado dos outros.",
   "studio.call.summaryNotes": "Incluir minhas notas",
@@ -1190,6 +1190,17 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "O modelo de texto escolhido não está neste computador. Suas notas são então enviadas a ele com a transcrição.",
   "studio.call.voicesInEditor":
     "As vozes dos outros ganharam nomes na nota aberta no editor. Salve-a lá para mantê-los.",
+  "studio.call.event": "Da sua agenda: {title}, das {from} às {to}",
+  "studio.call.event.label": "Da sua agenda",
+  "studio.call.event.choice": "{title}, das {from} às {to}",
+  "studio.call.event.none": "Nenhum evento",
+  "studio.call.event.unused":
+    "Na sua agenda neste horário: {title}, das {from} às {to}",
+  "studio.call.event.use": "Usar",
+  "studio.call.event.remove": "Não usar",
+  "studio.call.names": "Quem é quem?",
+  "studio.call.names.invited":
+    "As pessoas do evento da sua agenda são sugeridas. Só você sabe de quem é cada voz.",
   "studio.call.recent": "Suas últimas chamadas",
   "studio.call.untitled": "Chamada",
   "studio.callSettings.title": "Chamadas",
@@ -1202,6 +1213,34 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Quando outro app usa o microfone por alguns segundos, o balão pergunta. Nada é gravado antes de você dizer que sim.",
   "studio.words.calls":
     "reunião, conferência, videochamada, ligação, Teams, Zoom, Meet, os dois lados, participantes",
+  "studio.calendar.title": "Sua agenda",
+  "studio.calendar.hint":
+    "Quando uma chamada começa, o Sonolect procura o evento dela na sua agenda. A chamada recebe o título, e as pessoas convidadas são sugeridas como nomes para as vozes. Nada é alterado na agenda.",
+  "studio.calendar.kind": "Agendas",
+  "studio.calendar.choose": "Escolher um arquivo de agenda",
+  "studio.calendar.file.used":
+    "É lido quando uma chamada começa. Uma agenda exportada fica como estava naquele dia.",
+  "studio.calendar.file.gone":
+    "Este arquivo não está mais lá. Escolha-o de novo.",
+  "studio.calendar.address": "Ou o endereço privado da sua agenda",
+  "studio.calendar.address.placeholder": "https://…",
+  "studio.calendar.address.use": "Usar este endereço",
+  "studio.calendar.address.asking": "Lendo…",
+  "studio.calendar.address.used": "É lido online quando uma chamada começa.",
+  "studio.calendar.address.waits":
+    "“Somente local” está ativado, então este endereço não é lido. Um arquivo de agenda seria.",
+  "studio.calendar.address.secret":
+    "Quem tem este endereço pode ler a sua agenda. Ele fica no cofre de chaves do seu sistema.",
+  "studio.calendar.remove": "Parar de usar",
+  "studio.calendar.where": "Onde encontrar o endereço",
+  "studio.calendar.where.google":
+    "Google Agenda: nas configurações, escolha a sua agenda, depois “Integrar agenda” e “Endereço secreto no formato iCal”.",
+  "studio.calendar.where.outlook":
+    "Outlook na web: nas configurações, escolha “Calendário”, “Calendários compartilhados” e “Publicar um calendário”, e copie o link ICS. Algumas empresas não permitem isso.",
+  "studio.calendar.where.apple":
+    "Apple, em iCloud.com: abra as informações do seu calendário, ative “Calendário Público” e copie o endereço.",
+  "studio.words.calendar":
+    "ics, iCal, Google Agenda, Outlook, Apple, iCloud, calendário, compromissos, eventos, título, nomes, convidados",
   "studio.tray.recordCall": "Gravar uma chamada",
   "studio.tray.stopCall": "Parar a gravação da chamada",
   "studio.tray.inCall": "Sonolect: gravando uma chamada",
@@ -2328,6 +2367,17 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "“Somente local” está selecionado. Escolha o processamento na nuvem antes de enviar áudio ou texto pela internet.",
   "native.invalidRequest": "Solicitação ao provedor inválida.",
   "native.settingsOnly": "Altere isto nas configurações.",
+  "native.calendarNotRead": "Não foi possível ler a agenda.",
+  "native.calendarGone":
+    "O arquivo de agenda não está mais lá. Escolha-o de novo.",
+  "native.calendarFormat": "Isto não é uma agenda no formato .ics.",
+  "native.calendarTooLarge": "A agenda é grande demais.",
+  "native.calendarNoAnswer": "A agenda não respondeu.",
+  "native.calendarRefused": "A agenda recusou o endereço (HTTP {status}).",
+  "native.calendarAddress":
+    "Digite um endereço que comece com https:// ou webcal://.",
+  "native.calendarLocalOnly":
+    "O endereço de uma agenda é lido online, e “Somente local” está ativado. Escolha um arquivo ou desative “Somente local”.",
   "native.notStarted": "O app ainda não foi iniciado.",
   "native.mainWindowMissing": "A janela principal não existe",
   "native.bubbleMissing": "A janela do balão de ditado não existe",

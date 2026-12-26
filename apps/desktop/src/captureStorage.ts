@@ -10,6 +10,7 @@
  * when its source is), which takes the WAV's place when it ends. Playback
  * and transcribing again work the same with every format.
  */
+import type { CalendarEvent } from "./calendar";
 import type { NativeCall } from "./privacyControls";
 import type { DictationOutcome } from "./dictationBubble";
 import { countWords } from "./insights";
@@ -63,6 +64,8 @@ export type SavedCapture = {
   words?: number;
   /** What the user wrote down during a call. */
   ownNotes?: string;
+  /** The event of the user's calendar that a call belongs to. */
+  event?: CalendarEvent;
   /** The speech service did not answer, and the local model wrote it down. */
   tookOver?: boolean;
   /** The text before the recording was last transcribed again. */

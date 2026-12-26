@@ -1,6 +1,7 @@
 import {
   memo,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,7 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import {
   callTurns,
+  othersIn,
   withSpoken,
   minutesLeft,
   sideProblem,
@@ -39,7 +41,14 @@ import {
   type CallMessage,
   type CallPhase,
 } from "../callStore";
-import { getVoicesModel, stopVoices, useCallVoices } from "../callVoices";
+import {
+  getVoicesModel,
+  inEditor,
+  nameVoice,
+  stopVoices,
+  useCallVoices,
+} from "../callVoices";
+import { useCallCalendar } from "../callCalendar";
 import type { SavedCapture } from "../captureStorage";
 import {
   isMacPlatform,
@@ -66,16 +75,28 @@ import {
   type ProviderId,
 } from "../providerSettings";
 import { transcriptClipboard } from "../richClipboard";
-import { formatTimestamp, type CallTrack } from "../segmentEditor";
+import {
+  formatTimestamp,
+  segmentsToText,
+  type CallTrack,
+} from "../segmentEditor";
 import { askForSetting } from "../settingsPage";
 import { useDesktopStore } from "../store/appStore";
 import { readsHere, textModelFrom } from "../textEngine";
 import { LiveWords } from "./LiveWords";
+import { StudioCallEvent } from "./StudioCallEvent";
+import { SpeakerField } from "./StudioSegments";
 import { modelSize } from "./StudioSpeakers";
 import { StudioOption } from "./StudioOption";
 import { StudioSummary } from "./StudioSummary";
 import "../styles/call.css";
 import "../styles/textai.css";
+
+/** What a side is called until the user gives a name. */
+const SIDE = {
+  you: "studio.call.you",
+  others: "studio.call.others",
+} as const satisfies Record<CallTrack, string>;
 
 const open = (page: "models" | "settings" | "library" | "transcribe") =>
   useDesktopStore.getState().setActiveView(page);
@@ -159,6 +180,7 @@ export function StudioCall({ captures }: { captures: SavedCapture[] }) {
         )}
       </div>
       {phase !== "done" && <Console phase={phase} />}
+      {live && <CallEvent />}
       {!deleted && <Message />}
       {phase === "agreeing" && <Agreement />}
       {phase === "recording" && <SideNotices />}
@@ -169,7 +191,7 @@ export function StudioCall({ captures }: { captures: SavedCapture[] }) {
           <aside>
             {phase === "done" && <SavedCall captures={calls} />}
             <Notes />
-            {phase === "done" && <Summary />}
+            {phase === "done" && <Summary captures={calls} />}
           </aside>
         </div>
       )}
@@ -396,6 +418,10 @@ function ConsoleButtons({ phase }: { phase: CallPhase }) {
     </div>
   );
 }
+
+const CallEvent = () => (
+  <StudioCallEvent openSettings={() => openSetting("calls.calendar")} />
+);
 
 // ── What the user should know ──────────────────────────────────────────
 
@@ -742,6 +768,9 @@ const Turn = memo(function Turn({
   );
 });
 
+/** The first colour is the user's, also while only the others spoke. */
+const toneOfOthers = (index: number) => 1 + (Math.max(0, index) % 5);
+
 /** Further up than this, new text does not pull the page down. */
 const NEAR_THE_END = 60;
 
@@ -755,19 +784,10 @@ function WhatIsSaid({ live }: { live: boolean }) {
     })),
   );
   const turns = useMemo(() => callTurns(segments), [segments]);
-  const nameOf = (track: CallTrack) =>
-    t(track === "you" ? "studio.call.you" : "studio.call.others");
-  // The first colour is the user's, also while only the others spoke.
-  const others = useMemo(
-    () => [
-      ...new Set(
-        turns.flatMap(({ track, speaker }) => (track === "you" ? [] : speaker)),
-      ),
-    ],
-    [turns],
-  );
+  const nameOf = (track: CallTrack) => t(SIDE[track]);
+  const others = useMemo(() => othersIn(turns), [turns]);
   const toneOf = (speaker: string, track: CallTrack | undefined) =>
-    track === "you" ? 0 : 1 + (Math.max(0, others.indexOf(speaker)) % 5);
+    track === "you" ? 0 : toneOfOthers(others.indexOf(speaker));
   const shown = withSpoken(turns, spoken, nameOf);
   const box = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
@@ -863,6 +883,7 @@ function SavedCall({ captures }: { captures: SavedCapture[] }) {
   const saved = captures.find(({ id }) => id === captureId);
   return (
     <section className="studio-card studio-call-after">
+      {saved?.title && <h2 dir="auto">{saved.title}</h2>}
       <p>
         {timeSpan(saved?.durationMs ?? elapsedMs, t.locale)}
         {saved &&
@@ -871,7 +892,9 @@ function SavedCall({ captures }: { captures: SavedCapture[] }) {
             timeStyle: "short",
           })}`}
       </p>
+      <CallEvent />
       <Voices />
+      <Names />
       <div className="studio-call-row">
         <button
           className="studio-button secondary"
@@ -909,7 +932,7 @@ function useReadsHere(): boolean | undefined {
 }
 
 /** A summary of who said what, with the notes of the user if they want. */
-function Summary() {
+function Summary({ captures }: { captures: SavedCapture[] }) {
   const t = useT();
   const { captureId, segments, notes } = useCall(
     useShallow((state) => ({
@@ -924,14 +947,24 @@ function Summary() {
   const withNotes = chosen ?? here === true;
   const written = notes.trim();
   const named = useMemo(() => {
-    const said = transcriptClipboard("", segments).text;
+    // As the page shows it: who has no name goes by the side.
+    const told = segments.map((segment) =>
+      segment.speaker?.trim() || !segment.track
+        ? segment
+        : { ...segment, speaker: t(SIDE[segment.track]) },
+    );
+    const said = transcriptClipboard(segmentsToText(told), told).text;
     return written && withNotes
       ? `${said}\n\n${t("studio.call.notes")}\n${written}`
       : said;
   }, [segments, written, withNotes, t]);
   if (!segments.length) return null;
   return (
-    <StudioSummary key={captureId} transcript={named}>
+    <StudioSummary
+      key={captureId}
+      title={captures.find(({ id }) => id === captureId)?.title}
+      transcript={named}
+    >
       {written && (
         <StudioOption
           title={t("studio.call.summaryNotes")}
@@ -945,6 +978,81 @@ function Summary() {
         />
       )}
     </StudioSummary>
+  );
+}
+
+/** The name of a voice. A name that could not be given is taken back. */
+function VoiceName({
+  name,
+  tone,
+  listId,
+  onProblem,
+}: {
+  name: string;
+  tone: number;
+  listId: string;
+  onProblem: (problem: string) => void;
+}) {
+  const t = useT();
+  const [tries, setTries] = useState(0);
+  return (
+    <li className={`studio-speaker speaker-${tone}`}>
+      <span className="studio-speaker-swatch" aria-hidden="true" />
+      <SpeakerField
+        key={tries}
+        value={name}
+        label={t("studio.speakers.rename", { name })}
+        listId={listId}
+        onCommit={(to) => {
+          onProblem("");
+          void nameVoice(name, to)
+            .catch((error: Error) => onProblem(error.message))
+            .finally(() => setTries((tries) => tries + 1));
+        }}
+      />
+    </li>
+  );
+}
+
+/**
+ * A name for each voice of the others. Who is invited is suggested, but which
+ * voice is whose only the user can know.
+ */
+function Names() {
+  const t = useT();
+  const { captureId, segments } = useCall(
+    useShallow(({ captureId, segments }) => ({ captureId, segments })),
+  );
+  const invited = useCallCalendar((state) => state.chosen?.people);
+  // Its text there can be newer, and is saved from there.
+  const elsewhere = useDesktopStore(() => inEditor(captureId));
+  const [problem, setProblem] = useState("");
+  const [titleId, listId] = [useId(), useId()];
+  const others = useMemo(() => othersIn(callTurns(segments)), [segments]);
+  if (!others.length || elsewhere) return null;
+  return (
+    <div className="studio-call-names" role="group" aria-labelledby={titleId}>
+      <strong id={titleId}>{t("studio.call.names")}</strong>
+      <ul>
+        {others.map((name, index) => (
+          <VoiceName
+            // Not its name: the next field keeps the focus when that changes.
+            key={index}
+            name={name}
+            tone={toneOfOthers(index)}
+            listId={listId}
+            onProblem={setProblem}
+          />
+        ))}
+      </ul>
+      <datalist id={listId}>
+        {invited?.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+      {invited?.length ? <p>{t("studio.call.names.invited")}</p> : null}
+      <p role="status">{problem}</p>
+    </div>
   );
 }
 

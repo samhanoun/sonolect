@@ -373,6 +373,10 @@ thread_local! {
     /// What was said before the piece this thread transcribes. Beside the
     /// `Transcriber`, since only the local engine makes use of it.
     static BEFORE: RefCell<Option<Before>> = const { RefCell::new(None) };
+    /// Who may be named in it, besides the words of the dictionary. An online
+    /// service is not told: these are people out of a calendar, who agreed to
+    /// nothing, and the user was only asked about the sound.
+    static NAMES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The sample of the recording at which that piece begins.
     static PIECE_AT: Cell<u64> = const { Cell::new(0) };
 }
@@ -1464,6 +1468,7 @@ fn local_previewer(
             among: languages.clone(),
             quiet,
             before: said.before(open.start_sample, &open.samples),
+            names: NAMES.take(),
             ..Default::default()
         };
         let Some(result) = super::local_engine::preview(&model_path, &audio, &heard, stop) else {
@@ -1576,6 +1581,7 @@ fn local_transcriber(
             among: languages.clone(),
             quiet,
             before: BEFORE.take(),
+            names: NAMES.take(),
             ..Default::default()
         };
         let result = super::local_engine::transcribe_samples(&model_path, &audio, &heard)?;
