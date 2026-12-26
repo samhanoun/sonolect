@@ -11,12 +11,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test src/*.test.ts src/sync/*.test.ts src/reader/*.test.ts src/reader/import/*.test.ts src/components/reader/*.test.ts",
     "e2e": "playwright test -c playwright.config.ts",
+    "locales": "tsx scripts/locales.ts",
     "sync:two-desktops": "tsx src/sync/testing/twoDesktops.ts"
   },
   "dependencies": {
     "@sonolect/sync-core": "workspace:*",
     "@sonolect/types": "workspace:*",
-    "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-global-shortcut": "^2.4.1",

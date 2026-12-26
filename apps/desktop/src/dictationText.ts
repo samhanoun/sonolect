@@ -19,6 +19,8 @@ const COMMAND_PHRASES: Record<SpokenCommand, readonly string[]> = {
     "nouveau paragraphe",
     "nuevo párrafo",
     "neuer absatz",
+    "nuovo paragrafo",
+    "novo parágrafo",
   ],
   newLine: [
     "new line",
@@ -29,6 +31,8 @@ const COMMAND_PHRASES: Record<SpokenCommand, readonly string[]> = {
     "retour à la ligne",
     "nueva línea",
     "neue zeile",
+    "nuova riga",
+    "nova linha",
   ],
   scratch: [
     "scratch that",
@@ -38,6 +42,9 @@ const COMMAND_PHRASES: Record<SpokenCommand, readonly string[]> = {
     "supprime ça",
     "borra eso",
     "streich das",
+    "cancella questo",
+    "apaga isso",
+    "apague isso",
   ],
   pressEnter: [
     "press enter",
@@ -45,7 +52,11 @@ const COMMAND_PHRASES: Record<SpokenCommand, readonly string[]> = {
     "appuie sur entrée",
     "appuyez sur entrée",
     "pulsa enter",
+    "pulsa intro",
     "drücke enter",
+    "premi invio",
+    "pressione enter",
+    "aperte enter",
   ],
 };
 

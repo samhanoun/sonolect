@@ -38,7 +38,7 @@ describe("desktop segment editor UI wiring", () => {
 
   it("has English and French locale parity for segment editor copy", () => {
     const segmentKeys = Object.keys(en).filter((key) =>
-      key.startsWith("segments."),
+      key.startsWith("studio.segments."),
     );
 
     assert.ok(segmentKeys.length >= 8);

@@ -28,7 +28,8 @@ const GOES_ON =
   "on|is|are|was|has|have|with|from|for|by|then|should|must|can|will|because|" +
   "which|where|when|equals|as|but|if|not|instead|un|une|le|la|les|l|ce|cette|" +
   "et|ou|dans|sur|est|sont|avec|depuis|puis|doit|pour|par|parce|que|qui|" +
-  "quand|vers|à|en|mais|si|égale|dot|point|comma|virgule|colon|equals";
+  "quand|vers|à|en|mais|si|égale|dot|point|punkt|punto|ponto|comma|virgule|" +
+  "colon|equals";
 /** After a pause, some of them begin a name: "camel case, is valid". */
 const BEGINS = "is|has|on|to|can|should|with|from|as";
 const NOT_A_NAME = `(?:${GOES_ON}|(?:${SAID_CASE})\\s*-?\\s*case)(?![\\p{L}\\p{M}\\p{N}])`;
@@ -48,14 +49,18 @@ const spelled = (kinds: string) =>
     .map((kind) => (kind.length < 5 ? [...kind].join("\\s?") : kind))
     .join("|");
 
+/** The point in a name, and what tags a file, as each language says them. */
+const DOT = "(?:dot|point|punkt|punto|ponto)";
+const TAG = "(?:tag|mentionne|arobase|erwähne|menciona|menziona|mencione)";
+
 const before = "(?<![\\p{L}\\p{M}\\p{N}_.])";
 const after = "(?![\\p{L}\\p{M}\\p{N}_])";
 
 function patternsFor(files: string, tags: boolean) {
-  const ending = `\\s+(?:dot|point)\\s+(?<kind>${spelled(files)})`;
+  const ending = `\\s+${DOT}\\s+(?<kind>${spelled(files)})`;
   const words = `(?!${NOT_A_NAME})${WORD}(?:[\\s'’]+(?!${NOT_A_NAME})${WORD}){0,${MOST_WORDS - 1}}`;
   const first = `(?:[,:]\\s*(?:(?:${BEGINS})\\s+)?|\\s+)`;
-  const tag = tags ? "(?<tag>(?:tag|mentionne|arobase)\\s+)?" : "";
+  const tag = tags ? `(?<tag>${TAG}\\s+)?` : "";
   return {
     named: new RegExp(
       `${before}${tag}(?<style>${SAID_CASE})\\s*-?\\s*case(?<name>${first}${words})(?:${ending})?${after}`,
@@ -65,23 +70,21 @@ function patternsFor(files: string, tags: boolean) {
       `${before}${tag}(?<name>[\\p{L}\\p{N}_-]+)${ending}${after}`,
       "giu",
     ),
-    hidden: new RegExp(
-      `${before}(?:dot|point)\\s+(env|gitignore)${after}`,
-      "giu",
-    ),
+    hidden: new RegExp(`${before}${DOT}\\s+(env|gitignore)${after}`, "giu"),
     tagged: new RegExp(
-      `${before}(?:tag|mentionne|arobase)\\s+([\\w./-]+\\.(?:${files.replaceAll(" ", "|")}))${after}`,
+      `${before}${TAG}\\s+([\\w./-]+\\.(?:${files.replaceAll(" ", "|")}))${after}`,
       "giu",
     ),
   };
 }
+const MAYBE = new RegExp(`case|${DOT}|${TAG}`, "i");
 const ANYWHERE = patternsFor(FILES, false);
 const IN_CODE = patternsFor(`${FILES} ${MORE_FILES}`, true);
 
 /** The names said in a text, each as a snippet of its own. */
 export function spokenNames(text: string, inCode = false): Snippet[] {
   // Most dictations have none.
-  if (!/case|dot|point|tag|mentionne|arobase/i.test(text)) return [];
+  if (!MAYBE.test(text)) return [];
   const found = new Map<string, string>();
   /** Where names stand already, from and to. */
   const taken: [number, number][] = [];

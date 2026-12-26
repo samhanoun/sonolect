@@ -42,7 +42,7 @@ import {
   showBubbleAgain,
   useBubblePlace,
 } from "./bubblePlace";
-import { combinationsOf, shortcutKeyNames } from "./shortcuts";
+import { combinationsOf, pasteKeys, shortcutKeyNames } from "./shortcuts";
 import {
   doNoticeAction,
   noticeActionLabel,
@@ -245,7 +245,7 @@ export function startDictationBubbleBridge(): () => void {
         rewrite?.state === "over" ? rewrite.outcome : st.dictationOutcome,
         st.voiceError,
         t,
-        displayAccelerator("CommandOrControl+V", isMacPlatform()),
+        pasteKeys(t),
       );
     };
 

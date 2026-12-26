@@ -3,10 +3,8 @@ import { strict as assert } from "node:assert";
 import {
   applyDictionary,
   expandSnippets,
-  isOnboardingComplete,
   normalizeDictionaryEntry,
   normalizeSnippet,
-  onboardingProgress,
   polishDictation,
 } from "./wisprWorkflow";
 
@@ -212,20 +210,5 @@ describe("Wispr-style dictation workflow helpers", () => {
     assert.equal(normalizeDictionaryEntry({ id: "w", spoken: " " }), null);
     const ada = { id: "w", spoken: "ada", replacement: "Ada", starred: true };
     assert.deepEqual(normalizeDictionaryEntry(ada), ada);
-  });
-
-  it("tracks onboarding completion across mic, shortcut, Whisper, and privacy setup", () => {
-    const checklist = {
-      micPermission: true,
-      shortcutPrimer: true,
-      whisperSetup: false,
-      privacyChoice: true,
-    };
-    assert.equal(onboardingProgress(checklist), 75);
-    assert.equal(isOnboardingComplete(checklist), false);
-    assert.equal(
-      isOnboardingComplete({ ...checklist, whisperSetup: true }),
-      true,
-    );
   });
 });

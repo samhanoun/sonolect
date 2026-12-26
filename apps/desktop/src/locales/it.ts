@@ -1,0 +1,2493 @@
+import type { LocaleKeys } from "./en";
+
+export const it: Partial<Record<LocaleKeys, string>> = {
+  // Navigation
+  "nav.transforms": "Trasformazioni",
+
+  // Errors
+  "error.micUnavailable": "Qui non è possibile registrare con il microfono.",
+  "error.mediaRecorderUnsupported":
+    "MediaRecorder non è supportato su questo sistema.",
+  "error.recordingError": "Si è verificato un errore durante la registrazione.",
+  "error.sendFailed":
+    "Non è stato possibile inviare la registrazione al server.",
+  "error.micPermissionDenied":
+    "L’accesso al microfono è negato o non c’è un microfono disponibile.",
+
+  // Studio shell
+  "studio.nav.insights": "Statistiche",
+  "studio.nav.notes": "Note",
+  "studio.library.filter": "Mostra",
+  "studio.library.filterAll": "Tutto",
+  "studio.library.filterDictations": "Dettature",
+  "studio.library.filterRecordings": "Registrazioni",
+  "studio.library.filterFiles": "File",
+  "studio.library.filterFavourites": "Preferiti",
+  "studio.library.filterFailed": "Non riuscite",
+  "studio.library.sort": "Ordina per",
+  "studio.library.sortNewest": "Prima le più recenti",
+  "studio.library.sortOldest": "Prima le meno recenti",
+  "studio.library.sortLongest": "Prima le più lunghe",
+  "studio.library.kindDictation": "Dettatura",
+  "studio.library.kindRecording": "Registrazione",
+  "studio.library.kindFile": "File",
+  "studio.library.kindImported": "Trascrizione importata",
+  "studio.library.today": "Oggi",
+  "studio.library.yesterday": "Ieri",
+  "studio.library.showMore": "Mostra altro",
+  "studio.library.showAll": "Mostra tutto",
+  "studio.library.emptyFilter": "Con questo filtro non c’è ancora nulla.",
+  "studio.library.select": "Seleziona la registrazione del giorno {date}",
+  "studio.library.selection": "Registrazioni selezionate",
+  "studio.library.selected.one": "{count} selezionata",
+  "studio.library.selected.other": "{count} selezionate",
+  "studio.library.selectAll.one": "Selezionala",
+  "studio.library.selectAll.other": "Seleziona tutte e {count}",
+  "studio.library.selectNone": "Deseleziona",
+  "studio.library.deleteSelected": "Elimina la selezione",
+  "studio.library.deleted.one":
+    "{count} registrazione eliminata da questo dispositivo.",
+  "studio.library.deleted.other":
+    "{count} registrazioni eliminate da questo dispositivo.",
+  "studio.library.deletedEverywhere.one":
+    "{count} registrazione eliminata da tutti i tuoi dispositivi.",
+  "studio.library.deletedEverywhere.other":
+    "{count} registrazioni eliminate da tutti i tuoi dispositivi.",
+  "studio.library.notDeleted":
+    "Alcune registrazioni non sono state eliminate. Riprova.",
+  "studio.library.favourite": "Preferita",
+  "studio.library.nameIt": "Aggiungi un titolo",
+  "studio.library.rename": "Rinomina",
+  "studio.library.titleLabel": "Titolo",
+  "studio.library.titleSave": "Salva il titolo",
+  "studio.library.export": "Esporta",
+  "studio.library.exportAs": "Esporta come",
+  "studio.library.transcribeAgain": "Trascrivi di nuovo",
+  "studio.library.retryModel": "Modello",
+  "studio.library.retryUsual": "{name}, quello che usi di solito",
+  "studio.library.retryUsualModel": "Il modello che usi di solito",
+  "studio.library.retryOnline": "Online: {name}",
+  "studio.library.retryStart": "Trascrivi",
+  "studio.library.retryNote":
+    "Avviene su questo computer. Il testo attuale viene conservato.",
+  "studio.library.retryOnlineNote":
+    "La registrazione viene inviata al tuo servizio vocale. Il testo attuale viene conservato.",
+  "studio.library.tookOver":
+    "fatto su questo computer, il servizio vocale non ha risposto",
+  "studio.library.transcribed": "Registrazione trascritta.",
+  "studio.library.transcribedAgain":
+    "Trascritta di nuovo. Il testo di prima si trova in «Prima».",
+  "studio.library.transcribedSame":
+    "Trascritta di nuovo. Il testo è lo stesso.",
+  "studio.captureText.which": "Versione del testo",
+  "studio.captureText.pasted": "Come incollato",
+  "studio.captureText.copied": "Come copiato",
+  "studio.captureText.refined": "Ripulito",
+  "studio.captureText.said": "Come l’hai detto",
+  "studio.captureText.previous": "Prima",
+  "studio.captureText.cleanedUp": "Ripulito da un modello linguistico",
+  "studio.captureText.more": "Mostra tutto",
+  "studio.captureText.less": "Mostra meno",
+  "studio.captureText.pasteAgain": "Incolla di nuovo",
+  "studio.captureText.pastedAgain": "Incollato nell’app in cui eri prima.",
+  "studio.captureText.onlyCopied": "Copiato. Incollalo dove ti serve.",
+  "studio.captureText.putBack": "Usa di nuovo questo testo",
+  "studio.captureText.putBackDone": "Il testo di prima è tornato.",
+  "studio.insights.eyebrow": "La tua voce in cifre",
+  "studio.insights.title": "Che cosa hai dettato",
+  "studio.insights.subtitle":
+    "Calcolato su questo computer dalla tua libreria. Non viene inviato nulla.",
+  "studio.insights.emptyTitle": "Ancora nessuna dettatura.",
+  "studio.insights.emptyBody":
+    "Quando avrai dettato qualcosa, qui vedrai le parole, la velocità e il tempo risparmiato.",
+  "studio.insights.period": "Periodo",
+  "studio.insights.period7": "7 giorni",
+  "studio.insights.period30": "30 giorni",
+  "studio.insights.period90": "90 giorni",
+  "studio.insights.period365": "Anno",
+  "studio.insights.periodAll": "Tutto",
+  "studio.insights.words": "Parole",
+  "studio.insights.inDictations.one": "in {count} dettatura",
+  "studio.insights.inDictations.other": "in {count} dettature",
+  "studio.insights.speaking": "Tempo di parola",
+  "studio.insights.perMinute": "{count} parole al minuto",
+  "studio.insights.tooLittle": "Troppo breve per calcolare la velocità",
+  "studio.insights.saved": "Tempo risparmiato",
+  "studio.insights.savedNote":
+    "rispetto a {speed} parole al minuto con la tastiera",
+  "studio.insights.streak": "Giorni di fila",
+  "studio.insights.dayCount.one": "{count} giorno",
+  "studio.insights.dayCount.other": "{count} giorni",
+  "studio.insights.longestStreak.one": "massimo: {count} giorno",
+  "studio.insights.longestStreak.other": "massimo: {count} giorni",
+  "studio.insights.overTime": "Parole nel tempo",
+  "studio.insights.when": "Quando",
+  "studio.insights.weekOf": "Settimana dal giorno {date}",
+  "studio.insights.most": "Al massimo {count} parole",
+  "studio.insights.wordCount.one": "{count} parola",
+  "studio.insights.wordCount.other": "{count} parole",
+  "studio.insights.dictationCount.one": "{count} dettatura",
+  "studio.insights.dictationCount.other": "{count} dettature",
+  "studio.insights.asTable": "Mostra come tabella",
+  "studio.insights.byApp": "Per app",
+  "studio.insights.byLanguage": "Per lingua",
+  "studio.insights.byWeekday": "Per giorno della settimana",
+  "studio.insights.byHour": "Per ora del giorno",
+  "studio.insights.weekday": "Giorno",
+  "studio.insights.hour": "Ora",
+  "studio.insights.others": "Altre",
+  "studio.insights.noApps": "Qui compariranno le app in cui detti.",
+  "studio.insights.noLanguages": "Per questo periodo la lingua non è nota.",
+  "studio.insights.appUnknown.one":
+    "Di {count} altra dettatura non si conosce l’app.",
+  "studio.insights.appUnknown.other":
+    "Di altre {count} dettature non si conosce l’app.",
+  "studio.insights.lookBack": "Uno sguardo indietro",
+  "studio.insights.topWords": "Parole che dici spesso",
+  "studio.insights.times.one": "{count} volta",
+  "studio.insights.times.other": "{count} volte",
+  "studio.insights.busiestDay": "Il tuo giorno più attivo",
+  "studio.insights.busiestHour": "La tua ora più attiva",
+  "studio.insights.fromTo": "{from} – {to}",
+  "studio.insights.longest": "La tua dettatura più lunga",
+  "studio.insights.typing": "La tua velocità con la tastiera",
+  "studio.insights.typingSpeed": "{count} parole al minuto",
+  "studio.insights.howCounted":
+    "Contano solo le dettature ancora presenti nella libreria. Se ne elimini una, anche qui spariscono le sue parole. Riunioni, file e note di altri dispositivi non sono compresi.",
+  "studio.notes.eyebrow": "Un posto tranquillo per pensare",
+  "studio.notes.title": "Note",
+  "studio.notes.subtitle":
+    "Scrivi o detta qui prima che un testo vada altrove.",
+  "studio.notes.new": "Nuova nota",
+  "studio.notes.list": "Le tue note",
+  "studio.notes.editor": "Nota aperta",
+  "studio.notes.text": "Testo della nota",
+  "studio.notes.untitled": "Nota vuota",
+  "studio.notes.placeholder":
+    "Inizia a scrivere, oppure premi «Detta» e parla…",
+  "studio.notes.dictate": "Detta",
+  "studio.notes.stop": "Ferma",
+  "studio.notes.copied": "Nota copiata.",
+  "studio.notes.saveFile": "Salva come file",
+  "studio.notes.words.one": "{count} parola",
+  "studio.notes.words.other": "{count} parole",
+  "studio.notes.kept": "Salvata mentre scrivi, solo su questo computer.",
+  "studio.notes.deleted": "«{name}» è stata eliminata.",
+  "studio.notes.problem": "Impossibile salvare o leggere le note: {detail}",
+  "studio.notes.emptyTitle": "Ancora nessuna nota.",
+  "studio.notes.emptyBody": "Una nota è solo tua: resta su questo computer.",
+  "native.noEarlierText":
+    "Per questa registrazione non c’è un testo precedente.",
+  "native.update.connection":
+    "Non è stato possibile scaricare l’aggiornamento. Controlla la connessione a Internet e riprova.",
+  "native.update.computer":
+    "La versione più recente non è disponibile per questo computer.",
+  "native.update.signature":
+    "L’aggiornamento non è firmato con la chiave di Sonolect, quindi è stato scartato.",
+  "native.update.other": "Non è stato possibile preparare l’aggiornamento.",
+  "native.update.looking": "Sonolect sta già cercando un aggiornamento.",
+  "native.update.none": "Non ci sono aggiornamenti da installare.",
+  "native.noteTooLong": "Questa nota è troppo lunga per essere salvata.",
+  "studio.nav.home": "Panoramica",
+  "studio.nav.transcribe": "Trascrivi",
+  "studio.nav.speech": "Sintesi vocale",
+  "studio.nav.library": "Libreria",
+  "studio.nav.dictionary": "Dizionario",
+  "studio.nav.snippets": "Frammenti",
+  "studio.nav.models": "Modelli e voci",
+  "studio.nav.settings": "Impostazioni",
+  "studio.group.workspace": "Area di lavoro",
+  "studio.group.personalize": "Personalizza",
+  "studio.brand.tagline": "Area di lavoro per la tua voce",
+  "studio.version": "Area di lavoro per Windows",
+  "studio.quickNav.label": "Ricerca rapida",
+  "studio.quickNav.find":
+    "Trova una pagina, un’impostazione, un’azione o una registrazione",
+  "studio.quickNav.placeholder": "Che cosa vuoi fare?",
+  "studio.quickNav.close": "Chiudi",
+  "studio.quickNav.empty": "Nessun risultato per «{query}».",
+  "studio.topbar.search": "Cerca nelle pagine",
+  "studio.dock.listening": "In ascolto…",
+  "studio.dock.starting": "Mi preparo…",
+  "studio.dock.processing": "Elaborazione…",
+  "studio.dock.error": "C’è stato un problema con la registrazione",
+  "studio.dock.ready": "Il tuo testo è pronto",
+  "studio.dock.stop": "Ferma",
+  "studio.dock.cancel": "Annulla",
+  "studio.dock.dismiss": "Chiudi",
+  "studio.dictation.new": "Nuova dettatura",
+  "studio.dictation.start": "Inizia a dettare",
+  "studio.dictation.stop": "Ferma la dettatura",
+  "studio.mode.label": "Modalità di elaborazione",
+  "studio.mode.local": "Solo locale",
+  "studio.mode.cloud": "Cloud attivo",
+  "studio.mode.localProcessing": "Elaborazione locale",
+  "studio.mode.localHint":
+    "Le registrazioni restano su questo dispositivo, a meno che tu non scelga l’elaborazione online.",
+  "studio.mode.cloudHint":
+    "Le richieste online usano il fornitore e la chiave API che hai scelto.",
+  "studio.common.copy": "Copia",
+  "studio.common.delete": "Elimina",
+  "studio.common.refresh": "Aggiorna",
+  "studio.common.undo": "Annulla",
+  "studio.common.redo": "Ripeti",
+  "studio.common.language": "Lingua",
+  "studio.common.working": "Un momento…",
+  "studio.common.saving": "Salvataggio…",
+
+  // Studio overview
+  "studio.signal.listening": "In ascolto",
+  "studio.signal.ready": "Pronto",
+  "studio.signal.meta": "16 kHz · mono · sul dispositivo",
+  "studio.signal.metaHigh": "48 kHz · stereo se disponibile · sul dispositivo",
+  "studio.overview.eyebrow": "Un po’ meno tastiera",
+  "studio.overview.title": "Fai spazio ai tuoi pensieri",
+  "studio.overview.subtitle":
+    "Parla in modo naturale. Trasforma la tua voce in qualcosa di utile.",
+  "studio.overview.chip": "La tua area di lavoro personale",
+  "studio.overview.heroEyebrow": "Comincia dalla tua voce",
+  "studio.overview.heroTitle1": "Dillo.",
+  "studio.overview.heroTitle2": "Lascia scorrere le idee.",
+  "studio.overview.heroBody":
+    "Fissa un pensiero, scrivi un messaggio o prepara una prima bozza. Il riconoscimento locale è pronto quando lo sei tu.",
+  "studio.overview.statRecordings": "Registrazioni",
+  "studio.overview.statRecordingsHint": "Salvate su questo dispositivo",
+  "studio.overview.statWords": "Parole raccolte",
+  "studio.overview.statWordsHint": "Dalle tue trascrizioni salvate",
+  "studio.overview.statRetry": "Pronte per un altro tentativo",
+  "studio.overview.statRetryHint": "Puoi trascriverle di nuovo",
+  "studio.overview.ttsTitle": "Dai una voce al tuo testo",
+  "studio.overview.ttsBody":
+    "Scegli un modello vocale e ascolta ciò che hai scritto.",
+  "studio.overview.ttsLink": "Apri la sintesi vocale →",
+  "studio.overview.modelsTitle": "Un modello per ogni compito",
+  "studio.overview.modelsBody":
+    "Collega OpenRouter o OpenCode Zen. Il riconoscimento locale resta a un clic.",
+  "studio.overview.modelsLink": "Vedi modelli e voci →",
+  "studio.overview.recent": "Registrazioni recenti",
+  "studio.overview.viewLibrary": "Vai alla libreria →",
+  "studio.overview.empty": "Qui comparirà la tua prima registrazione.",
+
+  // Studio transcribe
+  "studio.transcribe.eyebrow": "Dal pensiero al testo",
+  "studio.transcribe.title": "Trova il tuo ritmo",
+  "studio.transcribe.subtitle":
+    "Registra la tua voce, importa un audio o lavora alla prossima bozza.",
+  "studio.transcribe.import": "Importa audio",
+  "studio.transcribe.yourTranscript": "La tua trascrizione",
+  "studio.transcribe.editorLabel": "Editor della trascrizione",
+  "studio.transcribe.placeholder":
+    "Qui compariranno le tue parole. Puoi anche iniziare a scrivere…",
+  "studio.transcribe.words.one": "{count} parola",
+  "studio.transcribe.words.other": "{count} parole",
+  "studio.transcribe.stopRecording": "Ferma la registrazione",
+  "studio.transcribe.record": "Registra per aggiungere testo",
+  "studio.transcribe.copied": "Trascrizione copiata.",
+  "studio.transcribe.copyBlocked":
+    "La copia è stata bloccata. Seleziona il testo per copiarlo a mano.",
+  "studio.transcribe.exportFormat": "Formato di esportazione",
+  "studio.transcribe.export": "Esporta la trascrizione",
+  "studio.transcribe.exportTitle": "Trascrizione di Sonolect",
+  "studio.transcribe.previewNotice":
+    "Anteprima nel browser. Qui puoi scrivere, modificare ed esportare testo. Per registrare e trascrivere serve l’app desktop di Sonolect.",
+  "studio.transcribe.previewImport":
+    "L’anteprima nel browser non può trascrivere file audio. Apri questo file nell’app desktop di Sonolect. Non è stato inviato nulla.",
+  "studio.export.txt": "Solo testo (.txt)",
+  "studio.export.md": "Markdown (.md)",
+  "studio.export.srt": "Sottotitoli (.srt)",
+  "studio.export.vtt": "Sottotitoli web (.vtt)",
+  "studio.export.json": "JSON con i tempi (.json)",
+  "studio.transcribe.fileTooLarge":
+    "Scegli un file audio di meno di 25 MB e tre minuti.",
+  "studio.transcribe.notReady": "La trascrizione non è pronta.",
+  "studio.transcribe.saved": "Audio trascritto e salvato.",
+  "studio.transcribe.noSpeech": "Non è stata rilevata nessuna voce.",
+  "studio.transcribe.recognition": "Riconoscimento",
+  "studio.transcribe.polishTitle": "Un ultimo ritocco",
+  "studio.transcribe.polishBody":
+    "Applica il tuo dizionario e una formattazione locale prudente.",
+  "studio.transcribe.cleanLocal": "Ripulisci in locale",
+  "studio.transcribe.refineOnline": "Migliora con un modello online",
+  "studio.transcribe.instruction": "Istruzione per la modifica",
+  "studio.transcribe.defaultInstruction":
+    "Rendilo chiaro e conciso senza cambiarne il senso.",
+  "studio.transcribe.previewEdit": "Anteprima della modifica online",
+  "studio.transcribe.chooseModel": "Scegli un modello per la modifica →",
+  "studio.transcribe.reviewTitle": "Controlla la modifica proposta",
+  "studio.transcribe.apply": "Applica la modifica",
+  "studio.transcribe.keep": "Mantieni l’originale",
+
+  // Studio text to speech
+  "studio.speech.eyebrow": "Parole che vale la pena ascoltare",
+  "studio.speech.title": "Ascolta tutto ciò che leggi",
+  "studio.speech.subtitle":
+    "Apri un libro o un documento, oppure incolla un testo, e seguilo mentre una voce lo legge.",
+  "studio.speech.download": "Scarica {format}",
+  "studio.reader.documents": "I tuoi documenti",
+  "studio.reader.libraryLoading": "Caricamento dei tuoi documenti…",
+  "studio.reader.emptyTitle": "Apri un libro o un documento",
+  "studio.reader.emptyBody":
+    "Testo, Word, PDF o EPUB, anche un libro intero. La prossima volta riprendi da dove avevi interrotto.",
+  "studio.reader.chooseFile": "Scegli un file",
+  "studio.reader.pasteText": "Incolla testo",
+  "studio.reader.localNote":
+    "Con una voce locale, il testo resta su questo computer.",
+  "studio.reader.start": "Inizia",
+  "studio.reader.continue": "Continua",
+  "studio.reader.again": "Riascolta",
+  "studio.reader.opening": "Apertura…",
+  "studio.reader.readingNow": "In lettura",
+  "studio.reader.percentRead": "{percent} letto",
+  "studio.reader.rename": "Rinomina {title}",
+  "studio.reader.renameShort": "Rinomina",
+  "studio.reader.newTitle": "Nuovo titolo",
+  "studio.reader.save": "Salva",
+  "studio.reader.delete": "Elimina {title}",
+  "studio.reader.deleteShort": "Elimina",
+  "studio.reader.confirmDelete":
+    "Rimuovere «{title}» dai tuoi documenti? Il file originale non viene modificato.",
+  "studio.reader.cancel": "Annulla",
+  "studio.reader.close": "Chiudi",
+  "studio.reader.dismiss": "Chiudi questo messaggio",
+  "studio.reader.tryAgain": "Riprova",
+  "studio.reader.format.paste": "Incollato",
+  "studio.reader.format.text": "Testo",
+  "studio.reader.format.markdown": "Markdown",
+  "studio.reader.format.docx": "Word",
+  "studio.reader.format.pdf": "PDF",
+  "studio.reader.format.epub": "EPUB",
+  "studio.reader.import.reading": "Lettura del documento…",
+  "studio.reader.import.cleaning": "Ricerca di capitoli e paragrafi…",
+  "studio.reader.import.saving": "Aggiunta ai tuoi documenti…",
+  "studio.reader.pastedText": "Testo incollato",
+  "studio.reader.pasteTitle": "Incolla testo",
+  "studio.reader.pasteLabel": "Testo da leggere",
+  "studio.reader.pastePlaceholder":
+    "Incolla un articolo, una lettera o più capitoli…",
+  "studio.reader.pasteName": "Titolo (facoltativo)",
+  "studio.reader.characters.one": "{count} carattere",
+  "studio.reader.characters.other": "{count} caratteri",
+  "studio.reader.addText": "Apri per la lettura",
+  "studio.reader.adding": "Aggiunta…",
+  "studio.reader.passwordTitle": "Questo file ha una password",
+  "studio.reader.password": "Password",
+  "studio.reader.openFile": "Apri il file",
+  "studio.reader.warning.pages.one":
+    "{count} pagina è senza testo e non viene letta.",
+  "studio.reader.warning.pages.other":
+    "{count} pagine sono senza testo e non vengono lette.",
+  "studio.reader.warning.parts.one":
+    "Non è stato possibile leggere {count} parte di questo documento.",
+  "studio.reader.warning.parts.other":
+    "Non è stato possibile leggere {count} parti di questo documento.",
+  "studio.reader.library": "Documenti",
+  "studio.reader.backToLibrary": "Torna ai tuoi documenti",
+  "studio.reader.text": "Testo del documento",
+  "studio.reader.enterHint": "Premi Invio per leggere da qui.",
+  "studio.reader.notRead": "Questa nota non viene letta ad alta voce.",
+  "studio.reader.chapters": "Capitoli",
+  "studio.reader.untitledChapter": "Senza titolo",
+  "studio.reader.chapterRead": "Letto",
+  "studio.reader.chapterOf": "Capitolo {number} di {total}",
+  "studio.reader.page": "Pagina {page}",
+  "studio.reader.backToVoice": "Torna alla voce",
+  "studio.reader.readFromHere": "Leggi da qui",
+  "studio.reader.display": "Testo e tastiera",
+  "studio.reader.textSize": "Dimensione testo",
+  "studio.reader.smallerText": "Testo più piccolo",
+  "studio.reader.largerText": "Testo più grande",
+  "studio.reader.follow": "Scorri con la voce",
+  "studio.reader.keys": "Tastiera",
+  "studio.reader.key.space": "Spazio",
+  "studio.reader.key.arrows": "← →",
+  "studio.reader.key.shiftArrows": "Maiusc + ← →",
+  "studio.reader.key.controlArrows": "Ctrl + ← →",
+  "studio.reader.key.controlUpDown": "Ctrl + ↑ ↓",
+  "studio.reader.key.enter": "Invio",
+  "studio.reader.key.angles": "< >",
+  "studio.reader.key.r": "R",
+  "studio.reader.keyDoes.toggle": "Riproduci o metti in pausa",
+  "studio.reader.keyDoes.sentence": "Frase precedente o successiva",
+  "studio.reader.keyDoes.paragraph": "Paragrafo precedente o successivo",
+  "studio.reader.keyDoes.chapter": "Capitolo precedente o successivo",
+  "studio.reader.keyDoes.move": "Scorri i paragrafi",
+  "studio.reader.keyDoes.readHere": "Leggi da questo paragrafo",
+  "studio.reader.keyDoes.speed": "Più lento o più veloce",
+  "studio.reader.keyDoes.back": "Torna alla voce",
+  "studio.reader.player": "Lettura",
+  "studio.reader.play": "Riproduci",
+  "studio.reader.pause": "Pausa",
+  "studio.reader.previousSentence": "Frase precedente",
+  "studio.reader.nextSentence": "Frase successiva",
+  "studio.reader.previousParagraph": "Paragrafo precedente",
+  "studio.reader.nextParagraph": "Paragrafo successivo",
+  "studio.reader.progress": "Posizione nel documento",
+  "studio.reader.state.ready": "Pronto",
+  "studio.reader.state.preparing": "Preparazione della voce…",
+  "studio.reader.state.playing": "In lettura",
+  "studio.reader.state.paused": "In pausa",
+  "studio.reader.state.waiting": "Un attimo… La voce riprende subito.",
+  "studio.reader.state.ended": "Finito",
+  "studio.reader.state.error": "Interrotto",
+  "studio.reader.endReached": "Sei alla fine.",
+  "studio.reader.sentenceFailed":
+    "Non è stato possibile leggere questa frase. La tua posizione è salvata.",
+  "studio.reader.skip": "Salta",
+  "studio.reader.timeLeft.hours": "Ancora {hours} h {minutes} min",
+  "studio.reader.timeLeft.minutes.one": "Ancora {count} min",
+  "studio.reader.timeLeft.minutes.other": "Ancora {count} min",
+  "studio.reader.timeLeft.soon": "Meno di un minuto alla fine",
+  "studio.reader.speed": "Velocità",
+  "studio.reader.speedButton": "Velocità e volume, {speed}",
+  "studio.reader.slower": "Più lento",
+  "studio.reader.faster": "Più veloce",
+  "studio.reader.volume": "Volume",
+  "studio.reader.sleep.title": "Timer di stop",
+  "studio.reader.sleep.minutes": "Tra {minutes} min",
+  "studio.reader.sleep.chapter": "Alla fine del capitolo",
+  "studio.reader.sleep.off": "Disattiva il timer",
+  "studio.reader.sleep.in.one": "Si ferma tra {count} min",
+  "studio.reader.sleep.in.other": "Si ferma tra {count} min",
+  "studio.reader.openReader": "Apri {title}",
+  "studio.reader.closeReader": "Ferma e chiudi",
+  "studio.reader.exportFormat": "audio",
+  "studio.reader.exportHint":
+    "Salva tutto il documento come file audio nella cartella Download",
+  "studio.reader.exporting": "Salvataggio dell’audio: {percent}",
+  "studio.reader.exported": "Audio salvato in Download",
+  "studio.reader.exportedWithout.one":
+    "Audio salvato in Download. La voce non è riuscita a dire {count} frase: al suo posto c’è un silenzio.",
+  "studio.reader.exportedWithout.other":
+    "Audio salvato in Download. La voce non è riuscita a dire {count} frasi: al loro posto c’è un silenzio.",
+  "studio.reader.voices": "Voci",
+  "studio.reader.voiceButton": "Voce: {name}",
+  "studio.reader.noVoice": "Nessuna voce",
+  "studio.reader.voicesLoading": "Ricerca delle voci di questo computer…",
+  "studio.reader.voicesNone": "Questo computer non ha voci di lettura.",
+  "studio.reader.engine.natural": "Naturale",
+  "studio.reader.engine.system": "Sistema",
+  "studio.reader.engine.online": "Online",
+  "studio.reader.otherLanguage": "Altra",
+  "studio.reader.documentLanguage": "Lingua di questo documento",
+  "studio.reader.languageUnknown": "Sconosciuta",
+  "studio.reader.listen": "Ascolta",
+  "studio.reader.stop": "Ferma",
+  "studio.reader.sample": "Ascolta un’anteprima di {name}",
+  "studio.reader.stopSample": "Ferma l’anteprima di {name}",
+  "studio.reader.use": "Usa",
+  "studio.reader.useVoice": "Usa {name}",
+  "studio.reader.inUse": "In uso",
+  "studio.reader.download": "Scarica",
+  "studio.reader.toDownload": "{size} da scaricare",
+  "studio.reader.downloadVoice": "Scarica {name}, {size}",
+  "studio.reader.downloadThisVoice": "Scarica la voce",
+  "studio.reader.downloading": "Download della voce: {done} di {total}",
+  "studio.reader.voiceNotInstalled":
+    "Nessuna voce è pronta per questo documento. Scaricane una ({size}): basta farlo una volta, poi ascolti offline.",
+  "studio.reader.voiceMissing": "Nessuna voce è pronta per questo documento.",
+  "studio.reader.voiceLanguageNone":
+    "Su questo computer non è installata nessuna voce in {language}.",
+  "studio.reader.voiceInstead": "Nel frattempo, a leggere è la voce {name}.",
+  "studio.reader.addVoice":
+    "Aggiungine una nelle opzioni vocali del tuo sistema.",
+  "studio.reader.addVoiceWindows":
+    "Per aggiungerne una, apri le Impostazioni di Windows, poi Data/ora e lingua > Riconoscimento vocale > Gestisci voci > Aggiungi voci.",
+  "studio.reader.otherVoice": "Scegli un’altra voce",
+  "studio.reader.removeVoices": "Elimina le voci naturali",
+  "studio.reader.confirmRemoveVoices":
+    "Eliminare da questo computer tutte le voci naturali? Le voci del tuo sistema restano.",
+  "studio.reader.voiceCredit":
+    "Voci naturali: Kyutai Pocket TTS, CC BY 4.0 (creativecommons.org/licenses/by/4.0). La voce Alba è di Alba MacKenna, CC BY 4.0. Tutte funzionano su questo computer.",
+  "studio.reader.voiceRules":
+    "È vietato usare le voci naturali per qualsiasi scopo illecito, dannoso o ingannevole: per imitare o clonare la voce di una persona senza il suo consenso chiaro e lecito, per diffondere informazioni false o fake news, per effettuare chiamate truffa, per far passare un audio generato per la registrazione di persone o eventi reali, o per creare contenuti diffamatori, ingiuriosi, molesti, discriminatori o d’odio, o che violano la privacy di qualcuno (huggingface.co/kyutai/pocket-tts).",
+  "studio.reader.onlineVoices": "Voci online",
+  "studio.reader.onlineWarning":
+    "Con una voce online, il testo letto lascia questo dispositivo: viene inviato a OpenRouter.",
+  "studio.reader.onlineNote":
+    "Voce online: il testo lascia questo dispositivo.",
+  "studio.reader.chooseOnlineModel": "Scegli un modello online",
+  "studio.reader.onlineVoiceName": "Nome della voce, come lo indica il modello",
+  "reader.problem.empty":
+    "Questo documento non ha testo da leggere. Scegline un altro.",
+  "reader.problem.tooLarge":
+    "Questo documento è troppo grande. Dividilo in file più piccoli o incolla la parte che vuoi ascoltare.",
+  "reader.problem.unsupported":
+    "Questo tipo di file non può essere letto. Scegli un file di testo, Word, PDF o EPUB.",
+  "reader.problem.legacyWord":
+    "I vecchi file Word (.doc) non sono supportati. Salva il documento come .docx e riprova.",
+  "reader.problem.damaged":
+    "Questo file è danneggiato o incompleto. Procurati un’altra copia, poi riprova.",
+  "reader.problem.passwordNeeded":
+    "Questo file è protetto da una password. Inseriscila per aprirlo.",
+  "reader.problem.passwordWrong": "La password non è corretta. Riprova.",
+  "reader.problem.scannedPdf":
+    "Questo PDF contiene immagini, non testo, quindi per ora non può essere letto ad alta voce. Scegli una versione con testo.",
+  "reader.problem.protected":
+    "Questo file è protetto e non può essere aperto qui. Scegli una copia senza protezione.",
+  "reader.problem.pdfUnavailable":
+    "Su questo sistema non è possibile aprire i file PDF. In alternativa, incolla il testo.",
+  "reader.problem.cancelled":
+    "L’importazione è stata annullata. Scegli di nuovo il file per ricominciare.",
+  "reader.problem.noVoice":
+    "Nessuna voce di questo computer parla la lingua di questo documento. Scegline un’altra o aggiungi una voce al tuo sistema.",
+  "reader.problem.badSpeech": "La voce ha inviato un audio illeggibile.",
+  "reader.problem.sound":
+    "Non è stato possibile riprodurre l’audio di questa frase.",
+  "reader.problem.exportVoice":
+    "Con una voce online non è possibile esportare l’audio. Scegli una voce di questo computer.",
+  "native.readerTooLong": "Questo documento supera i 20 milioni di caratteri.",
+  "native.readerTooManyBlocks": "Questo documento ha più di 500.000 paragrafi.",
+  "native.readerLibraryFull":
+    "Hai già 500 documenti: eliminane uno prima di aggiungerne un altro.",
+  "native.readerTitle": "Scegli un titolo da 1 a 300 caratteri.",
+  "native.readerNoText": "Questo documento non ha testo da leggere.",
+  "native.readerLanguage": "Scegli una lingua valida.",
+  "native.readerInvalid":
+    "Non è stato possibile salvare questo documento, perché il contenuto non è valido.",
+  "native.readerPosition": "Questa posizione non esiste nel documento.",
+  "native.readerGone": "Questo documento non è più nell’elenco.",
+  "native.readerDamaged":
+    "Questo documento è danneggiato e non può essere aperto: importalo di nuovo.",
+  "native.readerNotSaved": "Non è stato possibile salvare questo documento.",
+  "native.readerNotOpened": "Non è stato possibile aprire questo documento.",
+  "native.readerNotListed": "Non è stato possibile elencare i tuoi documenti.",
+  "native.readerNotDeleted":
+    "Non è stato possibile eliminare questo documento.",
+  "native.readerNotPurged":
+    "Non è stato possibile eliminare alcuni dei tuoi documenti.",
+  "native.readerVoiceGone":
+    "Questa voce del sistema non è più installata. Scegli un’altra voce.",
+  "native.readerCancelled": "La lettura è stata annullata.",
+  "native.readerDownloadCancelled": "Il download della voce è stato annullato.",
+  "native.readerExportCancelled": "L’esportazione è stata annullata.",
+  "native.readerDownloadRunning": "È già in corso il download di una voce.",
+  "native.readerExportRunning": "È già in corso un’esportazione.",
+  "native.readerVoiceUnknown": "Questa voce non esiste. Scegli un’altra voce.",
+  "native.readerNotSaid":
+    "Questa voce non è riuscita a leggere una frase. Riprova o scegli un’altra voce.",
+  "native.readerVoiceLanguage":
+    "Questa voce non può leggere questa lingua. Scegli un’altra voce.",
+  "native.readerVoicesNotOffered":
+    "Le voci naturali non sono ancora disponibili.",
+  "native.readerVoiceStopped": "La voce ha smesso di funzionare. Riprova.",
+  "native.readerTextTooLong":
+    "Questo testo è troppo lungo per essere letto in una volta sola.",
+  "native.readerNothing": "In questo testo non c’è nulla da leggere.",
+  "native.readerVoicesNotRemoved":
+    "Non è stato possibile eliminare le voci scaricate.",
+  "native.readerAudioNotSaved":
+    "Non è stato possibile salvare il file audio nella cartella Download.",
+  "native.readerVoiceNotInstalled":
+    "Questa voce non è installata. Scaricala prima di usarla.",
+  "native.readerVoiceDamaged":
+    "Non è stato possibile caricare questa voce. Elimina le voci scaricate e scaricale di nuovo.",
+  "native.readerDownloadOffline":
+    "Il server di download non è raggiungibile. Controlla la connessione a Internet e riprova.",
+  "native.readerDownloadInterrupted":
+    "Il download è stato interrotto. Riprova: riprende da dove si era fermato.",
+  "native.readerVoiceFolder": "Cartella del modello non valida",
+  "native.readerDiskFull":
+    "Sul disco non c’è abbastanza spazio libero per questo download.",
+  "native.readerSystemVoiceStart":
+    "Impossibile avviare la sintesi vocale locale ({label}): {detail}",
+  "native.readerSystemVoiceTimeout":
+    "La sintesi vocale locale non ha risposto in tempo ({label}).",
+  "native.readerSystemVoiceError":
+    "Errore della sintesi vocale locale ({label}): {detail}",
+  "native.readerSystemVoiceFailed":
+    "Errore della sintesi vocale locale ({label}).",
+  "native.readerSystemVoiceSound":
+    "Impossibile leggere l’audio della sintesi vocale: {detail}",
+  "studio.library.eyebrow": "Un posto per ogni pensiero",
+  "studio.library.title": "La tua libreria vocale",
+  "studio.library.subtitle":
+    "Registrazioni salvate, pronte da riascoltare. L’audio resta qui finché non lo elimini.",
+  "studio.library.searchLabel": "Cerca nelle registrazioni salvate",
+  "studio.library.searchPlaceholder": "Cerca nelle tue registrazioni…",
+  "studio.library.noMatch": "Nessuna registrazione corrispondente",
+  "studio.library.emptyTitle": "Un nuovo inizio.",
+  "studio.library.tryOther": "Prova con un’altra parola.",
+  "studio.library.emptyBody":
+    "Le registrazioni compariranno qui dopo che avrai dettato o importato un audio nell’app desktop.",
+  "studio.library.createFirst": "Crea la tua prima registrazione",
+  "studio.transcripts.import": "Importa trascrizioni",
+  "studio.transcripts.import.effect":
+    "Testo, Markdown, sottotitoli (SRT, VTT) e JSON, da Sonolect e da altre app",
+  "studio.transcripts.preview": "Trascrizioni da aggiungere",
+  "studio.transcripts.files.one": "{count} file",
+  "studio.transcripts.files.other": "{count} file",
+  "studio.transcripts.found.one": "{count} trascrizione",
+  "studio.transcripts.found.other": "{count} trascrizioni",
+  "studio.transcripts.add.one": "Aggiungi {count} trascrizione",
+  "studio.transcripts.add.other": "Aggiungi {count} trascrizioni",
+  "studio.transcripts.added.one":
+    "{count} trascrizione aggiunta alla libreria.",
+  "studio.transcripts.added.other":
+    "{count} trascrizioni aggiunte alla libreria.",
+  "studio.transcripts.dateOfFile": "{date} (data del file)",
+  "studio.transcripts.speakers.one": "{count} parlante",
+  "studio.transcripts.speakers.other": "{count} parlanti",
+  "studio.transcripts.noTimes": "senza tempi",
+  "studio.transcripts.problem.empty": "è vuoto.",
+  "studio.transcripts.problem.unknown":
+    "non contiene trascrizioni che Sonolect possa leggere.",
+  "studio.transcripts.problem.long": "è troppo lungo per la libreria.",
+  "studio.transcripts.problem.unreadable": "non può essere letto.",
+  "studio.library.retryNeeded": "Da riprovare",
+  "studio.library.savedOnDevice": "Salvata sul dispositivo",
+  "studio.library.noTranscript": "Ancora nessuna trascrizione.",
+  "studio.library.openEditor": "Apri nell’editor →",
+  "studio.library.copyBlocked": "La copia è stata bloccata.",
+  "studio.library.transcribing": "Trascrizione in corso…",
+
+  // Studio dictionary and snippets
+  "studio.vocab.eyebrow": "Con le tue parole",
+  "studio.vocab.count.one": "{count} voce · salvata su questo computer",
+  "studio.vocab.count.other": "{count} voci · salvate su questo computer",
+  "studio.vocab.deleteLabel": "Elimina {name}",
+  "studio.vocab.empty": "Ancora nessuna voce. Aggiungi la prima qui sopra.",
+  "studio.vocab.save": "Salva le modifiche",
+  "studio.vocab.cancelEdit": "Annulla la modifica",
+  "studio.vocab.editLabel": "Modifica {name}",
+  "studio.vocab.search": "Cerca in questo elenco",
+  "studio.vocab.noMatch": "La ricerca non ha dato risultati.",
+  "studio.dictionary.title": "Le tue parole, scritte bene",
+  "studio.dictionary.subtitle":
+    "Nomi, luoghi e termini a cui il riconoscimento vocale deve fare attenzione, e come si scrivono.",
+  "studio.dictionary.spokenLabel": "Spesso sentito come (facoltativo)",
+  "studio.dictionary.spokenPlaceholder": "Che cosa compare al suo posto",
+  "studio.dictionary.replacementLabel": "Parola o nome",
+  "studio.dictionary.replacementPlaceholder": "Come va scritto",
+  "studio.dictionary.hint":
+    "Di solito basta la parola. Se al suo posto compare ancora qualcos’altro, modifica la voce e aggiungilo.",
+  "studio.dictionary.heardAs": "anche quando sente {forms}",
+  "studio.dictionary.form": "«{form}»",
+  "studio.dictionary.removeForm": "Rimuovi «{form}»",
+  "studio.dictionary.oneMoreForm": "Un’altra",
+  "studio.dictionary.files":
+    "Separa più forme con una virgola. «Importa» legge anche un semplice elenco, una tabella e i dizionari di Wispr Flow, OpenFlow e OpenWhispr.",
+  "studio.dictionary.column.word": "Che cosa scrivere",
+  "studio.dictionary.column.heard": "Che cosa sente invece",
+  "studio.dictionary.add": "Aggiungi parola",
+  "studio.dictionary.listTitle": "Dizionario personale",
+  "studio.snippets.title": "Di’ meno, scrivi di più",
+  "studio.snippets.subtitle":
+    "Di’ poche parole e ottieni un testo intero: un indirizzo, un link, una risposta che dai spesso.",
+  "studio.snippets.triggerLabel": "Quando dici",
+  "studio.snippets.triggerPlaceholder": "il mio indirizzo e-mail",
+  "studio.snippets.bodyLabel": "Testo da inserire",
+  "studio.snippets.bodyPlaceholder": "Il tuo testo da riutilizzare",
+  "studio.snippets.add": "Aggiungi frammento",
+  "studio.snippets.listTitle": "I tuoi frammenti",
+  "studio.snippets.files":
+    "«Importa» legge anche i frammenti di Wispr Flow e una tabella con due colonne.",
+  "studio.snippets.column.trigger": "Che cosa dici",
+  "studio.snippets.column.body": "Che cosa viene scritto",
+  "studio.snippets.hint":
+    "Scegli parole che altrimenti non diresti: vengono sostituite ovunque tu le dica. Il testo viene inserito esattamente come è scritto qui.",
+  "studio.spoken.title": "Dillo mentre detti",
+  "studio.spoken.subtitle":
+    "Funzionano in ogni dettatura. Fai una breve pausa prima e dopo.",
+  "studio.spoken.newLine": "«Nuova riga»",
+  "studio.spoken.newLine.effect": "Passa alla riga successiva",
+  "studio.spoken.newParagraph": "«Nuovo paragrafo»",
+  "studio.spoken.newParagraph.effect": "Lascia una riga vuota",
+  "studio.spoken.scratch": "«Cancella questo»",
+  "studio.spoken.scratch.effect": "Toglie l’ultima frase",
+  "studio.spoken.pressEnter": "«Premi Invio»",
+  "studio.spoken.pressEnter.effect":
+    "Preme Invio quando chiudi una dettatura con queste parole, per esempio per inviare un messaggio. In un terminale, questo esegue il comando.",
+
+  // Studio settings and privacy
+  "studio.settings.eyebrow": "Il tuo spazio, le tue regole",
+  "studio.settings.title": "Mettiti comodo",
+  "studio.settings.subtitle":
+    "Modelli locali, lingua e privacy in un unico posto.",
+  "studio.settings.whisperTitle": "Whisper locale",
+  "studio.settings.whisperMeta": "Modelli multilingue ridotti",
+  "studio.settings.whisperPresetLabel": "Modello preimpostato",
+  "studio.settings.whisperPresetBase": "Veloce: Base Q8_0 (82 MB)",
+  "studio.settings.whisperPresetSmall":
+    "Equilibrato: Small Q8_0 · FR / EN / AR (264 MB)",
+  "studio.settings.whisperPresetTurbo":
+    "Preciso: Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
+  "studio.settings.whisperUseInstalled": "Usa questo modello",
+  "studio.settings.whisperActive": "Modello attivo",
+  "studio.settings.whisperSwitched": "Modello vocale locale cambiato.",
+  "studio.settings.modelInUse": "Modello locale in uso: {model}",
+  "studio.settings.modelSlow":
+    "Con il processore, questo modello impiega diversi secondi per ogni frase. Base risponde in circa un secondo.",
+  "studio.settings.graphicsLabel": "Trascrivi con",
+  "studio.settings.graphicsProcessor": "Solo il processore",
+  "studio.settings.graphicsPreparing":
+    "Caricamento del modello in corso. La prima volta può richiedere 15 secondi.",
+  "studio.settings.graphicsFailed":
+    "Questa scheda grafica non è riuscita a eseguire il modello, quindi Sonolect usa il processore fino al prossimo avvio.",
+  "studio.settings.graphicsNoRoom":
+    "Questa scheda grafica ha troppo poca memoria libera per il modello, quindi Sonolect usa il processore. Riprova prima di ogni registrazione.",
+  "studio.settings.graphicsStopped":
+    "La scheda grafica ha bloccato due volte il motore vocale, quindi ora Sonolect usa il processore.",
+  "studio.settings.graphicsRetry": "Riprova con la scheda grafica",
+  "studio.settings.graphicsRestart":
+    "Per riprovare con la scheda grafica, esci da Sonolect dalla sua icona vicino all’orologio, poi riaprilo.",
+  "studio.settings.modelMissing":
+    "Installa un modello una volta sola, poi detta senza connessione a Internet.",
+  "studio.settings.downloading": "Download… {progress}%",
+  "studio.settings.reinstall": "Reinstalla il modello verificato",
+  "studio.settings.install": "Installa un modello locale",
+  "studio.settings.modelDownloaded":
+    "Modello scaricato e checksum verificato. Puoi usarlo offline.",
+  "studio.settings.existingModel": "Usa un modello esistente",
+  "studio.settings.modelPath": "Percorso del file .bin di Whisper",
+  "studio.settings.interfaceLanguage": "Lingua dell’interfaccia",
+  "studio.settings.dictationLanguage": "Lingua di dettatura",
+  "studio.settings.languageAuto": "Rileva automaticamente",
+  "studio.settings.modeHint":
+    "«Solo locale» impedisce l’elaborazione online di audio e testo. Consultare il catalogo dei modelli e scaricarli sono azioni separate.",
+  "studio.settings.shortcutsTitle": "Scorciatoie e archiviazione",
+  "studio.settings.shortcutToggle": "Avvia o ferma la registrazione",
+  "studio.settings.shortcutHold": "Tieni premuto per parlare",
+  "studio.settings.shortcutNav": "Ricerca rapida",
+  "studio.settings.shortcutCancel": "Annulla la dettatura",
+  "studio.settings.shortcutChange": "Cambia",
+  "studio.settings.shortcutCancelEdit": "Annulla",
+  "studio.settings.shortcutPressKeys": "Premi i tasti…",
+  "studio.settings.shortcutReset": "Ripristina le scorciatoie",
+  "studio.settings.shortcutNeedModifier":
+    "Includi Ctrl/Cmd, Alt o Maiusc (oppure usa un tasto funzione F1–F24).",
+  "studio.settings.shortcutConflict":
+    "Questa scorciatoia è già usata per «{action}». Scegli un’altra combinazione di tasti.",
+  "studio.settings.shortcutSaved": "Scorciatoia cambiata.",
+  "studio.settings.shortcutResetDone": "Scorciatoie ripristinate.",
+  "studio.settings.bubbleTitle": "Bolla di dettatura",
+  "studio.settings.bubbleHint":
+    "Premi {toggle} (o tieni premuto {hold}) in qualsiasi app. Una bolla in primo piano mostra che Sonolect ascolta, poi le tue parole vengono incollate dove si trova il cursore. Fai clic sulla bolla per iniziare o fermare, {cancel} per annullare, clic destro per il menu.",
+  "studio.settings.bubbleShow": "Mostra la bolla",
+  "studio.settings.bubbleAlways": "Sempre (piccola quando non serve)",
+  "studio.settings.bubbleDictating": "Solo durante la dettatura",
+  "studio.settings.bubbleOff": "Mai",
+  "studio.settings.bubbleText": "Parole mentre parli",
+  "studio.settings.bubbleTextOff": "Non mostrare",
+  "studio.settings.bubbleTextLine": "Una riga",
+  "studio.settings.bubbleTextPanel": "Tre righe",
+  "studio.settings.bubbleTextHint":
+    "Se il modello vocale gira su una scheda grafica, le parole compaiono circa un secondo dopo che le hai dette. Altrimenti compaiono a ogni pausa.",
+  "studio.settings.storageHint":
+    "Le registrazioni possono durare fino a quattro ore e restano su questo dispositivo per il tempo scelto sopra. Le chiavi API si trovano in Gestione credenziali di Windows.",
+  "studio.settings.previewNotice":
+    "Questa è l’anteprima nel browser. L’installazione dei modelli e il riconoscimento locale funzionano nell’app desktop di Sonolect.",
+  "studio.privacy.title": "Privacy e conservazione",
+  "studio.privacy.subtitle":
+    "Con «Solo locale», registrazioni e trascrizioni non lasciano mai questo dispositivo.",
+  "studio.privacy.keep": "Conserva le registrazioni",
+  "studio.privacy.deleteAll": "Elimina tutti i miei dati",
+  "studio.privacy.deleting": "Eliminazione…",
+  "studio.privacy.deleteAllHint":
+    "Elimina registrazioni, trascrizioni, dizionario e frammenti, documenti da ascoltare, chiavi API salvate e impostazioni. I modelli vocali e le voci di lettura scaricati vengono conservati.",
+  "studio.privacy.confirmDeleteAll":
+    "Eliminare da questo dispositivo tutte le registrazioni, le trascrizioni, il dizionario, i frammenti, i documenti da ascoltare, le chiavi API salvate e le impostazioni? L’operazione non può essere annullata.",
+  "studio.privacy.partialFailure":
+    "Impossibile eliminare alcuni dati: {problems}",
+  "studio.privacy.keptForever":
+    "Le registrazioni vengono conservate finché non le elimini.",
+  "studio.privacy.savedPreview": "Salvato. Vale nell’app desktop.",
+  "studio.privacy.savedDeleted.one":
+    "Salvato. Eliminata {count} registrazione più vecchia di {period}.",
+  "studio.privacy.savedDeleted.other":
+    "Salvato. Eliminate {count} registrazioni più vecchie di {period}.",
+  "studio.privacy.savedAuto":
+    "Salvato. Le registrazioni più vecchie di {period} vengono eliminate automaticamente.",
+  "studio.privacy.confirmRetention.one":
+    "Conservare le registrazioni per {period}? {count} registrazione più vecchia verrà eliminata ora da questo dispositivo. L’operazione non può essere annullata.",
+  "studio.privacy.confirmRetention.other":
+    "Conservare le registrazioni per {period}? {count} registrazioni più vecchie verranno eliminate ora da questo dispositivo. L’operazione non può essere annullata.",
+  "studio.privacy.confirmRetentionUnknown":
+    "Conservare le registrazioni per {period}? Quelle più vecchie verranno eliminate ora da questo dispositivo. L’operazione non può essere annullata.",
+  "studio.retention.forever": "Finché non le elimino",
+  "studio.retention.days.one": "{count} giorno",
+  "studio.retention.days.other": "{count} giorni",
+
+  // Note sync between devices
+  "studio.sync.title": "Sincronizzazione tra dispositivi",
+  "studio.sync.subtitle":
+    "Le tue note su tutti i tuoi dispositivi, con crittografia end-to-end: il server di sincronizzazione le conserva, ma non può leggerle.",
+  "studio.sync.server": "Server di sincronizzazione: {server}",
+  "studio.sync.audioStays":
+    "Le registrazioni restano sul dispositivo che le ha fatte. Si sincronizzano solo le note.",
+  "studio.sync.offState": "La sincronizzazione è disattivata.",
+  "studio.sync.onState": "La sincronizzazione è attiva.",
+  "studio.sync.turnOn": "Attiva la sincronizzazione",
+  "studio.sync.turningOn": "Attivazione…",
+  "studio.sync.join": "Partecipa con un codice",
+  "studio.sync.joinLabel": "Codice di sincronizzazione dell’altro dispositivo",
+  "studio.sync.joinSubmit": "Partecipa",
+  "studio.sync.joining": "Collegamento…",
+  "studio.sync.cancel": "Annulla",
+  "studio.sync.warning":
+    "Partecipando, condividi ogni nota con chiunque abbia questo codice.",
+  "studio.sync.lastSync": "Ultima sincronizzazione: {time}.",
+  "studio.sync.neverSynced": "Non ancora sincronizzato.",
+  "studio.sync.syncing": "Sincronizzazione…",
+  "studio.sync.syncNow": "Sincronizza ora",
+  "studio.sync.showCode": "Mostra il codice",
+  "studio.sync.hideCode": "Nascondi il codice",
+  "studio.sync.codeHint":
+    "Sul telefono, scansiona questo codice QR con Sonolect (Settings, Sync, Scan code), non con l’app della fotocamera. Su un altro computer, scegli «Partecipa con un codice» e digita il codice.",
+  "studio.sync.codeLabel": "Codice di sincronizzazione",
+  "studio.sync.qrLabel": "Codice QR per partecipare a questa sincronizzazione",
+  "studio.sync.turnOff": "Disattiva la sincronizzazione",
+  "studio.sync.turnOffQuestion":
+    "Disattivare la sincronizzazione su questo dispositivo?",
+  "studio.sync.keepServer": "Conserva la copia sul server",
+  "studio.sync.keepServerHint":
+    "Gli altri dispositivi continuano a sincronizzarsi. Questo può partecipare di nuovo con il codice.",
+  "studio.sync.deleteServer": "Elimina la copia sul server",
+  "studio.sync.deleteServerHint":
+    "Gli altri dispositivi vedono «Questa sincronizzazione è stata eliminata» e la disattivano. Ogni dispositivo conserva le sue note.",
+  "studio.sync.turningOff": "Disattivazione…",
+  "studio.sync.notesKept": "Le tue note restano su questo dispositivo.",
+  "studio.sync.error.unauthorized":
+    "Il server non accetta questa chiave di sincronizzazione.",
+  "studio.sync.error.deleted": "Questa sincronizzazione è stata eliminata.",
+  "studio.sync.error.tooLarge":
+    "Una nota è troppo grande per essere sincronizzata.",
+  "studio.sync.error.server":
+    "La sincronizzazione non è disponibile al momento.",
+  "studio.sync.error.offline":
+    "Offline. Le note si sincronizzeranno quando tornerai online.",
+  "studio.sync.notice.quota":
+    "Lo spazio per la sincronizzazione è pieno. Elimina qualche nota per sincronizzarne di nuove.",
+  "studio.sync.notice.newerSchema":
+    "Aggiorna Sonolect per sincronizzare tutte le note.",
+  "studio.sync.pairing.invalid":
+    "Questo non è un codice di sincronizzazione di Sonolect.",
+  "studio.sync.pairing.version": "Aggiorna Sonolect per usare questo codice.",
+  "studio.sync.pairing.length": "Controlla il codice: ha 56 caratteri.",
+  "studio.sync.pairing.typo": "Un carattere è sbagliato.",
+  "studio.sync.preview": "La sincronizzazione funziona nell’app installata.",
+  "studio.sync.deleteAllHint":
+    "Anche la sincronizzazione viene disattivata su questo dispositivo.",
+  "studio.sync.deleteAllServer":
+    "La sincronizzazione è attiva. Eliminare anche la copia delle tue note sul server? Con OK viene eliminata: gli altri dispositivi disattivano la sincronizzazione e conservano le loro note. Con Annulla resta a loro disposizione.",
+
+  // Studio models and providers
+  "studio.task.stt": "Voce in testo",
+  "studio.task.tts": "Testo in voce",
+  "studio.task.text": "Modifica del testo",
+  "studio.models.eyebrow": "A modo tuo",
+  "studio.models.title": "I tuoi modelli, la tua scelta",
+  "studio.models.subtitle":
+    "Scegli come Sonolect ascolta, parla e rifinisce le tue parole.",
+  "studio.models.chip": "Le chiavi restano sul tuo dispositivo",
+  "studio.models.tabProviders": "Fornitori",
+  "studio.models.provider": "Fornitore",
+  "studio.models.providerFor": "Fornitore per {task}",
+  "studio.models.model": "Modello",
+  "studio.models.modelFor": "Modello per {task}",
+  "studio.models.localHint":
+    "Il modello Whisper installato funziona su questo computer.",
+  "studio.models.localTtsHint":
+    "La sintesi vocale del tuo sistema operativo funziona offline su questo computer.",
+  "studio.models.choose": "Scegli un modello compatibile",
+  "studio.models.savedSelection": "{model} · scelta salvata",
+  "studio.models.loading": "Caricamento dei modelli…",
+  "studio.models.loadCatalog": "Carica il catalogo aggiornato",
+  "studio.models.catalogHint.stt":
+    "Carica il catalogo aggiornato per vedere i modelli che trasformano la voce in testo. Durante il caricamento non viene inviato né audio né testo.",
+  "studio.models.catalogHint.tts":
+    "Carica il catalogo aggiornato per vedere i modelli che trasformano il testo in voce. Durante il caricamento non viene inviato né audio né testo.",
+  "studio.models.catalogHint.text":
+    "Carica il catalogo aggiornato per vedere i modelli che modificano il testo. Durante il caricamento non viene inviato né audio né testo.",
+  "studio.models.routerTagline": "Una chiave, tanti modelli vocali",
+  "studio.models.zenTagline": "Modelli per modificare i testi con cura",
+  "studio.models.keySaved": "Chiave salvata",
+  "studio.models.noKey": "Nessuna chiave salvata",
+  "studio.models.noSpeech": "Nessun modello vocale dedicato",
+  "studio.models.apiKey": "Chiave API",
+  "studio.models.replaceKey":
+    "Incolla una nuova chiave per sostituire quella salvata",
+  "studio.models.pasteKey": "Incolla la tua chiave {provider}",
+  "studio.models.saveKey": "Salva la chiave",
+  "studio.models.keyNote":
+    "Si trova in Gestione credenziali di Windows. Mai nelle preferenze del browser.",
+  "studio.models.browse": "Vedi i modelli",
+  "studio.models.removeKey": "Rimuovi la chiave salvata",
+  "studio.models.previewNotice":
+    "Anteprima nel browser. Il riconoscimento locale funziona nell’app desktop di Sonolect. Per ora le chiavi API dei modelli online si possono salvare solo nell’app per Windows.",
+  "studio.models.localTitle": "Preferisci tenere tutto sul computer?",
+  "studio.models.localBody":
+    "Whisper funziona sul tuo computer. Nessuna chiave API. Nessun account. Nessun audio caricato online.",
+  "studio.models.manageLocal": "Gestisci il modello locale",
+  "studio.models.workflowTitle": "Un modello per ogni passaggio",
+  "studio.models.workflowBody": "Ogni compito può usare un modello diverso.",
+  "studio.models.chooseModel": "Scegli un modello →",
+  "studio.models.controlTitle": "Decidi sempre tu",
+  "studio.models.controlBody":
+    "Aggiungere una chiave non cambia la modalità di elaborazione. Audio e testo vanno online solo quando scegli l’elaborazione nel cloud.",
+  "studio.models.privateDefault": "Privato fin dall’inizio",
+  "studio.models.filtered":
+    "I modelli sono filtrati in base alle funzioni pubblicate dal fornitore.",
+  "studio.models.zenNotice":
+    "OpenCode Zen è disponibile per modificare i testi. Al momento la sua API pubblica non indica modelli vocali dedicati.",
+  "studio.speechModel.hint":
+    "Trasforma in testo ciò che dici. Se lo fa su questo computer, nulla esce da qui. Un servizio vocale richiede una chiave tua.",
+  "studio.speechModel.another": "Un altro modello…",
+  "studio.speechModel.name": "Nome del modello",
+  "studio.speechModel.address.hint":
+    "Qualsiasi server che accetti le registrazioni come fa OpenAI. Speaches di solito si trova su http://127.0.0.1:8000. Con «Solo locale» è consentito soltanto questo computer.",
+  "studio.speechModel.serverKey": "Chiave API, se il server ne richiede una",
+  "studio.speechModel.looking": "Ricerca del tuo server…",
+  "studio.speechModel.running": "In funzione su {address}.",
+  "studio.speechModel.namesNoModels":
+    "In funzione su {address}. Non elenca i suoi modelli: digita il nome di uno.",
+  "studio.speechModel.staysHere":
+    "Questo server funziona su questo computer: ciò che dici non esce da qui.",
+  "studio.speechModel.sent":
+    "Le registrazioni vengono inviate a {provider}, insieme alle parole del tuo dizionario, perché i nomi siano scritti bene.",
+  "studio.speechModel.sentToServer":
+    "Le registrazioni vengono inviate a questo server, insieme alle parole del tuo dizionario, perché i nomi siano scritti bene.",
+  "studio.speechModel.noTraining":
+    "A Deepgram viene chiesto di non usarle per addestrare i suoi modelli.",
+  "studio.speechModel.blocked":
+    "«Solo locale» è attivo, quindi non viene inviato nulla e questo servizio non viene usato. Il lavoro lo fa il modello locale.",
+  "studio.speechModel.unencrypted":
+    "La connessione a questo server non è crittografata: altre persone nella tua rete potrebbero ascoltare le registrazioni e leggere la chiave, se ne ha una.",
+  "studio.speechModel.takesOver":
+    "Se non risponde, subentra il modello locale e Sonolect te lo dice.",
+  "studio.speechModel.nobodyTakesOver":
+    "Non c’è ancora un modello locale. Se ne hai uno, la dettatura continua anche quando questo servizio non risponde.",
+  "studio.speechModel.test": "Prova",
+  "studio.speechModel.test.hint":
+    "Invia un secondo di una voce artificiale fornita con Sonolect.",
+  "studio.speechModel.testing": "In attesa della risposta…",
+  "studio.speechModel.works": "Funziona. La risposta ha richiesto {time}.",
+  "studio.speechModel.services": "Solo per «Voce in testo»",
+  "studio.speechModel.services.hint":
+    "Salva qui una chiave, poi scegli il servizio in «Voce in testo».",
+  "provider.name.local": "Whisper locale",
+  "provider.name.localTts": "Voce locale del sistema",
+  "provider.name.server": "Il tuo server",
+  "provider.previewOnly":
+    "Questa finestra è un’anteprima nel browser. Il riconoscimento locale funziona nell’app desktop di Sonolect. Per ora le chiavi API salvate funzionano solo nell’app per Windows.",
+  "provider.cloudRequired":
+    "Scegli l’elaborazione nel cloud prima di inviare audio o testo online.",
+  "provider.cloudCancelled": "L’elaborazione nel cloud è stata annullata.",
+  "provider.selectStt": "Scegli un modello vocale in «Modelli e voci».",
+  "provider.selectTts":
+    "Seleziona prima un modello di sintesi vocale di OpenRouter.",
+  "provider.selectText":
+    "Seleziona un modello per modificare i testi in «Modelli e voci».",
+  "provider.modelsLoaded.one":
+    "{count} modello compatibile caricato da {provider}.",
+  "provider.modelsLoaded.other":
+    "{count} modelli compatibili caricati da {provider}.",
+  "provider.taskModelsLoaded.one":
+    "{count} modello per «{task}» caricato da {provider}.",
+  "provider.taskModelsLoaded.other":
+    "{count} modelli per «{task}» caricati da {provider}.",
+  "provider.keySaved":
+    "La chiave {provider} è salvata in Gestione credenziali di Windows. Non è stato addebitato nulla e non è stata inviata nessuna richiesta di prova.",
+  "provider.keyRemoved": "Chiave salvata rimossa.",
+
+  // Capture and transcription status
+  "voice.localOnly": "Solo locale: l’elaborazione nel cloud è disattivata.",
+  "voice.localWhisper": "Trascritto su questo dispositivo con Whisper locale.",
+  "voice.onlineModel": "Trascritto con il modello online che hai scelto.",
+  "voice.sentForTranscription":
+    "Registrazione inviata a Sonolect per la trascrizione.",
+  "voice.cloudPolish": "Trascrizione nel cloud e rifinitura con Gemini.",
+  "voice.jobFailed":
+    "L’elaborazione dell’audio sul server non è riuscita ({status})",
+  "voice.transcribeFailed":
+    "La trascrizione nel cloud non è riuscita ({status})",
+  "voice.polishFailed": "La rifinitura nel cloud non è riuscita ({status})",
+  "voice.uploadFailed":
+    "L’invio dell’audio al server non è riuscito ({status})",
+  "audio.invalidFormat": "Formato audio non valido.",
+  "audio.tooLong": "Le registrazioni possono durare al massimo tre minuti.",
+  "audio.invalidSamples": "L’audio contiene campioni non validi.",
+  "voice.localUnavailableApp":
+    "La trascrizione locale non è disponibile. Controlla il modello installato nelle impostazioni. Non è stato caricato alcun audio.",
+  "voice.localUnavailablePreview":
+    "L’anteprima nel browser non può trascrivere la voce. Usa l’app desktop di Sonolect. Questa registrazione non è stata salvata né inviata.",
+  "voice.previewCannotTranscribe":
+    "L’anteprima nel browser non può trascrivere la voce. Usa l’app desktop di Sonolect per registrare e trascrivere. Non è stato registrato né inviato nulla.",
+  "voice.notConfigured":
+    "La trascrizione online non è configurata. La registrazione è rimasta su questo dispositivo.",
+  "voice.unreachable":
+    "Non è stato possibile raggiungere Sonolect, quindi la registrazione è rimasta su questo dispositivo.",
+  "voice.unreachableBecause":
+    "Non è stato possibile raggiungere Sonolect, quindi la registrazione è rimasta su questo dispositivo ({reason}).",
+  "studio.keys.shift": "Maiusc",
+  "studio.keys.esc": "Esc",
+  // Dictation bubble (the floating pill, in its own window)
+  "bubble.start": "Inizia a dettare ({hotkey})",
+  "bubble.idleTitle":
+    "Fai clic o premi {hotkey} per dettare. Fai clic con il pulsante destro per il menu.",
+  "bubble.dictate": "Detta",
+  "bubble.cancel": "Annulla la dettatura",
+  "bubble.dismiss": "Chiudi",
+  "bubble.cancelTitle": "Annulla ({key})",
+  "bubble.stop": "Ferma e incolla",
+  "bubble.phase.idle": "Pronto",
+  "bubble.phase.listening": "In ascolto",
+  "bubble.phase.transcribing": "Trascrizione",
+  "bubble.phase.inserted": "Incollato",
+  "bubble.phase.copied": "Copiato",
+  "bubble.phase.error": "Dettatura non riuscita",
+  "bubble.queued": "Continua pure: la prossima dettatura segue questa.",
+  "bubble.copiedDetail": "Copiato. Premi {key} per incollare.",
+  "bubble.pasteFailed":
+    "Non è stato possibile incollare. Le tue parole sono salvate in Sonolect.",
+  "bubble.error.generic": "Qualcosa è andato storto.",
+  "bubble.error.micUnavailable": "Nessun microfono trovato.",
+  "bubble.error.micPermissionDenied": "L’accesso al microfono è stato negato.",
+  "bubble.error.mediaRecorderUnsupported": "Qui non è possibile registrare.",
+  "bubble.error.recordingError":
+    "La registrazione si è fermata all’improvviso.",
+  "bubble.error.sendFailed": "La trascrizione non è riuscita.",
+  "studio.privacy.problemRecordings": "Registrazioni: {reason}",
+  "studio.privacy.problemSettings": "Impostazioni: {reason}",
+  "studio.privacy.problemSync": "Sincronizzazione: {reason}",
+  "studio.privacy.problemKey": "Chiave API ({provider}): {reason}",
+  "notice.noModel":
+    "Non c’è ancora un modello vocale. Scaricane uno, poi detta.",
+  "notice.noOnlineModel":
+    "Non è stato scelto nessun modello vocale online. Scegline uno, oppure detta su questo computer.",
+  "notice.micBlocked":
+    "Sonolect non può usare il microfono. Consentilo nelle impostazioni sulla privacy del sistema.",
+  "notice.micMissing":
+    "Non è stato trovato nessun microfono. Collegane uno o scegline un altro.",
+  "notice.micBusy":
+    "Il microfono non si apre. Forse lo sta usando un’altra app.",
+  "notice.micAsks":
+    "Consenti il microfono nella finestra di Sonolect, poi parla.",
+  "notice.micOther":
+    "Il microfono che usi di solito non è collegato. Registrazione con «{name}».",
+  "notice.muted": "Il microfono non dà alcun suono. È disattivato?",
+  "notice.silent":
+    "Non si sente nessuna voce. Avvicinati o controlla il microfono.",
+  "notice.unplugged":
+    "Il microfono si è fermato. Ciò che hai detto prima è conservato.",
+  "notice.slept":
+    "Il computer è andato in sospensione, quindi la dettatura è finita lì.",
+  "notice.endsSoon": "Questa dettatura finisce tra un minuto.",
+  "notice.stoppedSilence": "Fermata: nessuno parlava da un po’.",
+  "notice.stoppedLength":
+    "Fermata: la dettatura ha raggiunto il tempo massimo.",
+  "notice.partMissing":
+    "Una parte non è stata trascritta. La registrazione è nella libreria: riprova da lì.",
+  "notice.tookOver":
+    "Il servizio vocale non ha risposto. È subentrato il modello locale.",
+  "notice.keyRefused":
+    "Il servizio vocale ha rifiutato la tua chiave. La registrazione è nella libreria.",
+  "notice.action.checkKey": "Controlla la chiave",
+  "notice.action.getModel": "Scarica un modello",
+  "notice.action.chooseOnlineModel": "Scegli un modello",
+  "notice.action.openMicSettings": "Apri le impostazioni di sistema",
+  "notice.action.chooseMicrophone": "Scegli un microfono",
+  "notice.action.goOn": "Continua",
+  "notice.action.openLibrary": "Apri la libreria",
+  "studio.capture.title": "Inizio e fine di una dettatura",
+  "studio.capture.never": "Mai",
+  "studio.capture.seconds": "{count} secondi",
+  "studio.capture.oneMinute": "1 minuto",
+  "studio.capture.minutes": "{count} minuti",
+  "studio.capture.ready": "Tieni pronto il microfono dopo una dettatura",
+  "studio.capture.ready.off": "No, chiudilo subito",
+  "studio.capture.ready.effect":
+    "Così la prossima dettatura parte subito, senza perdere la prima parola. Il sistema mostra il microfono come in uso. Finché non detti, resta in memoria solo l’ultimo quarto di secondo e non viene salvato nulla.",
+  "studio.capture.tail": "Aspetta l’ultima sillaba",
+  "studio.capture.tail.off": "No, ferma subito",
+  "studio.capture.tail.upTo": "Fino a {seconds} secondi",
+  "studio.capture.tail.effect":
+    "Per quando lasci il tasto mentre stai ancora parlando. Se sei già in silenzio, non si aspetta nulla.",
+  "studio.capture.silence": "Ferma quando nessuno parla da",
+  "studio.capture.silence.effect":
+    "Per una dettatura dimenticata. Ciò che hai detto viene comunque incollato.",
+  "studio.capture.longest": "Durata massima di una dettatura",
+  "studio.capture.longest.effect":
+    "Ricevi un avviso un minuto prima. Le registrazioni fatte nello studio non hanno questo limite.",
+  "studio.capture.quiet": "Sussurro o parlo molto piano",
+  "studio.capture.quiet.effect":
+    "Le parole dette piano vengono amplificate e non più scambiate per rumore. In un luogo rumoroso, lascialo disattivato.",
+  "studio.capture.languages": "Le lingue che parlo",
+  "studio.capture.languages.effect":
+    "Quando la lingua è su «Rileva automaticamente», Sonolect sceglie solo tra queste. Anche il menu dell’icona vicino all’orologio mostra solo queste.",
+  "studio.capture.languages.any":
+    "Nessuna scelta: viene riconosciuta qualsiasi lingua.",
+  "studio.capture.languages.single":
+    "Con una sola lingua la dettatura è più veloce: non c’è nulla da capire prima.",
+  "studio.capture.languages.full": "{count} lingue al massimo.",
+  "studio.capture.keep": "Che cosa resta di una dettatura",
+  "studio.capture.keep.effect":
+    "Per le dettature in altre app. Le registrazioni fatte nello studio vengono sempre conservate.",
+  "studio.capture.keep.all": "Testo e audio",
+  "studio.capture.keep.all.effect":
+    "Puoi riascoltare e trascrivere di nuovo nella libreria.",
+  "studio.capture.keep.text": "Solo testo",
+  "studio.capture.keep.text.effect":
+    "L’audio viene eliminato dopo la trascrizione. Se qualcosa va storto resta per un giorno, così puoi riprovare.",
+  "studio.capture.keep.nothing": "Nulla",
+  "studio.capture.keep.nothing.effect":
+    "Il testo viene incollato e non lascia traccia in Sonolect. Se qualcosa va storto, l’audio resta per un’ora, così puoi riprovare.",
+  "studio.capture.free": "Libera la memoria del modello vocale dopo",
+  "studio.capture.free.effect":
+    "Tempo senza dettature. La successiva carica di nuovo il modello mentre parli, quindi il testo arriva un po’ più tardi.",
+  "studio.capture.free.now": "Libera ora",
+  "studio.capture.free.done":
+    "La memoria è libera. La prossima dettatura carica di nuovo il modello.",
+  "studio.mic.order": "Se questo microfono non è collegato",
+  "studio.mic.order.effect":
+    "A registrare è il primo microfono collegato di questo elenco.",
+  "studio.mic.away": "Non collegato",
+  "studio.mic.moveUp": "Sposta {name} in su",
+  "studio.mic.moveDown": "Sposta {name} in giù",
+  "studio.mic.forget": "Rimuovi {name} dall’elenco",
+  "studio.mic.add": "Aggiungi un microfono",
+  "studio.mic.add.choose": "Scegli…",
+  "studio.mic.virtual": "Dispositivi virtuali",
+  "studio.mic.bluetoothHint":
+    "Con le cuffie Bluetooth, la registrazione peggiora la qualità di ciò che ascolti. Con il microfono del computer non succede.",
+  "native.modelInUse":
+    "Il modello vocale è in uso. Riprova dopo questa registrazione.",
+  "native.micSettingsNotOpened":
+    "Non è stato possibile aprire le impostazioni del microfono del sistema.",
+  "native.downloadRunning": "È già in corso il download di un modello.",
+  "native.cannotLoadModel": "Impossibile caricare il modello vocale: {reason}",
+  "native.cannotSaveRecording":
+    "Impossibile salvare la registrazione: {reason}",
+  "native.chooseFormat": "Scegli l’uscita MP3, WAV o PCM.",
+  "native.localTtsLinux":
+    "La sintesi vocale locale su Linux richiede espeak-ng.",
+  "native.localTtsRate": "Scegli una velocità di lettura tra 0,5× e 2×.",
+  "native.localTtsEmpty":
+    "La sintesi vocale locale ha prodotto un audio vuoto.",
+  "native.localTtsVoicesRead":
+    "Non è stato possibile leggere le voci installate nel sistema.",
+  "native.localTtsUnavailable":
+    "La sintesi vocale locale non è disponibile su questa piattaforma.",
+  "native.chooseModel": "Scegli un modello valido del catalogo.",
+  "native.keyDeleteFailed":
+    "Non è stato possibile eliminare la chiave salvata.",
+  "native.deleteFailed": "Impossibile eliminare {name}: {reason}",
+  "native.providerInit":
+    "Non è stato possibile preparare la connessione al fornitore.",
+  "native.modelsLoadFailed":
+    "Non è stato possibile caricare i modelli. Controlla la connessione a Internet.",
+  "native.credentialRead":
+    "Non è stato possibile leggere l’archivio credenziali del sistema.",
+  "native.credentialSave":
+    "Non è stato possibile salvare la chiave nell’archivio credenziali del sistema.",
+  "native.credentialUnavailable":
+    "L’archivio credenziali del sistema non è disponibile.",
+  "native.invalidKey":
+    "Inserisci una chiave API valida, senza spazi né interruzioni di riga.",
+  "native.ttsLength": "Inserisci da 1 a 12.000 caratteri per generare la voce.",
+  "native.ttsLengthVoice":
+    "Inserisci da 1 a 12.000 caratteri e una voce valida.",
+  "native.rewriteLength":
+    "Inserisci fino a 12.000 caratteri e una breve istruzione di modifica.",
+  "native.installModel":
+    "Installa prima il modello vocale locale nelle impostazioni.",
+  "native.invalidPcm":
+    "Audio PCM mono a 16 bit o frequenza di campionamento non validi.",
+  "native.invalidWav": "Audio WAV non valido: {reason}",
+  "native.invalidCatalog": "Il JSON del catalogo dei modelli non è valido.",
+  "native.invalidModelPath": "Percorso del modello non valido",
+  "native.invalidRecordingId": "ID della registrazione non valido.",
+  "native.invalidRecordingSize": "Dimensione della registrazione non valida.",
+  "native.invalidTextResponse": "Risposta di testo non valida.",
+  "native.invalidTranscription": "Risposta di trascrizione non valida.",
+  "native.localPcm":
+    "Il riconoscimento locale richiede audio PCM mono a 16 kHz.",
+  "native.checksum":
+    "Il checksum del modello non corrisponde. Scaricalo di nuovo.",
+  "native.discoveryInterrupted": "La ricerca dei modelli è stata interrotta.",
+  "native.downloadFailed": "Il download del modello non è riuscito: {reason}",
+  "native.modelTooLarge": "Il modello ha superato la dimensione prevista.",
+  "native.noAudio": "Non è stato registrato alcun audio.",
+  "native.transcriptionInterrupted":
+    "La trascrizione online è stata interrotta.",
+  "native.zenNoSpeech":
+    "OpenCode Zen non indica un’API vocale dedicata. Usa OpenRouter per la voce online, o Whisper locale per la trascrizione.",
+  "native.processingInterrupted":
+    "L’elaborazione è stata interrotta. Riprova con questa registrazione.",
+  "native.tooLong": "La registrazione supera il limite di tre minuti.",
+  "native.speechServerAddress":
+    "Inserisci prima l’indirizzo del tuo server vocale in «Modelli e voci».",
+  "native.speechServerElsewhere":
+    "«Solo locale» è attivo. Questo server vocale funziona su un altro computer, quindi non è stato inviato nulla.",
+  "native.speechModelMissing":
+    "Scegli prima un modello vocale in «Modelli e voci».",
+  "native.saveKeyFirst":
+    "Salva prima la chiave API di questo fornitore in «Modelli e voci».",
+  "native.speechInterrupted": "La generazione della voce è stata interrotta.",
+  "native.editInterrupted": "La modifica del testo è stata interrotta.",
+  "native.noEditableText":
+    "Il modello non ha restituito alcun testo modificabile.",
+  "native.connectionFailed":
+    "La connessione al fornitore non è riuscita o è scaduta.",
+  "native.responseTooLarge":
+    "La risposta del fornitore ha superato la dimensione massima.",
+  "native.responseInterrupted": "La risposta del fornitore è stata interrotta.",
+  "native.providerCatalog":
+    "Il fornitore ha restituito un catalogo di modelli non valido.",
+  "native.unexpectedAudio":
+    "Il fornitore ha restituito un formato audio inatteso. Controlla le impostazioni di formato del modello.",
+  "native.emptyAudio": "Il fornitore ha restituito un audio vuoto.",
+  "native.noTranscriptField":
+    "Il fornitore ha restituito una risposta senza trascrizione.",
+  "native.notWhisperModel":
+    "Il file selezionato non è un modello Whisper (.bin in formato GGML).",
+  "native.unknownProvider": "Fornitore di modelli sconosciuto.",
+  "native.unsupportedRate": "Frequenza di campionamento PCM non supportata.",
+  "native.engineUnavailable": "Motore vocale non disponibile",
+  "native.engineNotRunning": "Il motore vocale non è in funzione.",
+  "native.engineStopped": "Il motore vocale si è fermato: {reason}.",
+  "native.modelPathRequired": "Indica il percorso di un modello Whisper",
+  "native.keyRejected":
+    "Il fornitore ha rifiutato questa chiave API o l’accesso al modello.",
+  "native.needsCredits":
+    "Il tuo account presso il fornitore non ha credito sufficiente.",
+  "native.rateLimited":
+    "Il fornitore sta limitando le richieste. Riprova più tardi.",
+  "native.modelUnavailable":
+    "Il modello o la voce non è disponibile, o non supporta queste opzioni. Aggiorna il catalogo e controlla la scelta.",
+  "native.requestFailed":
+    "La richiesta al fornitore non è riuscita. Controlla la connessione e riprova.",
+  "studio.segments.viewLabel": "Vista dell’editor",
+  "studio.segments.viewText": "Testo",
+  "studio.segments.viewSegments": "Segmenti",
+  "studio.segments.listLabel": "Segmenti della trascrizione",
+  "studio.segments.empty":
+    "Registra o scrivi qualcosa per vederlo diviso in segmenti.",
+  "studio.segments.hint":
+    "Seleziona i segmenti da unire, dividere o assegnare a un parlante.",
+  "studio.segments.hintPlay":
+    "Seleziona i segmenti da unire, dividere o assegnare a un parlante. Fai clic su un tempo per ascoltare da lì.",
+  "studio.segments.merge": "Unisci",
+  "studio.segments.split": "Dividi",
+  "studio.segments.splitTitle":
+    "Divide dove si trova il cursore, oppure a metà. Anche Ctrl + Invio divide mentre scrivi.",
+  "studio.segments.selected.one": "{count} segmento selezionato",
+  "studio.segments.selected.other": "{count} segmenti selezionati",
+  "studio.segments.clearSelection": "Deseleziona",
+  "studio.segments.speakerForSelection": "Parlante per la selezione",
+  "studio.segments.applySpeaker": "Applica",
+  "studio.segments.speakerPlaceholder": "Parlante",
+  "studio.segments.select": "Seleziona il segmento {number}",
+  "studio.segments.speakerOf": "Parlante del segmento {number}",
+  "studio.segments.textOf": "Testo del segmento {number}",
+  "studio.segments.moveUp": "Sposta in su il segmento {number}",
+  "studio.segments.moveDown": "Sposta in giù il segmento {number}",
+  "studio.segments.playFrom": "Riproduci da {time}",
+  "studio.segments.pauseAt": "Metti in pausa a {time}",
+  "studio.segments.approx": "Tempo stimato",
+  "studio.segments.saveToLibrary": "Salva nella libreria",
+  "studio.segments.saved": "Salvato nella libreria.",
+  "studio.segments.learned.one": "{words} ora è nel tuo dizionario.",
+  "studio.segments.learned.other": "Ora nel tuo dizionario: {words}.",
+  "studio.segments.savedWithCopy":
+    "Salvato. Nel frattempo questa registrazione era cambiata su un altro dispositivo: quella versione è conservata nella libreria come copia in conflitto.",
+  "studio.library.listen": "Ascolta",
+  "studio.library.pause": "Pausa",
+  "studio.library.synced": "Sincronizzata",
+  "studio.library.noAudio":
+    "La registrazione resta sul dispositivo che l’ha fatta.",
+  "studio.library.conflictOf":
+    "Copia in conflitto della nota del giorno {date}",
+  "studio.library.conflictCopy": "Copia in conflitto",
+  "studio.library.saveAudio": "Salva l’audio",
+  "native.audioGone":
+    "L’audio di questa registrazione non è più su questo dispositivo.",
+  "native.recordingGone": "Questa registrazione non è più nella libreria.",
+  "native.editTooLarge":
+    "La trascrizione modificata è troppo grande per essere salvata.",
+  "native.segmentOrder": "Un segmento finisce prima di iniziare.",
+  "native.speakerTooLong":
+    "I nomi dei parlanti possono avere al massimo 80 caratteri.",
+  "capture.recorderBehind":
+    "Il registratore non riesce a stare dietro al microfono. La registrazione è stata fermata e salvata.",
+  "native.fourHourLimit":
+    "La registrazione ha raggiunto il limite di quattro ore.",
+  "native.notInProgress": "Questa registrazione non è più in corso.",
+  "native.cannotReadRecording":
+    "Impossibile leggere la registrazione: {reason}",
+  "studio.transcribe.progress": "Trascrizione… {done} di {total}",
+  "studio.mic.title": "Microfono",
+  "studio.mic.meta": "Quale ingresso registra la tua voce",
+  "studio.mic.choose": "Registra con",
+  "studio.mic.systemDefault": "Predefinito del sistema",
+  "studio.mic.numbered": "Microfono {position}",
+  "studio.mic.notConnected": "Microfono scelto (non collegato)",
+  "studio.mic.notConnectedHint":
+    "Il microfono che hai scelto non è collegato. Finché non torna, si registra con quello predefinito del sistema.",
+  "studio.mic.namesHint":
+    "I nomi dei microfoni compaiono dopo aver consentito l’accesso. Avvia una prova per consentirlo.",
+  "studio.mic.test": "Prova il microfono",
+  "studio.mic.stopTest": "Ferma la prova",
+  "studio.mic.testHint":
+    "Parla normalmente: la barra deve muoversi con la tua voce. Non viene registrato nulla.",
+  "studio.mic.level": "Livello del microfono",
+  "studio.mic.fellBack":
+    "Il microfono scelto non è collegato, quindi si usa quello predefinito del sistema.",
+  "toast.micFellBack":
+    "Il microfono scelto non è stato trovato. Registrazione con quello predefinito del sistema.",
+  "studio.storage.format": "Salva le registrazioni come",
+  "studio.storage.wav": "Qualità voce (WAV, 16 kHz mono)",
+  "studio.storage.opus": "Qualità voce, compressa (Opus, 10 volte più piccola)",
+  "studio.storage.hq":
+    "Alta qualità (Opus, 48 kHz, stereo se la sorgente lo è)",
+  "studio.storage.compressNow": "Comprimi le registrazioni salvate",
+  "studio.storage.compressing": "Compressione…",
+  "studio.storage.compressed.one":
+    "{count} registrazione compressa, {size} liberati.",
+  "studio.storage.compressed.other":
+    "{count} registrazioni compresse, {size} liberati.",
+  "studio.storage.nothingToCompress":
+    "Tutte le registrazioni salvate sono già compresse.",
+  "studio.storage.failed.one":
+    "{count} registrazione non è stata compressa e resta com’è.",
+  "studio.storage.failed.other":
+    "{count} registrazioni non sono state compresse e restano come sono.",
+  "studio.storage.savedOpus":
+    "Le nuove registrazioni vengono compresse dopo la trascrizione. Puoi comunque riascoltarle e trascriverle di nuovo.",
+  "studio.storage.savedWav":
+    "Le nuove registrazioni vengono conservate in WAV, in qualità voce. Quelle già compresse restano compresse.",
+  "studio.storage.savedHq":
+    "Le nuove registrazioni vengono conservate a 48 kHz, in stereo se la sorgente lo è. I file importati e le registrazioni più vecchie vengono compressi in qualità voce.",
+  "studio.transcribe.liveLabel": "Sentito finora",
+  "capture.keptForRetry":
+    "{error} La registrazione è nella libreria, dove puoi trascriverla di nuovo.",
+  "native.invalidCompressed": "Audio compresso non valido.",
+  "native.cannotCompress": "Impossibile scrivere l’audio compresso: {reason}",
+  "native.opusError": "Errore di Opus: {reason}",
+  "studio.source.label": "Registra da",
+  "studio.source.microphone": "Il microfono",
+  "studio.source.system": "L’audio di questo computer",
+  "studio.source.systemHint":
+    "Il pulsante di registrazione registra ciò che si sente su questo computer, come una riunione o un video. Lo stesso vale per una scorciatoia di dettatura premuta mentre Sonolect è in primo piano. La dettatura in altre app e la bolla usano sempre il microfono.",
+  "studio.dock.recordingSystem": "Registrazione dell’audio del computer…",
+  "native.noPlaybackDevice":
+    "Non c’è nessun dispositivo di riproduzione da registrare.",
+  "native.playbackFormat":
+    "Impossibile leggere il formato di riproduzione: {reason}",
+  "native.playbackNoFormat":
+    "Il dispositivo di riproduzione non indica alcun formato audio.",
+  "native.playbackUnsupported":
+    "Formato di riproduzione non supportato: {format}.",
+  "native.systemAudioCannotStart":
+    "Impossibile avviare la registrazione dell’audio di sistema: {reason}",
+  "native.systemAudioCannotRecord":
+    "Impossibile registrare l’audio di sistema: {reason}",
+  "native.systemAudioStoppedReason":
+    "L’audio di sistema si è fermato: {reason}",
+  "native.systemAudioStopped": "L’audio di sistema si è fermato.",
+  "native.systemAudioStoppedUnexpectedly":
+    "L’audio di sistema si è fermato all’improvviso.",
+  "native.systemAudioDidNotStart": "L’audio di sistema non è partito.",
+  "native.systemAudioUnavailable":
+    "La registrazione dell’audio di sistema non è disponibile su questa piattaforma.",
+  "native.systemRecorderCannotStart":
+    "Impossibile avviare il registratore dell’audio di sistema: {reason}",
+  "native.systemRecorderCannotRead":
+    "Impossibile leggere il registratore dell’audio di sistema.",
+  "native.noMonitorSource": "Nessuna sorgente monitor di PulseAudio trovata.",
+  "native.pactlFailed": "pactl non è riuscito: {reason}",
+  "native.systemAudioBusy": "L’audio di sistema non è disponibile.",
+  "native.ffmpegNeeded": "Per registrare l’audio di sistema serve ffmpeg.",
+  "native.invalidPcmFormat": "Frequenza audio o numero di canali non validi.",
+  "native.invalidPcmFrames":
+    "Audio PCM a 16 bit o dimensione dei blocchi non validi.",
+  "native.pcmFormatChanged":
+    "Il formato audio è cambiato durante la registrazione.",
+  "native.invalidQuality": "Qualità di registrazione non valida.",
+  "native.cannotConvert": "Impossibile convertire l’audio: {reason}",
+  "native.syncNotAvailable":
+    "La sincronizzazione non è disponibile in questa versione di Sonolect.",
+  "native.syncKeychainLinux":
+    "La sincronizzazione non è disponibile su questo sistema: conserva la sua chiave in un portachiavi (Secret Service, come GNOME Keyring o KWallet) e nessuno è in funzione.",
+  "native.syncKeychainUnavailable":
+    "La sincronizzazione non è disponibile su questo sistema: non è stato possibile aprire il portachiavi.",
+  "native.syncKeychainFailed":
+    "Non è stato possibile leggere o salvare la chiave di sincronizzazione nel portachiavi.",
+  "native.syncInvalidKey":
+    "Questa non è una chiave di sincronizzazione valida.",
+  "native.syncKeyExists":
+    "La sincronizzazione è già attiva con un’altra chiave. Disattivala prima.",
+  "native.syncStateFailed":
+    "Non è stato possibile salvare lo stato della sincronizzazione.",
+  "native.syncInterrupted": "La sincronizzazione è stata interrotta.",
+  "native.syncInvalidNote": "Nota sincronizzata non valida.",
+  // Speaker detection
+  "studio.speakers.detect": "Rileva i parlanti",
+  "studio.speakers.count": "Parlanti",
+  "studio.speakers.auto": "Automatico",
+  "studio.speakers.label": "Parlante {number}",
+  "studio.speakers.consent":
+    "Scaricare il modello dei parlanti ({size})? L’audio resta su questo dispositivo.",
+  "studio.speakers.download": "Scarica",
+  "studio.speakers.notNow": "Non ora",
+  "studio.speakers.downloading":
+    "Download del modello dei parlanti… {progress}%",
+  "studio.speakers.keepOrReplace":
+    "Alcuni segmenti hanno già un nome. Vuoi conservare i nomi o sostituirli?",
+  "studio.speakers.keep": "Conserva i nomi",
+  "studio.speakers.replace": "Sostituisci i nomi",
+  "studio.speakers.cancel": "Annulla",
+  "studio.speakers.detecting": "Rilevamento dei parlanti… {progress}%",
+  "studio.speakers.found.one": "{count} parlante trovato.",
+  "studio.speakers.found.other": "{count} parlanti trovati.",
+  "studio.speakers.noSpeech":
+    "In questa registrazione non è stata trovata nessuna voce.",
+  "studio.speakers.stale":
+    "È stata aperta un’altra trascrizione, quindi nessun nome è cambiato.",
+  "studio.speakers.legend": "Parlanti in questa trascrizione",
+  "studio.speakers.rename": "Rinomina {name} ovunque",
+  "studio.speakers.segments.one": "{count} segmento",
+  "studio.speakers.segments.other": "{count} segmenti",
+  "studio.settings.speakerModelTitle": "Modello dei parlanti",
+  "studio.settings.speakerModelMeta": "Rilevamento dei parlanti · CPU",
+  "studio.settings.speakerModelReady":
+    "Il modello dei parlanti è su questo computer.",
+  "studio.settings.speakerModelMissing":
+    "Scaricalo una volta per sapere chi parla in una registrazione. L’audio resta su questo dispositivo.",
+  "studio.settings.speakerModelInstall": "Scarica il modello dei parlanti",
+  "studio.settings.speakerModelReinstall": "Reinstalla il modello dei parlanti",
+  "studio.settings.speakerModelDownloaded":
+    "Modello dei parlanti scaricato e checksum verificato.",
+  "native.speakersCancelled": "Il rilevamento dei parlanti è stato annullato.",
+  "native.speakersBusy": "Il rilevamento dei parlanti è già in corso.",
+  "native.speakerCount": "Scegli da 2 a 8 parlanti.",
+  "native.speakerModelMissing": "Scarica prima il modello dei parlanti.",
+  "native.speakerModelDamaged":
+    "Il modello dei parlanti era danneggiato ed è stato rimosso. Scaricalo di nuovo.",
+  "native.speakersStillRecording":
+    "Termina la registrazione prima di rilevare i parlanti.",
+  "native.speakerModelUnreadable":
+    "Impossibile leggere il modello dei parlanti: {reason}",
+  "native.speakerModelLoad":
+    "Impossibile caricare il modello dei parlanti: {reason}",
+  "native.speakerModelFailed":
+    "Il modello dei parlanti non ha funzionato: {reason}",
+  "studio.transcribe.new": "Nuova",
+  "studio.transcribe.newHint":
+    "Inizia una trascrizione vuota. Con Annulla torna quella attuale.",
+  "studio.dictationSettings.title": "Dettatura",
+  "studio.dictationSettings.hint":
+    "Come le tue parole arrivano nell’app in cui scrivi.",
+  "studio.dictationSettings.spaceAfter":
+    "Aggiungi uno spazio dopo ogni dettatura",
+  "studio.dictationSettings.spaceAfter.effect":
+    "Così la successiva non resta attaccata. Non dopo un frammento detto da solo, come un indirizzo e-mail.",
+  "toast.notSaved":
+    "Non è stato possibile salvare questa modifica: lo spazio per le impostazioni è pieno. Cancella un po’ di testo nello studio, poi riprova.",
+  "studio.common.cancel": "Annulla",
+  "studio.vocab.import": "Importa",
+  "studio.vocab.export": "Esporta",
+  "studio.vocab.select": "Seleziona",
+  "studio.vocab.selectAll.one": "Seleziona {count} voce",
+  "studio.vocab.selectAll.other": "Seleziona tutte e {count}",
+  "studio.vocab.deleteSelected.one": "Elimina {count}",
+  "studio.vocab.deleteSelected.other": "Elimina {count}",
+  "studio.vocab.star": "Metti {name} in cima",
+  "studio.vocab.star.effect":
+    "Il riconoscimento vocale riceve per prime le parole con la stella.",
+  "studio.vocab.more": "Mostra altro (ancora {count})",
+  "studio.vocab.deleted.one": "{count} voce eliminata.",
+  "studio.vocab.deleted.other": "{count} voci eliminate.",
+  "studio.vocab.imported.one": "{count} voce importata.",
+  "studio.vocab.imported.other": "{count} voci importate.",
+  "studio.vocab.file.tooLarge":
+    "Questo file supera i 10 MB. Dividilo in file più piccoli.",
+  "studio.vocab.file.nothing":
+    "Nessuna voce trovata in {name}. Scrivi una parola per riga, oppure due colonne: ciò che si dice, poi ciò che si scrive.",
+  "studio.vocab.file.unreadable": "Non è stato possibile leggere {name}.",
+  "studio.vocab.file.new.one": "{count} nuova",
+  "studio.vocab.file.new.other": "{count} nuove",
+  "studio.vocab.file.changed.one": "{count} modificata",
+  "studio.vocab.file.changed.other": "{count} modificate",
+  "studio.vocab.file.same.one": "{count} già presente",
+  "studio.vocab.file.same.other": "{count} già presenti",
+  "studio.vocab.file.skipped.one": "{count} riga non capita",
+  "studio.vocab.file.skipped.other": "{count} righe non capite",
+  "studio.vocab.file.left.one": "{count} esclusa, l’elenco è pieno",
+  "studio.vocab.file.left.other": "{count} escluse, l’elenco è pieno",
+  "studio.vocab.file.take.one": "Aggiungi {count} voce",
+  "studio.vocab.file.take.other": "Aggiungi {count} voci",
+  "studio.vocab.file.state.new": "Nuova",
+  "studio.vocab.file.state.changed": "Cambia la tua",
+  "studio.vocab.file.state.same": "Già presente",
+  "studio.vocab.file.state.left": "Elenco pieno",
+  "studio.vocab.file.tickAll.one": "Prendi {count}",
+  "studio.vocab.file.tickAll.other": "Prendi tutte e {count}",
+  "studio.vocab.file.search": "Cerca in questo file",
+  "studio.vocab.file.empty": "Nessun risultato in queste colonne.",
+  "studio.vocab.file.plain": "Converti la formattazione web in testo semplice",
+  "studio.vocab.file.columnNamed": "Colonna {number}: {text}",
+  "studio.vocab.file.columnOf": "Colonna {number}, inizia con «{text}»",
+  "studio.vocab.file.noColumn": "Non in questo file",
+  "studio.vocab.file.heading": "La prima riga dà il nome alle colonne",
+  "studio.snippets.variables": "Si compila da solo:",
+  "studio.snippets.preview": "Se incollato ora, diventa: {text}",
+  "studio.snippets.unknown":
+    "Viene incollato così com’è, perché non corrisponde a nulla: {names}",
+  "studio.snippets.variable.date": "Data",
+  "studio.snippets.variable.dateLong": "Data estesa",
+  "studio.snippets.variable.dateIso": "2026-12-31",
+  "studio.snippets.variable.time": "Ora",
+  "studio.snippets.variable.weekday": "Giorno della settimana",
+  "studio.snippets.variable.name": "Il mio nome completo",
+  "studio.snippets.variable.firstName": "Il mio nome",
+  "studio.snippets.variable.email": "La mia e-mail",
+  "studio.snippets.variable.clipboard": "Ultima cosa copiata",
+  "studio.snippets.variable.cursor": "Il cursore va qui",
+  "studio.snippets.clipboardHint":
+    "Ciò che hai copiato viene letto solo quando dici il frammento, e mai se arriva da un gestore di password. Viene incollato, ma non conservato: la libreria mostra solo dove si trovava.",
+  "studio.snippets.cursorHint":
+    "Nella maggior parte delle app il cursore va al suo posto. In un terminale resta alla fine.",
+  "studio.snippets.warnClipboard.one":
+    "Il frammento «{name}» incolla l’ultima cosa che hai copiato. Leggilo prima di aggiungerlo: potrebbe mettere qualcosa di privato in un messaggio.",
+  "studio.snippets.warnClipboard.other":
+    "{count} frammenti incollano l’ultima cosa che hai copiato. Leggili prima di aggiungerli: potrebbero mettere qualcosa di privato in un messaggio.",
+  "studio.snippets.you": "I tuoi dati",
+  "studio.snippets.you.hint":
+    "Per i frammenti che contengono il tuo nome o la tua e-mail. Restano su questo dispositivo.",
+  "studio.snippets.you.name": "Il tuo nome completo",
+  "studio.snippets.you.email": "La tua e-mail",
+  "studio.rules.title": "Stile di scrittura",
+  "studio.rules.hint":
+    "Come vengono scritte le tue parole. Avviene sul tuo computer, prima di qualsiasi pulizia con l’IA.",
+  "studio.rules.written": "Curato",
+  "studio.rules.written.effect": "Maiuscole, punti, nessun «ehm».",
+  "studio.rules.chat": "Chat",
+  "studio.rules.chat.effect": "Senza punto dopo una frase sola.",
+  "studio.rules.small": "Minuscole",
+  "studio.rules.small.effect":
+    "Informale: niente maiuscole, niente punto finale.",
+  "studio.rules.asSaid": "Come l’ho detto",
+  "studio.rules.asSaid.effect": "Resta ogni parola, anche «ehm».",
+  "studio.rules.example":
+    "Ehm, i i documenti sono pronti. Virgola, chiamami domani alle dieci.",
+  "studio.rules.said": "Che cosa dici",
+  "studio.rules.result": "Che cosa viene scritto",
+  "studio.rules.more": "Imposta ogni regola a mano",
+  "studio.rules.capitals": "Inizia le frasi con la maiuscola",
+  "studio.rules.capitals.effect":
+    "I nomi del tuo dizionario conservano sempre la loro.",
+  "studio.rules.fillers": "Togli «ehm» e le parole ripetute",
+  "studio.rules.fillers.effect":
+    "«I i documenti» diventa «i documenti». «Molto molto» resta.",
+  "studio.rules.punctuation": "Scrivi i segni detti per nome",
+  "studio.rules.punctuation.effect":
+    "Fai una pausa, di’ «punto interrogativo» o «virgola» e continua. «Apri le virgolette … chiudi le virgolette» funziona senza pausa.",
+  "studio.rules.lists": "Scrivi elenchi",
+  "studio.rules.lists.effect":
+    "Di’ «numero uno …, numero due …», oppure «punto elenco» prima di ogni voce.",
+  "studio.rules.digits": "Scrivi i numeri in cifre",
+  "studio.rules.digits.effect":
+    "Da 10 in su, in inglese e in francese: «twenty-five percent» diventa «25%».",
+  "studio.rules.finalStop": "Punto alla fine",
+  "studio.rules.finalStop.always": "Sempre",
+  "studio.rules.finalStop.several": "Solo dopo più frasi",
+  "studio.rules.finalStop.never": "Mai",
+  "studio.rules.moreFillers": "Togli anche",
+  "studio.rules.moreFillers.placeholder": "cioè, diciamo",
+  "studio.keys.space": "Spazio",
+  "studio.keys.enter": "Invio",
+  "studio.keys.backspace": "Backspace",
+  "studio.keys.delete": "Canc",
+  "studio.keys.insert": "Ins",
+  "studio.keys.home": "Inizio",
+  "studio.keys.end": "Fine",
+  "studio.keys.pageUp": "Pag su",
+  "studio.keys.pageDown": "Pag giù",
+  "studio.keys.up": "Freccia su",
+  "studio.keys.down": "Freccia giù",
+  "studio.keys.left": "Freccia sinistra",
+  "studio.keys.right": "Freccia destra",
+  "studio.keys.leftCtrl": "Ctrl sinistro",
+  "studio.keys.rightCtrl": "Ctrl destro",
+  "studio.keys.leftAlt": "Alt sinistro",
+  "studio.keys.rightAlt": "Alt destro (AltGr)",
+  "studio.keys.capsLock": "Bloc Maiusc",
+  "studio.keys.middleMouse": "Pulsante centrale del mouse",
+  "studio.keys.mouse": "Pulsante {button} del mouse",
+  "studio.keys.numpad": "Tastierino {digit}",
+  "studio.keys.ctrl": "Ctrl",
+  "studio.shortcuts.holdOrTap":
+    "Tieni premuto per parlare, o tocca per continuare ad ascoltare",
+  "studio.shortcuts.works": "Funziona",
+  "studio.shortcuts.taken": "Usata da un’altra app",
+  "studio.shortcuts.impossible": "Qui non è possibile",
+  "studio.shortcuts.cancelWhen": "Tolta alle altre app solo mentre detti.",
+  "studio.shortcuts.navWhen": "Funziona quando Sonolect è in primo piano.",
+  "studio.shortcuts.changeKeys": "Cambia {keys} ({action})",
+  "studio.shortcuts.remove": "Rimuovi",
+  "studio.shortcuts.removeKeys": "Rimuovi {keys} ({action})",
+  "studio.shortcuts.add": "Aggiungine un’altra",
+  "studio.shortcuts.addTo": "Aggiungi un’altra scorciatoia ({action})",
+  "studio.shortcuts.pressHint":
+    "Premi una combinazione o un tasto funzione. Esc torna indietro.",
+  "studio.shortcuts.pressHintAlone":
+    "Premi una combinazione, un tasto singolo come Ctrl destro o un pulsante laterale del mouse. Esc torna indietro.",
+  "studio.shortcuts.trying": "Verifica di {keys}…",
+  "studio.shortcuts.keptTaken":
+    "Un’altra app usa già {keys}. La tua scorciatoia non è cambiata.",
+  "studio.shortcuts.keptImpossible":
+    "Su questo computer non si può usare {keys}. La tua scorciatoia non è cambiata.",
+  "studio.shortcuts.useInstead": "Usa invece {keys}",
+  "studio.shortcuts.use": "Usa {keys}",
+  "studio.shortcuts.useFor": "Usa {keys} ({action})",
+  "studio.shortcuts.pasteLast.what":
+    "Di nuovo, nell’app in primo piano. Anche dopo un riavvio.",
+  "studio.shortcuts.copyLast.what": "Per incollarla dove vuoi.",
+  "studio.shortcuts.refuseKey":
+    "Qui questo tasto non può essere una scorciatoia. Provane un altro.",
+  "studio.shortcuts.refuseReserved":
+    "Windows tiene per sé questa combinazione. Provane un’altra.",
+  "studio.shortcuts.warnApps":
+    "Anche altre app usano questa combinazione. Non la ricevono più finché Sonolect è aperto.",
+  "studio.shortcuts.warnMouse":
+    "Questo pulsante non fa più il suo solito lavoro, come tornare alla pagina precedente, finché Sonolect è aperto.",
+  "studio.shortcuts.warnAlone":
+    "Questo tasto serve anche per altre scorciatoie. Se entro un secondo premi un altro tasto, non viene dettato nulla.",
+  "studio.shortcuts.warnLanguage":
+    "Con questi tasti Windows potrebbe anche cambiare la lingua della tastiera.",
+  "studio.shortcuts.warnAltGr":
+    "Su molte tastiere questi tasti scrivono un carattere, come @ o €. Non lo fanno più finché Sonolect è aperto.",
+  "studio.shortcuts.tap": "Se tocchi soltanto il tasto da tenere premuto",
+  "studio.shortcuts.tap.tap":
+    "Continua ad ascoltare fino alla pressione successiva",
+  "studio.shortcuts.tap.doubleTap": "Continua ad ascoltare dopo due tocchi",
+  "studio.shortcuts.tap.off": "Non fare altro",
+  "studio.shortcuts.seeAll": "Vedi tutte le scorciatoie",
+  "studio.shortcuts.sheetTitle": "Scorciatoie da tastiera",
+  "studio.shortcuts.sheetClose": "Chiudi",
+  "studio.shortcuts.sheetEverywhere": "Dettatura, in ogni app",
+  "studio.shortcuts.sheetPreview": "Dettatura, solo in questa pagina",
+  "studio.shortcuts.sheetSonolect": "In Sonolect",
+  "studio.shortcuts.sheetTranscript": "Nella trascrizione",
+  "studio.shortcuts.sheetShow": "Mostra questo elenco",
+  "studio.shortcuts.undo": "Annulla",
+  "studio.shortcuts.redo": "Ripeti",
+  "studio.shortcuts.sheetChange": "Cambiale nelle impostazioni",
+  "toast.shortcutTaken":
+    "Un’altra app usa già {keys}. Scegli un’altra scorciatoia nelle impostazioni.",
+  "toast.shortcutFails":
+    "{keys} non funziona su questo computer. Scegli un’altra scorciatoia nelle impostazioni.",
+  "bubble.paste.elevated":
+    "Copiato. Questa finestra è aperta come amministratore: premi tu {key}.",
+  "bubble.paste.noField":
+    "Copiato. Non era aperto nessun campo di testo: fai clic dove va il testo, poi premi {key}.",
+  "bubble.paste.notTaken":
+    "Copiato. L’app non ha accettato il testo: fai clic dove va, poi premi {key}.",
+  "bubble.paste.targetGone":
+    "Copiato. La finestra in cui hai dettato è chiusa. Premi {key} dove vuoi il testo.",
+  "bubble.paste.targetRefused":
+    "Copiato. La finestra in cui hai dettato è rimasta dietro. Tornaci e premi {key}.",
+  "bubble.paste.switched":
+    "Copiato. È passata in primo piano un’altra finestra. Premi {key} dove vuoi il testo.",
+  "bubble.paste.replaced":
+    "Nel frattempo è stato copiato altro. Ora la dettatura è negli appunti: premi {key}.",
+  "bubble.paste.lineBreak":
+    "Non incollato: qui una semplice interruzione di riga potrebbe eseguire un comando.",
+  "bubble.paste.enterMissed": "Incollato. Premi tu Invio.",
+  "bubble.paste.enterHeldBack":
+    "Incollato. In un terminale, Invio lo premi tu.",
+  "bubble.paste.linesJoined":
+    "Incollato su una riga sola, così nulla parte da solo.",
+  "bubble.paste.enterFailed": "Non è stato possibile premere Invio.",
+  "studio.paste.title": "Dove vanno le tue parole",
+  "studio.paste.hint":
+    "Sonolect incolla una dettatura nell’app in cui stai scrivendo.",
+  "studio.paste.auto": "Incolla automaticamente",
+  "studio.paste.auto.effect":
+    "Disattivato: le parole vengono solo copiate e le incolli dove vuoi.",
+  "studio.paste.where": "In quale finestra",
+  "studio.paste.where.start": "Quella in cui ho iniziato",
+  "studio.paste.where.start.effect": "Mentre parli puoi guardare altro.",
+  "studio.paste.where.current": "Quella in primo piano alla fine",
+  "studio.paste.where.current.effect":
+    "Vai dove deve stare il testo prima di fermarti.",
+  "studio.paste.keep": "Lascia la dettatura negli appunti",
+  "studio.paste.keep.effect":
+    "Disattivato: torna ciò che avevi copiato prima. Una dettatura non compare mai in Win+V.",
+  "studio.paste.rules.title": "App che richiedono altro",
+  "studio.paste.rules.hint":
+    "Sonolect conosce la maggior parte dei terminali e degli editor. Aggiungi un’app se lì non riesce a incollare, o per premere Invio dopo ogni dettatura. In un terminale Invio non è mai automatico.",
+  "studio.paste.rules.method": "Incolla con",
+  "studio.paste.rules.enter": "Poi premi",
+  "studio.paste.rules.add": "Aggiungi l’ultima app che ho usato",
+  "studio.paste.rules.added": "{app} è nell’elenco.",
+  "studio.paste.rules.already": "{app} è già nell’elenco.",
+  "studio.paste.rules.removed":
+    "In {app} si incolla di nuovo nel modo consueto.",
+  "studio.paste.rules.noApp":
+    "Ancora nessun’altra app. Apri quella che ti serve, torna qui e riprova.",
+  "studio.paste.rules.remove": "Rimuovi {app}",
+  "studio.paste.method.auto": "Quello che va bene per l’app",
+  "studio.paste.method.ctrlV": "Ctrl+V",
+  "studio.paste.method.ctrlShiftV": "Ctrl+Maiusc+V",
+  "studio.paste.method.shiftInsert": "Maiusc+Ins",
+  "studio.paste.method.type": "Battitura, lettera per lettera",
+  "studio.paste.method.copy": "Niente: copia soltanto",
+  "studio.paste.enter.none": "Niente",
+  "studio.paste.enter.enter": "Invio",
+  "studio.paste.enter.ctrlEnter": "Ctrl+Invio",
+  "native.selectionUnreadable": "Non è stato possibile leggere la selezione.",
+  "native.selectionWindowsOnly":
+    "La lettura della selezione funziona solo su Windows.",
+  "native.selectionNoApp": "Nessuna app è in primo piano.",
+  "native.selectionTerminal":
+    "Una selezione in un terminale non può essere modificata.",
+  "native.selectionElevated":
+    "Questa finestra ha i diritti di amministratore, quindi Sonolect non può leggere la selezione.",
+  "native.selectionSwitched": "È passata in primo piano un’altra finestra.",
+  "native.clipboardBusy": "Un altro programma tiene occupati gli appunti.",
+  "studio.files.title": "File da trascrivere",
+  "studio.files.drop": "Trascina qui file audio o video",
+  "studio.files.dropNow": "Rilascia per trascrivere",
+  "studio.files.hint":
+    "MP3, M4A, WAV, FLAC, OGG, MP4, MOV, MKV e WebM, fino a quattro ore ciascuno. Restano dove sono.",
+  "studio.files.pick": "Scegli i file",
+  "studio.files.kind": "Audio e video",
+  "studio.files.count": "{done} di {total} completati",
+  "studio.files.clear": "Togli i completati",
+  "studio.files.waiting": "in attesa",
+  "studio.files.working": "Trascrizione…",
+  "studio.files.saved": "salvato nella libreria",
+  "studio.files.cut": "solo le prime quattro ore, salvato nella libreria",
+  "studio.files.open": "Apri",
+  "studio.files.openNamed": "Apri il testo di {name}",
+  "studio.files.progress": "Avanzamento di {name}",
+  "studio.files.retry": "Riprova con {name}",
+  "studio.files.cancel": "Ferma la trascrizione di {name}",
+  "studio.files.remove": "Togli {name} dall’elenco",
+  "toast.filesNotMedia": "Si possono trascrivere solo file audio e video.",
+  "native.fileUnreadable": "Non è possibile leggere questo file.",
+  "native.fileNoSound": "In questo file non c’è audio.",
+  "native.fileGone": "Questo file non è più nell’elenco. Aggiungilo di nuovo.",
+  "native.fileCancelled": "La trascrizione è stata annullata.",
+  "native.fileTwice": "Questo file è già in fase di trascrizione.",
+  "bubble.phase.learned": "Parola imparata",
+  "studio.dictationSettings.fitCursor": "Continua dal testo vicino al cursore",
+  "studio.dictationSettings.fitCursor.effect":
+    "Nel mezzo di una frase, una dettatura inizia con la minuscola e mette un solo spazio. Il testo intorno al cursore viene letto su questo dispositivo e mai salvato. Gli editor di codice e i terminali sono esclusi.",
+  "studio.dictationSettings.learnWords": "Impara le parole che correggi",
+  "studio.dictationSettings.learnWords.effect":
+    "Se correggi un nome entro mezzo minuto da una dettatura, o in una trascrizione che salvi nella libreria, finisce nel dizionario. Lo vedi quando succede e puoi annullare. Viene salvata solo la parola.",
+  "studio.ownProgram.title": "Il tuo programma",
+  "studio.ownProgram.hint":
+    "Per chi scrive script: ogni dettatura passa da un tuo programma prima di essere incollata. Gira su questo computer con i tuoi permessi, quindi scegline solo uno di cui ti fidi.",
+  "studio.ownProgram.gone":
+    "Questo programma non c’è più. Le dettature vengono incollate così come sono.",
+  "studio.ownProgram.kind": "Programmi e script",
+  "studio.ownProgram.choose": "Scegli un programma",
+  "studio.ownProgram.another": "Scegline un altro",
+  "studio.ownProgram.remove": "Non usarlo più",
+  "studio.ownProgram.try": "Provalo con questo testo",
+  "studio.ownProgram.sample": "Mandami il rapporto ASAP.",
+  "studio.ownProgram.run": "Prova",
+  "studio.ownProgram.answer": "La risposta:",
+  "studio.ownProgram.how": "Come scriverne uno",
+  "studio.ownProgram.how.windows":
+    "Uno script PowerShell (.ps1) o un programma (.exe). Riceve il testo come input, e ciò che scrive viene incollato. Questo script sostituisce una parola:",
+  "studio.ownProgram.how.others":
+    "Uno script o un programma che può essere eseguito. Riceve il testo come input, e ciò che scrive viene incollato. Questo script sostituisce una parola:",
+  "studio.ownProgram.how.more":
+    "SONOLECT_LANGUAGE contiene la lingua parlata, SONOLECT_APP l’app in cui detti. Il programma ha 5 secondi di tempo. Se impiega di più, fallisce o non scrive nulla, il testo viene incollato com’era. Ciò che avvia termina insieme a lui. Un file di configurazione non contiene il programma.",
+  "bubble.ownProgram.notStarted":
+    "Non modificato: non è stato possibile avviare il tuo programma.",
+  "bubble.ownProgram.failed":
+    "Non modificato: il tuo programma ha segnalato un errore.",
+  "bubble.ownProgram.slow":
+    "Non modificato: il tuo programma ha impiegato più di 5 secondi.",
+  "bubble.ownProgram.unusable":
+    "Non modificato: il tuo programma non ha scritto alcun testo.",
+  "studio.words.ownProgram":
+    "script, PowerShell, automatizzare, comando, sostituire",
+  "native.ownProgramKind":
+    "Scegli un programma (.exe) o uno script PowerShell (.ps1).",
+  "studio.aiTools.title": "Strumenti di IA",
+  "studio.aiTools.hint":
+    "Uno strumento di IA su questo computer, come un assistente per programmare, può cercare nella tua libreria di Sonolect. Avvia da solo il lettore di Sonolect: non viene aperta nessuna porta e può soltanto leggere.",
+  "studio.aiTools.enabled":
+    "Gli strumenti di IA possono leggere la mia libreria",
+  "studio.aiTools.enabled.effect":
+    "Lo strumento può inviare ciò che legge al proprio servizio online, anche quando Sonolect lavora solo su questo computer.",
+  "studio.aiTools.dictations": "Anche le dettature",
+  "studio.aiTools.dictations.effect":
+    "Ciò che hai dettato in altre app: messaggi, e-mail, documenti. Ne fanno parte anche le registrazioni più vecchie, le trascrizioni importate e le note vocali del telefono, perché non dicono che cosa sono.",
+  "studio.aiTools.configure":
+    "Inserisci questo nella configurazione del tuo strumento di IA:",
+  "studio.aiTools.copied": "Configurazione copiata.",
+  "studio.aiTools.used": "Ultime richieste",
+  "studio.aiTools.neverUsed": "Nessuno strumento ha ancora chiesto nulla.",
+  "studio.aiTools.unnamed": "Strumento senza nome",
+  "studio.tray.listening": "Sonolect: in ascolto",
+  "studio.tray.recording": "Sonolect: registrazione in corso",
+  "studio.tray.working": "Sonolect: trascrizione in corso",
+  "studio.tray.problem": "Sonolect: {detail}",
+  "studio.tray.start": "Inizia a dettare",
+  "studio.tray.stop": "Ferma la dettatura",
+  "studio.tray.stopRecording": "Ferma la registrazione",
+  "studio.tray.cancel": "Annulla la dettatura",
+  "studio.tray.undoCancel": "Recupera la dettatura annullata",
+  "studio.tray.pasteLast": "Incolla l’ultima dettatura",
+  "studio.tray.copyLast": "Copia l’ultima dettatura",
+  "studio.tray.copied": "L’ultima dettatura è stata copiata, non incollata.",
+  "studio.tray.notCopied": "Non è stato possibile copiare l’ultima dettatura.",
+  "studio.tray.microphone": "Microfono",
+  "studio.tray.language": "Lingua parlata",
+  "studio.tray.cleanup": "Pulizia",
+  "studio.tray.hideBubble": "Nascondi la bolla per un’ora",
+  "studio.tray.open": "Apri Sonolect",
+  "studio.tray.settings": "Impostazioni",
+  "studio.tray.update": "Riavvia e aggiorna alla {version}",
+  "studio.tray.quit": "Esci da Sonolect",
+  "studio.sounds.title": "Suoni e musica",
+  "studio.sounds.on": "Riproduci suoni durante la dettatura",
+  "studio.sounds.on.effect":
+    "Quando il microfono ascolta, quando si ferma, quando il testo è al suo posto e quando qualcosa è andato storto. Le registrazioni fatte nello studio restano senza suoni.",
+  "studio.sounds.volume": "Volume",
+  "studio.sounds.try": "Ascolta",
+  "studio.sounds.media": "Musica e altre app mentre detti",
+  "studio.sounds.media.off": "Lasciale stare",
+  "studio.sounds.media.off.effect": "Tutto continua a suonare.",
+  "studio.sounds.media.pause": "Metti in pausa ciò che suona",
+  "studio.sounds.media.pause.effect":
+    "Dopo, musica e video riprendono. Funziona con i lettori che Windows conosce.",
+  "studio.sounds.media.mute": "Togli l’audio alle altre app",
+  "studio.sounds.media.mute.effect":
+    "Continuano senza audio. Le chiamate non vengono toccate.",
+  "studio.look.title": "Aspetto",
+  "studio.look.hint":
+    "Per questa finestra. La bolla sopra le altre app conserva il suo vetro scuro.",
+  "studio.look.theme": "Tema",
+  "studio.look.dark": "Scuro",
+  "studio.look.light": "Chiaro",
+  "studio.look.system": "Come il sistema",
+  "studio.look.size": "Dimensione dei testi",
+  "studio.look.size.100": "Normale",
+  "studio.look.size.110": "Grande",
+  "studio.look.size.125": "Massima",
+  "studio.bubble.place": "Dove sta la bolla",
+  "studio.bubble.place.bottom": "In basso sullo schermo",
+  "studio.bubble.place.top": "In alto sullo schermo",
+  "studio.bubble.place.left": "Sul lato sinistro",
+  "studio.bubble.place.right": "Sul lato destro",
+  "studio.bubble.place.own": "Dove l’hai trascinata",
+  "studio.bubble.place.hint":
+    "Puoi anche trascinare la bolla. Va al bordo più vicino e conserva il suo posto su quello schermo.",
+  "studio.bubble.hidden": "La bolla è nascosta fino alle {time}.",
+  "studio.bubble.showAgain": "Mostrala di nuovo",
+  "native.bubblePlaceNotSaved":
+    "Impossibile salvare la posizione della bolla: {reason}",
+  "studio.updates.title": "Aggiornamenti",
+  "studio.updates.this": "Questo è Sonolect {version}.",
+  "studio.updates.answered": "Ultimo controllo: {when}.",
+  "studio.updates.daily": "Cerca aggiornamenti ogni giorno",
+  "studio.updates.daily.effect":
+    "Una volta al giorno, Sonolect chiede a GitHub la versione più recente e la scarica. Viene installata quando esci da Sonolect, mai mentre lavori. Non viene inviato nulla su di te o sulle tue registrazioni.",
+  "studio.updates.look": "Cerca aggiornamenti ora",
+  "studio.updates.looking": "Ricerca di una versione più recente…",
+  "studio.updates.fetching": "Download della nuova versione…",
+  "studio.updates.newest": "Hai la versione più recente.",
+  "studio.updates.unknown":
+    "Al momento GitHub non indica una versione più recente. Riprova più tardi.",
+  "studio.updates.ready": "Sonolect {version} è pronto",
+  "studio.updates.ready.hint":
+    "Viene installato quando esci da Sonolect, oppure ora con un breve riavvio.",
+  "studio.updates.ready.busy":
+    "Sonolect può riavviarsi quando la registrazione, i file o l’audiolibro sono finiti.",
+  "studio.updates.notes": "Novità",
+  "studio.updates.restart": "Riavvia e aggiorna",
+  "studio.updates.waits": "Aggiorna alla {version}",
+  "studio.updates.ask": "Sonolect può cercare aggiornamenti ogni giorno?",
+  "studio.updates.ask.yes": "Sì, ogni giorno",
+  "studio.updates.ask.no": "No, controllo io",
+  "studio.report.title": "Rapporto sui problemi",
+  "studio.report.hint":
+    "Quando qualcosa va storto, questo rapporto aiuta a capire perché. Dice quando è stato avviato Sonolect, quali modelli ha caricato, quanto sono durate le dettature e quali errori ci sono stati.",
+  "studio.report.private":
+    "Non contiene mai ciò che detti, nomi di file, titoli di finestre o chiavi API. Non viene inviato nulla: leggilo prima, poi dallo a chi ti aiuta.",
+  "studio.report.show": "Mostra il rapporto",
+  "studio.report.hide": "Nascondi il rapporto",
+  "studio.report.label": "Rapporto",
+  "studio.report.copy": "Copia",
+  "studio.report.copied": "Il rapporto è stato copiato.",
+  "studio.report.notCopied": "Non è stato possibile copiare il rapporto.",
+  "studio.report.save": "Salva come file",
+  "studio.report.delete": "Elimina il registro",
+  "studio.report.deleted": "Il registro è stato eliminato.",
+  "studio.privacy.problemLog": "Rapporto sui problemi: {reason}",
+  "native.noLog": "Su questo computer non c’è nessun registro.",
+  "native.logNotDeleted": "Impossibile eliminare il registro: {reason}",
+  "studio.startup.title": "Sonolect in Windows",
+  "studio.startup.withWindows": "Avvia con Windows",
+  "studio.startup.withWindows.effect":
+    "Sonolect aspetta nell’area di notifica, senza la sua finestra.",
+  "studio.startup.hideBubble": "Nascondi la bolla quando condividi lo schermo",
+  "studio.startup.hideBubble.effect":
+    "Tu continui a vederla. Riunioni, registrazioni e schermate no. Su un Windows 10 meno recente, al suo posto compare un riquadro nero.",
+  "studio.startup.words":
+    "Controlla la dettatura da uno script o da un altro strumento",
+  "studio.startup.words.hint":
+    "Avvia di nuovo Sonolect con una di queste parole. Al resto pensa il Sonolect già aperto.",
+  "studio.startup.word.toggle": "inizia o ferma una dettatura",
+  "studio.startup.word.start": "inizia una dettatura",
+  "studio.startup.word.stop": "la ferma e scrive il testo",
+  "studio.startup.word.cancel": "la scarta",
+  "studio.startup.word.pasteLast": "incolla di nuovo l’ultima dettatura",
+  "studio.startup.word.show": "mostra questa finestra",
+  "native.startupNotChanged":
+    "Windows non ha permesso a Sonolect di cambiare ciò che si avvia insieme al sistema.",
+  "native.startupOnlyWindows":
+    "Per ora l’avvio insieme al computer funziona solo su Windows.",
+  "native.bubbleSharingNotChanged":
+    "Windows non ha permesso a Sonolect di cambiare chi vede la bolla.",
+  "bubble.cleanup.changed": "Non ripulito: il modello ha cambiato il senso.",
+  "bubble.cleanup.failed": "Non ripulito: il modello di testo non ha risposto.",
+  "bubble.cleanup.loading":
+    "Non ancora ripulito: il modello di testo si sta caricando.",
+  "bubble.cleanup.notTranslated": "Non tradotto: questo è ciò che hai detto.",
+  "bubble.cleanup.slow": "Non ripulito: il modello ci ha messo troppo.",
+  "studio.cleanup.title": "Pulizia delle dettature",
+  "studio.cleanup.hint":
+    "Un modello di testo toglie esitazioni e ripetizioni e corregge la punteggiatura, prima che il testo venga incollato. Non risponde mai a ciò che dici.",
+  "studio.cleanup.said": "Tu dici:",
+  "studio.cleanup.example":
+    "allora ehm penso che il il gruppo debba vedersi lunedì, no, martedì, e portare i i disegni",
+  "studio.cleanup.off": "Disattivata",
+  "studio.cleanup.off.effect": "Solo le regole di scrittura fisse.",
+  "studio.cleanup.off.example":
+    "Allora penso che il gruppo debba vedersi lunedì, no, martedì, e portare i disegni.",
+  "studio.cleanup.light": "Leggera",
+  "studio.cleanup.light.effect": "Le tue parole, senza gli inciampi.",
+  "studio.cleanup.light.example":
+    "Penso che il gruppo debba vedersi martedì, e portare i disegni.",
+  "studio.cleanup.medium": "Media",
+  "studio.cleanup.medium.effect": "Anche le frasi goffe diventano scorrevoli.",
+  "studio.cleanup.medium.example":
+    "Penso che il gruppo debba vedersi martedì e portare i disegni.",
+  "studio.cleanup.strong": "Forte",
+  "studio.cleanup.strong.effect": "Riscritto, breve e chiaro.",
+  "studio.cleanup.strong.example": "Il gruppo si vede martedì con i disegni.",
+  "studio.cleanup.needsModel":
+    "Scegli un modello di testo qui sotto. Fino ad allora, le dettature seguono solo le regole di scrittura.",
+  "studio.cleanup.try": "Prova",
+  "studio.cleanup.try.said": "Che cosa dici",
+  "studio.cleanup.try.result": "Che cosa viene incollato",
+  "studio.cleanup.try.took": "Fatto dal modello in {time}.",
+  "studio.cleanup.why.skipped":
+    "Nulla da ripulire: a questo testo bastano le regole di scrittura.",
+  "studio.cleanup.why.loading":
+    "Il modello si sta ancora caricando. Questo è il testo delle regole di scrittura.",
+  "studio.cleanup.why.slow":
+    "Il modello ci ha messo troppo. Questo è il testo delle regole di scrittura.",
+  "studio.cleanup.why.cancelled":
+    "Annullato. Questo è il testo delle regole di scrittura.",
+  "studio.cleanup.why.failed":
+    "Il modello non ha risposto. Questo è il testo delle regole di scrittura.",
+  "studio.cleanup.why.changed":
+    "Il modello ha cambiato ciò che hai detto, quindi il suo testo non è stato usato. Questo è il testo delle regole di scrittura.",
+  "studio.cleanup.limits": "Tempo e lingue",
+  "studio.cleanup.seconds": "Attesa massima per una dettatura breve",
+  "studio.cleanup.seconds.hint":
+    "Quando il tempo è scaduto, il testo viene incollato senza pulizia. Le dettature lunghe hanno un po’ più di tempo, quelle molto brevi non aspettano affatto.",
+  "studio.cleanup.translate": "Traduci le mie dettature in",
+  "studio.cleanup.translate.no": "Non tradurre",
+  "studio.cleanup.languages.all": "Lingue: tutte",
+  "studio.cleanup.languages.some": "Lingue: {languages}",
+  "studio.cleanup.languages.hint":
+    "Ripulisci solo le dettature in queste lingue. Se non ne scegli nessuna, valgono tutte.",
+  "studio.textModel.title": "Modello di testo",
+  "studio.textModel.hint":
+    "Si occupa della pulizia, delle trasformazioni e dei riassunti. Con Ollama il testo resta su questo computer, a meno che il modello non sia indicato come «funziona online».",
+  "studio.textModel.source": "Dove funziona",
+  "studio.textModel.source.ollama": "Su questo computer, con Ollama",
+  "studio.textModel.source.server":
+    "Un altro server locale (LM Studio, llama.cpp)",
+  "studio.textModel.source.openrouter": "Online, con OpenRouter",
+  "studio.textModel.source.opencode": "Online, con OpenCode Zen",
+  "studio.textModel.model": "Modello",
+  "studio.textModel.choose": "Scegli un modello",
+  "studio.textModel.runsOnline": "funziona online",
+  "studio.textModel.none":
+    "Scegli prima un modello di testo nelle impostazioni.",
+  "studio.textModel.looking": "Ricerca del modello di testo…",
+  "studio.textModel.loading":
+    "Caricamento del modello. La prima volta può richiedere un minuto o due.",
+  "studio.textModel.running":
+    "In funzione su {address}. Il modello si carica quando serve.",
+  "studio.textModel.ready": "Pronto: il modello è in memoria.",
+  "studio.textModel.partlyOnCard":
+    "Il modello è in memoria, ma solo una parte ({percent}%) entra nella scheda grafica. Uno più piccolo è più veloce.",
+  "studio.textModel.stopped": "Ollama è installato, ma non è in funzione.",
+  "studio.textModel.notInstalled":
+    "Ollama non è su questo computer. È gratuito: installalo da ollama.com, poi controlla di nuovo.",
+  "studio.textModel.noServer": "A questo indirizzo non risponde nessun server.",
+  "studio.textModel.noAddress": "Inserisci l’indirizzo del server.",
+  "studio.textModel.noModels":
+    "Non c’è ancora un modello di testo. Aggiungine uno qui sotto.",
+  "studio.textModel.gone":
+    "Il modello che hai scelto non c’è più. Scegline un altro.",
+  "studio.textModel.start": "Avvia Ollama",
+  "studio.textModel.look": "Controlla di nuovo",
+  "studio.textModel.unload": "Libera la memoria",
+  "studio.textModel.keep": "Dopo l’uso, tieni il modello in memoria per",
+  "studio.textModel.address": "Indirizzo",
+  "studio.textModel.address.hint":
+    "LM Studio di solito si trova su http://127.0.0.1:1234 e llama.cpp su http://127.0.0.1:8080. Con «Solo locale» è consentito soltanto questo computer.",
+  "studio.textModel.connect": "Collega",
+  "studio.textModel.online.sends":
+    "Il testo delle tue dettature viene inviato a questo servizio.",
+  "studio.textModel.online.blocked":
+    "«Solo locale» è attivo, quindi non viene inviato nulla e questo modello non viene usato.",
+  "studio.textModel.unencrypted":
+    "La connessione a questo server non è crittografata: altre persone nella tua rete potrebbero leggere il testo.",
+  "studio.textModel.loadList": "Carica l’elenco",
+  "studio.textModel.noKey":
+    "Salva prima una chiave per {provider} nella pagina dei modelli.",
+  "studio.textModel.more": "Aggiungi un modello piccolo",
+  "studio.textModel.more.hint":
+    "Si possono usare gratis, anche per lavoro, e parlano molte lingue. I più piccoli rispondono più in fretta e occupano meno memoria.",
+  "studio.textModel.download": "Scarica",
+  "studio.textModel.download.name": "Scarica {model}",
+  "studio.textModel.downloading": "Download di {model}",
+  "studio.styles.title": "Stili per app",
+  "studio.styles.hint":
+    "Una chat non si scrive come un’e-mail. Scegli dove ripulire le dettature e con quale tono.",
+  "studio.styles.chat": "Chat",
+  "studio.styles.chat.examples": "Slack, WhatsApp, Discord, Teams",
+  "studio.styles.email": "E-mail",
+  "studio.styles.email.examples": "Outlook, Gmail, Thunderbird",
+  "studio.styles.documents": "Documenti",
+  "studio.styles.documents.examples": "Word, Notion, Obsidian, Google Docs",
+  "studio.styles.code": "Codice e terminali",
+  "studio.styles.code.examples": "VS Code, Cursor, Windows Terminal",
+  "studio.styles.rest": "Tutto il resto",
+  "studio.styles.rest.examples": "App non conosciute",
+  "studio.styles.tone": "Tono",
+  "studio.styles.tone.asSpoken": "Come parli",
+  "studio.styles.tone.casual": "Informale",
+  "studio.styles.tone.neutral": "Neutro",
+  "studio.styles.tone.formal": "Formale",
+  "studio.styles.note": "Chiedi anche",
+  "studio.styles.note.placeholder": "Dai sempre del Lei",
+  "studio.styles.apps": "Altre app e siti web",
+  "studio.styles.apps.hint": "Metti un’app in uno dei gruppi qui sopra.",
+  "studio.styles.apps.kind": "Gruppo di {app}",
+  "studio.styles.apps.match":
+    "Programma, o parole del titolo della sua finestra",
+  "studio.styles.apps.placeholder": "app.exe o Intranet",
+  "studio.styles.apps.add": "Aggiungi",
+  "studio.styles.apps.last": "Aggiungi l’app che ho appena usato",
+  "studio.styles.apps.none": "Non è stata ancora usata nessun’altra app.",
+  "studio.styles.apps.added": "{app} è stata aggiunta. Scegli il suo gruppo.",
+  "studio.styles.apps.already": "{app} è già nell’elenco.",
+  "studio.styles.apps.remove": "Rimuovi {app}",
+  "studio.styles.apps.removed": "{app} è stata rimossa.",
+  "studio.transforms.eyebrow": "SCRITTURA",
+  "studio.transforms.title": "Trasformazioni",
+  "studio.transforms.hint":
+    "Fai riscrivere un testo: più chiaro, più breve, con un altro tono o in un’altra lingua.",
+  "studio.transforms.try": "Riscrivi un testo",
+  "studio.transforms.which": "Che cosa fare con il testo",
+  "studio.transforms.language": "Traduci in",
+  "studio.transforms.text": "Il tuo testo",
+  "studio.transforms.text.placeholder": "Scrivi o incolla un testo",
+  "studio.transforms.result": "Nuovo testo",
+  "studio.transforms.run": "Riscrivi",
+  "studio.transforms.again": "Continua con questo testo",
+  "studio.transforms.copied": "Il nuovo testo è stato copiato.",
+  "studio.transforms.part": "Parte {part} di {all}…",
+  "studio.transforms.shortcuts": "Scorciatoie",
+  "studio.transforms.shortcuts.hint":
+    "Seleziona un testo in qualsiasi app e premi la scorciatoia: il nuovo testo ne prende il posto. Una risposta, invece, viene copiata.",
+  "studio.transforms.polish": "Migliora",
+  "studio.transforms.polish.effect": "Chiaro e corretto, con il tuo tono.",
+  "studio.transforms.shorter": "Accorcia",
+  "studio.transforms.shorter.effect": "Circa la metà.",
+  "studio.transforms.longer": "Allunga",
+  "studio.transforms.longer.effect": "Gli appunti diventano frasi complete.",
+  "studio.transforms.formal": "Formale",
+  "studio.transforms.formal.effect": "Cortese, per il lavoro.",
+  "studio.transforms.friendly": "Amichevole",
+  "studio.transforms.friendly.effect": "Caloroso e informale.",
+  "studio.transforms.spelling": "Solo ortografia",
+  "studio.transforms.spelling.effect":
+    "Corregge gli errori, conserva le tue parole.",
+  "studio.transforms.list": "Elenco puntato",
+  "studio.transforms.list.effect": "Un punto breve per riga.",
+  "studio.transforms.translate": "Traduci",
+  "studio.transforms.translate.effect": "Nella lingua che scegli.",
+  "studio.transforms.reply": "Rispondi",
+  "studio.transforms.reply.effect":
+    "Prepara la bozza di risposta a un messaggio.",
+  "studio.transforms.own": "Le tue trasformazioni",
+  "studio.transforms.own.hint":
+    "Di’ con parole tue che cosa deve succedere a un testo.",
+  "studio.transforms.own.add": "Nuova trasformazione",
+  "studio.transforms.own.name": "Nome",
+  "studio.transforms.own.prompt": "Che cosa fare con il testo",
+  "studio.transforms.own.prompt.placeholder":
+    "Trasformalo in un messaggio per un cliente che non sa nulla di informatica.",
+  "studio.transforms.own.save": "Salva",
+  "studio.transforms.own.saved": "{name} è stata salvata.",
+  "studio.transforms.own.edit": "Modifica {name}",
+  "studio.transforms.own.delete": "Elimina {name}",
+  "studio.transforms.own.deleted": "{name} è stata eliminata.",
+  "studio.transforms.fault.empty": "Non c’è nessun testo da riscrivere.",
+  "studio.transforms.fault.terminal":
+    "I testi in un terminale non vengono riscritti: ciò che si incolla lì potrebbe essere eseguito.",
+  "studio.transforms.fault.tooLong":
+    "Questo testo è troppo lungo. Prova con una parte.",
+  "studio.transforms.fault.unknown": "Questa trasformazione non esiste più.",
+  "studio.transforms.fault.noAnswer":
+    "Il modello non ha restituito alcun testo. Riprova.",
+  "studio.transforms.fault.cut":
+    "Il modello non ha finito il suo testo. Prova con uno più breve.",
+  "studio.transforms.fault.changed":
+    "Il modello ha scritto altro, quindi il tuo testo resta com’è.",
+  "studio.summary.title": "Riassunto",
+  "studio.summary.hint":
+    "Il modello di testo legge la trascrizione e annota ciò che conta.",
+  "studio.summary.template": "Tipo di registrazione",
+  "studio.summary.template.general": "Generale",
+  "studio.summary.template.meeting": "Riunione",
+  "studio.summary.template.lecture": "Lezione",
+  "studio.summary.template.interview": "Intervista",
+  "studio.summary.template.tasks": "Solo attività",
+  "studio.summary.sameLanguage": "Come la trascrizione",
+  "studio.summary.create": "Riassumi",
+  "studio.summary.again": "Riassumi di nuovo",
+  "studio.summary.part": "Parte {part} di {all}…",
+  "studio.summary.nothing":
+    "In questa trascrizione non c’è nulla da riassumere.",
+  "studio.summary.check":
+    "Scritto da un modello di testo. Confronta nomi, numeri e decisioni con la trascrizione.",
+  "studio.summary.tooLong":
+    "È stata letta solo la prima parte di questa trascrizione molto lunga.",
+  "studio.summary.insert": "Aggiungi alla trascrizione",
+  "studio.summary.inserted": "Il riassunto è nella trascrizione.",
+  "studio.summary.copied": "Il riassunto è stato copiato.",
+  "studio.summary.section.summary": "Riassunto",
+  "studio.summary.section.points": "Punti principali",
+  "studio.summary.section.decisions": "Decisioni",
+  "studio.summary.section.tasks": "Attività",
+  "studio.summary.section.questions": "Domande aperte",
+  "native.textCancelled": "Annullato.",
+  "native.textTooSlow": "Il modello di testo ci ha messo troppo.",
+  "native.textNoAnswer":
+    "Il server del modello di testo non risponde. Controlla che sia in funzione.",
+  "native.textBadAnswer":
+    "Il server del modello di testo ha dato una risposta illeggibile.",
+  "native.textLocalOnly":
+    "«Solo locale» è attivo. Questo modello di testo funziona su un altro computer, quindi non è stato inviato nulla.",
+  "native.textAddress":
+    "Inserisci l’indirizzo del server, per esempio http://127.0.0.1:1234.",
+  "native.textEncrypted":
+    "Usa un indirizzo https: su Internet altri potrebbero leggere ciò che invii.",
+  "native.textChooseModel": "Scegli prima un modello di testo.",
+  "native.textConnection":
+    "Non è stato possibile preparare la connessione al modello di testo.",
+  "native.textRefusedWhy":
+    "Il server del modello di testo ha rifiutato: {reason}",
+  "native.textRefused":
+    "Il server del modello di testo ha rifiutato la richiesta.",
+  "native.textStopped":
+    "Il modello di testo si è fermato a metà della risposta.",
+  "native.textModelGone":
+    "Questo modello di testo non è più installato. Scegline un altro.",
+  "native.textTooLong": "Questo testo è troppo lungo per il modello di testo.",
+  "native.textOllamaOnly":
+    "I modelli si possono aggiungere solo all’Ollama di questo computer.",
+  "native.textNoOllama": "Ollama non è installato su questo computer.",
+  "native.textOllamaStart":
+    "Non è stato possibile avviare Ollama. Aprilo tu, poi controlla di nuovo.",
+  // What the native side says only when something is wrong inside
+  "native.localOnly":
+    "«Solo locale» è attivo. Scegli l’elaborazione nel cloud prima di inviare audio o testo online.",
+  "native.invalidRequest": "Richiesta al fornitore non valida.",
+  "native.settingsOnly": "Questo si cambia nelle impostazioni.",
+  "native.notStarted": "L’app non è ancora avviata.",
+  "native.mainWindowMissing": "Manca la finestra principale",
+  "native.bubbleMissing": "Manca la finestra della bolla di dettatura",
+  "native.bubbleNotMoved": "Windows non ha spostato la bolla.",
+  "native.bubbleNoScreen": "Non c’è uno schermo per la bolla.",
+  "native.bubbleNotFound": "Impossibile trovare la bolla.",
+  "native.themeNotSaved": "Impossibile salvare il tema: {reason}",
+  "native.logInUse": "Non è stato possibile eliminare il registro: è in uso",
+  "native.audioNotBytes":
+    "La registrazione non è stata inviata come dati audio.",
+  "native.audioNotBinary": "Invia la registrazione come audio binario.",
+  "native.audioFormat": "Formato audio non valido.",
+  "native.recordingNotUpdated":
+    "Impossibile aggiornare la registrazione: {reason}",
+  "native.compressedShorter":
+    "L’audio compresso è più corto della registrazione.",
+  "native.speechLock": "Il blocco del motore vocale non è riuscito",
+  "native.speechSegment": "Manca un segmento vocale",
+  "native.dictationOutcome": "Esito sconosciuto di una dettatura.",
+  "native.invalidNoteId": "ID della nota non valido.",
+  "studio.transforms.shortcuts.set": "Imposta una scorciatoia",
+  "studio.transforms.shortcuts.setFor": "Imposta una scorciatoia ({name})",
+  "studio.shortcuts.sheetRewrite": "Riscrivi il testo selezionato, in ogni app",
+  "bubble.phase.rewriting": "Riscrittura",
+  "bubble.phase.notRewritten": "Riscrittura non riuscita",
+  "bubble.rewrite.nothing":
+    "Seleziona prima un testo, poi premi la scorciatoia.",
+  "bubble.rewrite.here":
+    "La scorciatoia funziona nelle altre app. In Sonolect, usa la pagina Trasformazioni.",
+  "bubble.phase.cancelled": "Annullata",
+  "bubble.bringBack": "Recupera",
+  "bubble.last.none": "Non c’è ancora nessuna dettatura da incollare.",
+  "bubble.last.here":
+    "Metti il cursore nell’app in cui va il testo, poi premi di nuovo la scorciatoia.",
+  "bubble.snippet.nothingCopied":
+    "Non hai copiato nulla che il frammento possa usare.",
+  "studio.setup.title": "La tua configurazione",
+  "studio.setup.hint":
+    "Salva in un solo file parole, frammenti, regole di scrittura, trasformazioni, scorciatoie e impostazioni, e caricalo su un altro computer. Non contiene registrazioni, chiavi API, il tuo nome né l’indirizzo del tuo modello di testo.",
+  "studio.setup.save": "Salva la mia configurazione",
+  "studio.setup.load": "Carica una configurazione",
+  "studio.setup.changes": "Che cosa cambia qui con {name}",
+  "studio.setup.words": "Dizionario",
+  "studio.setup.snippets": "Frammenti",
+  "studio.setup.writing": "Regole di scrittura e stili",
+  "studio.setup.writing.effect":
+    "Punteggiatura, numeri, pulizia e tono per ogni tipo di app.",
+  "studio.setup.transforms": "Trasformazioni",
+  "studio.setup.transforms.effect":
+    "Le tue si aggiungono a quelle già presenti qui.",
+  "studio.setup.shortcuts": "Scorciatoie",
+  "studio.setup.shortcuts.effect":
+    "Sostituiscono le scorciatoie di questo computer.",
+  "studio.setup.switches": "Dettatura, inserimento e suoni",
+  "studio.setup.switches.effect":
+    "Come inizia una dettatura, dove va, regole per le app, suoni e lingue.",
+  "studio.setup.warnEnter":
+    "Con questo file Sonolect preme Invio dopo alcune dettature. Questo può inviare un messaggio o eseguire un comando.",
+  "studio.setup.prompts.one":
+    "{count} istruzione per il modello di testo: leggila prima",
+  "studio.setup.prompts.other":
+    "{count} istruzioni per il modello di testo: leggile prima",
+  "studio.setup.take": "Carica questi elementi",
+  "studio.setup.loaded": "La tua configurazione è stata caricata.",
+  "studio.setup.undo": "Annulla",
+  "studio.setup.undone": "Tutto è come prima.",
+  "studio.setup.nothing": "Tutto il contenuto di questo file è già qui.",
+  "studio.setup.unknown": "{name} non è una configurazione di Sonolect.",
+  "studio.setup.newer":
+    "Questo file è stato salvato da una versione più recente di Sonolect. Aggiorna prima Sonolect qui.",
+  "studio.setup.tooLarge":
+    "Questo file è troppo grande per essere una configurazione.",
+  "studio.setup.see": "Vedi che cosa contiene",
+  "studio.setup.was": "Prima: {text}",
+  "studio.setup.warnMethod":
+    "Questo file decide come il testo arriva in alcune app. In un editor con un terminale, più righe possono quindi essere eseguite come comandi.",
+  "studio.setup.rule": "Incolla con: {method}\nPoi premi: {enter}",
+  "studio.rules.codeNames": "Scrivi nomi per il codice",
+  "studio.rules.codeNames.effect":
+    "«Camel case user name» diventa userName e «main punto tsx» main.tsx. Anche snake, pascal, kebab e constant case. In un editor di codice, «menziona main punto tsx» diventa @main.tsx.",
+  "studio.group.dictation": "Dettatura",
+  "studio.group.dictation.hint":
+    "Come inizia e finisce una dettatura, e dove vanno le tue parole.",
+  "studio.group.microphone.hint":
+    "Quale ascolta, e che cosa succede quando non è collegato.",
+  "studio.group.shortcuts.hint": "I tasti che funzionano in ogni app.",
+  "studio.group.model": "Modello vocale",
+  "studio.group.model.hint": "Che cosa trasforma la tua voce in testo.",
+  "studio.group.writing": "Scrittura e pulizia",
+  "studio.group.writing.hint":
+    "Che aspetto ha il tuo testo prima di essere incollato.",
+  "studio.group.tools": "Strumenti di IA e dispositivi",
+  "studio.group.tools.hint": "Chi altro può leggere le tue note.",
+  "studio.group.privacy": "Privacy e dati",
+  "studio.group.privacy.hint":
+    "Che cosa resta su questo computer, e che cosa può andare online.",
+  "studio.group.sonolect": "Sonolect",
+  "studio.group.sonolect.hint": "L’app stessa.",
+  "studio.settings.groups": "Sezioni delle impostazioni",
+  "studio.settings.search": "Cerca nelle impostazioni",
+  "studio.settings.search.placeholder": "Cerca…",
+  "studio.settings.search.clear": "Cancella la ricerca",
+  "studio.settings.search.none": "Nessuna impostazione per «{query}».",
+  "studio.settings.search.found.one": "{count} impostazione",
+  "studio.settings.search.found.other": "{count} impostazioni",
+  "studio.settings.onlineTitle": "Su questo computer o online",
+  "studio.settings.ownLanguage": "Lingua di Sonolect",
+  "studio.words.languages":
+    "multilingue, italiano, inglese, parlare, automatico",
+  "studio.words.silence":
+    "arresto automatico, pausa, silenzio, limite di tempo",
+  "studio.words.paste": "inserire, scrivere, appunti, copiare, campo di testo",
+  "studio.words.appRules": "eccezioni, terminale, editor, per app",
+  "studio.words.bubble":
+    "sovrapposizione, finestra mobile, indicatore, pillola",
+  "studio.words.sounds": "bip, rumore, volume, muto, segnale",
+  "studio.words.microphone":
+    "mic, ingresso, cuffie, dispositivo di registrazione, livello",
+  "studio.words.shortcuts":
+    "tasti, tastiera, combinazione, pulsante del mouse, tenere premuto",
+  "studio.words.model":
+    "riconoscimento vocale, trascrizione, precisione, velocità, download",
+  "studio.words.graphics":
+    "scheda grafica, scheda video, GPU, processore, CPU, velocità",
+  "studio.words.cleanup":
+    "IA, riscrivere, correggere, ripulire, grammatica, esitazioni, intercalari",
+  "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
+  "studio.words.aiTools": "MCP, assistente, Claude, Cursor, accesso",
+  "studio.words.online": "cloud, internet, offline, locale, privacy",
+  "studio.words.recordings":
+    "conservazione, cronologia, archiviazione, spazio su disco, eliminare",
+  "studio.words.setup":
+    "copia di sicurezza, backup, esportare, importare, trasferire, altro computer",
+  "studio.words.look":
+    "aspetto, scuro, chiaro, notte, giorno, carattere, zoom, dimensione",
+  "studio.words.updates": "versione, nuovo, novità, aggiornamento",
+  "studio.words.report":
+    "registro, errore, arresto anomalo, assistenza, diagnostica",
+  "studio.words.interface":
+    "traduzione, italiano, inglese, lingua di visualizzazione",
+  "studio.firstRun.card": "Primi passi",
+  "studio.firstRun.card.hint":
+    "Lingua, modello vocale, microfono e scorciatoia, uno dopo l’altro, e una prima dettatura per provarli.",
+  "studio.palette.last": "Usati per ultimi",
+  "studio.palette.actions": "Azioni",
+  "studio.palette.pages": "Pagine",
+  "studio.palette.best": "Migliori corrispondenze",
+  "studio.palette.words": "Parole e frammenti",
+  "studio.palette.recordings": "Registrazioni",
+  "studio.palette.choice": "{name}: {value}",
+  "studio.palette.changed": "{name}: {value}",
+  "studio.palette.now": "In uso",
+  "studio.palette.back": "Indietro",
+  "studio.palette.move": "scegli",
+  "studio.palette.run": "apri",
+  "studio.palette.esc": "Esc",
+  "studio.palette.found.one": "{count} risultato",
+  "studio.palette.found.other": "{count} risultati",
+  "studio.palette.foundMore": "I {count} risultati migliori",
+  "studio.palette.copied": "L’ultima dettatura è stata copiata.",
+  "studio.palette.dictate.words":
+    "registrare, registrazione, iniziare, fermare, voce",
+  "studio.palette.paste.words": "di nuovo, inserire, appunti",
+  "studio.palette.paste.where": "nell’app usata prima",
+  "studio.palette.undoCancel.words": "annullare, recuperare, esc",
+  "studio.palette.import.words": "Importa parole",
+  "studio.palette.import.snippets": "Importa frammenti",
+  "studio.palette.import.transcripts": "Importa trascrizioni",
+  "studio.palette.import.words.also":
+    "file aprire csv json srt vtt txt elenco Wispr Flow OpenWhispr OpenFlow Otter",
+  "studio.palette.cleanupNeedsModel":
+    "Per la pulizia serve un modello di testo. Puoi sceglierne uno qui.",
+  "studio.palette.setting": "Impostazione",
+  "studio.firstRun.later": "Finisci più tardi",
+  "studio.firstRun.later.toast":
+    "Puoi continuare in qualsiasi momento nelle impostazioni, in «Primi passi».",
+  "studio.firstRun.done": "fatto",
+  "studio.firstRun.percent": "{progress}%",
+  "studio.firstRun.next": "Continua",
+  "studio.firstRun.skip": "Salta per ora",
+  "studio.firstRun.finish": "Inizia a usare Sonolect",
+  "studio.firstRun.finishWithout": "Finisci senza provare",
+  "studio.firstRun.open": "Segui i primi passi",
+  "studio.firstRun.again": "Seguili di nuovo",
+  "studio.firstRun.resume": "Continua ({done} di {all} completati)",
+  "studio.firstRun.language.name": "Lingue",
+  "studio.firstRun.language.title": "Quali lingue usi?",
+  "studio.firstRun.language.text":
+    "Puoi cambiare entrambe in qualsiasi momento.",
+  "studio.firstRun.language.interface": "Lingua di Sonolect",
+  "studio.firstRun.language.spoken": "Lingue in cui detto",
+  "studio.firstRun.language.single":
+    "Sonolect riconosce solo {language}. È il modo più veloce e più affidabile.",
+  "studio.firstRun.language.several":
+    "Sonolect capisce da solo quale di queste stai parlando.",
+  "studio.firstRun.language.none":
+    "Nessuna scelta: Sonolect riconosce qualsiasi lingua. Fa meno errori quando conosce la tua.",
+  "studio.firstRun.model.name": "Modello vocale",
+  "studio.firstRun.model.title": "Scegli un modello vocale",
+  "studio.firstRun.model.text":
+    "Trasforma la tua voce in testo su questo computer. Si scarica una volta sola, poi la dettatura funziona senza Internet.",
+  "studio.firstRun.model.base": "Veloce",
+  "studio.firstRun.model.baseHint":
+    "Risponde in fretta su qualsiasi computer. Fa più errori degli altri.",
+  "studio.firstRun.model.small": "Equilibrato",
+  "studio.firstRun.model.smallHint":
+    "Più preciso, e va bene anche senza scheda grafica.",
+  "studio.firstRun.model.large": "Preciso",
+  "studio.firstRun.model.largeHint":
+    "Il testo migliore. Rapido con una scheda grafica, lento senza.",
+  "studio.firstRun.model.best": "Consigliato",
+  "studio.firstRun.model.looking":
+    "Controllo di ciò che può fare questo computer…",
+  "studio.firstRun.model.whyMac":
+    "Su un Mac il modello più preciso funziona velocemente.",
+  "studio.firstRun.model.whyCard":
+    "Con la tua scheda grafica ({card}) il modello più preciso funziona velocemente.",
+  "studio.firstRun.model.whySmall":
+    "Sonolect non ha trovato nessuna scheda grafica utilizzabile. Il modello equilibrato è adatto al tuo processore.",
+  "studio.firstRun.model.whyBase":
+    "Sonolect non ha trovato nessuna scheda grafica utilizzabile. Il modello veloce è il più adatto al tuo processore.",
+  "studio.firstRun.model.download": "Scarica ({size})",
+  "studio.firstRun.model.downloading":
+    "{progress}% scaricato. Nel frattempo puoi continuare.",
+  "studio.firstRun.model.ready": "Il modello vocale è pronto.",
+  "studio.firstRun.model.failed": "Il download non è riuscito.",
+  "studio.firstRun.model.useFile": "Usa questo file",
+  "studio.firstRun.model.noFile":
+    "In questa posizione non c’è nessun modello vocale.",
+  "studio.firstRun.microphone.title": "Sonolect ti sente?",
+  "studio.firstRun.microphone.text":
+    "Scegli il microfono, avvia la prova e di’ qualche parola. Non viene registrato nulla.",
+  "studio.firstRun.microphone.speak":
+    "Di’ qualcosa: la barra deve muoversi con la tua voce.",
+  "studio.firstRun.microphone.silent":
+    "Non si sente ancora nulla. Il microfono è disattivato? Se non lo è, scegline un altro.",
+  "studio.firstRun.microphone.works": "Sonolect ti sente.",
+  "studio.firstRun.shortcut.name": "Scorciatoia",
+  "studio.firstRun.shortcut.title": "Prova la scorciatoia",
+  "studio.firstRun.shortcut.text":
+    "Tieni premuti questi tasti mentre parli e lasciali quando hai finito. Funzionano in ogni app.",
+  "studio.firstRun.shortcut.press":
+    "Premili ora. Qui non viene registrato nulla.",
+  "studio.firstRun.shortcut.works": "La scorciatoia funziona.",
+  "studio.firstRun.shortcut.taken": "Un’altra app usa già questi tasti.",
+  "studio.firstRun.shortcut.impossible":
+    "Su questo computer non si possono usare questi tasti.",
+  "studio.firstRun.shortcut.change": "Usa altri tasti",
+  "studio.firstRun.shortcut.tap":
+    "Se li tocchi soltanto, Sonolect continua ad ascoltare finché non li premi di nuovo.",
+  "studio.firstRun.shortcut.doubleTap":
+    "Se li tocchi due volte, Sonolect continua ad ascoltare finché non li premi di nuovo.",
+  "studio.firstRun.practice.name": "Prima dettatura",
+  "studio.firstRun.practice.title": "La tua prima dettatura",
+  "studio.firstRun.practice.text":
+    "Tieni premuti i tasti, di’ la frase qui sotto o quello che vuoi, e lasciali.",
+  "studio.firstRun.practice.sentence":
+    "«Ciao, questa è la mia prima dettatura con Sonolect.»",
+  "studio.firstRun.practice.withoutKeys": "Inizia senza i tasti",
+  "studio.firstRun.practice.field": "Che cosa hai detto",
+  "studio.firstRun.practice.here": "Le tue parole compaiono qui.",
+  "studio.firstRun.practice.listening":
+    "Sonolect ascolta. Quando hai finito, lascia i tasti o ferma la dettatura.",
+  "studio.firstRun.practice.works": "Funziona.",
+  "studio.firstRun.practice.took":
+    "Funziona. Il testo era pronto {seconds} s dopo la fine.",
+  "studio.firstRun.practice.next":
+    "In ogni altra app il testo compare dove si trova il cursore.",
+  "studio.firstRun.practice.kept":
+    "Questa dettatura è nella tua libreria, come tutte le altre.",
+  "studio.firstRun.practice.nothing":
+    "Non si è sentito nulla. Riprova, un po’ più forte.",
+  "studio.firstRun.practice.wait":
+    "Il modello vocale è ancora in download. Puoi provare appena è pronto.",
+  "studio.firstRun.practice.noModel":
+    "Per dettare serve prima un modello vocale.",
+  "studio.firstRun.practice.toModel": "Scegli un modello vocale",
+};

@@ -975,18 +975,20 @@ export function StudioLibrary({
               </button>
             ))}
           </div>
-          <label htmlFor={sortId}>{t("studio.library.sort")}</label>
-          <select
-            id={sortId}
-            value={sort}
-            onChange={(event) => setSort(event.target.value as LibrarySort)}
-          >
-            {LIBRARY_SORTS.map((one) => (
-              <option key={one} value={one}>
-                {t(SORT_NAMES[one])}
-              </option>
-            ))}
-          </select>
+          <div className="studio-library-sort">
+            <label htmlFor={sortId}>{t("studio.library.sort")}</label>
+            <select
+              id={sortId}
+              value={sort}
+              onChange={(event) => setSort(event.target.value as LibrarySort)}
+            >
+              {LIBRARY_SORTS.map((one) => (
+                <option key={one} value={one}>
+                  {t(SORT_NAMES[one])}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       )}
       {notice && (

@@ -18,7 +18,7 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 | **Freelancers & consultants**     | Quick meeting notes with easy export to docs and project tools     |
 | **Legal & medical professionals** | Strict data-residency and retention requirements                   |
 | **Privacy-conscious individuals** | Local-only workflow with no third-party data sharing               |
-| **Multilingual teams**            | Seamless language switching (starting with English and French)     |
+| **Multilingual teams**            | Seamless language switching (interface in six languages)           |
 
 ---
 
@@ -44,6 +44,7 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 - **Names for code, on desktop:** "camel case user name" is written userName, and "main dot tsx" main.tsx; snake, pascal, kebab and constant case work too, in English and French. A name ends at a pause or at a word such as "and" or "is". In a code editor or a terminal, "tag main dot tsx" becomes @main.tsx for the AI tools that read files that way. Neither the writing rules nor the text model change a name. It can be switched off with the writing rules.
 - **Speech services of your own, on desktop:** speech to text runs on this computer by default. With their own key, users can choose OpenRouter, OpenAI, Groq or Deepgram, or their own server that takes recordings the way OpenAI does (`/v1/audio/transcriptions`). When a service does not answer and a local model is installed, the local model writes down this piece and the rest of the recording, and the bubble and the Library say so. A refused key or used-up credit is shown, not covered up. A **Test** button sends one second of a built-in computer voice, only when pressed.
 - **Appearance, on desktop:** dark, light or as the system, and three text sizes (100, 110 and 125 percent). Texts and controls meet WCAG AA in both themes; `e2e/readable.spec.ts` measures it on every page. The bubble, the signal meter and the recording dock keep their dark glass.
+- **Six languages, on desktop:** the interface is offered in English, German, Spanish, French, Italian and Brazilian Portuguese, with the bubble, the tray and the messages of the native side. It starts in the language of the computer. Spoken commands, signs, lists and names for code, and leaving out fillers, work in each of them. `pnpm locales` in `apps/desktop` lists what a text lacks, and a test fails for it.
 - **The bubble has a place and a menu, on desktop:** it can be dragged, glides to the nearest edge and keeps its place on each screen, or it sits at an edge chosen in Settings. A right click opens its menu: paste or copy the last text, language, microphone, clean-up, hide for an hour, settings, open Sonolect.
 - **Problem report, on desktop:** Settings shows what Sonolect noted about its own work on this computer: start, model and graphics card, how long a dictation took, errors. The user reads it first, then copies it, saves it or deletes the log. Sonolect never sends it.
 - **Clean-up by a text model, on desktop:** before a dictation is pasted, a text model can remove hesitations and repetitions, settle a self-correction ("Monday, no, Tuesday") and fix the punctuation. Three levels say how much it may change; it is off, and no model is chosen, until the user decides. The model runs on this computer with [Ollama](https://ollama.com), on another server that speaks the OpenAI format, or online with OpenRouter or OpenCode. It loads while the user speaks. Its answer is checked against what was said: when numbers, names, links, a negation or the meaning changed, or when it takes too long (2.5 seconds for a short dictation, adjustable), the text of the writing rules is pasted instead and the bubble says why. Esc pastes it at once. Each kind of app has its tone and its own switch (chats, email, documents, code and terminals, where it is off), and a website is told apart by the title of its window. Dictations can also be translated.
@@ -151,15 +152,15 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 
 ## Competitive Positioning
 
-| Dimension              | **Sonolect**                       | Otter.ai           | Whispr Flow    | macOS Dictation                      |
-| ---------------------- | ---------------------------------- | ------------------ | -------------- | ------------------------------------ |
-| **Privacy**            | Local-first, zero cloud by default | Cloud-only         | Cloud-required | On-device but Apple ecosystem locked |
-| **Offline mode**       | Full functionality                 | None               | None           | Partial (short dictation)            |
-| **Transcript editing** | Rich inline editor                 | Basic corrections  | Minimal        | None                                 |
-| **Export formats**     | MD, TXT, JSON, SRT, VTT            | TXT, PDF           | TXT            | Clipboard only                       |
-| **i18n UI**            | English, French (extensible)       | English-centric UI | English only   | System language                      |
-| **Open architecture**  | Monorepo, pluggable STT engines    | Proprietary        | Proprietary    | Proprietary                          |
-| **Price**              | Free local tier; paid cloud add-on | Subscription       | Subscription   | Free (Apple only)                    |
+| Dimension              | **Sonolect**                                          | Otter.ai           | Whispr Flow    | macOS Dictation                      |
+| ---------------------- | ----------------------------------------------------- | ------------------ | -------------- | ------------------------------------ |
+| **Privacy**            | Local-first, zero cloud by default                    | Cloud-only         | Cloud-required | On-device but Apple ecosystem locked |
+| **Offline mode**       | Full functionality                                    | None               | None           | Partial (short dictation)            |
+| **Transcript editing** | Rich inline editor                                    | Basic corrections  | Minimal        | None                                 |
+| **Export formats**     | MD, TXT, JSON, SRT, VTT                               | TXT, PDF           | TXT            | Clipboard only                       |
+| **i18n UI**            | English, German, Spanish, French, Italian, Portuguese | English-centric UI | English only   | System language                      |
+| **Open architecture**  | Monorepo, pluggable STT engines                       | Proprietary        | Proprietary    | Proprietary                          |
+| **Price**              | Free local tier; paid cloud add-on                    | Subscription       | Subscription   | Free (Apple only)                    |
 
 **Key differentiator:** Sonolect is the only tool that combines **production-grade transcription editing** with **complete offline operation** and **zero-trust privacy defaults**. No account is required, and no data leaves the device unless the user turns on a cloud feature, such as end-to-end encrypted sync or online editing with their own provider key.
 

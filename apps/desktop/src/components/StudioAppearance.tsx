@@ -59,7 +59,10 @@ export function StudioAppearance() {
               Aa
             </span>
             <strong>
-              {t(`studio.look.size.${choice}`)} <small>{choice} %</small>
+              {t(`studio.look.size.${choice}`)}{" "}
+              <small>
+                {(choice / 100).toLocaleString(t.locale, { style: "percent" })}
+              </small>
             </strong>
           </label>
         ))}

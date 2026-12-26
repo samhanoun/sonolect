@@ -41,18 +41,12 @@ export type Snippet = {
   body: string;
 };
 
-export type OnboardingChecklist = {
-  micPermission: boolean;
-  shortcutPrimer: boolean;
-  whisperSetup: boolean;
-  privacyChoice: boolean;
-};
-
 /** Languages in which "um" is a common word. */
 const UM_IS_A_WORD = new Set(["de", "pt", "lb", "is", "fo"]);
 /** Words that give German and Portuguese away. */
 const GERMAN_OR_PORTUGUESE =
   /(?:^|\s)(?:und|nicht|ist|wir|ich|uhr|não|uma|você|muito)(?=[\s,.!?]|$)/i;
+const PORTUGUESE = /(?:^|\s)(?:não|uma|você|muito|estão)(?=[\s,.!?]|$)/i;
 /** Words that give French away, and are not German or Catalan. */
 const FRENCH =
   /(?:^|\s)(?:j['’]ai|c['’]est|une|vous|très|oui|est|dans|avec|pour|ça)(?=[\s,.!?]|$)/i;
@@ -70,11 +64,13 @@ function fillerPattern(
     language && language !== "auto"
       ? language.toLowerCase().split("-")[0]
       : undefined;
-  const fillers = ["uh+", "erm+", "euh+"];
+  const fillers = ["uh+", "erm+", "euh+", "ehm+", "äh+m*"];
   if (!(known ? UM_IS_A_WORD.has(known) : GERMAN_OR_PORTUGUESE.test(text)))
     fillers.push("um+");
   // Hay in German, and a common verb in Catalan.
   if (known ? known === "fr" : FRENCH.test(text)) fillers.push("heu+");
+  // A verb in English.
+  if (known ? known === "pt" : PORTUGUESE.test(text)) fillers.push("hum+");
   // The user's own, the longest first: "you know what" before "you know".
   fillers.push(
     ...more
@@ -444,13 +440,4 @@ function tidy(text: string, options: PolishOptions): string {
     rules.finalStop === "always" ? polished : withoutLastStop(polished, alone),
     values ? bodies.map((body) => fillSnippet(body, values)) : bodies,
   );
-}
-
-export function onboardingProgress(checklist: OnboardingChecklist): number {
-  const values = Object.values(checklist);
-  return Math.round((values.filter(Boolean).length / values.length) * 100);
-}
-
-export function isOnboardingComplete(checklist: OnboardingChecklist): boolean {
-  return onboardingProgress(checklist) === 100;
 }

@@ -8,12 +8,6 @@ import {
   type VoiceCaptureMetadata,
 } from "../voiceApi";
 import {
-  fetchTranscriptDetail,
-  fetchTranscriptHistory,
-  type TranscriptHistoryRow,
-} from "../transcriptHistory";
-import { resolveDesktopAuthConfig } from "../localDevAuth";
-import {
   getT,
   inEveryLocale,
   isSupportedLocale,
@@ -99,7 +93,6 @@ import {
   normalizeSnippet,
   polishDictation,
   type DictionaryEntry,
-  type OnboardingChecklist,
   type Snippet,
 } from "../wisprWorkflow";
 import { asksForClipboard, type SnippetValues } from "../snippetVariables";
@@ -178,7 +171,6 @@ export type ViewId =
   | "snippets"
   | "transforms"
   | "onboarding"
-  | "team"
   | "meeting"
   | "reader";
 
@@ -187,8 +179,6 @@ export type VoiceCaptureResult = VoiceCaptureMetadata & {
   completedAt: string;
   api: TranscriptJobResult;
 };
-
-export type TranscriptSession = TranscriptHistoryRow;
 
 export type Toast = { id: string; message: string };
 
@@ -227,10 +217,6 @@ export type DesktopState = {
   canRedoTranscript: boolean;
   draftRestored: boolean;
   toasts: Toast[];
-  transcriptHistory: TranscriptSession[];
-  transcriptHistorySource: "api" | "offline";
-  transcriptHistoryLoading: boolean;
-  transcriptHistoryError: string | undefined;
   voiceCapture: VoiceCaptureResult | undefined;
   voiceError: string | undefined;
   /**
@@ -242,7 +228,6 @@ export type DesktopState = {
   liveOpen: string;
   dictionaryEntries: DictionaryEntry[];
   snippets: Snippet[];
-  onboardingChecklist: OnboardingChecklist;
   locale: SupportedLocale;
   setLocale: (locale: SupportedLocale) => void;
   sttLanguage: string;
@@ -323,9 +308,6 @@ export type DesktopState = {
   resetVoiceCapture: () => void;
   setActiveView: (view: ViewId) => void;
   setPrivacyLevel: (level: PrivacyLevel) => void;
-  loadTranscriptHistory: () => Promise<void>;
-  selectTranscriptSession: (sessionId: string) => Promise<void>;
-  setActiveSession: (sessionId: string, transcript: string) => void;
   /** Starts an empty transcript. Undo brings the last one back. */
   clearActiveSession: () => void;
   setTranscript: (value: string) => void;
@@ -343,17 +325,12 @@ export type DesktopState = {
   /** Adds a snippet, or changes the one with this `id`. */
   addSnippet: (trigger: string, body: string, id?: string) => void;
   setSnippets: (snippets: Snippet[]) => void;
-  setOnboardingStep: (
-    step: keyof OnboardingChecklist,
-    complete: boolean,
-  ) => void;
   undoTranscriptEdit: () => void;
   redoTranscriptEdit: () => void;
   toggleSegmentSelection: (segmentId: string) => void;
   updateSegmentText: (segmentId: string, text: string) => void;
   updateSegmentSpeaker: (segmentId: string, speaker: string) => void;
   mergeSelectedSegments: () => void;
-  splitSelectedSegment: () => void;
   /** Splits a segment at `splitIndex`, or at a readable midpoint. */
   splitSegment: (segmentId: string, splitIndex?: number) => void;
   moveSegment: (segmentId: string, direction: "up" | "down") => void;
@@ -397,8 +374,6 @@ export type DesktopState = {
 };
 
 export const API_URL = import.meta.env?.VITE_SONOLECT_API_URL?.trim();
-const AUTH_CONFIG = resolveDesktopAuthConfig();
-const API_TOKEN = AUTH_CONFIG.token;
 
 let activeRecorder: MediaRecorder | undefined;
 /** The desktop app's recorder, when it is the one recording. */
@@ -1072,13 +1047,6 @@ const transcriptUndoStack = createTranscriptUndoStack(
   initialTranscriptSnapshot,
 );
 
-const defaultOnboardingChecklist: OnboardingChecklist = {
-  micPermission: false,
-  shortcutPrimer: false,
-  whisperSetup: false,
-  privacyChoice: false,
-};
-
 /** Reads a saved list. An entry that is damaged does not take others along. */
 function loadJsonArray<T>(
   key: string,
@@ -1102,22 +1070,6 @@ function loadJsonArray<T>(
     // The next entry overwrites it: what is left of it is kept aside.
     saveSettings(`${key}.damaged`, raw);
     return [];
-  }
-}
-
-function loadOnboardingChecklist(): OnboardingChecklist {
-  const raw = loadSettings(SETTINGS_KEYS.onboardingChecklist);
-  if (!raw) return defaultOnboardingChecklist;
-  try {
-    const parsed = JSON.parse(raw) as Partial<OnboardingChecklist>;
-    return {
-      micPermission: Boolean(parsed.micPermission),
-      shortcutPrimer: Boolean(parsed.shortcutPrimer),
-      whisperSetup: Boolean(parsed.whisperSetup),
-      privacyChoice: Boolean(parsed.privacyChoice),
-    };
-  } catch {
-    return defaultOnboardingChecklist;
   }
 }
 
@@ -1198,10 +1150,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   canUndoTranscript: false,
   canRedoTranscript: false,
   draftRestored: Boolean(restoredDraft),
-  transcriptHistory: [],
-  transcriptHistorySource: "offline",
-  transcriptHistoryLoading: false,
-  transcriptHistoryError: undefined,
   voiceCapture: undefined,
   voiceError: undefined,
   liveTranscript: "",
@@ -1211,7 +1159,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     normalizeDictionaryEntry,
   ),
   snippets: loadJsonArray<Snippet>(SETTINGS_KEYS.snippets, normalizeSnippet),
-  onboardingChecklist: loadOnboardingChecklist(),
   toasts: [],
   locale: initialLocale(),
   setLocale: (locale) => {
@@ -1981,106 +1928,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveSettings(SETTINGS_KEYS.privacyLevel, level);
     set({ privacyLevel: level });
   },
-  loadTranscriptHistory: async () => {
-    if (get().privacyLevel !== "cloud") {
-      set({
-        transcriptHistory: [],
-        transcriptHistorySource: "offline",
-        transcriptHistoryLoading: false,
-      });
-      return;
-    }
-    set({ transcriptHistoryLoading: true, transcriptHistoryError: undefined });
-    try {
-      const history = await fetchTranscriptHistory({
-        apiUrl: API_URL,
-        token: API_TOKEN,
-      });
-      set(() => ({
-        transcriptHistory: history.items,
-        transcriptHistorySource: history.source,
-        transcriptHistoryLoading: false,
-        transcriptHistoryError: undefined,
-      }));
-    } catch (error) {
-      set({
-        transcriptHistory: [],
-        transcriptHistorySource: "offline",
-        transcriptHistoryLoading: false,
-        transcriptHistoryError:
-          error instanceof Error ? error.message : "error.historyLoadFailed",
-      });
-    }
-  },
-  selectTranscriptSession: async (sessionId) => {
-    const fallback = get().transcriptHistory.find(
-      (item) => item.id === sessionId,
-    );
-    if (fallback) {
-      const next = {
-        ...syncTranscriptText(fallback.transcript),
-        selectedSegmentIds: [],
-        // Text that is no saved recording: no version to save against.
-        openedVersion: null,
-      };
-      transcriptUndoStack.reset(next);
-      set({
-        transcriptNumber: get().transcriptNumber + 1,
-        activeSessionId: fallback.id,
-        ...next,
-        ...undoFlags(),
-        draftRestored: false,
-      });
-    }
-    if (get().privacyLevel !== "cloud") return;
-    try {
-      const detail = await fetchTranscriptDetail(sessionId, {
-        apiUrl: API_URL,
-        token: API_TOKEN,
-      });
-      if (detail) {
-        const next = {
-          ...syncTranscriptText(detail.transcript),
-          selectedSegmentIds: [],
-          openedVersion: null,
-        };
-        transcriptUndoStack.reset(next);
-        set((state) => ({
-          transcriptNumber:
-            state.transcriptNumber +
-            (state.activeSessionId === detail.id ? 0 : 1),
-          activeSessionId: detail.id,
-          ...next,
-          ...undoFlags(),
-          draftRestored: false,
-          transcriptHistory: state.transcriptHistory.map((item) =>
-            item.id === detail.id ? detail : item,
-          ),
-          transcriptHistoryError: undefined,
-        }));
-      }
-    } catch (error) {
-      set({
-        transcriptHistoryError:
-          error instanceof Error ? error.message : "error.detailLoadFailed",
-      });
-    }
-  },
-  setActiveSession: (sessionId, transcript) => {
-    const next = {
-      ...syncTranscriptText(transcript),
-      selectedSegmentIds: [],
-      openedVersion: null,
-    };
-    transcriptUndoStack.reset(next);
-    set({
-      transcriptNumber: get().transcriptNumber + 1,
-      activeSessionId: sessionId,
-      ...next,
-      ...undoFlags(),
-      draftRestored: false,
-    });
-  },
   clearActiveSession: () => {
     clearTranscriptDraft();
     set((state) => ({
@@ -2149,15 +1996,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveJsonSetting(SETTINGS_KEYS.snippets, snippets);
     set({ snippets });
   },
-  setOnboardingStep: (step, complete) =>
-    set((state) => {
-      const onboardingChecklist = {
-        ...state.onboardingChecklist,
-        [step]: complete,
-      };
-      saveJsonSetting(SETTINGS_KEYS.onboardingChecklist, onboardingChecklist);
-      return { onboardingChecklist };
-    }),
   undoTranscriptEdit: () => {
     const snapshot = transcriptUndoStack.undo();
     if (!snapshot) return;
@@ -2213,10 +2051,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       const next = syncSegments(merged, []);
       return withUndoSnapshot(state, next);
     });
-  },
-  splitSelectedSegment: () => {
-    const { selectedSegmentIds, splitSegment } = get();
-    if (selectedSegmentIds.length === 1) splitSegment(selectedSegmentIds[0]!);
   },
   splitSegment: (segmentId, splitIndex) => {
     const { transcriptSegments } = get();

@@ -4,21 +4,26 @@ import { fr } from "./locales/fr";
 import { ar } from "./locales/ar";
 import { es } from "./locales/es";
 import { de } from "./locales/de";
-
-export type SupportedLocale = "en" | "fr" | "ar" | "es" | "de";
+import { it } from "./locales/it";
+import { pt } from "./locales/pt";
 
 /**
- * Locales the app launches with. Only these are complete, so only these are
- * auto-detected and offered in Settings. The others are partial groundwork
- * and fall back to English key by key.
+ * Locales the app launches with. Only these are complete (locales.test.ts
+ * says so), so only these are auto-detected and offered in Settings.
  */
-export const LAUNCH_LOCALES = ["en", "fr"] as const;
+export const LAUNCH_LOCALES = ["en", "de", "es", "fr", "it", "pt"] as const;
 export type LaunchLocale = (typeof LAUNCH_LOCALES)[number];
+/** Arabic is partial groundwork and falls back to English key by key. */
+export type SupportedLocale = LaunchLocale | "ar";
 
 /** Each launch locale's own name, as shown in the language picker. */
 export const LOCALE_NAMES: Record<LaunchLocale, string> = {
   en: "English",
+  de: "Deutsch",
+  es: "Español",
   fr: "Français",
+  it: "Italiano",
+  pt: "Português (Brasil)",
 };
 
 const locales: Record<SupportedLocale, Partial<Record<LocaleKeys, string>>> = {
@@ -27,6 +32,8 @@ const locales: Record<SupportedLocale, Partial<Record<LocaleKeys, string>>> = {
   ar,
   es,
   de,
+  it,
+  pt,
 };
 
 export function isSupportedLocale(value: unknown): value is SupportedLocale {
@@ -141,7 +148,8 @@ function createT(locale: SupportedLocale): Translator {
 }
 
 const translators = new Map<SupportedLocale, Translator>();
-function translatorFor(locale: SupportedLocale): Translator {
+/** The translator of one language, whichever is active. */
+export function translatorFor(locale: SupportedLocale): Translator {
   let t = translators.get(locale);
   if (!t) {
     t = createT(locale);

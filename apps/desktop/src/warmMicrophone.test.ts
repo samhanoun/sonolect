@@ -202,7 +202,7 @@ describe("the ready microphone", () => {
     // Without audio in the webview, the stream is still there too.
     const mute = room({ reads: false });
     const other = await mute.keeper.take(wish);
-    await assert.rejects(listen(other), /cannot be read/);
+    await assert.rejects(listen(other), /error\.micUnavailable/);
     assert.equal(mute.microphones[0]!.stopped, false);
   });
 

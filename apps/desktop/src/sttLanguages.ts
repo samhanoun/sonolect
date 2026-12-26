@@ -24,10 +24,3 @@ export const STT_LANGUAGES: STTLanguage[] = [
 export function getLanguageByCode(code: string): STTLanguage | undefined {
   return STT_LANGUAGES.find((lang) => lang.code === code);
 }
-
-export function getLanguageDisplayName(code: string): string {
-  const lang = getLanguageByCode(code);
-  if (!lang) return code;
-  if (lang.code === "auto") return "Auto-détection";
-  return lang.nativeName;
-}

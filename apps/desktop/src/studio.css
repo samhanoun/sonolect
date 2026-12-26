@@ -260,7 +260,9 @@ body {
   background: transparent !important;
   margin: 0 !important;
   padding: 3px !important;
-  width: 120px !important;
+  /* As wide as its longest choice, whatever the language and the letters. */
+  width: auto !important;
+  min-width: 120px;
   font-size: 11px !important;
   outline-offset: 1px !important;
 }
@@ -1438,7 +1440,7 @@ button.studio-chip:hover {
   .studio-page h1 {
     font-size: 28px;
   }
-  .studio-chip {
+  .studio-chip:not(button) {
     display: none;
   }
   .studio-new-recording kbd,

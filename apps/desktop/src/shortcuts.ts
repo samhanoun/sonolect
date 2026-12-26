@@ -6,7 +6,7 @@ import {
   normalizeShortcutAccelerator,
   type ShortcutState,
 } from "./desktopNative";
-import type { LocaleKeys } from "./i18n";
+import type { LocaleKeys, Translator } from "./i18n";
 import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 
 export type ShortcutAction =
@@ -521,6 +521,7 @@ export function shortcutKeyNames(
   t: (key: LocaleKeys, params?: Record<string, string | number>) => string,
 ): Record<string, string> {
   const names: Record<string, string> = {
+    Ctrl: t("studio.keys.ctrl"),
     Shift: t("studio.keys.shift"),
     Escape: t("studio.keys.esc"),
     Space: t("studio.keys.space"),
@@ -549,6 +550,10 @@ export function shortcutKeyNames(
     names[`Numpad${digit}`] = t("studio.keys.numpad", { digit });
   return names;
 }
+
+/** The keys that paste, as they are written on the keyboard. */
+export const pasteKeys = (t: Translator): string =>
+  isMacPlatform() ? "⌘V" : `${t("studio.keys.ctrl")}+V`;
 
 export function matchesShortcutEvent(
   event: KeyLike,

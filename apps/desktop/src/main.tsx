@@ -40,9 +40,6 @@ function App() {
   // Note sync runs in the main window only, and only in a build that has it.
   useSyncLifecycle();
   const setCommandOpen = useDesktopStore((state) => state.setCommandOpen);
-  const loadTranscriptHistory = useDesktopStore(
-    (state) => state.loadTranscriptHistory,
-  );
   const activeSessionId = useDesktopStore((state) => state.activeSessionId);
   const transcript = useDesktopStore((state) => state.transcript);
   const transcriptSegments = useDesktopStore(
@@ -72,10 +69,6 @@ function App() {
       useDesktopStore.getState().addToast("toast.notSaved");
     });
   }, []);
-
-  useEffect(() => {
-    void loadTranscriptHistory();
-  }, [loadTranscriptHistory]);
 
   // The speech model is loaded before the first dictation needs it, and again
   // when another one is chosen.
