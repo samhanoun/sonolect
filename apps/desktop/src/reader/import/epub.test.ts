@@ -276,16 +276,16 @@ describe("an EPUB that is not as expected", () => {
   it("declares entities and attributes that no parser is told of", async () => {
     const declared = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "x.dtd" [
       <!ATTLIST p a CDATA "x">
-      <!ENTITY oe "\u0153"> <!ENTITY many "&oe;&oe;">
+      <!ENTITY oe "\u0153"> <!ENTITY eacute "&#xE9;"> <!ENTITY et "&#38;">
+      <!ENTITY many "&oe;&oe;"> <!ENTITY long "xxxx"> <!ENTITY not "&#9999999;">
     ]>`;
     const seen: string[] = [];
     const found = await readEpub(
       epub({
         chapters: {
-          "un.xhtml": page("<h1>Un</h1><p>Ma s&oe;ur.</p>").replace(
-            "<!DOCTYPE html>",
-            declared,
-          ),
+          "un.xhtml": page(
+            "<h1>Un</h1><p>Ma s&oe;ur &et; l&eacute;o.</p>",
+          ).replace("<!DOCTYPE html>", declared),
         },
       }),
       {
@@ -300,7 +300,22 @@ describe("an EPUB that is not as expected", () => {
     );
     assert.doesNotMatch(seen.join(), /ATTLIST|ENTITY|\]\s*>/);
     // Neither the end of the declaration nor the title of the file is read.
-    assert.deepEqual(outline(found), ["# Un", "Ma s\u0153ur."]);
+    assert.deepEqual(outline(found), ["# Un", "Ma s\u0153ur & l\u00e9o."]);
+  });
+
+  it("is refused unread when it hides its attributes", async () => {
+    const parsers = {
+      parseXml: (text: string) =>
+        text.includes("<body>") ? null : testParsers.parseXml(text),
+      parseHtml: () => assert.fail("The chapter was parsed."),
+    };
+    const chapters = {
+      "un.xhtml": page("<p id role type hidden href>".repeat(900_000)),
+    };
+    await assert.rejects(
+      readEpub(epub({ chapters }), parsers, never, () => undefined),
+      failsWith("tooLarge"),
+    );
   });
 
   it("does not open what is bold again in every paragraph", async () => {

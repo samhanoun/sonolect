@@ -508,10 +508,10 @@ impl Desk {
         desk
     }
 
-    fn is_cancelled(&self, Asked { job, stops }: &Asked) -> bool {
-        match job.wanted {
+    fn is_cancelled(&self, wanted: For, stops: u64) -> bool {
+        match wanted {
             For::Listening(generation) => {
-                generation < self.first_wanted.load(SeqCst) || *stops < self.stops.load(SeqCst)
+                generation < self.first_wanted.load(SeqCst) || stops < self.stops.load(SeqCst)
             }
             For::File => self.is_file_cancelled(),
         }
@@ -525,11 +525,11 @@ impl Desk {
         let mut waiting = lock(&self.waiting);
         // Seen under the lock: a cancel that comes now finds the job here.
         let stops = self.stops.load(SeqCst);
-        let asked = Asked { job, stops };
-        if self.is_cancelled(&asked) {
+        if self.is_cancelled(job.wanted, stops) {
             drop(waiting);
-            return (asked.job.answer)(Err(CANCELLED.into()));
+            return (job.answer)(Err(CANCELLED.into()));
         }
+        let asked = Asked { job, stops };
         match asked.job.wanted {
             For::Listening(_) => waiting.listening.push_back(asked),
             For::File => waiting.file.push_back(asked),
@@ -548,7 +548,7 @@ impl Desk {
         for jobs in [listening, file] {
             let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(jobs)
                 .into_iter()
-                .partition(|asked| self.is_cancelled(asked));
+                .partition(|asked| self.is_cancelled(asked.job.wanted, asked.stops));
             jobs.extend(kept);
             dropped.extend(gone);
         }
@@ -625,10 +625,9 @@ impl Desk {
         let mut is_loaded = false;
         loop {
             match self.next(is_loaded.then_some(idle)) {
-                Next::Job(asked) => {
+                Next::Job(Asked { job, stops }) => {
                     is_loaded = true;
-                    let stopped = || self.is_cancelled(&asked);
-                    let job = &asked.job;
+                    let stopped = || self.is_cancelled(job.wanted, stops);
                     let spoken = catch_unwind(AssertUnwindSafe(|| {
                         if stopped() {
                             return Err(Failure::Cancelled);
@@ -641,7 +640,7 @@ impl Desk {
                         // The next job starts afresh.
                         engine.unload();
                     }
-                    (asked.job.answer)(spoken.map_err(|failure| match failure {
+                    (job.answer)(spoken.map_err(|failure| match failure {
                         Failure::Cancelled => CANCELLED.into(),
                         Failure::Unusable => NOT_SAID.into(),
                         Failure::Broken(message) => message,

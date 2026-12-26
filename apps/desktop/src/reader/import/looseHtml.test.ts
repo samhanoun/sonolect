@@ -13,12 +13,14 @@ describe("a chapter that is not quite XML", () => {
       tidyHtml(
         `<a class=x HREF='c.html#n"1' epub:type="noteref" id=n style="a>b" hidden>1</a>`,
       ),
-      '<a HREF="c.html#n&quot;1" epub:type="noteref" id="n" hidden="">1</a>',
+      '<a href="c.html#n&quot;1" type="noteref" id="n" hidden="">1</a>',
     );
   });
 
   it("keeps the first of two attributes, as a parser does", () => {
     assert.equal(tidyHtml("<p id=a id=b>x"), '<p id="a">x');
+    // Nor does a prefix make another one of it.
+    assert.equal(tidyHtml("<p a:id=a b:id=b C:ID=c>x"), '<p id="a">x');
   });
 
   it("drops a value that no link has", () => {

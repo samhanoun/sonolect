@@ -166,6 +166,9 @@ fn plain_characters(text: &str, language: Language) -> String {
             },
         }
     }
+    // The patterns take the digits of every script for numbers, and what comes
+    // after counts on ordinary ones. No voice here reads those that are left.
+    let plain = pattern!(r"[\p{Nd}--[0-9]]+").replace_all(&plain, " ");
     let plain = pattern!(r"(?:\. ?){4,}").replace_all(&plain, ", ");
     // "x²" is a square; a small 2 after a word is one more note. "mc²" is no
     // word: it has no vowel, or stands in an equation.
@@ -1864,7 +1867,9 @@ fn english_decades(text: &str) -> String {
             pattern!(r"^(?i:his|her|their|my|your|our)").is_match(word.as_str())
         });
         // "In his 30s" and "her 30s were hard", but "his 20s lead".
-        let is_a_time = found.get(5).is_some_and(|years| &years.as_str()[..1] < "2")
+        let is_a_time = found
+            .get(5)
+            .is_some_and(|years| years.as_str().starts_with(['0', '1']))
             || pattern!(r"^[ -](?:are (?:up|over)|(?:lead|gap|advantage|penalty|plank|hold|rest|sprint|set|round|run|lap|dash|wait|ad|advert|spot|commercial|clip|video|demo|nap|trailer|teaser|pitch|speech|sample|recording|loop|exposure|head start|warm-?up|cool-?down|time)s?\b)")
                 .is_match(rest_after(&text, found, 0));
         if found.get(6).is_some() || is_ones && is_a_time {
@@ -3018,6 +3023,54 @@ mod tests {
                 ),
             ],
         );
+    }
+
+    #[test]
+    fn digits_of_another_script_never_stop_the_voice() {
+        check(English, &[("In his ٣0s.", "In his thirties.")]);
+        for zero in [
+            '\u{660}',
+            '\u{7c0}',
+            '\u{ae6}',
+            '\u{ff10}',
+            '\u{104a0}',
+            '\u{1d7ce}',
+        ] {
+            let two = char::from_u32(zero as u32 + 2).unwrap_or('2');
+            speakable(
+                &format!("In his {two}0s, 1{two}45 - {two}2 and ${two}-$1{two}."),
+                English,
+            );
+            for text in [
+                "his 20s",
+                "in 1945 - 12",
+                "$5-$10 million",
+                "5 - 3 = 2",
+                "100s of",
+                "12/03/2024",
+                "14:30",
+                "10^5",
+                "Henry 8",
+                "555-1234",
+                "1,234.50 €",
+                "3rd",
+                "007",
+                "2x²",
+            ] {
+                // All of its figures, then only the first or the last ones.
+                let other = |c: char| match c.to_digit(10) {
+                    Some(value) => char::from_u32(zero as u32 + value).unwrap_or(c),
+                    None => c,
+                };
+                let all: String = text.chars().map(other).collect();
+                let first: String = text.chars().take(text.len() / 2).map(other).collect();
+                let last: String = text.chars().skip(text.len() / 2).map(other).collect();
+                for mixed in [&all, &format!("{first}{text}"), &format!("{text}{last}")] {
+                    speakable(mixed, English);
+                    speakable(mixed, French);
+                }
+            }
+        }
     }
 
     #[test]

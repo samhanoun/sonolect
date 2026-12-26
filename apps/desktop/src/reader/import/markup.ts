@@ -86,13 +86,26 @@ function checkTags(text: string) {
   if (tags + attributes / 3 > MAX_TAGS) throw new ImportError("tooLarge");
 }
 
+/** The value of an entity, when it is a character or its number. */
+function characterOf(value: string): string | undefined {
+  if (!value.includes("&")) return value.length <= 3 ? value : undefined;
+  const number = /^&#(?:x([\da-f]+)|(\d+));$/i.exec(value);
+  if (!number) return undefined;
+  const [, hex, decimal = ""] = number;
+  const code = hex ? parseInt(hex, 16) : Number(decimal);
+  if (code > 0x10ffff) return undefined;
+  // The first ones have a meaning in XML, as "<" and "&" do.
+  return code < 0x40 ? `&#${code};` : String.fromCodePoint(code);
+}
+
 /** What the file says before its first element, up to that "[". */
 const DECLARED = /^[^[]{0,2000}<!DOCTYPE[^[>]{0,1000}\[/i;
 
 /**
  * The text of a file, ready to be parsed. What a file declares goes: entities
  * can expand for ever, and attributes come with every tag without being
- * counted. A short entity is only another way to write a character.
+ * counted. A short entity is only another way to write a character: put in its
+ * place, it makes no tag, no attribute and no longer text.
  */
 function markupOf(bytes: Uint8Array): string {
   // Its encoding is the one of the file, no longer the one of this text.
@@ -107,8 +120,10 @@ function markupOf(bytes: Uint8Array): string {
   const characters = new Map<string, string>();
   for (const [, name = "", , value = ""] of text
     .slice(start, close.index)
-    .matchAll(/<!ENTITY\s+([\w.-]+)\s+(["'])([^"'<%]{1,12})\2\s*>/g))
-    if (!/&(?!#)/.test(value)) characters.set(name, value);
+    .matchAll(/<!ENTITY\s+([\w.-]+)\s+(["'])([^"'<>=%]{1,9})\2\s*>/g)) {
+    const character = characterOf(value);
+    if (character) characters.set(name, character);
+  }
   const rest = text.slice(close.index + 1);
   return (
     text.slice(0, start - 1) +
@@ -149,7 +164,12 @@ export function parseChapter(
   parsers: MarkupParsers,
 ): MarkupElement | null {
   const text = markupOf(bytes);
-  return parseSafely(text, parsers) ?? parsers.parseHtml(tidyHtml(text));
+  const root = parseSafely(text, parsers);
+  if (root) return root;
+  // Counted again: an attribute without a value has no "=" before this.
+  const tidy = tidyHtml(text);
+  checkTags(tidy);
+  return parsers.parseHtml(tidy);
 }
 
 /** An attribute by its name, with or without a prefix ("type", "epub:type"). */

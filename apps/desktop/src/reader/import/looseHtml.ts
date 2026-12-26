@@ -53,7 +53,8 @@ const UNREAD = new Set(
 const NO_CONTENT = new Set(
   "area base br col embed hr img input link meta source track wbr".split(" "),
 );
-const READ = /^(?:[\w-]+:)?(?:hidden|href|id|role|type)$/i;
+/** By their names without a prefix: a tag keeps five at the most. */
+const READ = /^(?:[\w-]+:)?(hidden|href|id|role|type)$/i;
 
 const NAME = /[^\s/>=][^\s/>=]*|=[^\s/>=]*/y;
 const BARE_VALUE = /[^\s>]*/y;
@@ -104,8 +105,9 @@ function readAttributes(text: string, from: number): Attributes | undefined {
         at = end + 1;
       } else value = take(BARE_VALUE);
     }
-    if (READ.test(name) && value.length < 1_000 && !kept.has(name))
-      kept.set(name, value.replaceAll('"', "&quot;"));
+    const read = READ.exec(name)?.[1]?.toLowerCase();
+    if (read && value.length < 1_000 && !kept.has(read))
+      kept.set(read, value.replaceAll('"', "&quot;"));
   }
 }
 
