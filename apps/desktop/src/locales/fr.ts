@@ -1784,4 +1784,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Ce fichier choisit comment le texte arrive dans certaines applications. Dans un éditeur avec un terminal, plusieurs lignes peuvent alors s’exécuter comme des commandes.",
   "studio.setup.rule":
     "Coller avec\u00a0: {method}\nPuis appuyer sur\u00a0: {enter}",
+  "studio.rules.codeNames": "Écrire les noms de code",
+  "studio.rules.codeNames.effect":
+    "«\u00a0Camel case user name\u00a0» devient userName, et «\u00a0main point tsx\u00a0» main.tsx. Aussi snake, pascal, kebab et constant case. Dans un éditeur de code, «\u00a0mentionne main point tsx\u00a0» devient @main.tsx.",
 };

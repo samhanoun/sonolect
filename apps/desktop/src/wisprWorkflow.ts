@@ -290,7 +290,7 @@ export type PolishOptions = {
 };
 
 /** What was said, without what was not meant to be written. */
-function meant(raw: string, options: PolishOptions): string {
+export function meant(raw: string, options: PolishOptions): string {
   const { fillers, moreFillers, punctuation } =
     options.rules ?? DEFAULT_TEXT_RULES;
   const said = fillers

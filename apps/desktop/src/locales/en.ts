@@ -1680,6 +1680,9 @@ export const en = {
   "studio.setup.warnMethod":
     "This file chooses how text gets into some apps. In an editor with a terminal, several lines can then run as commands.",
   "studio.setup.rule": "Paste with: {method}\nThen press: {enter}",
+  "studio.rules.codeNames": "Write names for code",
+  "studio.rules.codeNames.effect":
+    "“Camel case user name” becomes userName, and “main dot tsx” main.tsx. Also snake, pascal, kebab and constant case. In a code editor, “tag main dot tsx” becomes @main.tsx.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

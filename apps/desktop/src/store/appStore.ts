@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { kindOfApp } from "../appStyles";
+import { withSpokenNames } from "../codeNames";
 import {
   previewCanTranscribe,
   submitCapturedAudioCloud,
@@ -647,22 +649,24 @@ export async function completeCapture(
     useDesktopStore.getState();
   const settings = useDictationSettings.getState();
   const language = api.language ?? sttLanguage;
+  const app = (await place?.target)?.app;
   const cleaned = await cleanUpDictation(
     spoken,
-    {
-      dictionary: dictionaryEntries,
-      snippets,
-      language,
-      spokenEnter: settings.spokenEnter,
-      spaceAfter: settings.spaceAfter,
-      values: snippetValues(language),
-      rules: settings.rules,
-      cursor: place && (await cursorAt(place, settings.pasteWhere)),
-    },
-    {
-      ...cleanupFrom(settings, (await place?.target)?.app, cloudAllowed),
-      ready,
-    },
+    withSpokenNames(
+      spoken,
+      {
+        dictionary: dictionaryEntries,
+        snippets,
+        language,
+        spokenEnter: settings.spokenEnter,
+        spaceAfter: settings.spaceAfter,
+        values: snippetValues(language),
+        rules: settings.rules,
+        cursor: place && (await cursorAt(place, settings.pasteWhere)),
+      },
+      kindOfApp(app, settings.appStyles.apps) === "code",
+    ),
+    { ...cleanupFrom(settings, app, cloudAllowed), ready },
   );
   const outcome = await deliverDictation(cleaned, place);
   // How the paste went matters more than why the text is as it was said.
