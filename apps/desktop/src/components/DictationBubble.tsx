@@ -45,6 +45,7 @@ const PHASE_LABELS: Record<BubblePhase, LocaleKeys> = {
   idle: "bubble.phase.idle",
   listening: "bubble.phase.listening",
   transcribing: "bubble.phase.transcribing",
+  rewriting: "bubble.phase.rewriting",
   inserted: "bubble.phase.inserted",
   copied: "bubble.phase.copied",
   error: "bubble.phase.error",
@@ -153,7 +154,12 @@ export default function DictationBubble() {
   const elapsedMs =
     state.startedAt !== null ? Math.max(0, now - state.startedAt) : 0;
   const starting = phase === "listening" && state.starting === true;
-  const inProgress = phase === "listening" || phase === "transcribing";
+  const label: LocaleKeys =
+    phase === "error" && state.rewrite
+      ? "bubble.phase.notRewritten"
+      : PHASE_LABELS[phase];
+  const thinking = phase === "transcribing" || phase === "rewriting";
+  const inProgress = phase === "listening" || thinking;
   // Only a dictation is cancelled from here, with ✕ or Esc. A recording made
   // in the Studio can be stopped from the bubble, never thrown away.
   const cancellable = canCancel(phase, state.dictation);
@@ -170,7 +176,7 @@ export default function DictationBubble() {
         className={`bubble bubble--active bubble--${phase}`}
         role="status"
         aria-live="polite"
-        aria-label={t(starting ? "studio.dock.starting" : PHASE_LABELS[phase])}
+        aria-label={t(starting ? "studio.dock.starting" : label)}
       >
         {inProgress && !cancellable ? (
           <span className="bubble__spacer" />
@@ -196,20 +202,16 @@ export default function DictationBubble() {
           {inProgress && !starting && (
             // What this status region announces: the clock changes every
             // second, and is hidden from it.
-            <span className="bubble__announced">{t(PHASE_LABELS[phase])}</span>
+            <span className="bubble__announced">{t(label)}</span>
           )}
           {starting ? (
             <span className="bubble__starting">
               {t("studio.dock.starting")}
             </span>
-          ) : phase === "listening" || phase === "transcribing" ? (
+          ) : inProgress ? (
             <div
               className={`bubble__wave ${
-                phase === "transcribing"
-                  ? "is-thinking"
-                  : hasLevels
-                    ? ""
-                    : "is-ambient"
+                thinking ? "is-thinking" : hasLevels ? "" : "is-ambient"
               }`}
               aria-hidden="true"
             >
@@ -217,7 +219,7 @@ export default function DictationBubble() {
                 <span
                   key={index}
                   style={{
-                    transform: `scaleY(${phase === "transcribing" ? 0.35 : 0.12 + level * 0.88})`,
+                    transform: `scaleY(${thinking ? 0.35 : 0.12 + level * 0.88})`,
                     animationDelay: `${index * 55}ms`,
                   }}
                 />
@@ -231,7 +233,7 @@ export default function DictationBubble() {
               )}
               {phase === "error" && <AlertCircle size={15} strokeWidth={2.2} />}
               {phase === "learned" && <BookPlus size={15} strokeWidth={2.2} />}
-              {t(PHASE_LABELS[phase])}
+              {t(label)}
             </span>
           )}
         </div>
@@ -251,7 +253,7 @@ export default function DictationBubble() {
               <Square size={11} strokeWidth={0} fill="currentColor" />
             </button>
           </>
-        ) : phase === "transcribing" ? (
+        ) : thinking ? (
           <span className="bubble__timer" aria-hidden="true">
             {elapsedMs < TRANSCRIBING_TIMER_DELAY_MS
               ? "…"

@@ -20,7 +20,11 @@ import { useShallow } from "zustand/react/shallow";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { useProviderStore, setProviderMode } from "../providerSettings";
 import { useT, type LocaleKeys } from "../i18n";
-import { isMacPlatform, isTauriRuntime } from "../desktopNative";
+import {
+  isMacPlatform,
+  isTauriRuntime,
+  isWindowsPlatform,
+} from "../desktopNative";
 import {
   TRANSCRIBING_TIMER_DELAY_MS,
   compactAccelerator,
@@ -41,6 +45,7 @@ import {
 } from "./StudioWorkbench";
 import { StudioSpeech } from "./StudioSpeech";
 import { StudioTransforms } from "./StudioTransforms";
+import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
 import "../studio.css";
 import "../studio-night.css";
@@ -139,7 +144,7 @@ function QuickNavigation() {
       aria-label={t("studio.quickNav.label")}
       ref={dialog}
       className="studio-command"
-      onCancel={() => setCommandOpen(false)}
+      onClose={() => setCommandOpen(false)}
     >
       <div>
         <Search size={19} />
@@ -345,7 +350,18 @@ export default function StudioShell() {
     ),
     dictionary: <StudioVocabulary />,
     snippets: <StudioVocabulary snippets />,
-    transforms: <StudioTransforms />,
+    transforms: (
+      <StudioTransforms
+        // The selection of another app is only read on Windows.
+        {...(isTauriRuntime() && isWindowsPlatform()
+          ? {
+              shortcutFor: (id, name) => (
+                <TransformShortcut key={id} id={id} name={name} />
+              ),
+            }
+          : {})}
+      />
+    ),
     models: <StudioModels />,
     settings: <StudioSettings onLibraryChanged={refresh} />,
     onboarding: <StudioSettings onLibraryChanged={refresh} />,

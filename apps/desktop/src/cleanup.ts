@@ -582,30 +582,36 @@ export type Fault =
   | "invented"
   | "language";
 
+/** A long run of spaces or empty lines says nothing, and is slow to search. */
+const withoutGaps = (text: string) =>
+  text.replace(/[^\S\n]{2,}/g, " ").replace(/\n{3,}/g, "\n\n");
+
 /**
  * What is wrong with the model's text, if anything. Rather too strict: the
  * text of the rules is good, a changed meaning is not.
  */
 export function cleanupFault(
-  input: string,
-  output: string,
+  said: string,
+  answer: string,
   level: Exclude<CleanupLevel, "off">,
   {
     names = [],
     language,
   }: { names?: readonly string[]; language?: string | undefined } = {},
 ): Fault | undefined {
+  const input = withoutGaps(said);
+  const output = withoutGaps(answer);
   if (!/[\p{L}\p{N}]/u.test(output)) return "empty";
   if (!marksKept(input, output)) return "marks";
   const { shortest, invented, reworded } = LIMITS[level];
-  const said = wordsOf(input).length;
+  const spoken = wordsOf(input).length;
   const written = wordsOf(output).length;
-  if (output.length > input.length * 1.3 + 25 || written > said * 1.25 + 4)
+  if (output.length > input.length * 1.3 + 25 || written > spoken * 1.25 + 4)
     return "longer";
 
   const corrections = count(input, CORRECTIONS);
   // One correction may take back most of a short text.
-  const allowed = said < 12 ? 0.25 : shortest;
+  const allowed = spoken < 12 ? 0.25 : shortest;
   if (output.length < input.length * (corrections ? allowed / 1.5 : allowed))
     return "shorter";
 

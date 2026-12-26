@@ -184,6 +184,8 @@ export async function installMockTauri(
     textModels?: MockTextModel[];
     /** What the text model answers. */
     textAnswer?: string;
+    /** What is selected in the app in front. Nothing by default. */
+    selection?: string;
   } = {},
 ) {
   await page.addInitScript(
@@ -210,6 +212,7 @@ export async function installMockTauri(
       hold,
       textModels,
       textAnswer,
+      selection,
     }) => {
       window.localStorage.clear();
       const library = structuredClone(captures);
@@ -584,6 +587,12 @@ export async function installMockTauri(
                     onCard: online ? 0 : 100,
                   })),
                 };
+              case "read_selection":
+                return {
+                  text: selection,
+                  app: { exe: "notes.exe", name: "Notes", kind: "app" },
+                  target: 7,
+                };
               case "text_engine_run":
                 return { text: textAnswer, complete: true, ms: 40 };
               case "insert_text_into_active_app":
@@ -932,6 +941,7 @@ export async function installMockTauri(
       hold: options.hold ?? [],
       textModels: options.textModels ?? [],
       textAnswer: options.textAnswer ?? "",
+      selection: options.selection ?? "",
     },
   );
 }
@@ -949,7 +959,7 @@ type ShortcutHooks = {
  */
 export async function pressShortcut(
   page: Page,
-  shortcut: "toggle" | "hold",
+  shortcut: "toggle" | "hold" | "transform",
   state: "Pressed" | "Released",
   focused: boolean,
 ) {
@@ -966,7 +976,11 @@ export async function pressShortcut(
         state,
       );
     },
-    { position: shortcut === "toggle" ? 0 : 1, state, focused },
+    {
+      position: ["toggle", "hold", "transform"].indexOf(shortcut),
+      state,
+      focused,
+    },
   );
 }
 

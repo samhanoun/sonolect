@@ -93,6 +93,27 @@
   color: var(--n-text-2);
   font-size: 12px;
 }
+.studio-textai-keys {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.studio-textai-keys > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.studio-textai-keys small {
+  max-width: 340px;
+  color: var(--n-text-2);
+  font-size: 12px;
+  text-align: right;
+}
+.studio-textai-keys small:empty {
+  display: none;
+}
 .studio-textai-kind {
   display: grid;
   flex: 1;

@@ -79,6 +79,8 @@ export type PasteResult = {
 export type PasteOptions = {
   /** The window the dictation was started for, or none for the one in front. */
   target?: number | undefined;
+  /** Only if the user is still in it: it is not brought back to the front. */
+  onlyInFront?: boolean;
   autoPaste?: boolean;
   keepOnClipboard?: boolean;
   rules?: AppRule[];
@@ -274,6 +276,7 @@ export async function pasteDictation(
   { text, pressEnter }: SpokenText,
   {
     target,
+    onlyInFront = false,
     autoPaste = true,
     keepOnClipboard = false,
     rules = [],
@@ -292,6 +295,7 @@ export async function pasteDictation(
         pressEnter,
         options: {
           target: target ?? null,
+          ...(onlyInFront ? { onlyInFront } : {}),
           autoPaste,
           keepOnClipboard,
           rules: nativeRules(rules),

@@ -1733,4 +1733,14 @@ export const fr: Record<LocaleKeys, string> = {
   "native.textNoOllama": "Ollama n’est pas installé sur cet ordinateur.",
   "native.textOllamaStart":
     "Impossible de lancer Ollama. Ouvrez-le vous-même, puis cherchez à nouveau.",
+  "studio.transforms.shortcuts.set": "Définir un raccourci",
+  "studio.transforms.shortcuts.setFor": "Définir un raccourci ({name})",
+  "studio.shortcuts.sheetRewrite":
+    "Réécrire le texte sélectionné, dans toutes les applications",
+  "bubble.phase.rewriting": "Réécriture",
+  "bubble.phase.notRewritten": "Réécriture impossible",
+  "bubble.rewrite.nothing":
+    "Sélectionnez d’abord un texte, puis appuyez sur le raccourci.",
+  "bubble.rewrite.here":
+    "Le raccourci sert dans les autres applications. Dans Sonolect, utilisez la page Transformations.",
 };

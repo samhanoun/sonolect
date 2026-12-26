@@ -8,6 +8,7 @@ import {
   type BubbleState,
   type DictationSource,
 } from "./dictationBubble";
+import { useSelectionRewrite } from "./selectionRewrite";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
 import { useLearnedWords } from "./wordLearning";
 
@@ -205,6 +206,33 @@ describe("bubble bridge: cancelling", () => {
       capture(source, "idle");
       await waitFor("Esc to be released", () => !escapeHeld);
     }
+  });
+
+  it("shows a rewrite, which Esc cancels, and what became of it", async () => {
+    const show = (
+      rewrite: ReturnType<typeof useSelectionRewrite.getState>["rewrite"],
+    ) => useSelectionRewrite.setState({ rewrite });
+    show({ state: "working", name: "Polish", since: 5 });
+    await waitFor("Esc to be registered for a rewrite", () => escapeHeld);
+    assert.equal(lastBubbleState().phase, "rewriting");
+    assert.equal(lastBubbleState().detail, "Polish");
+    assert.equal(lastBubbleState().startedAt, 5);
+    pressEscape();
+    assert.equal(useSelectionRewrite.getState().rewrite, undefined);
+    assert.equal(asked.cancel, 0, "no dictation was thrown away");
+    await waitFor("Esc to be released", () => !escapeHeld);
+    assert.equal(lastBubbleState().phase, "idle");
+
+    show({ state: "over", outcome: { kind: "error", message: "No text." } });
+    await settle();
+    assert.equal(lastBubbleState().phase, "error");
+    assert.equal(lastBubbleState().rewrite, true);
+    assert.equal(lastBubbleState().detail, "No text.");
+    // The next dictation has the bubble for itself, also once it is over.
+    capture("bubble", "recording");
+    await settle();
+    assert.equal(lastBubbleState().phase, "listening");
+    assert.equal(useSelectionRewrite.getState().rewrite, undefined);
   });
 
   it("cancels a dictation from the bubble's ✕", async () => {

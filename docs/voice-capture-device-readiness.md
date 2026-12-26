@@ -125,3 +125,8 @@ Steps:
     - Dictate into a terminal and a code editor: nothing is cleaned up. In a browser, the tone follows the website.
     - Close Ollama and dictate: the text of the writing rules is pasted, and the bubble says that the model did not answer.
     - Sum up a real meeting, and check names, numbers and decisions against the transcript.
+13. Rewriting a selection, on Windows, with a shortcut set on the Transforms page:
+    - Select a sentence in Notepad, Word, a browser field and a chat, and press the shortcut: the new text takes its place, and Ctrl+Z brings the old one back. The clipboard holds what it held before.
+    - The same with nothing selected, in a terminal, and with Sonolect in front: nothing changes, and the bubble says why.
+    - Press Esc while it works: the selection stays.
+    - Go to another window while it works: you stay there, nothing is typed into it, the selection stays, and the new text is on the clipboard.
