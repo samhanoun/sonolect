@@ -2,5 +2,8 @@
 import type { CalendarQuestion } from "./calendarReader";
 import { eventsAt } from "./calendar";
 
-self.onmessage = ({ data }: MessageEvent<CalendarQuestion>) =>
-  self.postMessage(eventsAt(data.text, data.nowMs));
+self.onmessage = (event: MessageEvent<CalendarQuestion>) => {
+  // What the page that started this sends has no origin.
+  if (event.origin !== "") return;
+  self.postMessage(eventsAt(event.data.text, event.data.nowMs));
+};

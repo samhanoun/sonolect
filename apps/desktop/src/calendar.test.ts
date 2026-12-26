@@ -109,7 +109,7 @@ describe("the event of a calendar that a call belongs to", () => {
         ["Plan"],
         name,
       );
-    for (const place of Object.values(WINDOWS_ZONES))
+    for (const place of WINDOWS_ZONES.values())
       assert.doesNotThrow(
         () => new Intl.DateTimeFormat("en", { timeZone: place }),
         place,
@@ -138,6 +138,9 @@ describe("the event of a calendar that a call belongs to", () => {
       file(...inZone("Customized Time Zone")),
       file(...inZone("Customized Time Zone", "DURATION:PT30M")),
       file(...inZone("Customized Time Zone", "DTEND:20261119T093000")),
+      // Names that every object of JavaScript has.
+      file(...inZone("constructor")),
+      file(...inZone("__proto__")),
     ])
       assert.deepEqual(eventsAt(text, here), []);
   });

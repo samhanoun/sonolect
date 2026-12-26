@@ -19,7 +19,8 @@ export type CalendarEvent = {
 
 type Property = {
   name: string;
-  params: Readonly<Record<string, string>>;
+  /** No object: others can write any name into a calendar. */
+  params: ReadonlyMap<string, string>;
   value: string;
 };
 type Component = { properties: Property[]; parts: Component[]; kind: string };
@@ -47,11 +48,11 @@ function parseLine(line: string): Property | undefined {
       line,
     );
   if (!head) return undefined;
-  const params: Record<string, string> = {};
+  const params = new Map<string, string>();
   for (const [, name = "", value = ""] of (head[2] ?? "").matchAll(
     /;([\w-]+)=((?:"[^"]*"|[^";])*)/g,
   ))
-    params[name.toUpperCase()] = value.replace(/"/g, "");
+    params.set(name.toUpperCase(), value.replace(/"/g, ""));
   return {
     name: head[1]!.toUpperCase(),
     params,
@@ -109,7 +110,7 @@ function parseMoments({ params, value }: Property): Moment[] {
     return [
       {
         civil: Date.UTC(year, month - 1, day, hour, minute, second),
-        zone: parts[7] ? "UTC" : params.TZID,
+        zone: parts[7] ? "UTC" : params.get("TZID"),
         day: parts[4] === undefined,
       },
     ];
@@ -168,7 +169,7 @@ function parseRule(value: string): Rule | undefined {
     interval: Math.max(1, Number(parts.INTERVAL) || 1),
     count: Number(parts.COUNT) || Infinity,
     until: parts.UNTIL
-      ? parseMoments({ name: "", params: {}, value: parts.UNTIL })[0]
+      ? parseMoments({ name: "", params: new Map(), value: parts.UNTIL })[0]
       : undefined,
     byDay: (parts.BYDAY ?? "").split(",").flatMap((day) => {
       const [, nth = "", name = ""] = /^([+-]?\d*)([A-Z]{2})$/.exec(day) ?? [];
@@ -398,11 +399,13 @@ function peopleOf(event: Component): string[] {
       ({ name, params }) =>
         (name === "ATTENDEE" || name === "ORGANIZER") &&
         !["ROOM", "RESOURCE", "GROUP"].includes(
-          (params.CUTYPE ?? "").toUpperCase(),
+          (params.get("CUTYPE") ?? "").toUpperCase(),
         ) &&
-        (params.PARTSTAT ?? "").toUpperCase() !== "DECLINED",
+        (params.get("PARTSTAT") ?? "").toUpperCase() !== "DECLINED",
     )
-    .map(({ params }) => plainText(params.CN ?? "").slice(0, LONGEST_NAME))
+    .map(({ params }) =>
+      plainText(params.get("CN") ?? "").slice(0, LONGEST_NAME),
+    )
     .filter((name) => name && !isAddress(name));
   return [...new Set(names)].slice(0, MOST_PEOPLE);
 }
@@ -436,7 +439,7 @@ export function eventsAt(text: string, nowMs: number): CalendarEvent[] {
       if (!name) return here;
       const zone =
         zones.get(name) ??
-        knownZone(WINDOWS_ZONES[name] ?? name) ??
+        knownZone(WINDOWS_ZONES.get(name) ?? name) ??
         UNKNOWN_ZONE;
       zones.set(name, zone);
       return zone;
