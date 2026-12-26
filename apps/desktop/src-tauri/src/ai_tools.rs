@@ -60,7 +60,7 @@ struct Record {
     duration_ms: u64,
     title: Option<String>,
     transcript: Option<String>,
-    final_text: Option<String>,
+    refined_text: Option<String>,
     language: Option<String>,
     source: Option<String>,
     segments: Vec<Segment>,
@@ -84,7 +84,7 @@ struct Segment {
 
 impl Record {
     fn text(&self) -> &str {
-        [&self.final_text, &self.transcript]
+        [&self.refined_text, &self.transcript]
             .into_iter()
             .flatten()
             .map(|text| text.trim())
@@ -612,7 +612,7 @@ mod tests {
                 "3000-1",
                 json!({
                     "createdAtMs": 3_000, "extra": { "dictated": true },
-                    "transcript": "uh private apple", "finalText": "Private apple.",
+                    "transcript": "uh private apple", "refinedText": "Private apple.",
                 }),
             ),
             (
