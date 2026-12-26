@@ -40,6 +40,8 @@ export type MockSpeechServices = {
   keys?: string[];
   /** The models of the server at any address. Absent: nobody answers. */
   serverModels?: string[];
+  /** How long the own server takes to answer. */
+  serverTakesMs?: number;
   /** Why the test of a service fails. Absent: it works. */
   testFails?: string;
   /** true: the local model has to do the recordings. */
@@ -791,6 +793,9 @@ export async function installMockTauri(
               case "speech_server_status": {
                 const address = args.address as string;
                 const { hostname } = new URL(address);
+                await new Promise((resolve) =>
+                  setTimeout(resolve, speechServices.serverTakesMs ?? 0),
+                );
                 const here = ["127.0.0.1", "localhost"].includes(hostname);
                 return {
                   running: speechServices.serverModels !== undefined,

@@ -218,7 +218,9 @@ function useSpeechServer(address: string, cloud: boolean) {
               },
             });
             const only = status.models.length === 1 && status.models[0];
-            if (only && !preferences.stt.model)
+            const { stt } = preferences;
+            // Not when the user has gone back to another one meanwhile.
+            if (only && stt.provider === "server" && !stt.model)
               selectModel("stt", { provider: "server", model: only });
             return status;
           }

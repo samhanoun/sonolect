@@ -166,6 +166,23 @@ test.describe("Speech services", () => {
     await expect(page.getByText("is not encrypted")).toBeVisible();
   });
 
+  test("a late answer of the server does not choose it again", async ({
+    page,
+  }) => {
+    await open(page, {
+      services: { serverModels: ["whisper-small"], serverTakesMs: 1_500 },
+      preferences: {
+        stt: { provider: "server", model: "" },
+        speechServer: "http://127.0.0.1:8000",
+      },
+    });
+    await speechTab(page);
+    await expect(page.getByText("Looking for your server")).toBeVisible();
+    await provider(page).selectOption("local");
+    await page.waitForTimeout(2_000);
+    await expect(provider(page)).toHaveValue("local");
+  });
+
   test("the key of a server is for its address alone", async ({ page }) => {
     await open(page, {
       services: { serverModels: ["whisper-small"] },
