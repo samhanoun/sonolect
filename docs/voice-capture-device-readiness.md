@@ -143,3 +143,10 @@ Steps:
     - Type in a note and quit Sonolect right away: the last letters are there at the next start.
     - Transcribe a recording again with another model, then put the old text back.
     - Delete two recordings and press `Undo`; delete them again and quit within ten seconds: they are gone at the next start.
+16. Speech services, with a key of your own, under Models & voices, Speech to text:
+    - Press `Test`, then dictate two sentences: the text arrives, and Test shows how long the answer took.
+    - Cut the network half way through a dictation and go on speaking: the whole text arrives, the bubble says that the local model took over, and the Library shows it.
+    - Be offline before the dictation starts: the text arrives about as fast as with the local model alone.
+    - Save a wrong key and dictate: the bubble offers `Check the key`, and the recording can be transcribed again from the Library.
+    - Choose `Local only` with a server on this computer, then with the address of another one: the first works, the second is refused.
+    - Delete all data: the keys of all providers are gone from the Windows Credential Manager.

@@ -29,6 +29,7 @@ use super::{
     local_history,
     resample::{Converter, PcmFormat, HIGH_RATE},
     speech::{self, LanguageClue},
+    speech_services::{self, LocalModel, Service, TookOver},
     WhisperResult, WhisperSegment,
 };
 
@@ -1116,6 +1117,7 @@ struct Live {
     hold: compact_audio::Hold,
     source: Source,
     keep: Keep,
+    took_over: TookOver,
 }
 
 /// Where the sound of a recording comes from.
@@ -1179,10 +1181,10 @@ fn partial_sink(app: &tauri::AppHandle, id: &str) -> PartialSink {
     })
 }
 
-/// What transcribes each chunk: an online model when one is named, otherwise
+/// What transcribes each chunk: a speech service when one is named, otherwise
 /// the local engine. Both are checked here, before any audio is recorded.
-/// In a `dictation`, a word or two are taken to be in the language of the one
-/// before.
+/// The local engine takes over from a service that does not answer; the second
+/// value then says so.
 fn transcriber(
     app: &tauri::AppHandle,
     language: Option<String>,
@@ -1190,18 +1192,54 @@ fn transcriber(
     provider: Option<String>,
     model: Option<String>,
     dictation: bool,
-) -> Result<Transcriber, String> {
+) -> Result<(Transcriber, TookOver), String> {
     let language = language.filter(|l| !l.trim().is_empty() && l != "auto");
-    if let Some(provider) = provider.filter(|p| is_online(Some(p))) {
-        return Ok(Box::new(super::online::chunk_transcriber(
-            provider,
-            model.unwrap_or_default(),
-            language,
-        )?));
-    }
-    let model_path = super::local_engine::resolve_model(app, model_path)?;
-    // Loaded while the user speaks, should it not be yet.
-    super::local_engine::warm(app, model_path.clone());
+    let took_over = TookOver::default();
+    let Some(provider) = provider.filter(|p| is_online(Some(p))) else {
+        let model_path = super::local_engine::resolve_model(app, model_path)?;
+        // Loaded while the user speaks, should it not be yet.
+        super::local_engine::warm(app, model_path.clone());
+        return Ok((
+            local_transcriber(language, model_path, dictation),
+            took_over,
+        ));
+    };
+    let service = Service::choose(
+        &provider,
+        &model.unwrap_or_default(),
+        language.clone(),
+        options().languages,
+    )?;
+    let here = super::local_engine::resolve_model(app, model_path)
+        .or_else(|_| super::local_engine::resolve_model(app, None))
+        .ok();
+    // A file is sent at once: there is no time to find out before.
+    let unreachable = if dictation {
+        let (app, here) = (app.clone(), here.clone());
+        service.greet(move || {
+            if let Some(model_path) = here {
+                super::local_engine::warm(&app, model_path);
+            }
+        })
+    } else {
+        Arc::default()
+    };
+    let local = here.map(|model_path| -> LocalModel {
+        Box::new(move || Ok(local_transcriber(language, model_path, dictation)))
+    });
+    Ok((
+        speech_services::transcriber(service, local, unreachable, took_over.clone()),
+        took_over,
+    ))
+}
+
+/// Transcribes with a local model that was checked. In a `dictation`, a word
+/// or two are taken to be in the language of the one before.
+fn local_transcriber(
+    language: Option<String>,
+    model_path: PathBuf,
+    dictation: bool,
+) -> Transcriber {
     let DictationOptions {
         languages,
         quiet_voice,
@@ -1213,7 +1251,7 @@ fn transcriber(
         &languages,
         dictation.then(recent_language).flatten(),
     );
-    Ok(Box::new(move |samples: &[i16]| {
+    Box::new(move |samples: &[i16]| {
         let mut audio = as_floats(samples);
         if quiet {
             make_louder(&mut audio);
@@ -1232,7 +1270,7 @@ fn transcriber(
             remember_language(spoken.known.clone().or(spoken.likely.clone()));
         }
         Ok(result)
-    }))
+    })
 }
 
 /// The language of a recording, found out while it is transcribed.
@@ -1355,6 +1393,9 @@ pub struct Finished {
     /// The user wants no record of it, and there is none.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     not_kept: bool,
+    /// The chosen speech service did not answer, and the local model did it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    took_over: bool,
 }
 
 /// Somebody waits for the text of a recording: a piece that failed does not
@@ -1375,11 +1416,13 @@ fn finished_with_gaps(
             result: understood,
             problem: Some(problem),
             not_kept: false,
+            took_over: false,
         }),
         result => result.map(|result| Finished {
             result,
             problem: None,
             not_kept: false,
+            took_over: false,
         }),
     }
 }
@@ -1474,7 +1517,7 @@ pub fn capture_begin(
     } else {
         JOINED_CHUNK
     };
-    let transcribe = transcriber(
+    let (transcribe, took_over) = transcriber(
         &app,
         language.clone(),
         model_path,
@@ -1532,6 +1575,7 @@ pub fn capture_begin(
             hold,
             source,
             keep,
+            took_over,
         });
         previous
     };
@@ -1659,6 +1703,7 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
         hold: _hold,
         source,
         keep,
+        took_over,
     } = live;
     let outcome = audio.finish()?;
     if outcome.duration_ms == 0 {
@@ -1670,10 +1715,17 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
             result,
             problem: None,
             not_kept: false,
+            took_over: false,
         })
     } else {
         finished_with_gaps(&mut record, outcome)
     };
+    if took_over.happened() {
+        record.local.took_over = Some(true);
+        if let Ok(done) = &mut result {
+            done.took_over = true;
+        }
+    }
     let complete = result.as_ref().is_ok_and(|done| done.problem.is_none());
     if keep == Keep::Nothing && complete {
         local_history::discard(app, &id)?;
@@ -1740,7 +1792,8 @@ pub fn retranscribe(
     let had_record = local_history::read_record(&directory, id).is_some();
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
-    let transcribe = transcriber(app, language.clone(), model_path, provider, model, false)?;
+    let (transcribe, took_over) =
+        transcriber(app, language.clone(), model_path, provider, model, false)?;
     let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
     // Read again now: a change that came through sync while this ran stays.
     local_history::change_record(
@@ -1755,7 +1808,10 @@ pub fn retranscribe(
             })
         },
         |record| match outcome {
-            Ok(outcome) => finished(record, outcome),
+            Ok(outcome) => {
+                record.local.took_over = took_over.happened().then_some(true);
+                finished(record, outcome)
+            }
             Err(error) => {
                 record.error = Some(error.clone());
                 Err(error)

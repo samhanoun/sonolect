@@ -8,8 +8,14 @@ import {
   createDesktopWhisperRequest,
   type DesktopWhisperResult,
 } from "./desktopWhisper";
+import {
+  KEY_OWNERS,
+  SPEECH_SERVICES,
+  goesToService,
+  type SpeechService,
+} from "./speechServices";
 
-export type ProviderId = "openrouter" | "opencode";
+export type ProviderId = "openrouter" | "opencode" | SpeechService;
 export type ModelTask = "stt" | "tts" | "text";
 export type ModelChoice = { provider: ProviderId | "local"; model: string };
 export type ProviderModel = {
@@ -30,13 +36,24 @@ export type ProviderPreferences = {
   tts: ModelChoice;
   text: ModelChoice;
   voice: string;
+  /** Where the user's own speech server is. */
+  speechServer?: string;
 };
 const PREF_KEY = "sonolect.providers.v1";
 export const PROVIDER_NAMES = {
   openrouter: "OpenRouter",
   opencode: "OpenCode Zen",
+  openai: "OpenAI",
+  groq: "Groq",
+  deepgram: "Deepgram",
+  server: "Your own server",
   local: "Local Whisper",
 };
+/** The brands keep their names; the user's own server has one per language. */
+export const providerName = (provider: ProviderId) =>
+  provider === "server"
+    ? getT()("provider.name.server")
+    : PROVIDER_NAMES[provider];
 
 export function parseProviderPreferences(
   raw: string | null,
@@ -49,10 +66,11 @@ export function parseProviderPreferences(
   }
   const choice = (task: ModelTask, fallback: ModelChoice): ModelChoice => {
     const value = parsed[task] as Partial<ModelChoice> | undefined;
-    const allowed =
-      task === "stt" || task === "tts"
-        ? ["local", "openrouter"]
-        : ["openrouter", "opencode"];
+    const allowed = {
+      stt: ["local", "openrouter", ...SPEECH_SERVICES],
+      tts: ["local", "openrouter"],
+      text: ["openrouter", "opencode"],
+    }[task];
     if (
       !value ||
       !allowed.includes(value.provider ?? "") ||
@@ -67,6 +85,9 @@ export function parseProviderPreferences(
     tts: choice("tts", { provider: "local", model: "" }),
     text: choice("text", { provider: "opencode", model: "" }),
     voice: typeof parsed.voice === "string" ? parsed.voice.slice(0, 200) : "",
+    ...(typeof parsed.speechServer === "string" && parsed.speechServer
+      ? { speechServer: parsed.speechServer.slice(0, 500) }
+      : {}),
   };
 }
 export function serializeProviderPreferences(preferences: ProviderPreferences) {
@@ -75,6 +96,7 @@ export function serializeProviderPreferences(preferences: ProviderPreferences) {
     tts: preferences.tts,
     text: preferences.text,
     voice: preferences.voice,
+    speechServer: preferences.speechServer,
   });
 }
 export function modelsForTask(models: ProviderModel[], task: ModelTask) {
@@ -134,7 +156,7 @@ export async function transcribeUsingProvider(
   language: string,
   allowed: () => boolean,
 ): Promise<DesktopWhisperResult> {
-  if (choice.provider !== "openrouter" || !choice.model)
+  if (choice.provider === "local" || !choice.model)
     throw new Error(getT()("provider.selectStt"));
   const request = createDesktopWhisperRequest(
     await prepareLocalAudio(audio),
@@ -147,6 +169,9 @@ export async function transcribeUsingProvider(
     "x-sonolect-model": encodeURIComponent(choice.model),
   });
 }
+/** Whether a recording of this moment goes to the chosen speech service. */
+export const usesSpeechService = (cloud: boolean) =>
+  goesToService(useProviderStore.getState().preferences, cloud);
 /** PCM is wrapped as WAV natively; MP3 and WAV are passed through. */
 export function speechMimeType(responseFormat: SpeechFormat) {
   return responseFormat === "mp3" ? "audio/mpeg" : "audio/wav";
@@ -211,52 +236,79 @@ type ProviderState = {
   message: string;
   selectModel: (task: ModelTask, choice: ModelChoice) => void;
   setVoice: (voice: string) => void;
+  setSpeechServer: (address: string) => void;
   refreshModels: (provider: ProviderId) => Promise<void>;
   refreshKeyStatus: () => Promise<void>;
   saveKey: (provider: ProviderId, key: string) => Promise<boolean>;
   removeKey: (provider: ProviderId) => Promise<void>;
 };
+/** The key of the user's own server is saved for its address alone. */
+const addressFor = (provider: ProviderId) =>
+  provider === "server"
+    ? {
+        address: useProviderStore.getState().preferences.speechServer ?? "",
+      }
+    : {};
+const forEach = <T>(value: T) =>
+  Object.fromEntries(KEY_OWNERS.map((provider) => [provider, value])) as Record<
+    ProviderId,
+    T
+  >;
+/** Saves the preferences, and shows them even where they cannot be saved. */
+function kept(preferences: ProviderPreferences) {
+  try {
+    localStorage.setItem(PREF_KEY, serializeProviderPreferences(preferences));
+  } catch {
+    /* usable in-session */
+  }
+  return { preferences };
+}
 export const useProviderStore = create<ProviderState>((set, get) => ({
   preferences: initialPreferences(),
-  models: { openrouter: [], opencode: [] },
-  keys: { openrouter: false, opencode: false },
+  models: forEach([]),
+  keys: forEach(false),
   busy: null,
   message: "",
-  selectModel: (task, choice) => {
-    const preferences = parseProviderPreferences(
-      JSON.stringify({ ...get().preferences, [task]: choice }),
+  selectModel: (task, choice) =>
+    set(
+      kept(
+        parseProviderPreferences(
+          JSON.stringify({ ...get().preferences, [task]: choice }),
+        ),
+      ),
+    ),
+  setVoice: (voice) => set(kept({ ...get().preferences, voice })),
+  // The models of one server are not those of another.
+  setSpeechServer: (speechServer) => {
+    set(
+      kept(
+        parseProviderPreferences(
+          JSON.stringify({
+            ...get().preferences,
+            stt: { provider: "server", model: "" },
+            speechServer,
+          }),
+        ),
+      ),
     );
-    try {
-      localStorage.setItem(PREF_KEY, serializeProviderPreferences(preferences));
-    } catch {
-      /* usable in-session */
-    }
-    set({ preferences });
-  },
-  setVoice: (voice) => {
-    const preferences = { ...get().preferences, voice };
-    try {
-      localStorage.setItem(PREF_KEY, serializeProviderPreferences(preferences));
-    } catch {
-      /* usable in-session */
-    }
-    set({ preferences });
+    // The key that is saved belongs to the server before.
+    void get().refreshKeyStatus();
   },
   refreshKeyStatus: async () => {
     if (!isTauriRuntime()) return;
-    const statuses = await Promise.allSettled(
-      (["openrouter", "opencode"] as const).map((provider) =>
-        nativeProviderCall<boolean>("provider_key_status", { provider }),
-      ),
+    const { speechServer } = get().preferences;
+    const found = await Promise.all(
+      KEY_OWNERS.map(async (provider) => [
+        provider,
+        await nativeProviderCall<boolean>("provider_key_status", {
+          provider,
+          ...addressFor(provider),
+        }).catch(() => false),
+      ]),
     );
-    const router = statuses[0],
-      zen = statuses[1];
-    set({
-      keys: {
-        openrouter: router?.status === "fulfilled" && router.value,
-        opencode: zen?.status === "fulfilled" && zen.value,
-      },
-    });
+    // Another server was chosen meanwhile, and is being asked about.
+    if (get().preferences.speechServer !== speechServer) return;
+    set({ keys: Object.fromEntries(found) as Record<ProviderId, boolean> });
   },
   refreshModels: async (provider) => {
     set({ busy: provider, message: "" });
@@ -268,7 +320,7 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
       set({
         models: { ...get().models, [provider]: models },
         message: getT().count("provider.modelsLoaded", models.length, {
-          provider: PROVIDER_NAMES[provider],
+          provider: providerName(provider),
         }),
       });
     } catch (error) {
@@ -279,11 +331,15 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
   },
   saveKey: async (provider, key) => {
     try {
-      await nativeProviderCall("save_provider_key", { provider, key });
+      await nativeProviderCall("save_provider_key", {
+        provider,
+        key,
+        ...addressFor(provider),
+      });
       set({
         keys: { ...get().keys, [provider]: true },
         message: getT()("provider.keySaved", {
-          provider: PROVIDER_NAMES[provider],
+          provider: providerName(provider),
         }),
       });
       return true;

@@ -305,7 +305,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.retryNote":
     "Tout se passe sur cet ordinateur. Le texte actuel est conservé.",
   "studio.library.retryOnlineNote":
-    "L’enregistrement est envoyé à votre fournisseur en ligne. Le texte actuel est conservé.",
+    "L’enregistrement est envoyé à votre service vocal. Le texte actuel est conservé.",
+  "studio.library.tookOver":
+    "fait sur cet ordinateur, le service vocal n’a pas répondu",
   "studio.library.transcribed": "Enregistrement transcrit.",
   "studio.library.transcribedAgain":
     "Transcription refaite. L’ancien texte se trouve sous « Avant ».",
@@ -880,15 +882,50 @@ export const fr: Record<LocaleKeys, string> = {
     "Les modèles sont filtrés selon les capacités publiées par le fournisseur.",
   "studio.models.zenNotice":
     "OpenCode Zen est disponible pour la réécriture de texte. Son API publique ne propose pas actuellement de modèles vocaux dédiés.",
+  "studio.speechModel.hint":
+    "C’est ce qui transforme vos paroles en texte. Sur cet ordinateur, rien n’en sort. Un service vocal demande votre propre clé.",
+  "studio.speechModel.another": "Un autre modèle…",
+  "studio.speechModel.name": "Nom du modèle",
+  "studio.speechModel.address.hint":
+    "Tout serveur qui reçoit les enregistrements comme le fait OpenAI. Speaches est en général à http://127.0.0.1:8000. En mode local uniquement, seul cet ordinateur est permis.",
+  "studio.speechModel.serverKey": "Clé API, si votre serveur en demande une",
+  "studio.speechModel.looking": "Recherche de votre serveur…",
+  "studio.speechModel.running": "En marche à l’adresse {address}.",
+  "studio.speechModel.namesNoModels":
+    "En marche à l’adresse {address}. Il ne donne pas la liste de ses modèles\u00a0: tapez le nom de l’un d’eux.",
+  "studio.speechModel.staysHere":
+    "Ce serveur tourne sur cet ordinateur\u00a0: ce que vous dites n’en sort pas.",
+  "studio.speechModel.sent":
+    "Vos enregistrements sont envoyés à {provider}, avec les mots de votre dictionnaire pour bien écrire les noms.",
+  "studio.speechModel.sentToServer":
+    "Vos enregistrements sont envoyés à ce serveur, avec les mots de votre dictionnaire pour bien écrire les noms.",
+  "studio.speechModel.noTraining":
+    "Sonolect demande à Deepgram de ne pas entraîner ses modèles avec.",
+  "studio.speechModel.blocked":
+    "Le mode local uniquement est activé\u00a0: rien n’est envoyé et ce service n’est pas utilisé. Votre modèle local fait le travail.",
+  "studio.speechModel.unencrypted":
+    "La connexion à ce serveur n’est pas chiffrée\u00a0: d’autres personnes de votre réseau pourraient écouter vos enregistrements, et lire sa clé s’il en a une.",
+  "studio.speechModel.takesOver":
+    "S’il ne répond pas, votre modèle local prend le relais et Sonolect vous le dit.",
+  "studio.speechModel.nobodyTakesOver":
+    "Il n’y a pas encore de modèle local. Avec lui, la dictée continue quand ce service ne répond pas.",
+  "studio.speechModel.test": "Tester",
+  "studio.speechModel.test.hint":
+    "Envoie une seconde d’une voix de synthèse fournie avec Sonolect.",
+  "studio.speechModel.testing": "En attente de la réponse…",
+  "studio.speechModel.works": "Ça marche. La réponse a pris {time}.",
+  "studio.speechModel.services": "Uniquement pour la reconnaissance vocale",
+  "studio.speechModel.services.hint":
+    "Enregistrez une clé ici, puis choisissez le service sous Reconnaissance vocale.",
   "provider.name.local": "Whisper local",
   "provider.name.localTts": "Voix système locale",
+  "provider.name.server": "Votre propre serveur",
   "provider.previewOnly":
     "Cette fenêtre est un aperçu dans le navigateur. La reconnaissance locale fonctionne dans l'application de bureau Sonolect. Les clés API enregistrées ne fonctionnent pour l'instant que dans l'application Windows.",
   "provider.cloudRequired":
     "Activez le traitement cloud avant d'envoyer de l'audio ou du texte en ligne.",
   "provider.cloudCancelled": "Le traitement cloud a été annulé.",
-  "provider.selectStt":
-    "Sélectionnez un modèle de reconnaissance vocale OpenRouter dans Modèles et voix.",
+  "provider.selectStt": "Choisissez un modèle vocal dans Modèles et voix.",
   "provider.selectTts":
     "Sélectionnez d'abord un modèle de synthèse vocale OpenRouter.",
   "provider.selectText":
@@ -993,6 +1030,11 @@ export const fr: Record<LocaleKeys, string> = {
   "notice.stoppedLength": "Dictée arrêtée : elle a atteint sa durée maximale.",
   "notice.partMissing":
     "Une partie n’a pas pu être transcrite. L’enregistrement est dans la bibliothèque : réessayez là-bas.",
+  "notice.tookOver":
+    "Le service vocal n’a pas répondu. Votre modèle local a pris le relais.",
+  "notice.keyRefused":
+    "Le service vocal a refusé votre clé. L’enregistrement est dans la bibliothèque.",
+  "notice.action.checkKey": "Vérifier la clé",
   "notice.action.getModel": "Obtenir un modèle",
   "notice.action.chooseOnlineModel": "Choisir un modèle",
   "notice.action.openMicSettings": "Ouvrir les réglages du système",
@@ -1125,6 +1167,12 @@ export const fr: Record<LocaleKeys, string> = {
   "native.processingInterrupted":
     "Le traitement a été interrompu. Relancez cet enregistrement.",
   "native.tooLong": "L'enregistrement dépasse la limite de trois minutes.",
+  "native.speechServerAddress":
+    "Indiquez d’abord l’adresse de votre serveur vocal dans Modèles et voix.",
+  "native.speechServerElsewhere":
+    "Le mode local uniquement est activé. Ce serveur vocal tourne sur un autre ordinateur\u00a0: rien n’a été envoyé.",
+  "native.speechModelMissing":
+    "Choisissez d’abord un modèle vocal dans Modèles et voix.",
   "native.saveKeyFirst":
     "Enregistrez d'abord la clé API de ce fournisseur dans Modèles et voix.",
   "native.speechInterrupted": "La génération de l'audio a été interrompue.",
@@ -1970,7 +2018,7 @@ export const fr: Record<LocaleKeys, string> = {
   "native.textAddress":
     "Indiquez l’adresse du serveur, par exemple http://127.0.0.1:1234.",
   "native.textEncrypted":
-    "Utilisez une adresse https\u00a0: sur Internet, d’autres personnes pourraient lire votre texte.",
+    "Utilisez une adresse https\u00a0: sur Internet, d’autres personnes pourraient lire ce que vous envoyez.",
   "native.textChooseModel": "Choisissez d’abord un modèle de texte.",
   "native.textConnection":
     "Impossible de préparer la connexion au modèle de texte.",

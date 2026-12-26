@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Download, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
   APP_KINDS,
@@ -48,6 +48,8 @@ import {
   type TextModel,
   type TextSource,
 } from "../textEngine";
+import { useServerStatus } from "../useServerStatus";
+import { ServerAddress } from "./ServerAddress";
 import { StudioOption } from "./StudioOption";
 
 const LEVELS: Record<
@@ -270,36 +272,12 @@ function TryOut() {
 
 /** What the server says, asked again when the source or address changes. */
 function useEngine(source: TextSource, address: string) {
-  const [round, setRound] = useState(0);
-  const [answer, setAnswer] = useState<{
-    of: string;
-    round: number;
-    status?: EngineStatus;
-    error?: string;
-  }>();
-  const of = `${source} ${address}`;
   const nowhere = isOnlineSource(source) || (source === "server" && !address);
-  useEffect(() => {
-    if (nowhere) return;
-    let current = true;
-    textEngineStatus({ source, address })
-      .then((status) => ({ status }))
-      .catch((error: unknown) => ({ error: messageOf(error) }))
-      .then((found) => {
-        if (current) setAnswer({ of, round, ...found });
-      });
-    return () => {
-      current = false;
-    };
-  }, [source, address, of, nowhere, round]);
-  // Not what another server said.
-  const own = answer?.of === of ? answer : undefined;
-  return {
-    status: own?.status,
-    error: own?.error,
-    looking: !nowhere && own?.round !== round,
-    look: () => setRound((round) => round + 1),
-  };
+  const ask = useMemo(
+    () => (nowhere ? undefined : () => textEngineStatus({ source, address })),
+    [nowhere, source, address],
+  );
+  return useServerStatus(ask);
 }
 
 function Model() {
@@ -365,7 +343,17 @@ function Model() {
           </label>
         )}
       </div>
-      {textSource === "server" && <Address key={textAddress} />}
+      {textSource === "server" && (
+        <ServerAddress
+          key={textAddress}
+          address={textAddress}
+          example="http://127.0.0.1:1234"
+          hint={t("studio.textModel.address.hint")}
+          onConnect={(textAddress) =>
+            changeDictationSettings({ textAddress, textModel: "" })
+          }
+        />
+      )}
       {online ? (
         <p className="studio-muted studio-textai-status">
           {t(
@@ -541,44 +529,6 @@ function EngineLine({
   if (chosen?.loaded) return t("studio.textModel.ready");
   if (!status.models.length) return t("studio.textModel.noModels");
   return t("studio.textModel.running", { address: status.address });
-}
-
-/** The address of the server. Asked only once it is typed in full. */
-function Address() {
-  const t = useT();
-  const { textAddress } = useDictationSettings();
-  const [address, setAddress] = useState(textAddress);
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        changeDictationSettings({ textAddress: address.trim(), textModel: "" });
-      }}
-    >
-      <label>
-        {t("studio.textModel.address")}
-        <span className="studio-input-action">
-          <input
-            value={address}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="http://127.0.0.1:1234"
-            onChange={(event) => setAddress(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="studio-button secondary"
-            disabled={address.trim() === textAddress}
-          >
-            {t("studio.textModel.connect")}
-          </button>
-        </span>
-      </label>
-      <p className="studio-muted studio-textai-status">
-        {t("studio.textModel.address.hint")}
-      </p>
-    </form>
-  );
 }
 
 function OnlineModels({ source }: { source: TextSource }) {

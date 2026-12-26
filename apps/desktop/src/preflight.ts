@@ -10,7 +10,7 @@ import type { ModelChoice } from "./providerSettings";
 import { nativeProviderCall } from "./providerSettings";
 
 export type PreflightFacts = {
-  /** Whether what is said may go to an online model. */
+  /** Whether what is said goes to a speech service. */
   online: boolean;
   /** The speech model the user chose. */
   speech: ModelChoice;
@@ -24,7 +24,7 @@ export type PreflightAnswer =
   { ready: true; asks: boolean } | { ready: false; problem: NoticeCode };
 
 export function preflight(facts: PreflightFacts): PreflightAnswer {
-  if (facts.online && facts.speech.provider !== "local") {
+  if (facts.online) {
     if (!facts.speech.model.trim())
       return { ready: false, problem: "noOnlineModel" };
   } else if (facts.localModel === false)

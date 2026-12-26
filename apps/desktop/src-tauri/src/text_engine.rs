@@ -166,7 +166,7 @@ fn base_of(source: Source, typed: &str) -> Result<reqwest::Url, String> {
     if url.scheme() == "http" && !on_this_computer(&url) && !in_own_network(&url) {
         if complete {
             return Err(
-                "Use an https address: over the internet, others could read your text.".into(),
+                "Use an https address: over the internet, others could read what you send.".into(),
             );
         }
         url.set_scheme("https").map_err(|()| WRONG)?;
@@ -179,13 +179,18 @@ fn base_of(source: Source, typed: &str) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
+/// The address of a server that speaks as OpenAI's does.
+pub(crate) fn server_address(typed: &str) -> Result<reqwest::Url, String> {
+    base_of(Source::Server, typed)
+}
+
 /// `path` on the server at `base`.
-fn at(base: &reqwest::Url, path: &str) -> String {
+pub(crate) fn at(base: &reqwest::Url, path: &str) -> String {
     format!("{}{path}", base.as_str().trim_end_matches('/'))
 }
 
 /// "localhost.example.com" is not this computer.
-fn on_this_computer(base: &reqwest::Url) -> bool {
+pub(crate) fn on_this_computer(base: &reqwest::Url) -> bool {
     base.host_str()
         .map(|host| host.trim_start_matches('[').trim_end_matches(']'))
         .and_then(|host| host.parse::<IpAddr>().ok())
@@ -228,7 +233,7 @@ fn check_model(model: &str) -> Result<(), String> {
 
 /// Kept, because making one loads the certificates, which takes longer than a
 /// request to this computer. None goes through a proxy when it stays here.
-fn client(here: bool) -> Result<reqwest::blocking::Client, String> {
+pub(crate) fn client(here: bool) -> Result<reqwest::blocking::Client, String> {
     static HERE: OnceLock<reqwest::blocking::Client> = OnceLock::new();
     static ELSEWHERE: OnceLock<reqwest::blocking::Client> = OnceLock::new();
     let kept = if here { &HERE } else { &ELSEWHERE };

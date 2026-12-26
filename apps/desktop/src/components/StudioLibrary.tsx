@@ -56,7 +56,11 @@ import { timeSpan } from "../lib/format";
 import { localizeNativeMessage } from "../nativeMessages";
 import { useNotesChanged } from "../notesChanged";
 import { applyCaptureRetention } from "../privacyControls";
-import { nativeProviderCall, useProviderStore } from "../providerSettings";
+import {
+  nativeProviderCall,
+  useProviderStore,
+  usesSpeechService,
+} from "../providerSettings";
 import { saveTextFile } from "../saveTextFile";
 import { formatTimestamp, segmentsFromCapture } from "../segmentEditor";
 import { useDesktopStore } from "../store/appStore";
@@ -302,8 +306,7 @@ function RetryForm({
   };
   const current = models.find(({ path }) => path === usual);
   // The recording leaves the computer then: only where that is allowed.
-  const mayGoOnline =
-    cloud && online.provider !== "local" && Boolean(online.model);
+  const mayGoOnline = usesSpeechService(cloud) && Boolean(online.model);
   return (
     <form
       className="studio-library-panel"
@@ -570,6 +573,7 @@ const CaptureCard = memo(function CaptureCard({
               <Highlighted text={capture.app} terms={terms} />
             </>
           )}
+          {capture.tookOver && ` · ${t("studio.library.tookOver")}`}
         </span>
         <span
           className={`studio-tag ${capture.error || capture.conflictOf ? "amber" : "green"}`}

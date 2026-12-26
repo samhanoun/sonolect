@@ -23,6 +23,32 @@ it("restores independent transcription speech and editing models", () => {
   };
   assert.deepEqual(parseProviderPreferences(JSON.stringify(saved)), saved);
 });
+it("remembers a speech service and the address of the user's own server", () => {
+  const saved = {
+    stt: { provider: "server", model: "whisper-small" },
+    tts: { provider: "local", model: "" },
+    text: { provider: "opencode", model: "" },
+    voice: "",
+    speechServer: "http://127.0.0.1:8000",
+  } as const;
+  const preferences = parseProviderPreferences(JSON.stringify(saved));
+  assert.deepEqual(preferences, saved);
+  assert.deepEqual(
+    parseProviderPreferences(serializeProviderPreferences(preferences)),
+    saved,
+  );
+});
+it("takes the services for speech to text for nothing else", () => {
+  for (const provider of ["openai", "groq", "deepgram", "server"]) {
+    const choice = { provider, model: "m" };
+    const found = parseProviderPreferences(
+      JSON.stringify({ stt: choice, tts: choice, text: choice }),
+    );
+    assert.deepEqual(found.stt, choice);
+    assert.equal(found.tts.provider, "local");
+    assert.equal(found.text.provider, "opencode");
+  }
+});
 it("does not offer text-only models for speech tasks", () => {
   const models = [
     { id: "a", name: "A", capabilities: ["text"], voices: [] },

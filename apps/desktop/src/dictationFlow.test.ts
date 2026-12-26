@@ -5,6 +5,7 @@ import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
 import { completeCapture, useDesktopStore } from "./store/appStore";
 import { useDictationSettings } from "./dictationSettings";
 import { useDictationNotice } from "./dictationNotices";
+import { useProviderStore } from "./providerSettings";
 
 /**
  * A dictation from the key press to the paste, with stand-ins for the
@@ -30,8 +31,9 @@ let finishedWith: Record<string, unknown> = {};
 /** How many samples each recording got. */
 const recorded = new Map<string, number>();
 let modelReady = true;
-/** The commands that fail. */
+/** The commands that fail, and what they say. */
 const failing = new Set<string>();
+let failWith = "The recorder failed.";
 
 const tauri = {
   transformCallback(callback: (value: unknown) => void) {
@@ -52,7 +54,7 @@ const tauri = {
     if (command !== "capture_append") commands.push(command);
     if (held.has(command))
       await new Promise<void>((resolve) => held.get(command)!.push(resolve));
-    if (failing.has(command)) throw new Error("The recorder failed.");
+    if (failing.has(command)) throw new Error(failWith);
     if (command === "capture_begin") {
       begunArgs = args;
       return `capture-${++captures}`;
@@ -721,6 +723,60 @@ describe("a dictation from the key press to the paste", () => {
       () => useDictationNotice.getState().notice?.code === "partMissing",
     );
     finishedWith = {};
+  });
+
+  it("says that the local model took over from a speech service", async () => {
+    finishedWith = { tookOver: true };
+    start();
+    await recording();
+    state().stopVoiceCapture();
+    await pasted();
+    await waitFor(
+      "the notice",
+      () => useDictationNotice.getState().notice?.code === "tookOver",
+    );
+    finishedWith = {};
+  });
+
+  it("shows a refused key as such, with the way to it", async () => {
+    failWith = "The provider rejected this API key or model permission.";
+    failing.add("capture_finish");
+    start();
+    await recording();
+    state().stopVoiceCapture();
+    await waitFor("the error", () => state().recordingState === "error");
+    const { notice } = useDictationNotice.getState();
+    assert.equal(notice?.code, "keyRefused");
+    assert.equal(notice?.action, "checkKey");
+    assert.match(state().voiceError ?? "", /rejected this API key/);
+    failing.delete("capture_finish");
+    failWith = "The recorder failed.";
+    state().resetVoiceCapture();
+  });
+
+  it("asks a server on this computer with Local only on, and no other", async () => {
+    const { preferences } = useProviderStore.getState();
+    const choose = (provider: "server" | "openai", speechServer: string) =>
+      useProviderStore.setState({
+        preferences: {
+          ...preferences,
+          stt: { provider, model: "small" },
+          speechServer,
+        },
+      });
+    const asked = async () => {
+      start();
+      await recording();
+      state().cancelVoiceCapture();
+      return begunArgs.provider;
+    };
+    choose("server", "http://127.0.0.1:8000");
+    assert.equal(await asked(), "server");
+    choose("server", "http://10.0.0.5:8000");
+    assert.equal(await asked(), undefined);
+    choose("openai", "http://127.0.0.1:8000");
+    assert.equal(await asked(), undefined);
+    useProviderStore.setState({ preferences });
   });
 
   it("leaves no text in the Studio when nothing is kept", async () => {
