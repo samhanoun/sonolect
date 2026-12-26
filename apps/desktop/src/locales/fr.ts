@@ -1574,6 +1574,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Le texte de vos dictées est envoyé à ce service.",
   "studio.textModel.online.blocked":
     "Le mode local uniquement est activé\u00a0: rien n’est envoyé et ce modèle n’est pas utilisé.",
+  "studio.textModel.unencrypted":
+    "La connexion à ce serveur n’est pas chiffrée\u00a0: d’autres personnes de votre réseau pourraient lire le texte.",
   "studio.textModel.loadList": "Charger la liste",
   "studio.textModel.noKey":
     "Enregistrez d’abord une clé pour {provider} sur la page Modèles.",
@@ -1713,6 +1715,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Le mode local uniquement est activé. Ce modèle de texte tourne sur un autre ordinateur, donc rien n’a été envoyé.",
   "native.textAddress":
     "Indiquez l’adresse du serveur, par exemple http://127.0.0.1:1234.",
+  "native.textEncrypted":
+    "Utilisez une adresse https\u00a0: sur Internet, d’autres personnes pourraient lire votre texte.",
   "native.textChooseModel": "Choisissez d’abord un modèle de texte.",
   "native.textConnection":
     "Impossible de préparer la connexion au modèle de texte.",

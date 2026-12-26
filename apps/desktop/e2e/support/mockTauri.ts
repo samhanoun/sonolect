@@ -574,6 +574,7 @@ export async function installMockTauri(
                   running: textModels.length > 0,
                   installed: textModels.length > 0,
                   address: "http://127.0.0.1:11434",
+                  unencrypted: false,
                   models: textModels.map(({ id, online = false }) => ({
                     id,
                     bytes: online ? 400 : 5.2e9,

@@ -63,6 +63,8 @@ export type EngineStatus = {
   running: boolean;
   installed: boolean;
   address: string;
+  /** Others in the same network could read what is sent there. */
+  unencrypted: boolean;
   models: TextModel[];
 };
 

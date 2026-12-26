@@ -1479,6 +1479,8 @@ export const en = {
     "The text of your dictations is sent to this service.",
   "studio.textModel.online.blocked":
     "Local only is on, so nothing is sent and this model is not used.",
+  "studio.textModel.unencrypted":
+    "The connection to this server is not encrypted: others in your network could read the text.",
   "studio.textModel.loadList": "Load the list",
   "studio.textModel.noKey":
     "Save a key for {provider} on the Models page first.",
@@ -1614,6 +1616,8 @@ export const en = {
     "Local only is on. This text model runs on another computer, so nothing was sent.",
   "native.textAddress":
     "Enter the address of the server, such as http://127.0.0.1:1234.",
+  "native.textEncrypted":
+    "Use an https address: over the internet, others could read your text.",
   "native.textChooseModel": "Choose a text model first.",
   "native.textConnection":
     "Could not prepare the connection to the text model.",

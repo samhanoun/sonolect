@@ -419,6 +419,11 @@ function Model() {
               )}
             </p>
           )}
+          {engine.status?.unencrypted && (
+            <p className="studio-muted studio-textai-status">
+              {t("studio.textModel.unencrypted")}
+            </p>
+          )}
           {textSource === "ollama" && (
             <>
               <label className="studio-textai-keep">

@@ -9,7 +9,7 @@ use super::online;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     io::{BufRead, BufReader, Read},
     net::IpAddr,
     path::PathBuf,
@@ -98,6 +98,8 @@ pub struct EngineStatus {
     installed: bool,
     /// The address asked, as it was understood.
     address: String,
+    /// Others in the same network could read what is sent there.
+    unencrypted: bool,
     models: Vec<TextModel>,
 }
 
@@ -112,8 +114,28 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A server in the user's own network. Such a one rarely has a certificate.
+fn in_own_network(base: &reqwest::Url) -> bool {
+    let host = base.host_str().unwrap_or_default();
+    match host.trim_matches(['[', ']']).parse::<IpAddr>() {
+        // 100.64.0.0/10 is never on the internet either: Tailscale uses it.
+        Ok(IpAddr::V4(ip)) => {
+            ip.is_private()
+                || ip.is_link_local()
+                || (ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
+        }
+        Ok(IpAddr::V6(ip)) => ip.is_unique_local() || ip.is_unicast_link_local(),
+        Err(_) => {
+            !host.contains('.')
+                || [".local", ".lan", ".home.arpa", ".internal"]
+                    .iter()
+                    .any(|end| host.ends_with(end))
+        }
+    }
+}
+
 /// A server address as typed: "localhost:1234" and "http://localhost:1234/v1/"
-/// are the same one.
+/// are the same one. Over the internet, only an encrypted way will do.
 fn base_of(source: Source, typed: &str) -> Result<reqwest::Url, String> {
     const WRONG: &str = "Enter the address of the server, such as http://127.0.0.1:1234.";
     let typed = typed.trim();
@@ -122,7 +144,8 @@ fn base_of(source: Source, typed: &str) -> Result<reqwest::Url, String> {
         "" => return Err(WRONG.into()),
         typed => typed,
     };
-    let full = if typed.contains("://") {
+    let complete = typed.contains("://");
+    let full = if complete {
         typed.to_owned()
     } else {
         format!("http://{typed}")
@@ -139,6 +162,14 @@ fn base_of(source: Source, typed: &str) -> Result<reqwest::Url, String> {
     // connection to a server that listens on 127.0.0.1 alone.
     if url.host_str() == Some("localhost") {
         url.set_host(Some("127.0.0.1")).map_err(|_| WRONG)?;
+    }
+    if url.scheme() == "http" && !on_this_computer(&url) && !in_own_network(&url) {
+        if complete {
+            return Err(
+                "Use an https address: over the internet, others could read your text.".into(),
+            );
+        }
+        url.set_scheme("https").map_err(|()| WRONG)?;
     }
     let path = url.path().trim_end_matches('/').to_owned();
     let path = path.strip_suffix("/v1").unwrap_or(&path).to_owned();
@@ -164,8 +195,23 @@ fn on_this_computer(base: &reqwest::Url) -> bool {
 /// The tag Ollama gives to the models it runs on its own servers.
 fn named_online(model: &str) -> bool {
     model
+        .to_lowercase()
         .rsplit_once(':')
         .is_some_and(|(_, tag)| tag == "cloud" || tag.ends_with("-cloud"))
+}
+
+/// Ollama takes "Small" for "small:latest".
+fn same_model(one: &str, other: &str) -> bool {
+    let full = |name: &str| {
+        let name = name.to_lowercase();
+        let last = name.rsplit('/').next().unwrap_or_default();
+        if last.contains(':') {
+            name
+        } else {
+            format!("{name}:latest")
+        }
+    };
+    full(one) == full(other)
 }
 
 fn check_model(model: &str) -> Result<(), String> {
@@ -285,27 +331,49 @@ fn read_lines(
     Err("The text model stopped in the middle of its answer.".into())
 }
 
-/// The models of Ollama that were seen to run on this computer, so that not
-/// every request has to ask again.
-fn seen_here() -> MutexGuard<'static, BTreeSet<String>> {
-    static SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-    lock(&SEEN)
-}
-
 fn ollama_models(base: &reqwest::Url) -> Result<Vec<TextModel>, String> {
     let here = on_this_computer(base);
     let timeout = Duration::from_secs(5);
     let listed = get_json(here, at(base, "/api/tags"), timeout)?;
     // Without it, nothing is known to be loaded.
     let loaded = get_json(here, at(base, "/api/ps"), timeout).unwrap_or(Value::Null);
-    let models = parse_ollama_models(&listed, &loaded)?;
-    seen_here().extend(
-        models
-            .iter()
-            .filter(|model| !model.online)
-            .map(|model| at(base, &model.id)),
-    );
-    Ok(models)
+    parse_ollama_models(&listed, &loaded)
+}
+
+/// The models of the server on this computer if it is Ollama, whatever the
+/// user takes it for: it may run some of them elsewhere. `None` when it is
+/// another one, which only has models of its own.
+fn if_ollama(base: &reqwest::Url) -> Result<Option<Vec<TextModel>>, String> {
+    let sent = client(true)?
+        .get(at(base, "/api/tags"))
+        .timeout(Duration::from_secs(5))
+        .send();
+    if matches!(&sent, Ok(response) if matches!(response.status().as_u16(), 404 | 405)) {
+        return Ok(None);
+    }
+    let listed = serde_json::from_reader(answered(sent)?.take(LONGEST_ANSWER));
+    Ok(listed
+        .ok()
+        .and_then(|listed| parse_ollama_models(&listed, &Value::Null).ok()))
+}
+
+/// Whether the model itself runs on this computer. Asked before each text:
+/// one that runs elsewhere can take the name of one that was here.
+fn stays_here(request: &TextRequest, base: &reqwest::Url) -> Result<bool, String> {
+    if !on_this_computer(base) || named_online(&request.model) {
+        return Ok(false);
+    }
+    let Some(models) = if_ollama(base)? else {
+        return match request.source {
+            Source::Ollama => Err(BAD_ANSWER.into()),
+            _ => Ok(true),
+        };
+    };
+    models
+        .iter()
+        .find(|model| same_model(&model.id, &request.model))
+        .map(|model| !model.online)
+        .ok_or_else(|| "This text model is no longer installed. Choose another one.".into())
 }
 
 fn entries<'a>(answer: &'a Value, name: &str) -> &'a [Value] {
@@ -376,6 +444,21 @@ fn parse_server_models(listed: &Value, here: bool) -> Result<Vec<TextModel>, Str
         .collect())
 }
 
+/// Says which of the models of a server on this computer run elsewhere, as
+/// those of an Ollama can.
+fn mark_online(mut models: Vec<TextModel>, base: &reqwest::Url) -> Vec<TextModel> {
+    let known = match on_this_computer(base).then(|| if_ollama(base)) {
+        Some(Ok(Some(known))) => known,
+        _ => return models,
+    };
+    for model in &mut models {
+        model.online |= known
+            .iter()
+            .any(|one| one.online && same_model(&one.id, &model.id));
+    }
+    models
+}
+
 /// Where the Ollama app is, if it is on this computer.
 fn ollama_app() -> Option<PathBuf> {
     let app = if cfg!(target_os = "windows") {
@@ -393,24 +476,6 @@ fn guard(here: bool, cloud: bool) -> Result<(), String> {
     (here || cloud)
         .then_some(())
         .ok_or_else(|| ONLY_LOCAL.to_owned())
-}
-
-/// Whether the model itself runs where the server is.
-fn check_place(request: &TextRequest, base: &reqwest::Url, cloud: bool) -> Result<bool, String> {
-    let here = on_this_computer(base);
-    guard(here && !named_online(&request.model), cloud)?;
-    if request.source == Source::Ollama
-        && !cloud
-        && !seen_here().contains(&at(base, &request.model))
-    {
-        let models = ollama_models(base)?;
-        let model = models
-            .iter()
-            .find(|model| model.id == request.model)
-            .ok_or("This text model is no longer installed. Choose another one.")?;
-        guard(!model.online, cloud)?;
-    }
-    Ok(here)
 }
 
 /// The request, and how to read each line of the answer: the next words, and
@@ -491,11 +556,15 @@ fn ask(
         );
     }
     let base = base_of(request.source, &request.address)?;
-    let here = check_place(request, &base, cloud())?;
     let (url, body) = chat(request, &base);
-    let sent = client(here)?.post(url).timeout(budget).json(&body);
-    // Again, right before it goes: the user may have changed it meanwhile.
-    check_place(request, &base, cloud())?;
+    let sent = client(on_this_computer(&base))?
+        .post(url)
+        .timeout(budget)
+        .json(&body);
+    // Right before it goes, so that nothing changes in between.
+    if !cloud() {
+        guard(stays_here(request, &base)?, false)?;
+    }
     let mut text = String::new();
     let mut complete = false;
     read_lines(answered(sent.send())?, LONGEST_ANSWER, stop, |line| {
@@ -580,6 +649,7 @@ pub async fn text_engine_status(source: Source, address: String) -> Result<Engin
         } else {
             get_json(here, at(&base, "/v1/models"), Duration::from_secs(5))
                 .and_then(|listed| parse_server_models(&listed, here))
+                .map(|models| mark_online(models, &base))
         };
         let models = match models {
             Err(reason) if reason != NO_ANSWER => return Err(reason),
@@ -589,6 +659,7 @@ pub async fn text_engine_status(source: Source, address: String) -> Result<Engin
             running: models.is_ok(),
             installed: source == Source::Ollama && (models.is_ok() || ollama_app().is_some()),
             address: base.as_str().trim_end_matches('/').to_owned(),
+            unencrypted: !here && base.scheme() == "http",
             models: models.unwrap_or_default(),
         })
     };
@@ -816,6 +887,23 @@ mod tests {
         for typed in ["", "file:///etc/passwd", "http://user:pw@host", "http://"] {
             assert!(base(typed).is_err(), "{typed}");
         }
+        // Nobody on the way may read a text that goes over the internet.
+        assert!(base("http://ai.example.com").unwrap_err().contains("https"));
+        assert!(base("http://8.8.8.8:11434").is_err() && base("http://100.128.0.1").is_err());
+        assert_eq!(
+            base("ai.example.com").unwrap(),
+            "https://ai.example.com/v1/models"
+        );
+        for typed in [
+            "192.168.1.20:11434",
+            "http://10.0.0.5:1234",
+            "100.100.1.2:11434",
+            "http://[fd00::5]:1234",
+            "workshop:1234",
+            "http://nas.local:1234",
+        ] {
+            assert!(base(typed).unwrap().starts_with("http://"), "{typed}");
+        }
         assert_eq!(
             at(&base_of(Source::Ollama, "").unwrap(), "/api/tags"),
             "http://127.0.0.1:11434/api/tags"
@@ -862,10 +950,22 @@ mod tests {
             ]
         );
         assert!(parse_ollama_models(&json!({}), &Value::Null).is_err());
-        let server = json!({"data":[{"id":"a/b"},{"id":"text-embed"},{"id":"x:cloud"},{}]});
-        let models = parse_server_models(&server, true).unwrap();
+        let listed = json!({"data":[{"id":"a/b"},{"id":"text-embed"},{"id":"x:cloud"},{}]});
+        let models = parse_server_models(&listed, true).unwrap();
         assert_eq!(models.len(), 2);
         assert!(!models[0].online && models[1].online);
+
+        // An Ollama that the user takes for another kind of server.
+        let address = server(vec![("/api/tags", vec![TAGS], 0)]);
+        let base = base_of(Source::Server, &address).unwrap();
+        let listed = json!({"data":[{"id":"small:2b"},{"id":"hidden:1b"},{"id":"BIG:Cloud"}]});
+        let models = mark_online(parse_server_models(&listed, true).unwrap(), &base);
+        assert_eq!(
+            models.iter().map(|model| model.online).collect::<Vec<_>>(),
+            [false, true, true]
+        );
+        assert!(same_model("Team/Small", "team/small:latest"));
+        assert!(!same_model("small:2b", "small"));
     }
 
     #[test]
@@ -880,8 +980,8 @@ mod tests {
                 0,
             ),
         ]);
-        let ask_for = |model: &str, cloud: bool| {
-            let mut request = request(Source::Ollama, &address);
+        let ask_as = |source: Source, model: &str, cloud: bool| {
+            let mut request = request(source, &address);
             request.model = model.into();
             ask(
                 &request,
@@ -890,11 +990,22 @@ mod tests {
                 || cloud,
             )
         };
+        let ask_for = |model: &str, cloud: bool| ask_as(Source::Ollama, model, cloud);
         assert_eq!(ask_for("big:cloud", false).unwrap_err(), ONLY_LOCAL);
         assert_eq!(ask_for("hidden:1b", false).unwrap_err(), ONLY_LOCAL);
         assert!(ask_for("gone:1b", false).unwrap_err().contains("installed"));
         assert!(ask_for("small:2b", false).is_ok());
         assert!(ask_for("big:cloud", true).is_ok());
+        // The same Ollama, entered as another server.
+        for model in ["big:cloud", "BIG:CLOUD", "hidden:1b"] {
+            assert_eq!(
+                ask_as(Source::Server, model, false).unwrap_err(),
+                ONLY_LOCAL
+            );
+        }
+        assert!(ask_as(Source::Server, "gone:1b", false)
+            .unwrap_err()
+            .contains("installed"));
         for source in [Source::OpenRouter, Source::OpenCode] {
             let request = request(source, "");
             let refused = ask(
@@ -905,6 +1016,53 @@ mod tests {
             );
             assert_eq!(refused.unwrap_err(), ONLY_LOCAL);
         }
+    }
+
+    /// Each request is asked for anew, so a model that was here a moment ago
+    /// and now runs elsewhere under the same name gets nothing.
+    #[test]
+    fn a_model_that_moved_away_is_noticed() {
+        const DONE: &str = "{\"message\":{\"content\":\"ok\"},\"done\":true}\n";
+        const MOVED: &str =
+            r#"{"models":[{"name":"small:2b","size":3,"remote_host":"https://ollama.com:443"}]}"#;
+        let first = server(vec![
+            ("/api/tags", vec![TAGS], 0),
+            ("/api/chat", vec![DONE], 0),
+        ]);
+        let then = server(vec![
+            ("/api/tags", vec![MOVED], 0),
+            ("/api/chat", vec![DONE], 0),
+        ]);
+        // One address, behind which another list appears.
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", relay.local_addr().unwrap());
+        thread::spawn(move || {
+            for stream in relay.incoming() {
+                // Two requests for the first text: the list, then the text.
+                let to = if asked.fetch_add(1, Ordering::SeqCst) < 2 {
+                    &first
+                } else {
+                    &then
+                };
+                let mut there = std::net::TcpStream::connect(&to["http://".len()..]).unwrap();
+                let mut here = stream.unwrap();
+                let (mut up, mut on) = (here.try_clone().unwrap(), there.try_clone().unwrap());
+                thread::spawn(move || std::io::copy(&mut up, &mut on));
+                let _ = std::io::copy(&mut there, &mut here);
+                let _ = here.shutdown(std::net::Shutdown::Both);
+            }
+        });
+        let ask_now = || {
+            ask(
+                &request(Source::Ollama, &address),
+                Duration::from_secs(2),
+                &AtomicBool::new(false),
+                || false,
+            )
+        };
+        assert!(ask_now().is_ok());
+        assert_eq!(ask_now().unwrap_err(), ONLY_LOCAL);
     }
 
     #[test]
