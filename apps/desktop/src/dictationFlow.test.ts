@@ -22,6 +22,8 @@ let heard = "Hello there.";
 let pastedArgs: Record<string, unknown> = {};
 /** The window the user is in. */
 let front = 7;
+/** What stands before the cursor there. */
+let beforeCursor: string | undefined;
 /** The commands that fail. */
 const failing = new Set<string>();
 
@@ -47,7 +49,16 @@ const tauri = {
       return { text: heard, segments: [], captureId: args.id };
     }
     if (command === "dictation_target_remember")
-      return { id: front, app: null };
+      return { id: front, window: front, app: null };
+    if (command === "cursor_text" && beforeCursor !== undefined)
+      return {
+        before: beforeCursor,
+        after: "",
+        selected: "",
+        oneLine: false,
+        password: false,
+        window: front,
+      };
     if (command === "insert_text_into_active_app") {
       pastedArgs = args;
       return { ok: true, method: "native-insert", status: "Inserted." };
@@ -424,6 +435,29 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(state().queuedCapture, undefined);
     await recording();
     state().cancelVoiceCapture();
+  });
+
+  it("goes on from the text at the cursor, unless that is switched off", async () => {
+    heard = "We should go.";
+    beforeCursor = "I think";
+    for (const [fitCursor, pasted] of [
+      [true, " we should go. "],
+      [false, "We should go. "],
+    ] as const) {
+      useDictationSettings.setState({ fitCursor });
+      const pastes = count("insert_text_into_active_app");
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor(
+        "the paste",
+        () => count("insert_text_into_active_app") > pastes,
+      );
+      assert.equal(pastedArgs.text, pasted);
+      await waitFor("the outcome", () => Boolean(state().dictationOutcome));
+    }
+    beforeCursor = undefined;
+    heard = "Hello there.";
   });
 
   it("pastes the next dictation into the window it was asked for in", async () => {

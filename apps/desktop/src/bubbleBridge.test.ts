@@ -9,6 +9,7 @@ import {
   type DictationSource,
 } from "./dictationBubble";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
+import { useLearnedWords } from "./wordLearning";
 
 /**
  * The bridge runs in the main window and talks to Tauri. Here Tauri is a
@@ -285,5 +286,32 @@ describe("bubble bridge: cancelling", () => {
     pressEscape(stale);
     assert.equal(asked.cancel, 0);
     await waitFor("Esc to be released", () => !escapeHeld);
+  });
+
+  it("shows a learned word, and takes it back when asked", async () => {
+    const entry = { id: "s", spoken: "Sonolect", replacement: "Sonolect" };
+    useDesktopStore.setState({ dictionaryEntries: [entry] });
+    useDesktopStore.setState({
+      dictationSource: "hotkey",
+      recordingState: "completed",
+      dictationOutcome: { kind: "inserted", text: "Hello" },
+    });
+    useLearnedWords.setState({ words: [entry] });
+    await settle();
+    assert.equal(lastBubbleState().phase, "learned");
+    assert.equal(lastBubbleState().detail, "Sonolect");
+
+    bubbleSends("forget-words");
+    await settle();
+    assert.notEqual(lastBubbleState().phase, "learned");
+    assert.deepEqual(useDesktopStore.getState().dictionaryEntries, []);
+
+    // Dismissed: the word stays, the bubble goes.
+    useLearnedWords.setState({ words: [entry] });
+    await settle();
+    bubbleSends("cancel");
+    await settle();
+    assert.equal(lastBubbleState().phase, "idle");
+    useLearnedWords.setState({ words: [] });
   });
 });

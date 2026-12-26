@@ -22,6 +22,7 @@ import {
   isDictation,
   lingerMsFor,
   parseBubbleVisibility,
+  previewDetail,
   shouldShowBubble,
   type BubblePhase,
   type BubbleState,
@@ -36,6 +37,11 @@ import {
 import { combinationsOf, shortcutKeyNames } from "./shortcuts";
 import { getLocale, getT, useI18nStore } from "./i18n";
 import { subscribeMicLevel, useDesktopStore } from "./store/appStore";
+import {
+  forgetLearnedWords,
+  startWordLearning,
+  useLearnedWords,
+} from "./wordLearning";
 
 type VisibilityListener = (visibility: BubbleVisibility) => void;
 const visibilityListeners = new Set<VisibilityListener>();
@@ -85,6 +91,7 @@ export function startDictationBubbleBridge(): () => void {
     // linger timer marks that generation as dismissed.
     let generation = 0;
     let dismissedGeneration = -1;
+    let dismissedWords = useLearnedWords.getState().words;
     let startedAt: number | null = null;
     let transcribingSince: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -117,10 +124,15 @@ export function startDictationBubbleBridge(): () => void {
         st.dictationOutcome,
         st.dictationSource,
       );
-      if (FINISHED.has(phase) && dismissedGeneration === generation) {
-        return "idle";
-      }
-      return phase;
+      const over = FINISHED.has(phase) && dismissedGeneration === generation;
+      const { words } = useLearnedWords.getState();
+      if (
+        (over || phase === "idle" || phase === "inserted") &&
+        words.length &&
+        words !== dismissedWords
+      )
+        return "learned";
+      return over ? "idle" : phase;
     };
 
     // Cancel shortcut and the bubble's ✕. Checked again here: the shortcut is
@@ -146,6 +158,13 @@ export function startDictationBubbleBridge(): () => void {
           ? bubbleLiveDetail(st.liveTranscript)
           : null;
       }
+      if (phase === "learned")
+        return previewDetail(
+          useLearnedWords
+            .getState()
+            .words.map(({ replacement }) => replacement)
+            .join(", "),
+        );
       return bubbleDetailFor(
         phase,
         st.dictationOutcome,
@@ -209,10 +228,12 @@ export function startDictationBubbleBridge(): () => void {
       }
 
       clearTimeout(lingerTimer);
-      if (FINISHED.has(phase)) {
+      if (FINISHED.has(phase) || phase === "learned") {
         const lingerFor = generation;
+        const { words } = useLearnedWords.getState();
         lingerTimer = setTimeout(() => {
           dismissedGeneration = lingerFor;
+          if (phase === "learned") dismissedWords = words;
           push();
         }, lingerMsFor(phase));
       }
@@ -249,6 +270,9 @@ export function startDictationBubbleBridge(): () => void {
         push();
       }),
     );
+
+    cleanups.push(startWordLearning());
+    cleanups.push(useLearnedWords.subscribe(() => push()));
 
     // A change of interface language reaches the bubble at once.
     cleanups.push(useI18nStore.subscribe(() => push()));
@@ -294,9 +318,13 @@ export function startDictationBubbleBridge(): () => void {
           case "finish":
             store.stopVoiceCapture();
             return;
+          case "forget-words":
+            forgetLearnedWords();
+            return;
           case "cancel":
-            if (FINISHED.has(computePhase())) {
+            if (FINISHED.has(computePhase()) || computePhase() === "learned") {
               dismissedGeneration = generation;
+              dismissedWords = useLearnedWords.getState().words;
               push();
               return;
             }

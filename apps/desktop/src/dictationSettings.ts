@@ -19,6 +19,10 @@ export type DictationSettings = {
   tapToLock: TapToLock;
   /** Whether a dictation ends with a space, for the next one to follow. */
   spaceAfter: boolean;
+  /** Whether a dictation goes on from the text around the cursor. */
+  fitCursor: boolean;
+  /** Whether a word the user corrects after a paste goes in the dictionary. */
+  learnWords: boolean;
   /** Off: a dictation is only copied, and the user pastes it. */
   autoPaste: boolean;
   /** The window a dictation goes to: where it was started, or in front at the end. */
@@ -38,6 +42,8 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   spokenEnter: false,
   tapToLock: "tap",
   spaceAfter: true,
+  fitCursor: true,
+  learnWords: true,
   autoPaste: true,
   pasteWhere: "start",
   keepOnClipboard: false,

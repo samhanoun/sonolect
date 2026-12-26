@@ -14,6 +14,7 @@ mod bubble;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
 mod compact_audio;
+mod cursor_text;
 mod fbank;
 mod file_import;
 mod graphics_card;
@@ -437,6 +438,8 @@ fn main() {
             streaming::capture_cancel,
             insertion::insert_text_into_active_app,
             insertion::copy_text,
+            cursor_text::cursor_text,
+            cursor_text::field_text,
             selection::read_selection,
             target::dictation_target_remember,
             target::dictation_last_app,

@@ -17,6 +17,7 @@ import {
   type TextRules,
 } from "./textRules";
 import { fillSnippet, type SnippetValues } from "./snippetVariables";
+import { fitToCursor, type CursorText } from "./cursorFit";
 
 export type DictionaryEntry = {
   id: string;
@@ -284,6 +285,8 @@ export type PolishOptions = {
   values?: SnippetValues;
   /** How it is written down. */
   rules?: TextRules;
+  /** What stands around the cursor where it goes, when that is known. */
+  cursor?: CursorText | undefined;
 };
 
 /** What was said, without what was not meant to be written. */
@@ -330,10 +333,22 @@ export function composeDictation(
     !pressEnter &&
     !end &&
     takesSpaceAfter(said, body, options.snippets);
+  const written = breaks(start) + body + breaks(end) + (spaced ? " " : "");
+  const { cursor, language, dictionary = [], snippets } = options;
   return {
-    text: breaks(start) + body + breaks(end) + (spaced ? " " : ""),
+    text:
+      cursor && !isOnlySnippet(said, snippets)
+        ? fitToCursor(written, cursor, {
+            language,
+            names: dictionary.map(({ replacement }) => replacement),
+          })
+        : written,
     pressEnter,
   };
+}
+
+function isOnlySnippet(said: string, snippets: readonly Snippet[] = []) {
+  return ONLY_A_SNIPPET.test(holdSnippets(said, snippets).text.trim());
 }
 
 /**
@@ -347,8 +362,7 @@ function takesSpaceAfter(
   snippets: readonly Snippet[] = [],
 ): boolean {
   if (!text || /\s$/.test(text)) return false;
-  if (ONLY_A_SNIPPET.test(holdSnippets(said, snippets).text.trim()))
-    return false;
+  if (isOnlySnippet(said, snippets)) return false;
   return !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}。！？」』）]$/u.test(
     text,
   );

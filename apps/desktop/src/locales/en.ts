@@ -1307,6 +1307,13 @@ export const en = {
   "native.fileGone": "This file is no longer in the list. Add it again.",
   "native.fileCancelled": "The transcription was cancelled.",
   "native.fileTwice": "This file is being transcribed already.",
+  "bubble.phase.learned": "Word learned",
+  "studio.dictationSettings.fitCursor": "Go on from the text at the cursor",
+  "studio.dictationSettings.fitCursor.effect":
+    "In the middle of a sentence, a dictation starts with a small letter and sets one space. The text around the cursor is read on this device and never saved. Code editors and terminals are not asked.",
+  "studio.dictationSettings.learnWords": "Learn the words you correct",
+  "studio.dictationSettings.learnWords.effect":
+    "Correct a name within half a minute of a dictation, and it goes in your dictionary. You see it when it happens, and can undo it. Only the word is saved.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;
