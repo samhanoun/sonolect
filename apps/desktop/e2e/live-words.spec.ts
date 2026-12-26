@@ -119,4 +119,40 @@ test.describe("words while they are spoken", () => {
     await expect(panel).toHaveCount(0);
     await expect(page.locator(".bubble__detail")).toHaveText("One line only");
   });
+
+  test("the pill stays where it is when the panel fills", async ({ page }) => {
+    await installMockTauri(page, []);
+    await page.setViewportSize({ width: 380, height: 132 });
+    await page.goto("/?window=recorder");
+    await expect(page.locator(".bubble")).toBeVisible();
+    const state = {
+      phase: "listening",
+      startedAt: Date.now(),
+      hotkey: "Ctrl+Shift+M",
+      locale: "en",
+      dictation: true,
+      panel: true,
+    };
+    const pill = page.locator(".bubble--active");
+    for (const edge of ["bottom", "top", "left", "right"]) {
+      await emitNativeEvent(page, BUBBLE_STATE, { ...state, edge });
+      await expect(page.locator("html")).toHaveAttribute("data-edge", edge);
+      await expect(page.locator(".bubble__detail--panel")).toHaveCount(0);
+      const before = await pill.evaluate((one) => [
+        (one as HTMLElement).offsetLeft,
+        (one as HTMLElement).offsetTop,
+      ]);
+      await emitNativeEvent(page, BUBBLE_STATE, {
+        ...state,
+        edge,
+        detail: "We should be there a little earlier. ".repeat(5),
+      });
+      await expect(page.locator(".bubble__detail--panel")).toBeVisible();
+      const after = await pill.evaluate((one) => [
+        (one as HTMLElement).offsetLeft,
+        (one as HTMLElement).offsetTop,
+      ]);
+      expect(after, edge).toEqual(before);
+    }
+  });
 });

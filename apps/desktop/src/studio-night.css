@@ -146,6 +146,8 @@ body,
   background: var(--n-primary-hover);
 }
 .studio-new-recording kbd {
+  /* A long shortcut takes two lines, as a long label does. */
+  white-space: normal;
   color: inherit;
   border-color: color-mix(in srgb, currentcolor 40%, transparent);
   opacity: 0.85;

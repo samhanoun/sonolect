@@ -480,6 +480,12 @@ pub fn load_now(model_path: &Path) -> Result<(), String> {
 }
 
 fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(), String> {
+    if engine
+        .as_mut()
+        .is_some_and(|loaded| !loaded.engine.is_alive())
+    {
+        line("speech engine had ended and is started again").write();
+    }
     // The old model is freed first, so that both need not fit in memory.
     *engine = None;
     let started = Instant::now();

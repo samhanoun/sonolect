@@ -63,6 +63,15 @@ html.bubble-window.is-dragged * {
   min-height: 126px;
 }
 
+/* The panel is wider than the pill, which stays at its edge. */
+html[data-edge="left"] .bubble-stack--panel {
+  align-items: flex-start;
+}
+
+html[data-edge="right"] .bubble-stack--panel {
+  align-items: flex-end;
+}
+
 .bubble {
   --glass-top: rgba(46, 70, 56, 0.92);
   --glass-bottom: rgba(14, 22, 17, 0.94);
