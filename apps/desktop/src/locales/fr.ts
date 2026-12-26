@@ -1304,4 +1304,71 @@ export const fr: Record<LocaleKeys, string> = {
     "Une autre application utilise déjà {keys}. Choisissez un autre raccourci dans les réglages.",
   "toast.shortcutFails":
     "{keys} ne fonctionne pas sur cet ordinateur. Choisissez un autre raccourci dans les réglages.",
+  "bubble.paste.elevated":
+    "Copié. Cette fenêtre est en mode administrateur : appuyez vous-même sur {key}.",
+  "bubble.paste.noField":
+    "Copié. Aucune zone de texte n’était ouverte : cliquez au bon endroit, puis appuyez sur {key}.",
+  "bubble.paste.notTaken":
+    "Copié. L’application n’a pas pris le texte : cliquez au bon endroit, puis appuyez sur {key}.",
+  "bubble.paste.targetGone":
+    "Copié. La fenêtre où vous dictiez est fermée. Appuyez sur {key} là où vous voulez le texte.",
+  "bubble.paste.targetRefused":
+    "Copié. La fenêtre où vous dictiez est restée derrière. Revenez-y et appuyez sur {key}.",
+  "bubble.paste.switched":
+    "Copié. Une autre fenêtre est passée devant. Appuyez sur {key} là où vous voulez le texte.",
+  "bubble.paste.replaced":
+    "Autre chose a été copié entre-temps. Votre dictée est maintenant dans le presse-papiers : appuyez sur {key}.",
+  "bubble.paste.lineBreak":
+    "Non collé : un simple retour à la ligne pourrait lancer une commande ici.",
+  "bubble.paste.enterMissed": "Collé. Appuyez vous-même sur Entrée.",
+  "bubble.paste.enterHeldBack": "Collé. Dans un terminal, Entrée est à vous.",
+  "bubble.paste.linesJoined": "Collé sur une seule ligne, sans rien lancer.",
+  "bubble.paste.enterFailed": "Impossible d’appuyer sur Entrée.",
+  "studio.paste.title": "Où vont vos mots",
+  "studio.paste.hint":
+    "Sonolect colle la dictée dans l’application où vous écrivez.",
+  "studio.paste.auto": "Coller automatiquement",
+  "studio.paste.auto.effect":
+    "Désactivé : vos mots sont seulement copiés, et vous les collez où vous voulez.",
+  "studio.paste.where": "Quelle fenêtre",
+  "studio.paste.where.start": "La fenêtre du début",
+  "studio.paste.where.start.effect":
+    "Vous pouvez regarder autre chose pendant que vous parlez.",
+  "studio.paste.where.current": "La fenêtre au premier plan à la fin",
+  "studio.paste.where.current.effect":
+    "Allez là où le texte doit arriver avant d’arrêter.",
+  "studio.paste.keep": "Laisser la dictée dans le presse-papiers",
+  "studio.paste.keep.effect":
+    "Désactivé : ce que vous aviez copié avant revient. Une dictée n’apparaît jamais dans Win+V.",
+  "studio.paste.rules.title": "Applications à part",
+  "studio.paste.rules.hint":
+    "Sonolect connaît la plupart des terminaux et des éditeurs. Ajoutez une application si le collage y échoue, ou pour appuyer sur Entrée après chaque dictée. Dans un terminal, Entrée n’est jamais automatique.",
+  "studio.paste.rules.method": "Coller avec",
+  "studio.paste.rules.enter": "Puis appuyer sur",
+  "studio.paste.rules.add": "Ajouter la dernière application utilisée",
+  "studio.paste.rules.added": "{app} est dans la liste.",
+  "studio.paste.rules.already": "{app} est déjà dans la liste.",
+  "studio.paste.rules.removed": "Le collage dans {app} redevient habituel.",
+  "studio.paste.rules.noApp":
+    "Pas encore d’autre application. Ouvrez celle que vous voulez, revenez et réessayez.",
+  "studio.paste.rules.remove": "Retirer {app}",
+  "studio.paste.method.auto": "Ce qui convient à l’application",
+  "studio.paste.method.ctrlV": "Ctrl+V",
+  "studio.paste.method.ctrlShiftV": "Ctrl+Maj+V",
+  "studio.paste.method.shiftInsert": "Maj+Inser",
+  "studio.paste.method.type": "La frappe, lettre par lettre",
+  "studio.paste.method.copy": "Rien : copier seulement",
+  "studio.paste.enter.none": "Rien",
+  "studio.paste.enter.enter": "Entrée",
+  "studio.paste.enter.ctrlEnter": "Ctrl+Entrée",
+  "native.selectionUnreadable": "La sélection n’a pas pu être lue.",
+  "native.selectionWindowsOnly":
+    "La lecture de la sélection ne fonctionne que sous Windows.",
+  "native.selectionNoApp": "Aucune application n’est au premier plan.",
+  "native.selectionTerminal":
+    "Une sélection dans un terminal ne peut pas être modifiée.",
+  "native.selectionElevated":
+    "Cette fenêtre a les droits d’administrateur, donc Sonolect ne peut pas lire la sélection.",
+  "native.selectionSwitched": "Une autre fenêtre est passée au premier plan.",
+  "native.clipboardBusy": "Un autre programme occupe le presse-papiers.",
 };

@@ -1223,6 +1223,71 @@ export const en = {
     "Another app already uses {keys}. Choose another shortcut in the settings.",
   "toast.shortcutFails":
     "{keys} does not work on this computer. Choose another shortcut in the settings.",
+  "bubble.paste.elevated":
+    "Copied. This window runs as administrator: press {key} yourself.",
+  "bubble.paste.noField":
+    "Copied. No text field was open: click where the text goes, then press {key}.",
+  "bubble.paste.notTaken":
+    "Copied. The app did not take the text: click where it goes, then press {key}.",
+  "bubble.paste.targetGone":
+    "Copied. The window you dictated into is closed. Press {key} where you want the text.",
+  "bubble.paste.targetRefused":
+    "Copied. The window you dictated into stayed behind. Go back to it and press {key}.",
+  "bubble.paste.switched":
+    "Copied. Another window came to the front. Press {key} where you want the text.",
+  "bubble.paste.replaced":
+    "Something else was copied meanwhile. Your dictation is on the clipboard now: press {key}.",
+  "bubble.paste.lineBreak":
+    "Not pasted: a line break alone could run a command here.",
+  "bubble.paste.enterMissed": "Pasted. Press Enter yourself.",
+  "bubble.paste.enterHeldBack": "Pasted. In a terminal, you press Enter.",
+  "bubble.paste.linesJoined": "Pasted on one line, so nothing runs by itself.",
+  "bubble.paste.enterFailed": "Enter could not be pressed.",
+  "studio.paste.title": "Where your words go",
+  "studio.paste.hint":
+    "Sonolect pastes a dictation into the app you are writing in.",
+  "studio.paste.auto": "Paste automatically",
+  "studio.paste.auto.effect":
+    "Off: your words are only copied, and you paste them where you like.",
+  "studio.paste.where": "Which window",
+  "studio.paste.where.start": "The window I started in",
+  "studio.paste.where.start.effect":
+    "You can look at something else while you talk.",
+  "studio.paste.where.current": "The window in front at the end",
+  "studio.paste.where.current.effect":
+    "Go where the text belongs before you stop.",
+  "studio.paste.keep": "Leave the dictation on the clipboard",
+  "studio.paste.keep.effect":
+    "Off: what you had copied before comes back. A dictation never shows up in Win+V.",
+  "studio.paste.rules.title": "Apps that need something else",
+  "studio.paste.rules.hint":
+    "Sonolect knows most terminals and editors. Add an app if pasting fails there, or to press Enter after each dictation. In a terminal, Enter is never automatic.",
+  "studio.paste.rules.method": "Paste with",
+  "studio.paste.rules.enter": "Then press",
+  "studio.paste.rules.add": "Add the app I used last",
+  "studio.paste.rules.added": "{app} is in the list.",
+  "studio.paste.rules.already": "{app} is in the list already.",
+  "studio.paste.rules.removed": "{app} is pasted into the usual way again.",
+  "studio.paste.rules.noApp":
+    "No other app yet. Open the one you mean, come back and try again.",
+  "studio.paste.rules.remove": "Remove {app}",
+  "studio.paste.method.auto": "What suits the app",
+  "studio.paste.method.ctrlV": "Ctrl+V",
+  "studio.paste.method.ctrlShiftV": "Ctrl+Shift+V",
+  "studio.paste.method.shiftInsert": "Shift+Insert",
+  "studio.paste.method.type": "Typing, letter by letter",
+  "studio.paste.method.copy": "Nothing: only copy",
+  "studio.paste.enter.none": "Nothing",
+  "studio.paste.enter.enter": "Enter",
+  "studio.paste.enter.ctrlEnter": "Ctrl+Enter",
+  "native.selectionUnreadable": "The selection could not be read.",
+  "native.selectionWindowsOnly": "Reading the selection works on Windows only.",
+  "native.selectionNoApp": "No app is in front.",
+  "native.selectionTerminal": "A selection in a terminal cannot be changed.",
+  "native.selectionElevated":
+    "This window has administrator rights, so Sonolect cannot read the selection.",
+  "native.selectionSwitched": "Another window came to the front.",
+  "native.clipboardBusy": "Another program keeps the clipboard busy.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

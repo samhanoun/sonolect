@@ -9,7 +9,8 @@ it runs on the computer, without a language model.
    fillers, carries out spoken commands, applies the dictionary, puts snippets
    in and finishes the sentences.
 3. `insert_text_into_active_app` (`src-tauri/src/insertion.rs`) pastes the
-   text, and presses Enter when the dictation asked for it.
+   text, and presses Enter when the dictation asked for it. See
+   [Pasting](#pasting).
 
 A dictation is saved in the Library and does not touch the text open in the
 Studio. Only one that could not be saved is added there, so that it is not
@@ -37,6 +38,34 @@ Spanish and German have the main ones too (`COMMAND_PHRASES`).
 send a message or run a command. It is pressed only if the window that got the
 text is still in front. In a terminal, a line break at the end is left out,
 because it could run the command: that is what "press enter" is for.
+
+## Pasting
+
+On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,
+`clipboard_win.rs` in `src-tauri/src`):
+
+- **Which window.** The one in front when the dictation started. It is brought
+  back at the end, and checked to be in front right before the keys go out.
+  Settings, Where your words go, can choose the window in front at the end.
+- **How.** Ctrl+V, Ctrl+Shift+V, Shift+Insert, typing, or copy only, by the
+  kind of app: `target.rs` knows the usual terminals, editors and remote
+  desktops, and takes an unknown program with a telling name for a terminal.
+  The user can choose for an app, and have Enter pressed after each dictation
+  there.
+- **Terminals.** Several lines become one, unless the terminal asks before it
+  runs them (Windows Terminal, mintty). An automatic Enter never goes to a
+  terminal; one that was said does.
+- **The clipboard.** The dictation is offered, not written: Windows says when
+  an app reads it. Only then does the earlier clipboard come back, with its
+  pictures, files and formatting (up to 64 MB). The dictation stays out of
+  Win+V and the cloud clipboard.
+- **When it does not work.** The text stays on the clipboard, and the bubble
+  says why: no text field, a window with administrator rights, a closed window,
+  an app that did not take it.
+- **Held keys.** The shortcut of the next phrase may be held already: its keys
+  are lifted for the paste and put back.
+
+macOS and Linux paste into the window in front, and put back text only.
 
 ## Writing style
 

@@ -1,6 +1,7 @@
 /** How dictation behaves, as the user set it. */
 import { create } from "zustand";
 import type { TapToLock } from "./holdOrTap";
+import { parseAppRules, type AppRule } from "./pasteTarget";
 import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 import {
   DEFAULT_TEXT_RULES,
@@ -18,6 +19,14 @@ export type DictationSettings = {
   tapToLock: TapToLock;
   /** Whether a dictation ends with a space, for the next one to follow. */
   spaceAfter: boolean;
+  /** Off: a dictation is only copied, and the user pastes it. */
+  autoPaste: boolean;
+  /** The window a dictation goes to: where it was started, or in front at the end. */
+  pasteWhere: "start" | "current";
+  /** Whether the dictation stays on the clipboard after the paste. */
+  keepOnClipboard: boolean;
+  /** Apps that need another way to paste, or an Enter after the text. */
+  appRules: AppRule[];
   /** Who the user is, for the snippets that say so. Stays on this device. */
   name: string;
   email: string;
@@ -29,6 +38,10 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   spokenEnter: false,
   tapToLock: "tap",
   spaceAfter: true,
+  autoPaste: true,
+  pasteWhere: "start",
+  keepOnClipboard: false,
+  appRules: [],
   name: "",
   email: "",
   rules: DEFAULT_TEXT_RULES,
@@ -60,6 +73,8 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
         fits(name, usual) ? saved[name] : usual,
       ]),
     ) as DictationSettings),
+    pasteWhere: saved.pasteWhere === "current" ? "current" : "start",
+    appRules: parseAppRules(saved.appRules),
     rules: parseTextRules(saved.rules),
   };
 }

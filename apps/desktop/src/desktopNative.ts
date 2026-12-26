@@ -25,17 +25,6 @@ export type RegisteredShortcut = {
   unregister: () => Promise<void>;
 };
 
-export type NativeInsertionResult = {
-  ok: boolean;
-  /**
-   * native-insert: pasted. clipboard-only: on the clipboard but the paste
-   * keystroke failed (the user can press Ctrl+V). clipboard-fallback: nothing
-   * happened natively, so copy it from the web layer.
-   */
-  method: "native-insert" | "clipboard-only" | "clipboard-fallback";
-  status: string;
-};
-
 export function isTauriRuntime(
   win: Pick<
     TauriWindow,
@@ -249,58 +238,4 @@ export function setRecordingShortcut(recording: boolean): Promise<void> {
     recordingShortcut = recording;
     if (hooksAvailable()) await updateHook();
   }).catch(() => undefined);
-}
-
-/**
- * Before pasting a bubble dictation: if clicking the bubble moved focus to
- * Sonolect, give it back to the app the user was dictating into (Windows).
- */
-export async function restoreDictationTarget(): Promise<void> {
-  if (!isTauriRuntime()) return;
-  try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    await invoke<boolean>("bubble_restore_target");
-  } catch {
-    // Older shell or unsupported platform: paste into whatever has focus.
-  }
-}
-
-/**
- * Pastes `text` as it is into the app in front, then presses Enter there when
- * the dictation asked for it.
- */
-export async function insertTextIntoActiveApp(
-  text: string,
-  pressEnter = false,
-): Promise<NativeInsertionResult> {
-  if (!text && !pressEnter) {
-    return {
-      ok: false,
-      method: "clipboard-fallback",
-      status: "Nothing to insert yet.",
-    };
-  }
-
-  if (!isTauriRuntime()) {
-    return {
-      ok: false,
-      method: "clipboard-fallback",
-      status: "Native insertion is only available in the packaged desktop app.",
-    };
-  }
-
-  try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    const result = await invoke<NativeInsertionResult>(
-      "insert_text_into_active_app",
-      { text, pressEnter },
-    );
-    return result;
-  } catch (error) {
-    return {
-      ok: false,
-      method: "clipboard-fallback",
-      status: `Native insertion failed: ${error instanceof Error ? error.message : "unknown error"}`,
-    };
-  }
 }
