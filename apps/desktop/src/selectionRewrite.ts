@@ -95,6 +95,7 @@ export async function rewriteSelection(id: TransformId): Promise<void> {
           { text, pressEnter: false },
           {
             target,
+            onlyInFront: true,
             autoPaste: !copyOnly,
             keepOnClipboard,
             // Nobody has read the new text yet: it is not sent off by itself.

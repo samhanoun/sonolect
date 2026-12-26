@@ -411,6 +411,8 @@ pub enum Lost {
     Gone,
     /// Windows kept another one in front.
     Refused,
+    /// The user went to another one, and is not to be taken back.
+    Left,
 }
 
 const LOOK: Duration = Duration::from_millis(10);
@@ -419,12 +421,15 @@ const LOOKS: usize = 15;
 /// What a window gets to put the focus back into its text field.
 const FOCUS: Duration = Duration::from_millis(90);
 
-fn bring_back(desktop: &mut impl Desktop) -> Result<(), Lost> {
+fn bring_back(desktop: &mut impl Desktop, may_fetch: bool) -> Result<(), Lost> {
     if !desktop.exists() {
         return Err(Lost::Gone);
     }
     if desktop.is_in_front() {
         return Ok(());
+    }
+    if !may_fetch {
+        return Err(Lost::Left);
     }
     for _attempt in 0..2 {
         desktop.bring_to_front();
@@ -938,19 +943,20 @@ mod system {
             process,
             started: started(process).unwrap_or(0),
         };
-        bring_back(&mut target)?;
+        bring_back(&mut target, true)?;
         Ok(Window::of(window))
     }
 
     /// The window a text goes into, in front and ready for keys: the one
-    /// remembered as `id`, or else the one the user is in.
-    pub fn find(id: Option<u32>) -> Result<Window, Lost> {
+    /// remembered as `id`, or else the one the user is in. With `may_fetch`,
+    /// the remembered one is brought back when the user has left it.
+    pub fn find(id: Option<u32>, may_fetch: bool) -> Result<Window, Lost> {
         if let Some(id) = id {
             let remembered = REMEMBERED.lock().unwrap_or_else(PoisonError::into_inner);
             let target = remembered.1.iter().find(|target| target.id == id).copied();
             drop(remembered);
             let mut target = target.ok_or(Lost::Gone)?;
-            bring_back(&mut target)?;
+            bring_back(&mut target, may_fetch)?;
             return Ok(Window::of(target.window));
         }
         let front = in_front();
@@ -1212,15 +1218,21 @@ mod tests {
             front: true,
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut there), Ok(()));
-        assert_eq!((there.asked, there.waited), (0, Duration::ZERO));
+        for may_fetch in [true, false] {
+            assert_eq!(bring_back(&mut there, may_fetch), Ok(()));
+            assert_eq!((there.asked, there.waited), (0, Duration::ZERO));
+        }
+
+        let mut left = Windows::default();
+        assert_eq!(bring_back(&mut left, false), Err(Lost::Left));
+        assert_eq!((left.asked, left.waited), (0, Duration::ZERO));
 
         for needs in [1, 2] {
             let mut behind = Windows {
                 needs,
                 ..Windows::default()
             };
-            assert_eq!(bring_back(&mut behind), Ok(()));
+            assert_eq!(bring_back(&mut behind, true), Ok(()));
             assert_eq!(behind.asked, needs);
             assert!(behind.waited >= FOCUS);
         }
@@ -1229,20 +1241,20 @@ mod tests {
             needs: 9,
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut refused), Err(Lost::Refused));
+        assert_eq!(bring_back(&mut refused, true), Err(Lost::Refused));
         assert!(refused.waited < Duration::from_millis(500));
 
         let mut closed = Windows {
             open: false,
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut closed), Err(Lost::Gone));
+        assert_eq!(bring_back(&mut closed, false), Err(Lost::Gone));
         assert_eq!(closed.asked, 0);
 
         let mut closing = Windows {
             closes_after: Some(FOCUS),
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut closing), Err(Lost::Gone));
+        assert_eq!(bring_back(&mut closing, true), Err(Lost::Gone));
     }
 }
