@@ -693,17 +693,21 @@ test.describe("reading a document", () => {
     await openBook(page, makeBook("one", "The Lane", 600, 5));
     const list = page.getByRole("navigation", { name: "Chapters" });
     const box = (await list.getByRole("list").boundingBox())!;
-    const bar = page.getByRole("slider", { name: "Place in the document" });
-    await bar.focus();
-    await page.keyboard.press("PageUp");
-    for (const key of ["PageUp", "PageUp", "End", "Home"]) {
+    // One by one past the bottom of the list, then back past its top.
+    const keys = [
+      ...Array.from({ length: 40 }, () => "Control+ArrowRight"),
+      ...Array.from({ length: 40 }, () => "Control+ArrowLeft"),
+    ];
+    for (const [at, key] of keys.entries()) {
       await page.keyboard.press(key);
+      const number = at < 40 ? at + 2 : 80 - at;
       const row = list.locator('[aria-current="location"]');
-      await expect(row).toBeInViewport({ ratio: 1 });
+      await expect(row).toHaveText(new RegExp(`Chapter ${number}$`));
       const { y, height } = (await row.boundingBox())!;
-      // Whole, and not only its edge at the top or the bottom of the list.
-      expect(y).toBeGreaterThanOrEqual(box.y - 1);
-      expect(y + height).toBeLessThanOrEqual(box.y + box.height + 1);
+      expect(y, `Chapter ${number}`).toBeGreaterThanOrEqual(box.y - 1);
+      expect(y + height, `Chapter ${number}`).toBeLessThanOrEqual(
+        box.y + box.height + 1,
+      );
     }
   });
 
