@@ -261,7 +261,7 @@ fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
     let mut engine = speech_supervisor::open(graphics_card::is_wanted());
     let place = graphics_card::for_model(size_of(model_path), engine.as_mut());
     let mut card_error = None;
-    let mut try_card_again = matches!(place, Place::NoRoom);
+    let mut try_card_again = matches!(place, Place::NoRoom | Place::Later);
     if let Place::Card(card) = &place {
         let loading = graphics_card::begin_loading();
         // Its first phrase takes longer than the next ones, since the driver

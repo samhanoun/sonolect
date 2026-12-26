@@ -451,8 +451,13 @@ pub mod tests {
 
     #[test]
     fn whatever_becomes_of_a_worker_is_a_failure_and_no_more() {
+        let ended = if cfg!(windows) {
+            "exit code: 3"
+        } else {
+            "exit status: 3"
+        };
         for (part, how) in [
-            ("dies", "exit code: 3"),
+            ("dies", ended),
             ("talks nonsense", "made no sense"),
             ("answers something else", "made no sense"),
             ("answers another question", "made no sense"),

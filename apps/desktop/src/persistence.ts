@@ -71,7 +71,17 @@ export function whenSaveFails(listener: () => void) {
   onSaveFailed = listener;
 }
 
+let closed = false;
+/**
+ * Nothing is saved from here on, until the page is loaded again: after all
+ * data was deleted, a late frame or a last save would bring some of it back.
+ */
+export function stopSaving() {
+  closed = true;
+}
+
 export function saveSettings(key: string, value: string): void {
+  if (closed) return;
   try {
     if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
   } catch {

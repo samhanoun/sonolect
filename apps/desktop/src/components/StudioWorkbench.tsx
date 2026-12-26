@@ -80,6 +80,7 @@ import {
   type TranscriptExportFormat,
 } from "../transcriptExport";
 import { saveTextFile } from "../saveTextFile";
+import { stopSaving } from "../persistence";
 import {
   RETENTION_DAY_CHOICES,
   applyCaptureRetention,
@@ -932,6 +933,7 @@ function PrivacyControls({
         return;
       }
       // Start again from a clean state, exactly like a first launch.
+      stopSaving();
       window.location.reload();
     } finally {
       setBusy(false);

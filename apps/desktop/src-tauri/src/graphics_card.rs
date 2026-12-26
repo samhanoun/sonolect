@@ -81,6 +81,9 @@ pub enum Place {
     /// On the processor, until the card has room.
     NoRoom,
     Processor,
+    /// On the processor for now: the driver has just ended the engine, and may
+    /// do better the next time.
+    Later,
 }
 
 /// Where the two files are kept. Not set in the command-line modes, which use
@@ -156,17 +159,17 @@ fn place_for(model_bytes: u64, engine: &mut dyn SpeechEngine) -> Place {
     if FAILED.load(Ordering::Relaxed) {
         return Place::Processor;
     }
-    let cards = cards(engine);
+    let cards = match cards(engine) {
+        Ok(cards) => cards,
+        Err(failed) => return failed,
+    };
     let Some(card) = choose(&cards, choice().as_deref()) else {
         return Place::Processor;
     };
     let asking_the_driver = begin_loading();
     let free = match engine.free_bytes(card.index) {
         Ok(free) => free,
-        Err(failure) => {
-            asking_the_driver.failed(failure);
-            return Place::Processor;
-        }
+        Err(failure) => return asking_the_driver.failed(failure),
     };
     asking_the_driver.ended();
     // Next to the weights, the engine needs room for its own work. That
@@ -179,13 +182,14 @@ fn place_for(model_bytes: u64, engine: &mut dyn SpeechEngine) -> Place {
     }
 }
 
-/// The cards the speech engine can use. They stay the same until the app ends.
-fn cards(engine: &mut dyn SpeechEngine) -> Vec<Card> {
+/// The cards the speech engine can use, or where to load a model when the
+/// driver has failed at the question. They stay the same until the app ends.
+fn cards(engine: &mut dyn SpeechEngine) -> Result<Vec<Card>, Place> {
     if let Some(known) = lock(&CARDS).clone() {
-        return known;
+        return Ok(known);
     }
     if is_stopped() || !engine.sees_cards() {
-        return vec![];
+        return Ok(vec![]);
     }
     let asking_the_driver = begin_loading();
     match engine.cards() {
@@ -194,12 +198,9 @@ fn cards(engine: &mut dyn SpeechEngine) -> Vec<Card> {
             let cards = told_apart(cards);
             note_cards(&cards);
             *lock(&CARDS) = Some(cards.clone());
-            cards
+            Ok(cards)
         }
-        Err(failure) => {
-            asking_the_driver.failed(failure);
-            vec![]
-        }
+        Err(failure) => Err(asking_the_driver.failed(failure)),
     }
 }
 
@@ -213,7 +214,7 @@ fn cards_to_choose_from() -> Vec<Card> {
             return vec![];
         }
         if let Some(cards) = local_engine::ask_for_cards(|engine| cards(engine)) {
-            return cards;
+            return cards.unwrap_or_default();
         }
         // The engine is at work, and may have just asked for them.
         thread::sleep(Duration::from_millis(50));
@@ -345,15 +346,17 @@ impl Use {
         true
     }
 
-    fn failed(self, failure: Failure) {
-        match failure {
-            Failure::Died(error) => {
-                self.crashed(&error);
-            }
-            failure => {
-                self.ended();
-                give_up(&failure.into_text());
-            }
+    /// Where to load the model then.
+    fn failed(self, failure: Failure) -> Place {
+        let Failure::Died(error) = failure else {
+            self.ended();
+            give_up(&failure.into_text());
+            return Place::Processor;
+        };
+        if self.crashed(&error) {
+            Place::Later
+        } else {
+            Place::Processor
         }
     }
 }
@@ -664,6 +667,40 @@ mod tests {
         assert_eq!(unfinished(folder), 1, "neither good nor bad");
         phrase(folder).ended();
         assert_eq!(unfinished(folder), 0);
+    }
+
+    /// A driver that ends the engine at the first question.
+    struct Dies;
+
+    impl SpeechEngine for Dies {
+        fn sees_cards(&self) -> bool {
+            true
+        }
+        fn is_alive(&mut self) -> bool {
+            false
+        }
+        fn cards(&mut self) -> Result<Vec<Card>, Failure> {
+            Err(Failure::Died("a test".into()))
+        }
+        fn free_bytes(&mut self, _: i32) -> Result<u64, Failure> {
+            Err(Failure::Died("a test".into()))
+        }
+        fn load(&mut self, _: &Path, _: Option<i32>) -> Result<(), Failure> {
+            unreachable!("it is gone")
+        }
+        fn transcribe(
+            &mut self,
+            _: &[f32],
+            _: &local_engine::Heard,
+            _: crate::speech_worker::Stop<'_>,
+        ) -> Result<crate::WhisperResult, Failure> {
+            unreachable!("it is gone")
+        }
+    }
+
+    #[test]
+    fn a_driver_that_dies_when_asked_gets_another_chance_too() {
+        assert!(matches!(place_for(1, &mut Dies), Place::Later));
     }
 
     fn card(index: i32, name: &str, built_in: bool) -> Card {
