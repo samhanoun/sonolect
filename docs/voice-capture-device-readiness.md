@@ -106,3 +106,7 @@ Steps:
    - Drop three files on the window from the file manager, on any page: the window says where to drop them, and the Transcribe page opens with the list. Drop a PDF: it is refused in words.
    - While a long file is transcribed, dictate into another app: the text arrives as fast as without the file, and the file goes on afterwards.
    - A video of an hour or more, and a file on a USB stick that is pulled out meanwhile: the list says what went wrong, and `Try again` works once it is back.
+9. The text at the cursor, on Windows, in Notepad, Word, a browser field and a chat:
+   - Put the cursor in the middle of a sentence and dictate: a small letter, one space on each side, no full stop. After a full stop: a capital. Over selected text: it is replaced.
+   - Dictate a name that comes out wrong, and correct it: within a few seconds the bubble says which word was learned. `Undo` takes it out of the dictionary again.
+   - In VS Code nothing asks about a screen reader. In a password field the text goes in as it was said.

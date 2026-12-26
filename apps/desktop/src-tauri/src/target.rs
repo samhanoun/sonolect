@@ -73,6 +73,8 @@ pub struct App {
 #[serde(rename_all = "camelCase")]
 pub struct Remembered {
     pub id: u32,
+    /// The window itself, only to tell it from another.
+    pub window: i64,
     pub app: Option<App>,
 }
 
@@ -851,6 +853,7 @@ mod system {
         let window = users_window()?;
         Some(Remembered {
             id: remember_window(window),
+            window: window as i64,
             app: Window::of(window).app(),
         })
     }

@@ -29,7 +29,14 @@ export const BUBBLE_VISIBILITY_KEY = "sonolect.bubbleVisibility";
 export const DEFAULT_BUBBLE_VISIBILITY: BubbleVisibility = "dictating";
 
 export type BubblePhase =
-  "idle" | "listening" | "transcribing" | "inserted" | "copied" | "error";
+  | "idle"
+  | "listening"
+  | "transcribing"
+  | "inserted"
+  | "copied"
+  | "error"
+  /** A word the user corrected went into the dictionary. */
+  | "learned";
 
 export type DictationSource = "app" | "hotkey" | "bubble";
 
@@ -67,12 +74,14 @@ export type BubbleState = {
   dictation: boolean;
 };
 
-export type BubbleAction = "toggle" | "finish" | "cancel" | "open-app";
+export type BubbleAction =
+  "toggle" | "finish" | "cancel" | "open-app" | "forget-words";
 
 const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "toggle",
   "finish",
   "cancel",
+  "forget-words",
   "open-app",
 ];
 
@@ -233,9 +242,12 @@ export function shouldShowBubble(
   return phase !== "idle";
 }
 
-/** How long a finished state stays before idle. An error takes longer to read. */
+/**
+ * How long a finished state stays before idle. An error takes longer to read,
+ * and a learned word can be taken back.
+ */
 export function lingerMsFor(phase: BubblePhase): number {
-  return phase === "error" ? 7000 : 2200;
+  return phase === "error" || phase === "learned" ? 7000 : 2200;
 }
 
 /** A transcription shorter than this shows no timer: it would only flash. */

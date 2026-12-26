@@ -81,11 +81,8 @@ import {
 } from "../wisprWorkflow";
 import type { SnippetValues } from "../snippetVariables";
 import type { SpokenText } from "../dictationText";
-import {
-  pasteDictation,
-  rememberTarget,
-  type DictationTarget,
-} from "../pasteTarget";
+import { pasteDictation, rememberTarget } from "../pasteTarget";
+import { cursorAt, readCursorText, type DictationPlace } from "../appText";
 import { useDictationSettings } from "../dictationSettings";
 import { isTauriRuntime, type ShortcutState } from "../desktopNative";
 import { formatDuration } from "../lib/format";
@@ -244,8 +241,8 @@ export type DesktopState = {
   startVoiceCapture: (
     source?: DictationSource,
     byHold?: boolean,
-    /** The window it is for, when that was asked before. */
-    remembered?: Promise<DictationTarget | undefined>,
+    /** Where it goes, when that was asked before. */
+    remembered?: DictationPlace,
   ) => Promise<void>;
   stopVoiceCapture: () => void;
   /** Stop listening and throw the audio away (bubble ✕ / Esc). */
@@ -348,7 +345,7 @@ let startNext:
   | {
       source: DictationSource;
       byHold: boolean;
-      target: Promise<DictationTarget | undefined> | undefined;
+      place: DictationPlace | undefined;
     }
   | undefined;
 /** When a recording that was still starting was stopped: it ends once it has. */
@@ -380,9 +377,9 @@ let captureGeneration = 0;
 /** How many recordings were started, to tell one from the next. */
 let capturesStarted = 0;
 /** The window the last dictation was started for. */
-let dictationTarget: Promise<DictationTarget | undefined> | undefined;
+let dictationPlace: DictationPlace | undefined;
 /** The same for the dictation that waits: the paste before it changes windows. */
-let queuedTarget: Promise<DictationTarget | undefined> | undefined;
+let queuedPlace: DictationPlace | undefined;
 /** The app's own recording that was stopped last. */
 let finishingCapture: string | undefined;
 let meterContext: AudioContext | undefined;
@@ -417,7 +414,7 @@ function startQueuedCapture() {
     startVoiceCapture,
   } = useDesktopStore.getState();
   if (!queuedCapture) return;
-  const target = queuedTarget;
+  const place = queuedPlace;
   queueCapture(undefined);
   if (
     recordingState !== "completed" ||
@@ -427,7 +424,26 @@ function startQueuedCapture() {
   )
     return;
   resetVoiceCapture();
-  void startVoiceCapture(queuedCapture, startedByHold, target);
+  void startVoiceCapture(queuedCapture, startedByHold, place);
+}
+
+/**
+ * The window the user is in, and what stands around the cursor there. Nobody
+ * waits for the answer: the microphone opens meanwhile.
+ */
+function rememberPlace(): DictationPlace {
+  return { target: rememberTarget(), atStart: askCursor() };
+}
+
+function askCursor() {
+  const { autoPaste, fitCursor } = useDictationSettings.getState();
+  return autoPaste && fitCursor ? readCursorText() : Promise.resolve(undefined);
+}
+
+/** When it stops: the user may have moved the cursor, or typed. */
+function askCursorAgain() {
+  if (dictationPlace)
+    dictationPlace = { ...dictationPlace, atStop: askCursor() };
 }
 
 /** A start ended without a recording. */
@@ -436,7 +452,7 @@ function endStart() {
   startNext = undefined;
   const { startVoiceCapture } = useDesktopStore.getState();
   useDesktopStore.setState({ recordingState: "idle" });
-  if (next) void startVoiceCapture(next.source, next.byHold, next.target);
+  if (next) void startVoiceCapture(next.source, next.byHold, next.place);
 }
 
 type LevelListener = (level: number) => void;
@@ -499,12 +515,12 @@ function stopLevelMeter() {
  */
 async function deliverDictation(
   spoken: SpokenText,
-  target: Promise<DictationTarget | undefined> | undefined,
+  place: DictationPlace | undefined,
 ): Promise<DictationOutcome> {
   const { autoPaste, pasteWhere, keepOnClipboard, appRules } =
     useDictationSettings.getState();
   return await pasteDictation(spoken, {
-    target: pasteWhere === "start" ? (await target)?.id : undefined,
+    target: pasteWhere === "start" ? (await place?.target)?.id : undefined,
     autoPaste,
     keepOnClipboard,
     rules: appRules,
@@ -532,7 +548,7 @@ export async function completeCapture(
   };
   const started = capturesStarted;
   // Before anything is waited for: the next dictation has its own.
-  const target = dictationTarget;
+  const place = dictationPlace;
   const { dictationSource } = useDesktopStore.getState();
   const apart = dictationSource !== "app" && Boolean(api.captureId);
   // Sent to a transcription job: no text yet, only the message saying so.
@@ -597,7 +613,8 @@ export async function completeCapture(
     (api.segments ?? []).map((segment) => segment.text).join(" ");
   const { dictionaryEntries, snippets, sttLanguage } =
     useDesktopStore.getState();
-  const { spokenEnter, spaceAfter, rules } = useDictationSettings.getState();
+  const { spokenEnter, spaceAfter, rules, pasteWhere } =
+    useDictationSettings.getState();
   const outcome = await deliverDictation(
     composeDictation(spoken, {
       dictionary: dictionaryEntries,
@@ -607,8 +624,9 @@ export async function completeCapture(
       spaceAfter,
       values: snippetValues(api.language ?? sttLanguage),
       rules,
+      cursor: place && (await cursorAt(place, pasteWhere)),
     }),
-    target,
+    place,
   );
   // Not when the next recording has started meanwhile: that one would show
   // what became of this one.
@@ -975,8 +993,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     const waits =
       source !== "app" && get().dictationSource !== "app" && !stallNotice;
     // Letting the key go asks again for the one that waits already.
-    if (!waits || !source) queuedTarget = undefined;
-    else if (!get().queuedCapture) queuedTarget = rememberTarget();
+    if (!waits || !source) queuedPlace = undefined;
+    else if (!get().queuedCapture) queuedPlace = rememberPlace();
     set({
       queuedCapture: waits ? source : undefined,
       ...(source ? { startedByHold: byHold } : {}),
@@ -988,8 +1006,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       );
   },
   startVoiceCapture: async (source = "app", byHold = false, remembered) => {
-    const targetNow = () =>
-      source === "app" ? undefined : (remembered ?? rememberTarget());
+    const placeNow = () =>
+      source === "app" ? undefined : (remembered ?? rememberPlace());
     keepShortcuts(get().shortcuts);
     if (get().recordingState === "requesting-permission") {
       const cancelled = get().startCancelled || permissionCancelled;
@@ -998,13 +1016,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         // What was cancelled does not come back, and the sound of the computer
         // is no dictation: a new start follows once this one has ended.
         permissionCancelled = true;
-        startNext = { source, byHold, target: targetNow() };
+        startNext = { source, byHold, place: placeNow() };
       } else {
         // Asked for again before it had stopped: the same start goes on, with
         // the sound it already has.
         stoppedAt = undefined;
         muteOpeningStream(false);
-        dictationTarget = targetNow();
+        dictationPlace = placeNow();
       }
       set({
         dictationSource: source,
@@ -1016,7 +1034,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
     capturesStarted += 1;
     startNext = undefined;
-    dictationTarget = targetNow();
+    dictationPlace = placeNow();
     set({
       dictationSource: source,
       dictationOutcome: undefined,
@@ -1327,6 +1345,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     clearTimeout(captureTimer);
     if (get().recordingState === "requesting-permission") {
       stoppedAt ??= Date.now();
+      askCursorAgain();
       startNext = undefined;
       muteOpeningStream(true);
       set({ startedByHold: false });
@@ -1335,6 +1354,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (activeLive) {
       const live = activeLive;
       activeLive = undefined;
+      askCursorAgain();
       const elapsedMs = Date.now() - activeStartedAt;
       const generation = captureGeneration;
       const online = activeLiveOnline;

@@ -4236,6 +4236,7 @@ dependencies = [
  "tempfile",
  "tract-onnx",
  "whisper-rs",
+ "windows",
  "windows-sys 0.101.0",
 ]
 

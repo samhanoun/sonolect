@@ -1392,4 +1392,12 @@ export const fr: Record<LocaleKeys, string> = {
     "Ce fichier n’est plus dans la liste. Ajoutez-le à nouveau.",
   "native.fileCancelled": "La transcription a été annulée.",
   "native.fileTwice": "Ce fichier est déjà en cours de transcription.",
+  "bubble.phase.learned": "Mot appris",
+  "studio.dictationSettings.fitCursor":
+    "Continuer le texte à l’endroit du curseur",
+  "studio.dictationSettings.fitCursor.effect":
+    "Au milieu d’une phrase, une dictée commence par une minuscule et met une seule espace. Le texte autour du curseur est lu sur cet appareil et jamais enregistré. Les éditeurs de code et les terminaux ne sont pas interrogés.",
+  "studio.dictationSettings.learnWords": "Apprendre les mots que vous corrigez",
+  "studio.dictationSettings.learnWords.effect":
+    "Corrigez un nom dans la demi-minute après une dictée, et il entre dans votre dictionnaire. Vous le voyez aussitôt et pouvez l’annuler. Seul le mot est enregistré.",
 };

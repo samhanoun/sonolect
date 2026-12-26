@@ -67,6 +67,30 @@ On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,
 
 macOS and Linux paste into the window in front, and put back text only.
 
+### The text at the cursor
+
+On Windows, UI Automation tells what stands in the field of another app
+(`cursor_text.rs`, `src/appText.ts`):
+
+- **Going on from it** (`src/cursorFit.ts`). In the middle of a sentence a
+  dictation starts with a small letter and ends without a full stop; one space
+  goes where words would touch. Names of the dictionary, "I" and words such as
+  NASA keep their capital, and so do German nouns. A snippet said alone is left
+  as it was written.
+- **When it is asked.** At the start, for the window the dictation goes to, and
+  again at the stop, while the speech engine works: nothing waits for it. An app
+  that does not answer within 150 ms gets the dictation as it is.
+- **Learning words** (`src/learnWords.ts`, `src/wordLearning.ts`). The field is
+  read every second and a half for about half a minute after a paste, until the
+  next dictation starts. A near spelling of a name or term goes in the
+  dictionary, and the bubble offers to undo it. Everyday words, a sentence put
+  another way and text the user typed around the dictation teach nothing.
+- **Who is not asked.** Code editors, which take the question for a screen
+  reader; terminals, remote desktops and Sonolect itself. A password field is
+  only named as one: nothing in it is read.
+
+Both can be switched off in Settings, Dictation.
+
 ## Writing style
 
 Settings, Writing style: how a dictation is written down, before any AI

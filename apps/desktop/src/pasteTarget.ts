@@ -35,7 +35,12 @@ export type TargetApp = {
 };
 
 /** The window a dictation was started for. */
-export type DictationTarget = { id: number; app?: TargetApp | null };
+export type DictationTarget = {
+  id: number;
+  /** The window itself, only to tell it from another. */
+  window?: number;
+  app?: TargetApp | null;
+};
 
 /** What is selected in the app in front. `text` is empty when nothing is. */
 export type Selection = {
