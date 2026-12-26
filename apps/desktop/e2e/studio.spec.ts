@@ -6,7 +6,7 @@ import { installMockVoiceCapture } from "./support/mockVoice";
 const PAGES: Array<[string, RegExp]> = [
   ["Overview", /Make room for your thoughts/],
   ["Transcribe", /Find your flow/],
-  ["Text to speech", /Give your writing a voice/],
+  ["Text to speech", /Listen to anything you read/],
   ["Library", /Your voice library/],
   ["Dictionary", /./],
   ["Snippets", /./],
@@ -197,23 +197,21 @@ test.describe("Sonolect studio", () => {
     ).toBeVisible();
   });
 
-  test("text to speech explains what is missing beside the button", async ({
+  test("text to speech explains what is missing in the window it is asked in", async ({
     page,
   }) => {
     await nav(page, "Text to speech").click();
-    const generate = page.getByRole("button", { name: "Generate speech" });
-    await expect(generate).toBeDisabled();
-    await page.getByLabel("Text to speak").fill("Hello world");
-    await generate.click();
-    await expect(
-      page.getByRole("status").filter({ hasText: /browser preview/i }),
-    ).toBeVisible();
-    await page.getByLabel("Text to speech provider").selectOption("openrouter");
-    await generate.click();
-    const status = page.getByRole("status").filter({ hasText: /model/i });
-    await expect(status).toBeVisible();
-    await expect(status).toBeInViewport();
-    await expect(status).not.toHaveText(/^Error:/);
+    await page.getByRole("button", { name: "Paste text" }).click();
+    const add = page.getByRole("button", { name: "Open for reading" });
+    await expect(add).toBeDisabled();
+    await page.getByLabel("Text to read").fill("Hello world");
+    await add.click();
+    const problem = page.getByRole("dialog").getByRole("alert");
+    await expect(problem).toHaveText(/browser preview/i);
+    await expect(problem).toBeInViewport();
+    await expect(problem).not.toHaveText(/^Error:/);
+    // The text is not lost.
+    await expect(page.getByLabel("Text to read")).toHaveValue("Hello world");
   });
 
   test("models page lists both providers and task tabs", async ({ page }) => {

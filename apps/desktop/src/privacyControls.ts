@@ -3,9 +3,10 @@
  * recordings and a one-click "Delete all my data".
  *
  * Recordings live in the native capture folder, so deletion happens in Rust
- * (`purge_local_captures`). Preferences, the dictionary, snippets and drafts
- * live in localStorage under the `sonolect.` prefix. Provider API keys live in
- * the operating system's credential store.
+ * (`purge_local_captures`), and so do the reader's documents, in a folder of
+ * their own (`reader_purge_books`). Preferences, the dictionary, snippets and
+ * drafts live in localStorage under the `sonolect.` prefix. Provider API keys
+ * live in the operating system's credential store.
  */
 
 import { getT } from "./i18n";
@@ -105,8 +106,9 @@ export type DeleteAllResult = {
 
 /**
  * Deletes everything Sonolect keeps about the user on this device: recordings
- * and transcripts, saved API keys, the dictionary, snippets, drafts and
- * preferences. Downloaded speech models are not personal data and are kept.
+ * and transcripts, the reader's documents, saved API keys, the dictionary,
+ * snippets, drafts and preferences. Downloaded speech models and reading
+ * voices are not personal data and are kept.
  * In a build with sync, `forgetSync` forgets the sync key and the sync state
  * first, so that nothing syncs to or from this device again.
  */
@@ -138,6 +140,12 @@ export async function deleteAllLocalData(
         reason: error instanceof Error ? error.message : String(error),
       }),
     );
+  }
+  try {
+    await call("reader_purge_books");
+  } catch (error) {
+    // The native sentence itself says that it is about the documents.
+    problems.push(error instanceof Error ? error.message : String(error));
   }
   for (const provider of PROVIDERS) {
     try {

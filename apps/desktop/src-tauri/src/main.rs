@@ -19,15 +19,20 @@ mod local_engine;
 mod local_history;
 mod local_tts;
 mod model_download;
+mod natural_voice;
 mod online;
+mod reader_books;
+mod reader_voices;
 mod resample;
 mod speakers;
 mod speech;
+mod spoken_text;
 mod streaming;
 mod sync;
 mod system_audio;
 #[cfg(target_os = "windows")]
 mod system_loopback;
+mod system_voice;
 mod tray;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -365,6 +370,7 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(bubble::init())
         .plugin(graphics_card::init())
+        .plugin(reader_voices::init())
         .invoke_handler(tauri::generate_handler![
             bubble::bubble_show,
             bubble::bubble_hide,
@@ -403,6 +409,22 @@ fn main() {
             local_history::read_sync_note,
             local_history::upsert_synced_capture,
             local_history::apply_remote_delete,
+            reader_books::reader_save_book,
+            reader_books::reader_list_books,
+            reader_books::reader_open_book,
+            reader_books::reader_save_position,
+            reader_books::reader_rename_book,
+            reader_books::reader_set_language,
+            reader_books::reader_delete_book,
+            reader_books::reader_purge_books,
+            reader_voices::reader_voices,
+            reader_voices::reader_download_voice,
+            reader_voices::reader_cancel_voice_download,
+            reader_voices::reader_remove_voices,
+            reader_voices::reader_speak,
+            reader_voices::reader_cancel_speech,
+            reader_voices::reader_export,
+            reader_voices::reader_cancel_export,
             sync::sync_config,
             sync::sync_key_status,
             sync::sync_key_create,

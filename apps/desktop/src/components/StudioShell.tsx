@@ -37,8 +37,10 @@ import {
   useSavedCaptures,
 } from "./StudioWorkbench";
 import { StudioSpeech } from "./StudioSpeech";
+import { MiniPlayer } from "./reader/MiniPlayer";
 import "../studio.css";
 import "../studio-night.css";
+import "../reader.css";
 
 type NavigationGroup = "workspace" | "personalize";
 const navigation: {
@@ -429,6 +431,7 @@ export default function StudioShell() {
         {pages[activeView] || pages.home}
       </main>
       <RecordingDock />
+      <MiniPlayer />
       <StudioNotices />
       <QuickNavigation />
     </div>

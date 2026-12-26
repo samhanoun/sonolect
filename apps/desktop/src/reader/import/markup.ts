@@ -1,0 +1,210 @@
+import { ImportError } from "./errors";
+import type { Steps } from "./steps";
+import { decodeText } from "./text";
+
+/**
+ * What the importers use of a DOM. The parsers are passed in: the web engine
+ * has `DOMParser`, the tests bring their own. A parsed document is only read,
+ * never put in the page, so nothing in it can run or load.
+ */
+export type MarkupNode = {
+  readonly nodeType: number;
+  readonly nodeValue: string | null;
+  readonly firstChild: MarkupNode | null;
+  readonly nextSibling: MarkupNode | null;
+};
+
+export type MarkupElement = MarkupNode & {
+  readonly localName: string;
+  readonly attributes: ArrayLike<{
+    readonly name: string;
+    readonly localName: string;
+    readonly value: string;
+  }>;
+};
+
+export type MarkupParsers = {
+  /** The root element, or null when the text is not well-formed. */
+  parseXml: (text: string) => MarkupElement | null;
+  parseHtml: (text: string) => MarkupElement | null;
+};
+
+export const domParsers: MarkupParsers = {
+  parseXml(text) {
+    const parsed = new DOMParser().parseFromString(text, "application/xml");
+    // The error is an element, at the root or inside what was read before it.
+    return parsed.getElementsByTagName("parsererror").length > 0
+      ? null
+      : parsed.documentElement;
+  },
+  parseHtml(text) {
+    return new DOMParser().parseFromString(text, "text/html").documentElement;
+  },
+};
+
+const ELEMENT = 1;
+const TEXT = 3;
+const CDATA = 4;
+
+function isElement(node: MarkupNode): node is MarkupElement {
+  return node.nodeType === ELEMENT;
+}
+
+/** The bytes of an XML or HTML file, in the encoding that the file names. */
+export function decodeMarkup(bytes: Uint8Array): string {
+  const start = new TextDecoder("windows-1252").decode(bytes.subarray(0, 1024));
+  const named =
+    /^\s*<\?xml[^>]*\sencoding\s*=\s*["']([\w-]+)["']/i.exec(start)?.[1] ??
+    /<meta[^>]*\scharset\s*=\s*["']?([\w-]+)/i.exec(start)?.[1];
+  if (named && !/^utf-?(?:8|16)/i.test(named)) {
+    try {
+      return new TextDecoder(named).decode(bytes);
+    } catch {
+      // Not the name of an encoding.
+    }
+  }
+  return decodeText(bytes);
+}
+
+/** XML that the format needs; anything wrong in it is a damaged file. */
+export function parseXmlFile(
+  bytes: Uint8Array,
+  parsers: MarkupParsers,
+): MarkupElement {
+  const text = withoutDeclaration(decodeMarkup(bytes));
+  // Neither format needs entities of its own, and they can expand for ever.
+  const root = /<!ENTITY/i.test(text) ? null : parsers.parseXml(text);
+  if (!root) throw new ImportError("damaged");
+  return root;
+}
+
+const EMPTY_TAG = /<([a-z][a-z0-9]*)(\s[^<>]*)?\/>/gi;
+const NO_CONTENT =
+  /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
+
+/**
+ * A chapter of a book. It should be XML; when it is not quite, it is read as
+ * HTML, where `<title/>` would open a title that swallows the whole chapter.
+ */
+export function parseChapter(
+  bytes: Uint8Array,
+  parsers: MarkupParsers,
+): MarkupElement | null {
+  const text = withoutDeclaration(decodeMarkup(bytes));
+  const root = /<!ENTITY/i.test(text) ? null : parsers.parseXml(text);
+  return (
+    root ??
+    parsers.parseHtml(
+      text.replace(EMPTY_TAG, (tag, name: string, rest: string | undefined) =>
+        NO_CONTENT.test(name) ? tag : `<${name}${rest ?? ""}></${name}>`,
+      ),
+    )
+  );
+}
+
+/** Its encoding is the one of the file, no longer the one of this text. */
+function withoutDeclaration(text: string): string {
+  return text.replace(/^\ufeff?\s*<\?xml[^>]*\?>/i, "");
+}
+
+/** An attribute by its name, with or without a prefix ("type", "epub:type"). */
+export function attribute(
+  element: MarkupElement,
+  name: string,
+): string | undefined {
+  for (let at = 0; at < element.attributes.length; at += 1) {
+    const one = element.attributes[at];
+    if (one && (one.localName === name || one.name.endsWith(`:${name}`)))
+      return one.value;
+  }
+  return undefined;
+}
+
+export function* childElements(
+  element: MarkupElement,
+  name?: string,
+): Generator<MarkupElement> {
+  for (let node = element.firstChild; node; node = node.nextSibling)
+    if (isElement(node) && (!name || node.localName === name)) yield node;
+}
+
+export function childElement(
+  element: MarkupElement | undefined,
+  name: string,
+): MarkupElement | undefined {
+  return (element && childElements(element, name).next().value) || undefined;
+}
+
+export type MarkupVisitor = {
+  /** Returns false to leave the element and what is in it out. */
+  enter: (element: MarkupElement) => boolean;
+  leave: (element: MarkupElement) => void;
+  text: (value: string) => void;
+};
+
+/** How many nodes are visited between two pauses. */
+const NODES_AT_ONCE = 1_000;
+
+/** Goes through a document in order, without recursion: some nest deeply. */
+export function* visitMarkup(
+  root: MarkupElement,
+  visitor: MarkupVisitor,
+): Steps<void> {
+  const open: MarkupElement[] = [];
+  let node: MarkupNode | null = root;
+  let visited = 0;
+  while (node) {
+    visited += 1;
+    if (visited % NODES_AT_ONCE === 0) yield;
+    if (node.nodeType === TEXT || node.nodeType === CDATA)
+      visitor.text(node.nodeValue ?? "");
+    else if (isElement(node) && visitor.enter(node)) {
+      if (node.firstChild) {
+        open.push(node);
+        node = node.firstChild;
+        continue;
+      }
+      visitor.leave(node);
+    }
+    while (node && !node.nextSibling) {
+      const parent = open.pop();
+      if (parent) visitor.leave(parent);
+      node = parent ?? null;
+    }
+    // The root's own neighbours are not part of the document.
+    node = open.length > 0 ? (node?.nextSibling ?? null) : null;
+  }
+}
+
+/** All the text of an element, on one line. */
+export function textOf(element: MarkupElement | undefined): string {
+  if (!element) return "";
+  let text = "";
+  const steps = visitMarkup(element, {
+    enter: () => true,
+    leave: () => undefined,
+    text: (value) => {
+      text += value;
+    },
+  });
+  while (!steps.next().done);
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** Every element of that name, at any depth, in order. */
+export function descendants(
+  element: MarkupElement,
+  name: string,
+): MarkupElement[] {
+  const found: MarkupElement[] = [];
+  const steps = visitMarkup(element, {
+    enter: (one) => {
+      if (one.localName === name) found.push(one);
+      return true;
+    },
+    leave: () => undefined,
+    text: () => undefined,
+  });
+  while (!steps.next().done);
+  return found;
+}

@@ -66,17 +66,34 @@ The phone reads `EXPO_PUBLIC_SONOLECT_SYNC_URL` instead; see [mobile-release.md]
 
 ## Downloadable models
 
-The installers ship no model. The app downloads two, each only when the user asks, and only into its local data folder (`models/`):
+The installers ship no model. The app downloads them, each only when the user asks, and only into its local data folder (`models/`):
 
-| Model                                                                                                | Size              | Where the pin is                                            | Asked for                                  |
-| ---------------------------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------- | ------------------------------------------ |
-| Whisper Base Q8_0 (`ggml-base-q8_0.bin`, default)                                                    | 81,768,585 bytes  | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
-| Whisper Small Q8_0 (`ggml-small-q8_0.bin`)                                                           | 264,464,607 bytes | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
-| Whisper Large v3 Turbo Q5_0 (`ggml-large-v3-turbo-q5_0.bin`)                                         | 574,041,195 bytes | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`   | Settings                                   |
-| Whisper Base (`ggml-base.bin`, legacy compatibility)                                                 | 147,951,465 bytes | Discovered in `installed_model` if already installed        | Existing installs                          |
-| Speaker model, CAM++ from 3D-Speaker (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`) | 28,281,165 bytes  | `SPEAKER_MODEL` in `apps/desktop/src-tauri/src/speakers.rs` | Settings, or the first **Detect speakers** |
+| Model                                                                                                | Size                         | Where the pin is                                               | Asked for                                  |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------- | ------------------------------------------ |
+| Whisper Base Q8_0 (`ggml-base-q8_0.bin`, default)                                                    | 81,768,585 bytes             | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`      | Settings                                   |
+| Whisper Small Q8_0 (`ggml-small-q8_0.bin`)                                                           | 264,464,607 bytes            | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`      | Settings                                   |
+| Whisper Large v3 Turbo Q5_0 (`ggml-large-v3-turbo-q5_0.bin`)                                         | 574,041,195 bytes            | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`      | Settings                                   |
+| Whisper Base (`ggml-base.bin`, legacy compatibility)                                                 | 147,951,465 bytes            | Discovered in `installed_model` if already installed           | Existing installs                          |
+| Speaker model, CAM++ from 3D-Speaker (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`) | 28,281,165 bytes             | `SPEAKER_MODEL` in `apps/desktop/src-tauri/src/speakers.rs`    | Settings, or the first **Detect speakers** |
+| Pocket TTS French, 6 layers (`languages/french/model.safetensors` and `tokenizer.json`)              | 219,275,599 bytes            | `model_files` in `apps/desktop/src-tauri/src/natural_voice.rs` | The voices of the reader                   |
+| Pocket TTS English, 6 layers (`languages/english/model.safetensors` and `tokenizer.json`)            | 219,274,216 bytes            | `model_files` in `apps/desktop/src-tauri/src/natural_voice.rs` | The voices of the reader                   |
+| A voice of the reader (`languages/<language>/embeddings/<voice>.safetensors`)                        | 3,639,088 to 7,571,256 bytes | `SPEAKERS` in `apps/desktop/src-tauri/src/natural_voice.rs`    | The voices of the reader                   |
 
-Each pin is a `PinnedModel`: the URL, the size and the SHA-256. A download that does not match both is thrown away, and the speaker model is checked again before every load.
+Each pin of the first five is a `PinnedModel`: the URL, the size and the SHA-256. A download that does not match both is thrown away, and the speaker model is checked again before every load.
+
+The files of the reader's natural voices are `PinnedFile`s of the Hugging Face repository `kyutai/pocket-tts-without-voice-cloning`, each at a fixed revision. They go into `models/reader-voices/fr` and `models/reader-voices/en`; the voices of a language share its model. Two things differ from the other models:
+
+- Hugging Face publishes no SHA-256 for the two `tokenizer.json` files, only the name Git gives them (a SHA-1 of the size and the content), so that is what they are pinned by. Replace it with a SHA-256 when the files are first downloaded for a check.
+- The download can be cancelled, and goes on where it stopped after a lost connection. The tokenizer and the voice are checked against their pins again before every load; the weights only by their size.
+
+Licences: the code of Pocket TTS is MIT, its weights are CC BY 4.0 by Kyutai, with a list of prohibited uses on the model card that the app has to pass on. The voices offered are CC0, except Alba (CC BY 4.0, by Alba MacKenna). Do not add `cosette` or `jean`: they come from recordings that are for non-commercial use only.
+
+Before a release that changes one of these files, or the `ptts` crate, run the ignored test with the real files, and listen to what it writes:
+
+```bash
+SONOLECT_VOICES=<folder with fr and en> SONOLECT_VOICES_OUT=<folder> \
+  cargo test --release real_voices -- --ignored --nocapture
+```
 
 The speaker model URL today is the sherpa-onnx release on GitHub: `https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (the upstream tag really is spelt `recongition`). To serve it from a mirror, such as an asset on a release of this repository:
 

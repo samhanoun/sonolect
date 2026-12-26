@@ -102,6 +102,7 @@ describe("delete all my data", () => {
     assert.deepEqual([...storage.data.keys()], ["other-app.setting"]);
     assert.deepEqual(calls, [
       { command: "purge_local_captures", args: { olderThanDays: null } },
+      { command: "reader_purge_books" },
       { command: "delete_provider_key", args: { provider: "openrouter" } },
       { command: "delete_provider_key", args: { provider: "opencode" } },
     ]);
@@ -119,6 +120,23 @@ describe("delete all my data", () => {
     assert.equal(result.recordingsRemoved, 0);
     assert.equal(result.settingsRemoved, 1);
     assert.deepEqual(result.problems, ["Recordings: disk is read-only"]);
+    assert.equal(storage.data.size, 0);
+  });
+
+  it("deletes the rest when the reader's documents cannot be deleted, and says so", async () => {
+    const storage = memoryStorage({ "sonolect.reader.v1": "{}" });
+    const problem =
+      "Some documents of your library could not be deleted. (permission denied)";
+    const { call, calls } = recordingCalls({
+      purge_local_captures: 2,
+      reader_purge_books: new Error(problem),
+    });
+
+    const result = await deleteAllLocalData(call, storage);
+
+    assert.equal(result.recordingsRemoved, 2);
+    assert.deepEqual(result.problems, [problem]);
+    assert.equal(calls.length, 4);
     assert.equal(storage.data.size, 0);
   });
 
@@ -140,7 +158,7 @@ describe("delete all my data", () => {
     );
     assert.deepEqual(result.problems, []);
     assert.equal(order[0], "forget sync");
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 4);
     assert.equal(storage.data.size, 0);
   });
 
