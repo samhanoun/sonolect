@@ -74,6 +74,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The name of a microphone may be cut, but not our own words. */
+.studio-call-side.others small {
+  white-space: normal;
+}
 /* What was heard in the last seconds, the newest at the right. */
 .studio-call-strip {
   display: flex;
