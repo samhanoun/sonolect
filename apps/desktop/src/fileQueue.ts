@@ -13,7 +13,11 @@ import {
   setProviderMode,
   useProviderStore,
 } from "./providerSettings";
-import { singleCaptureId, type TranscriptSegment } from "./segmentEditor";
+import {
+  singleCaptureId,
+  type SavedCaptureSegment,
+  type TranscriptSegment,
+} from "./segmentEditor";
 import { useDesktopStore, type CaptureVersion } from "./store/appStore";
 
 /** A file as the native side names it. */
@@ -34,6 +38,15 @@ export type QueuedFile = FileOfUser & {
   result?: { text: string; segments: TranscriptSegment[] };
   /** Only the first four hours were taken. */
   cut?: boolean;
+};
+
+/** A recording as the library keeps it. */
+type SavedNote = {
+  id: string;
+  durationMs: number;
+  transcript: string | null;
+  segments?: SavedCaptureSegment[] | null;
+  hlc?: CaptureVersion;
 };
 
 type FileTranscript = DesktopWhisperResult & {
@@ -96,12 +109,28 @@ function openIfExpected(id: string) {
     transcript === editorBefore &&
     ["idle", "completed", "error"].includes(recordingState)
   )
-    openFile(id);
+    openResult(files()[0]);
 }
 
-/** Opens the text of a finished file in the editor. */
-export function openFile(id: string) {
+/**
+ * Opens a finished file in the editor, as the library has it now: it may have
+ * been edited, here or on another device, since it was transcribed.
+ */
+export async function openFile(id: string) {
   const file = files().find((file) => file.id === id);
+  if (!file?.captureId) return;
+  const saved = await nativeProviderCall<SavedNote | null>("read_sync_note", {
+    id: file.captureId,
+  }).catch(() => null);
+  if (saved)
+    useDesktopStore
+      .getState()
+      .openCapture({ ...saved, hlc: saved.hlc ?? null });
+  else openResult(file);
+}
+
+/** Opens the text as it was transcribed. */
+function openResult(file: QueuedFile | undefined) {
   if (!file?.result || !file.captureId) return;
   const { openCapture } = useDesktopStore.getState();
   openCapture({

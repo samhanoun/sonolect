@@ -77,7 +77,7 @@ function FileRow({ file }: { file: QueuedFile }) {
         <button
           className="studio-link"
           aria-label={t("studio.files.openNamed", { name: file.name })}
-          onClick={() => openFile(file.id)}
+          onClick={() => void openFile(file.id)}
         >
           {t("studio.files.open")}
         </button>

@@ -5,6 +5,7 @@ import {
   clearFiles,
   clearFinishedFiles,
   followFiles,
+  openFile,
   removeFile,
   retryFile,
   useFileQueue,
@@ -20,6 +21,8 @@ type Work = {
   fail: (reason: string) => void;
 };
 const works: Work[] = [];
+/** What the library holds now. */
+let saved: Record<string, unknown> | undefined;
 const calls: { command: string; args: Record<string, unknown> }[] = [];
 const callbacks = new Map<number, (event: { payload: unknown }) => void>();
 const listeners = new Map<string, number>();
@@ -38,6 +41,7 @@ const tauri = {
     }
     if (command === "plugin:event|unlisten") return undefined;
     calls.push({ command, args });
+    if (command === "read_sync_note") return saved;
     if (command !== "audio_file_transcribe") return undefined;
     const id = String(args.id);
     return new Promise((resolve, reject) =>
@@ -219,5 +223,29 @@ describe("files to transcribe", () => {
       [12_000, 60_000, "So far."],
     );
     stop();
+  });
+
+  it("open as the library has them now", async () => {
+    addFiles([file("one"), file("two")]);
+    await settle();
+    works[0]!.end("As it was heard.");
+    await settle();
+    saved = {
+      id: "saved-one",
+      durationMs: 1000,
+      transcript: "As it was corrected.",
+      segments: [{ startMs: 0, endMs: 900, text: "As it was corrected." }],
+      hlc: { t: 5, c: 0, d: "phone" },
+    };
+    await openFile("one");
+    assert.equal(editor(), "As it was corrected.");
+    assert.deepEqual(useDesktopStore.getState().openedVersion, {
+      id: "saved-one",
+      hlc: { t: 5, c: 0, d: "phone" },
+    });
+    // Gone from the library, or not to be read: what was transcribed.
+    saved = undefined;
+    await openFile("one");
+    assert.equal(editor(), "As it was heard.");
   });
 });
