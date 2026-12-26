@@ -793,7 +793,7 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.phase.inserted": "Inséré",
   "bubble.phase.copied": "Copié",
   "bubble.phase.error": "Dictée impossible",
-  "bubble.queued": "La prochaine dictée démarre après celle-ci.",
+  "bubble.queued": "Continuez : la prochaine dictée suit celle-ci.",
   "bubble.copiedDetail": "Copié. Appuyez sur {key} pour coller.",
   "bubble.pasteFailed":
     "Collage impossible. Vos mots sont enregistrés dans Sonolect.",
@@ -810,6 +810,104 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.privacy.problemRecordings": "Enregistrements\u00a0: {reason}",
   "studio.privacy.problemSettings": "Réglages\u00a0: {reason}",
   "studio.privacy.problemSync": "Synchronisation\u00a0: {reason}",
+  "notice.noModel":
+    "Il manque un modèle vocal. Téléchargez-en un, puis dictez.",
+  "notice.noOnlineModel":
+    "Aucun modèle vocal en ligne n’est choisi. Choisissez-en un, ou dictez sur cet ordinateur.",
+  "notice.micBlocked":
+    "Sonolect n’a pas accès au micro. Autorisez-le dans les réglages de confidentialité du système.",
+  "notice.micMissing":
+    "Aucun micro n’a été trouvé. Branchez-en un, ou choisissez-en un autre.",
+  "notice.micBusy":
+    "Le micro ne s’ouvre pas. Une autre application l’utilise peut-être.",
+  "notice.micAsks":
+    "Autorisez le micro dans la fenêtre de Sonolect, puis parlez.",
+  "notice.micOther":
+    "Votre micro habituel n’est pas branché. Enregistrement avec « {name} ».",
+  "notice.muted": "Le micro ne donne aucun son. Est-il coupé ?",
+  "notice.silent":
+    "Aucune voix n’est entendue. Rapprochez-vous, ou vérifiez le micro.",
+  "notice.unplugged":
+    "Le micro s’est arrêté. Ce que vous avez dit avant est gardé.",
+  "notice.slept":
+    "L’ordinateur s’est mis en veille, la dictée s’est donc arrêtée là.",
+  "notice.endsSoon": "Cette dictée se termine dans une minute.",
+  "notice.stoppedSilence":
+    "Dictée arrêtée : personne ne parlait depuis un moment.",
+  "notice.stoppedLength": "Dictée arrêtée : elle a atteint sa durée maximale.",
+  "notice.partMissing":
+    "Une partie n’a pas pu être transcrite. L’enregistrement est dans la bibliothèque : réessayez là-bas.",
+  "notice.action.getModel": "Obtenir un modèle",
+  "notice.action.chooseOnlineModel": "Choisir un modèle",
+  "notice.action.openMicSettings": "Ouvrir les réglages du système",
+  "notice.action.chooseMicrophone": "Choisir un micro",
+  "notice.action.goOn": "Continuer",
+  "notice.action.openLibrary": "Ouvrir la bibliothèque",
+  "studio.capture.title": "Début et fin d’une dictée",
+  "studio.capture.never": "Jamais",
+  "studio.capture.seconds": "{count} secondes",
+  "studio.capture.oneMinute": "1 minute",
+  "studio.capture.minutes": "{count} minutes",
+  "studio.capture.ready": "Garder le micro prêt après une dictée",
+  "studio.capture.ready.off": "Non, le fermer aussitôt",
+  "studio.capture.ready.effect":
+    "La dictée suivante démarre alors tout de suite, sans perdre le premier mot. Le système indique que le micro est utilisé. Tant que vous ne dictez pas, seul le dernier quart de seconde reste en mémoire, et rien n’est enregistré.",
+  "studio.capture.tail": "Attendre votre dernière syllabe",
+  "studio.capture.tail.off": "Non, arrêter aussitôt",
+  "studio.capture.tail.upTo": "Jusqu’à {seconds} seconde",
+  "studio.capture.tail.effect":
+    "Si vous relâchez la touche en parlant encore. Quand vous vous taisez déjà, rien n’attend.",
+  "studio.capture.silence": "Arrêter quand personne ne parle pendant",
+  "studio.capture.silence.effect":
+    "Pour une dictée oubliée. Ce que vous avez dit est quand même collé.",
+  "studio.capture.longest": "Durée maximale d’une dictée",
+  "studio.capture.longest.effect":
+    "Vous êtes prévenu une minute avant. Les enregistrements du Studio n’ont pas cette limite.",
+  "studio.capture.quiet": "Je chuchote ou je parle très bas",
+  "studio.capture.quiet.effect":
+    "Les mots prononcés tout bas sont amplifiés et ne passent plus pour du bruit. Dans un lieu bruyant, laissez cette option désactivée.",
+  "studio.capture.languages": "Les langues que je parle",
+  "studio.capture.languages.effect":
+    "Quand la langue est sur « Auto », Sonolect choisit seulement parmi celles-ci. Le menu de l’icône dans la zone de notification ne montre qu’elles.",
+  "studio.capture.languages.any":
+    "Aucune choisie : toutes les langues sont reconnues.",
+  "studio.capture.languages.single":
+    "Avec une seule langue, la dictée est plus rapide : il n’y a rien à deviner.",
+  "studio.capture.languages.full": "{count} langues au maximum.",
+  "studio.capture.keep": "Ce qui reste d’une dictée",
+  "studio.capture.keep.effect":
+    "Pour les dictées dans d’autres applications. Les enregistrements du Studio sont toujours gardés.",
+  "studio.capture.keep.all": "Le texte et le son",
+  "studio.capture.keep.all.effect":
+    "Vous pouvez réécouter et retranscrire dans la bibliothèque.",
+  "studio.capture.keep.text": "Le texte seulement",
+  "studio.capture.keep.text.effect":
+    "Le son est supprimé dès qu’il est transcrit. Après un échec, il reste un jour pour pouvoir réessayer.",
+  "studio.capture.keep.nothing": "Rien",
+  "studio.capture.keep.nothing.effect":
+    "Le texte est collé et ne laisse aucune trace dans Sonolect. Après un échec, le son reste une heure pour pouvoir réessayer.",
+  "studio.capture.free": "Libérer la mémoire du modèle vocal après",
+  "studio.capture.free.effect":
+    "Temps passé sans dicter. La dictée suivante recharge le modèle pendant que vous parlez, son texte arrive donc un peu plus tard.",
+  "studio.capture.free.now": "La libérer maintenant",
+  "studio.capture.free.done":
+    "La mémoire est libérée. La prochaine dictée rechargera le modèle.",
+  "studio.mic.order": "Si ce micro n’est pas branché",
+  "studio.mic.order.effect":
+    "Le premier micro branché de cette liste enregistre.",
+  "studio.mic.away": "Non branché",
+  "studio.mic.moveUp": "Monter {name}",
+  "studio.mic.moveDown": "Descendre {name}",
+  "studio.mic.forget": "Retirer {name} de la liste",
+  "studio.mic.add": "Ajouter un micro",
+  "studio.mic.add.choose": "Choisir…",
+  "studio.mic.virtual": "Appareils virtuels",
+  "studio.mic.bluetoothHint":
+    "Avec un casque Bluetooth, l’enregistrement baisse la qualité du son que vous entendez. Le micro de l’ordinateur l’évite.",
+  "native.modelInUse":
+    "Le modèle vocal est utilisé. Réessayez après cet enregistrement.",
+  "native.micSettingsNotOpened":
+    "Les réglages du micro du système n’ont pas pu être ouverts.",
   "native.downloadRunning": "Un téléchargement de modèle est déjà en cours.",
   "native.cannotLoadModel":
     "Impossible de charger le modèle vocal\u00a0: {reason}",

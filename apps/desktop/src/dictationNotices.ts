@@ -1,0 +1,181 @@
+/**
+ * What the user is told about a dictation: one thing at a time, with the one
+ * step that helps. The bubble and the window show the same.
+ */
+import { create } from "zustand";
+import type { WatchdogReport } from "./captureWatchdog";
+import { getT, type LocaleKeys, type Translator } from "./i18n";
+import { nativeProviderCall } from "./providerSettings";
+
+const TEXTS = {
+  noModel: "notice.noModel",
+  noOnlineModel: "notice.noOnlineModel",
+  micBlocked: "notice.micBlocked",
+  micMissing: "notice.micMissing",
+  micBusy: "notice.micBusy",
+  micAsks: "notice.micAsks",
+  micOther: "notice.micOther",
+  muted: "notice.muted",
+  silent: "notice.silent",
+  unplugged: "notice.unplugged",
+  slept: "notice.slept",
+  endsSoon: "notice.endsSoon",
+  stoppedSilence: "notice.stoppedSilence",
+  stoppedLength: "notice.stoppedLength",
+  partMissing: "notice.partMissing",
+} satisfies Record<string, LocaleKeys>;
+
+export type NoticeCode = keyof typeof TEXTS;
+
+const ACTIONS = {
+  getModel: "notice.action.getModel",
+  chooseOnlineModel: "notice.action.chooseOnlineModel",
+  openMicSettings: "notice.action.openMicSettings",
+  chooseMicrophone: "notice.action.chooseMicrophone",
+  goOn: "notice.action.goOn",
+  openLibrary: "notice.action.openLibrary",
+} satisfies Record<string, LocaleKeys>;
+
+export type NoticeAction = keyof typeof ACTIONS;
+
+const ACTION_OF: Partial<Record<NoticeCode, NoticeAction>> = {
+  noModel: "getModel",
+  noOnlineModel: "chooseOnlineModel",
+  micBlocked: "openMicSettings",
+  micMissing: "chooseMicrophone",
+  micBusy: "chooseMicrophone",
+  muted: "chooseMicrophone",
+  silent: "chooseMicrophone",
+  endsSoon: "goOn",
+  partMissing: "openLibrary",
+};
+
+/**
+ * Whether the dictation goes on, is over with its text, or did not work. The
+ * first kind goes away with the dictation.
+ */
+const TONES: Record<NoticeCode, "during" | "after" | "problem"> = {
+  noModel: "problem",
+  noOnlineModel: "problem",
+  micBlocked: "problem",
+  micMissing: "problem",
+  micBusy: "problem",
+  micAsks: "during",
+  micOther: "during",
+  muted: "during",
+  silent: "during",
+  endsSoon: "during",
+  unplugged: "after",
+  slept: "after",
+  stoppedSilence: "after",
+  stoppedLength: "after",
+  partMissing: "after",
+};
+
+export type DictationNotice = {
+  code: NoticeCode;
+  tone: "during" | "after" | "problem";
+  action?: NoticeAction;
+  /** What the text names: a microphone, a number of minutes. */
+  values?: Record<string, string | number>;
+};
+
+export const useDictationNotice = create<{
+  notice: DictationNotice | undefined;
+}>(() => ({ notice: undefined }));
+
+export function showNotice(
+  code: NoticeCode,
+  values?: DictationNotice["values"],
+): DictationNotice {
+  const action = ACTION_OF[code];
+  const notice: DictationNotice = {
+    code,
+    tone: TONES[code],
+    ...(action ? { action } : {}),
+    ...(values ? { values } : {}),
+  };
+  useDictationNotice.setState({ notice });
+  return notice;
+}
+
+/** Without a code, whatever is shown goes. */
+export function clearNotice(...codes: NoticeCode[]): void {
+  const { notice } = useDictationNotice.getState();
+  if (notice && (!codes.length || codes.includes(notice.code)))
+    useDictationNotice.setState({ notice: undefined });
+}
+
+export const noticeText = (
+  { code, values }: DictationNotice,
+  t: Translator = getT(),
+): string => t(TEXTS[code], values);
+
+export const noticeActionLabel = (
+  { action }: DictationNotice,
+  t: Translator = getT(),
+): string | undefined => (action ? t(ACTIONS[action]) : undefined);
+
+const NOTICE_OF: Record<WatchdogReport, NoticeCode | undefined> = {
+  muted: "muted",
+  silent: "silent",
+  heard: undefined,
+  endsSoon: "endsSoon",
+  stopSilence: "stoppedSilence",
+  stopLength: "stoppedLength",
+  gone: "unplugged",
+  slept: "slept",
+};
+
+/** The dictation cannot go on, or should not. */
+const ENDS: ReadonlySet<WatchdogReport> = new Set([
+  "stopSilence",
+  "stopLength",
+  "gone",
+  "slept",
+]);
+
+/** Shows what the watchdog noticed. Returns whether the dictation ends. */
+export function noticeFromWatchdog(report: WatchdogReport): boolean {
+  const code = NOTICE_OF[report];
+  if (code) showNotice(code);
+  else clearNotice("muted", "silent");
+  return ENDS.has(report);
+}
+
+export type NoticeSteps = {
+  /** Shows a page of the window, and the window with it. */
+  open: (page: "models" | "settings" | "library") => void;
+  /** The dictation goes on past its limit. */
+  goOn: () => void;
+};
+
+/** Does the step that the notice offers. */
+export async function doNoticeAction(
+  action: NoticeAction,
+  steps: NoticeSteps,
+  call: typeof nativeProviderCall = nativeProviderCall,
+): Promise<void> {
+  switch (action) {
+    case "getModel":
+    case "chooseOnlineModel":
+      steps.open("models");
+      break;
+    case "chooseMicrophone":
+      steps.open("settings");
+      break;
+    case "openLibrary":
+      steps.open("library");
+      break;
+    case "goOn":
+      steps.goOn();
+      break;
+    case "openMicSettings":
+      // Where the system has no such page to open, the settings of the app
+      // say what to look for.
+      await call("open_microphone_settings").catch(() =>
+        steps.open("settings"),
+      );
+  }
+  clearNotice();
+}

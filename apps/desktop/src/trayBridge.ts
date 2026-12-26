@@ -287,6 +287,8 @@ export function startTrayBridge({
       if (state === "idle" && notice) state = "problem";
       if (state === "problem" && faded) state = "idle";
       const { dictationSource, micDeviceId, sttLanguage } = store();
+      // Those the user speaks, when he said so: one click instead of a search.
+      const { languages: mine } = useDictationSettings.getState();
       const view = trayView(
         {
           state,
@@ -296,7 +298,14 @@ export function startTrayBridge({
           hasLast: Boolean(lastDictation.text()),
           microphones,
           micDeviceId,
-          languages,
+          languages: mine.length
+            ? languages.filter(
+                ({ code }) =>
+                  code === "auto" ||
+                  code === sttLanguage ||
+                  mine.includes(code),
+              )
+            : languages,
           language: sttLanguage,
         },
         t,
@@ -405,6 +414,8 @@ export function startTrayBridge({
           void findMicrophones();
       }),
       useI18nStore.subscribe(push),
+      // Other languages may be offered now.
+      useDictationSettings.subscribe(push),
     );
     const devices = globalThis.navigator?.mediaDevices;
     if (devices?.addEventListener) {

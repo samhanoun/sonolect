@@ -5,7 +5,11 @@ use std::{
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, MutexGuard, Once, OnceLock,
+    },
+    time::{Duration, Instant, SystemTime},
 };
 use tauri::{Emitter, Manager};
 use whisper_rs::{
@@ -182,7 +186,11 @@ fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
         // Its first phrase takes longer than the next ones, since the driver
         // prepares its programs then. A second of silence gets that done.
         let ready = load(model_path, Some(card)).and_then(|mut engine| {
-            run(&mut engine.state, &[0.0; SHORTEST_INPUT], Some("en".into()))?;
+            run(
+                &mut engine.state,
+                &[0.0; SHORTEST_INPUT],
+                &Heard::in_english(),
+            )?;
             Ok(engine)
         });
         loading.ended();
@@ -221,6 +229,120 @@ pub fn unload(then: impl FnOnce()) {
     }
 }
 
+/// When the engine was last used, in seconds since `CLOCK` started.
+static LAST_USED: AtomicU64 = AtomicU64::new(0);
+static CLOCK: OnceLock<Instant> = OnceLock::new();
+/// After how many seconds without use the model is freed; 0 for never.
+static FREE_AFTER: AtomicU64 = AtomicU64::new(0);
+const LOOK_EVERY: Duration = Duration::from_secs(30);
+
+fn seconds() -> u64 {
+    CLOCK.get_or_init(Instant::now).elapsed().as_secs()
+}
+
+fn used() {
+    LAST_USED.store(seconds(), Ordering::Relaxed);
+}
+
+/// Whether a model that was last used at `last_used` has to go by `now`.
+fn is_idle(free_after: u64, last_used: u64, now: u64) -> bool {
+    free_after > 0 && now.saturating_sub(last_used) >= free_after
+}
+
+/// Whether the computer slept between two looks at the clock.
+fn has_slept(since_last_look: Duration) -> bool {
+    since_last_look > LOOK_EVERY * 4
+}
+
+/// Frees the model after `minutes` without use, or never for 0. The next
+/// dictation loads it again while the user speaks.
+pub fn free_after(app: &tauri::AppHandle, minutes: u32) {
+    FREE_AFTER.store(u64::from(minutes) * 60, Ordering::Relaxed);
+    used();
+    static LOOKING: Once = Once::new();
+    let app = app.clone();
+    LOOKING.call_once(|| {
+        std::thread::spawn(move || look_after_model(&app));
+    });
+}
+
+/// Frees a model nobody uses, and makes sure that one on the graphics card
+/// still works after the computer slept. Also ends the time of recordings that
+/// only wait for a retry.
+fn look_after_model(app: &tauri::AppHandle) {
+    let mut looked = SystemTime::now();
+    loop {
+        std::thread::sleep(LOOK_EVERY);
+        let slept = has_slept(looked.elapsed().unwrap_or_default());
+        looked = SystemTime::now();
+        super::streaming::forget_old_failures(app);
+        if super::streaming::is_busy() {
+            continue;
+        }
+        let changed = if slept {
+            wake_model()
+        } else {
+            free_idle_model()
+        };
+        if changed {
+            let _ = app.emit("local-model-loaded", ());
+        }
+    }
+}
+
+/// Returns whether there was a model to free.
+fn free_idle_model() -> bool {
+    let idle = || {
+        is_idle(
+            FREE_AFTER.load(Ordering::Relaxed),
+            LAST_USED.load(Ordering::Relaxed),
+            seconds(),
+        )
+    };
+    // In use right now: not idle, then.
+    let Some(mut engine) = ENGINE.get().and_then(|engine| engine.try_lock().ok()) else {
+        return false;
+    };
+    idle() && engine.take().is_some()
+}
+
+/// A graphics card can lose what is on it while the computer sleeps. Found
+/// out by the next dictation, that would look like a card that does not work.
+/// Returns whether the model was loaded again.
+fn wake_model() -> bool {
+    let Ok(mut engine) = lock_engine() else {
+        return false;
+    };
+    let Some(loaded) = engine.as_mut().filter(|loaded| loaded.on_card) else {
+        return false;
+    };
+    let phrase = graphics_card::begin_phrase();
+    let works = run(
+        &mut loaded.state,
+        &[0.0; SHORTEST_INPUT],
+        &Heard::in_english(),
+    )
+    .is_ok();
+    phrase.ended();
+    if works {
+        return false;
+    }
+    let path = loaded.path.clone();
+    let _ = load_into(&mut engine, &path);
+    true
+}
+
+/// Frees the model now. The next dictation loads it again.
+#[tauri::command(async)]
+pub fn free_local_model(app: tauri::AppHandle) -> Result<(), String> {
+    if super::streaming::is_busy() {
+        return Err("The speech model is in use. Try again after this recording.".into());
+    }
+    unload(|| ());
+    let _ = app.emit("local-model-loaded", ());
+    Ok(())
+}
+
 /// Loads the model, unless it is loaded already. One that is on the processor
 /// moves to the graphics card if that is possible by now.
 pub fn load_now(model_path: &Path) -> Result<(), String> {
@@ -232,6 +354,7 @@ pub fn load_now(model_path: &Path) -> Result<(), String> {
     if !stays {
         load_into(&mut engine, model_path)?;
     }
+    used();
     Ok(())
 }
 
@@ -259,11 +382,14 @@ fn with_engine<T>(
     }
     let loaded = engine.as_mut().ok_or("Speech engine unavailable")?;
     if !loaded.on_card {
-        return work(&mut loaded.state);
+        let result = work(&mut loaded.state);
+        used();
+        return result;
     }
     let phrase = graphics_card::begin_phrase();
     let result = work(&mut loaded.state);
     phrase.ended();
+    used();
     let Err(error) = result else {
         return result;
     };
@@ -394,7 +520,14 @@ pub fn transcribe_with_model(
         return Err("No audio was recorded.".into());
     }
     let model_path = usable_model(default_path, payload.model_path)?;
-    transcribe_samples(&model_path, &samples, payload.language)
+    transcribe_samples(
+        &model_path,
+        &samples,
+        &Heard {
+            language: payload.language,
+            ..Default::default()
+        },
+    )
 }
 
 /// The chosen model file, or the installed one, checked before whisper.cpp
@@ -539,18 +672,43 @@ fn expected_words() -> Option<String> {
     EXPECTED_WORDS.lock().ok()?.clone()
 }
 
+/// What is known of some speech before the engine hears it.
+#[derive(Clone, Debug, Default)]
+pub struct Heard {
+    /// Its language; the engine finds it out when this is `None` or "auto".
+    pub language: Option<String>,
+    /// The only languages it can be in then; any when this is empty.
+    pub among: Vec<String>,
+    /// Whispered or very soft speech is expected.
+    pub quiet: bool,
+}
+
+impl Heard {
+    fn in_english() -> Self {
+        Self {
+            language: Some("en".into()),
+            ..Default::default()
+        }
+    }
+}
+
+/// Whether the engine knows a language by this code.
+pub fn knows_language(code: &str) -> bool {
+    !code.contains(char::is_control) && whisper_rs::get_lang_id(code).is_some()
+}
+
 /// Transcribes 16 kHz mono samples with an already checked model.
 pub fn transcribe_samples(
     model_path: &Path,
     samples: &[f32],
-    language: Option<String>,
+    heard: &Heard,
 ) -> Result<super::WhisperResult, String> {
     // Exact/near-digital silence should never manufacture a transcript.
     if samples.iter().all(|s| s.abs() < 0.0001) {
         return Ok(super::WhisperResult {
             text: String::new(),
             segments: vec![],
-            language,
+            language: heard.language.clone(),
             capture_id: None,
         });
     }
@@ -558,9 +716,30 @@ pub fn transcribe_samples(
         // A single short word: pad it with silence so it is not dropped.
         let mut padded = samples.to_vec();
         padded.resize(SHORTEST_INPUT, 0.0);
-        return with_engine(model_path, |state| run(state, &padded, language.clone()));
+        return with_engine(model_path, |state| run(state, &padded, heard));
     }
-    with_engine(model_path, |state| run(state, samples, language.clone()))
+    with_engine(model_path, |state| run(state, samples, heard))
+}
+
+/// The likeliest of the languages `among` which the speech must be. It costs
+/// what the engine's own detection does, which would take a word of French
+/// with an accent for any of a hundred languages.
+fn detect_among(state: &mut WhisperState, samples: &[f32], among: &[String]) -> Option<String> {
+    let threads = default_threads() as usize;
+    state.pcm_to_mel(samples, threads).ok()?;
+    let (_, chances) = state.lang_detect(0, threads).ok()?;
+    likeliest(among, |code| {
+        let index = usize::try_from(whisper_rs::get_lang_id(code)?).ok()?;
+        chances.get(index).copied()
+    })
+}
+
+fn likeliest(among: &[String], chance: impl Fn(&str) -> Option<f32>) -> Option<String> {
+    among
+        .iter()
+        .filter_map(|code| Some((code, chance(code)?)))
+        .max_by(|(_, one), (_, other)| one.total_cmp(other))
+        .map(|(code, _)| code.clone())
 }
 
 /// Whisper's marks (end of text, languages, times) come after its words.
@@ -586,18 +765,22 @@ fn sureness(segment: &whisper_rs::WhisperSegment<'_>) -> f32 {
 fn run(
     state: &mut WhisperState,
     samples: &[f32],
-    requested_language: Option<String>,
+    heard: &Heard,
 ) -> Result<super::WhisperResult, String> {
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    let language = requested_language
+    let mut language = heard
+        .language
         .as_deref()
         .filter(|l| *l != "auto")
-        .map(|l| l.split('-').next().unwrap_or(l));
+        .map(|l| l.split('-').next().unwrap_or(l).to_owned());
     let audio_ctx = audio_ctx_for_samples(samples.len());
     if language.is_none() {
         limit_language_detection(state, audio_ctx);
+        if !heard.among.is_empty() {
+            language = detect_among(state, samples, &heard.among);
+        }
     }
-    params.set_language(language);
+    params.set_language(language.as_deref());
     params.set_detect_language(false);
     params.set_translate(false);
     params.set_print_progress(false);
@@ -611,9 +794,10 @@ fn run(
     params.set_audio_ctx(audio_ctx);
     params.set_n_threads(default_threads());
     let voiced = speech::voiced_frames(samples);
+    let whispered = heard.quiet && speech::has_whisper(samples);
     // Only for a voice. Measured: with words to expect, the engine is sure of
     // the text it makes up for a hum, which is dropped without them.
-    let expected = expected_words().filter(|_| speech::has_voice(&voiced));
+    let expected = expected_words().filter(|_| whispered || speech::has_voice(&voiced));
     if let Some(words) = &expected {
         params.set_initial_prompt(words);
     }
@@ -630,7 +814,7 @@ fn run(
         let end_ms = segment.end_timestamp().max(0) as u64 * 10;
         // Dots or a dash on their own are not words either.
         if !text.contains(char::is_alphanumeric)
-            || speech::is_invented(&voiced, start_ms, end_ms, sureness(&segment))
+            || speech::is_invented(&voiced, whispered, start_ms, end_ms, sureness(&segment))
         {
             continue;
         }
@@ -672,6 +856,36 @@ mod tests {
         );
         let many: Vec<String> = (0..500).map(|index| format!("Name{index}")).collect();
         assert!(expected_words_line(&many).unwrap().len() <= EXPECTED_WORDS_CHARACTERS);
+    }
+
+    #[test]
+    fn the_language_is_the_likeliest_of_those_the_user_speaks() {
+        let chances = |code: &str| match code {
+            "zh" => Some(0.7),
+            "fr" => Some(0.2),
+            "en" => Some(0.05),
+            _ => None,
+        };
+        let among = |codes: &[&str]| codes.iter().map(|c| (*c).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            likeliest(&among(&["en", "fr"]), chances).as_deref(),
+            Some("fr"),
+            "although Chinese is likelier"
+        );
+        assert_eq!(likeliest(&among(&["xx"]), chances), None);
+        assert_eq!(likeliest(&[], chances), None);
+        assert!(knows_language("fr") && !knows_language("xx") && !knows_language("f\0r"));
+    }
+
+    #[test]
+    fn a_model_is_freed_only_after_the_time_that_was_chosen() {
+        assert!(!is_idle(0, 0, 1_000_000), "never");
+        assert!(!is_idle(300, 1_000, 1_299));
+        assert!(is_idle(300, 1_000, 1_300));
+        assert!(!is_idle(300, 1_000, 900), "used just now");
+        assert!(!has_slept(LOOK_EVERY));
+        assert!(!has_slept(LOOK_EVERY * 3), "a busy computer");
+        assert!(has_slept(Duration::from_secs(600)));
     }
 
     #[test]

@@ -18,9 +18,22 @@ async function open(
   answer = cleaned,
   models: MockTextModel[] = [{ id: "qwen3:8b" }],
 ) {
+  // The webview gives no samples: the browser records, and the short path
+  // hears the text of these tests.
+  await page.addInitScript(() => {
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        void super.suspend();
+      }
+      resume() {
+        return new Promise<void>(() => {});
+      }
+    };
+  });
   await installMockTauri(page, [], {
     transcribeAudio: heard,
-    recorder: false,
     selection: "can you send me the the report on tuesday",
     textModels: models,
     textAnswer: answer,
@@ -47,6 +60,7 @@ async function dictate(page: Page) {
   await emitNativeEvent(page, "sonolect://bubble/action", "toggle");
   await expect(page.locator(".studio-recording-dock")).toContainText(
     "Listening",
+    { timeout: 10_000 },
   );
   await page.waitForTimeout(500);
   await emitNativeEvent(page, "sonolect://bubble/action", "finish");

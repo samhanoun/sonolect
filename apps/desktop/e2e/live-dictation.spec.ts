@@ -204,16 +204,27 @@ test.describe("dictation with the app's recorder", () => {
   test("cancelling the short path while it transcribes deletes its recording too", async ({
     page,
   }) => {
+    // The webview gives no samples: the browser records it instead.
+    await page.addInitScript(() => {
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real {
+        constructor(options?: AudioContextOptions) {
+          super(options);
+          void super.suspend();
+        }
+        resume() {
+          return new Promise<void>(() => {});
+        }
+      };
+    });
     await installMockTauri(page, [], {
-      recorder: false,
       transcribeAudio: "Short note.",
       hold: ["transcribe_audio"],
     });
     await page.goto("/");
     await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
     const dock = page.locator(".studio-recording-dock");
-    await expect(dock).toContainText("Listening…");
-    // The recorder could not start: the browser records it instead.
+    await expect(dock).toContainText("Listening…", { timeout: 10_000 });
     expect(await nativeCalls(page, "capture_begin")).toHaveLength(1);
     await page.waitForTimeout(500);
     await emitNativeEvent(page, BUBBLE_ACTION, "finish");
@@ -240,18 +251,15 @@ test.describe("dictation with the app's recorder", () => {
     await expect(page.getByText("Short note.")).toHaveCount(0);
   });
 
-  test("without a speech model the short path explains what is missing", async ({
-    page,
-  }) => {
+  test("a recorder that cannot start says why at once", async ({ page }) => {
     await installMockTauri(page, [], { recorder: false });
     await page.goto("/");
     await nav(page, "Transcribe").click();
     await page.getByRole("button", { name: "Record to add text" }).click();
     const dock = page.locator(".studio-recording-dock");
-    await expect(dock).toContainText("Listening…");
-    await page.getByRole("button", { name: "Stop recording" }).click();
+    // Not after the user has spoken for nothing.
     await expect(dock).toContainText("Recording needs attention");
-    // The recorder was tried once and took no audio.
+    await expect(dock).toContainText("speech model");
     expect(await nativeCalls(page, "capture_begin")).toHaveLength(1);
     expect(await nativeCalls(page, "capture_append")).toEqual([]);
   });
