@@ -36,7 +36,8 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 
 ### Dictate Anywhere
 
-- **Desktop:** a floating dictation bubble, a small always-on-top glass pill that never takes focus. The global hotkeys (Ctrl+Shift+M to toggle, Ctrl+Shift+V to hold; Cmd instead of Ctrl on macOS) dictate into whatever app is in front, and the polished text is pasted there when it's done. Esc cancels a dictation. A recording started in the Studio shows on the pill too, where it can be stopped but never discarded, and Esc stays with the app you are in. Settings › Dictation bubble shows it always, only while dictating, or never.
+- **Desktop:** a floating dictation bubble, a small always-on-top glass pill that never takes focus. The global hotkeys dictate into whatever app is in front, and the polished text is pasted there when it's done: Ctrl+Shift+M (Cmd on macOS) starts and stops, and a second shortcut is held to talk, Ctrl+Win on Windows and Ctrl+Shift+Space elsewhere. Someone who used Sonolect before keeps Ctrl+Shift+V. A tap shorter than 0.3 seconds on the hold shortcut goes on listening until the next press; a setting asks for two taps instead, or switches that off. On Windows a shortcut can also be modifiers alone (Ctrl+Win, Right Ctrl), Caps Lock or a mouse button: Windows has no hotkey for those, so a keyboard listener (`input_hook.rs`) runs while one of them is set. Each action takes up to three combinations, each says whether it works or is taken by another app, and `?` lists them all. Esc cancels a dictation. A recording started in the Studio shows on the pill too, where it can be stopped but never discarded, and Esc stays with the app you are in. Settings › Dictation bubble shows it always, only while dictating, or never.
+- **Around a dictation, on desktop:** short sounds say when the microphone listens, when it stops, when the text is in place and when something went wrong (volume and off switch in Settings). On Windows, music and videos can be paused, or other apps muted, while you speak; only what Sonolect paused or muted is given back, and calls are left alone. The tray icon shows by shape and colour whether it listens, works or has a problem, and its menu starts, stops and cancels, pastes or copies the last dictation, and changes the microphone and the spoken language. Sonolect can start with Windows, waiting in the tray, and runs once: opening it again shows its window. A script or a key pad can start it with `--toggle`, `--start`, `--stop`, `--cancel`, `--paste-last` or `--show`. The bubble can be kept out of screen sharing and screenshots.
 - **Android:** the Sonolect voice keyboard, an input method with one big mic that types into any app. It recognizes speech on the phone, and uses the system speech service only where the app's privacy settings allow it without asking.
 - **iOS:** Quick dictation (`sonolect://dictate`) opens straight into listening and copies the polished text for pasting. iOS keyboards can't use the microphone, so this is the closest equivalent. It can be bound to the Action button or Back Tap through Shortcuts.
 
@@ -44,7 +45,8 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 
 - Embedded Whisper-based STT engine — runs entirely on-device
 - Automatic language detection with manual override
-- Streaming partial results during recording: on desktop the text heard so far appears while you are still speaking, and long audio files are imported the same way, piece by piece
+- Streaming partial results during recording: on desktop the text heard so far appears while you are still speaking
+- Audio and video files on desktop: several at once, dropped anywhere on the window or picked on the Transcribe page, up to four hours each (MP3, M4A, WAV, FLAC, OGG, Opus, MP4, MOV, MKV, WebM and others). They are transcribed one after the other, each with its progress, and saved to the library under their names. A dictation goes first: the file waits while somebody speaks. The file is read where it is (`src-tauri/src/file_import.rs`, `audio_file.rs`), and nothing is written next to it
 
 ### Transcript Editing
 
@@ -80,6 +82,7 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 - Plain text, Markdown, JSON
 - Subtitle formats: SRT, VTT
 - A recording's audio, as the Opus or WAV file it is kept as (desktop Library › Save audio)
+- AI tools on the same computer (coding assistants and other clients of the Model Context Protocol) can search and read the library, once the user allows it in Settings. Read only, and dictations into other apps only with a second switch
 - Clipboard copy with formatting preserved
 - Future: PDF, DOCX, direct integrations
 

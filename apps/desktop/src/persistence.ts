@@ -17,6 +17,7 @@ export const SETTINGS_KEYS = {
   onboardingChecklist: `${KEY_PREFIX}onboardingChecklist`,
   transcriptDraft: `${KEY_PREFIX}transcriptDraft`,
   shortcuts: `${KEY_PREFIX}shortcuts`,
+  dictation: `${KEY_PREFIX}dictation.v1`,
 } as const;
 
 /** The saved recording a draft was opened from, at the version it had then. */
@@ -61,12 +62,17 @@ function isLocalStorageAvailable(): boolean {
   }
 }
 
+let onSaveFailed: () => void = () => undefined;
+/** Calls `listener` when a setting could not be saved: the storage is full. */
+export function whenSaveFails(listener: () => void) {
+  onSaveFailed = listener;
+}
+
 export function saveSettings(key: string, value: string): void {
-  if (!isLocalStorageAvailable()) return;
   try {
-    localStorage.setItem(key, value);
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
   } catch {
-    // Quota exceeded or other error – silently ignore
+    onSaveFailed();
   }
 }
 

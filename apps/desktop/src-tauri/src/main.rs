@@ -8,31 +8,43 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Manager;
+mod ai_tools;
 mod audio_feed;
+mod audio_file;
 mod bubble;
+#[cfg(target_os = "windows")]
+mod clipboard_win;
+mod command_line;
 mod compact_audio;
+mod cursor_text;
 mod fbank;
+mod file_import;
 mod graphics_card;
+mod input_hook;
 mod insertion;
 mod ipc_audio;
 mod local_engine;
 mod local_history;
 mod local_tts;
+mod media;
 mod model_download;
 mod natural_voice;
 mod online;
 mod reader_books;
 mod reader_voices;
 mod resample;
+mod selection;
 mod speakers;
 mod speech;
 mod spoken_text;
+mod startup;
 mod streaming;
 mod sync;
 mod system_audio;
 #[cfg(target_os = "windows")]
 mod system_loopback;
 mod system_voice;
+mod target;
 mod tray;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -307,6 +319,14 @@ fn attach_console() {}
 fn main() {
     // A local diagnostic path exercises the exact production engine without UI automation.
     let args: Vec<String> = std::env::args().collect();
+    // Before anything is written: an AI tool reads this output line by line.
+    if args.get(1).map(String::as_str) == Some("--mcp") {
+        if let Err(error) = ai_tools::serve() {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args
         .get(1)
         .is_some_and(|mode| COMMAND_LINE_MODES.contains(&mode.as_str()))
@@ -327,6 +347,10 @@ fn main() {
         return;
     }
     if args.get(1).map(String::as_str) == Some("--transcribe-file") {
+        // The dictionary, for a comparison with and without it.
+        if let Ok(words) = std::env::var("SONOLECT_EXPECTED_WORDS") {
+            local_engine::set_expected_words(words.split(',').map(str::to_owned).collect());
+        }
         let result = (|| -> Result<WhisperResult, String> {
             let audio_path = args
                 .get(2)
@@ -366,16 +390,38 @@ fn main() {
         }
         return;
     }
+    let start = match startup::begin(args.get(1..).unwrap_or_default()) {
+        Ok(start) => start,
+        Err(leave) => {
+            if let Some(message) = leave.message {
+                attach_console();
+                eprintln!("{message}");
+            }
+            std::process::exit(leave.code);
+        }
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(bubble::init())
+        // After the bubble, which installs the tray.
+        .plugin(startup::init(start))
         .plugin(graphics_card::init())
         .plugin(reader_voices::init())
+        .on_window_event(file_import::on_window_event)
         .invoke_handler(tauri::generate_handler![
+            file_import::audio_files_pick,
+            file_import::audio_files_forget,
+            file_import::audio_file_transcribe,
+            file_import::audio_file_cancel,
             bubble::bubble_show,
             bubble::bubble_hide,
             bubble::bubble_open_main,
-            bubble::bubble_restore_target,
+            bubble::bubble_hide_from_sharing,
+            tray::tray_update,
+            media::media_quiet,
+            media::media_restore,
+            startup::starts_with_windows,
+            startup::start_with_windows,
             transcribe_audio,
             online::save_provider_key,
             online::provider_key_status,
@@ -389,6 +435,7 @@ fn main() {
             local_engine::list_local_models,
             local_engine::download_local_model,
             local_engine::warm_local_model,
+            local_engine::set_expected_words,
             graphics_card::graphics_cards,
             graphics_card::choose_graphics_card,
             graphics_card::retry_graphics_cards,
@@ -402,6 +449,9 @@ fn main() {
             local_history::delete_local_capture,
             local_history::retry_local_capture,
             local_history::purge_local_captures,
+            ai_tools::ai_tools_state,
+            ai_tools::set_ai_tools,
+            ai_tools::forget_ai_tools,
             local_history::read_local_capture_audio,
             local_history::update_local_capture,
             local_history::compress_local_captures,
@@ -442,6 +492,13 @@ fn main() {
             streaming::capture_finish,
             streaming::capture_cancel,
             insertion::insert_text_into_active_app,
+            insertion::copy_text,
+            cursor_text::cursor_text,
+            cursor_text::field_text,
+            selection::read_selection,
+            target::dictation_target_remember,
+            target::dictation_last_app,
+            input_hook::shortcut_hook_set,
             check_accessibility_permission,
             open_accessibility_settings,
             edge_tts_synthesize,

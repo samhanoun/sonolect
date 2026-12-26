@@ -496,8 +496,18 @@ body,
   color: var(--n-text);
   border-bottom-color: var(--n-line);
 }
-.studio-recent-row small,
-.studio-vocabulary-row > span {
+.studio-form-hint,
+.studio-spoken dd,
+.studio-option small,
+.studio-vocabulary-row > p,
+.studio-vocabulary-search svg {
+  color: var(--n-text-2);
+}
+.studio-spoken dt,
+.studio-option strong {
+  color: var(--n-accent);
+}
+.studio-recent-row small {
   color: var(--n-text-3);
   font-family: var(--n-mono);
 }

@@ -22,6 +22,7 @@ import {
   isDictation,
   lingerMsFor,
   parseBubbleVisibility,
+  previewDetail,
   shouldShowBubble,
   type BubblePhase,
   type BubbleState,
@@ -31,9 +32,16 @@ import {
   DEFAULT_TOGGLE_SHORTCUT,
   isMacPlatform,
   isTauriRuntime,
+  registerShortcut,
 } from "./desktopNative";
+import { combinationsOf, shortcutKeyNames } from "./shortcuts";
 import { getLocale, getT, useI18nStore } from "./i18n";
 import { subscribeMicLevel, useDesktopStore } from "./store/appStore";
+import {
+  forgetLearnedWords,
+  startWordLearning,
+  useLearnedWords,
+} from "./wordLearning";
 
 type VisibilityListener = (visibility: BubbleVisibility) => void;
 const visibilityListeners = new Set<VisibilityListener>();
@@ -83,30 +91,30 @@ export function startDictationBubbleBridge(): () => void {
     // linger timer marks that generation as dismissed.
     let generation = 0;
     let dismissedGeneration = -1;
+    let dismissedWords = useLearnedWords.getState().words;
     let startedAt: number | null = null;
     let transcribingSince: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
     let lastShown: string | undefined;
-    let registeredCancelKey: string | null = null;
+    let cancelKeys = "";
+    let releaseCancelKeys: Array<() => Promise<unknown>> = [];
 
-    const setCancelShortcut = async (active: boolean, shortcut: string) => {
-      const target = active ? shortcut : null;
-      if (target === registeredCancelKey) return;
-      const previous = registeredCancelKey;
-      registeredCancelKey = target;
-      try {
-        const shortcuts = await import("@tauri-apps/plugin-global-shortcut");
-        if (previous) {
-          await shortcuts.unregister(previous).catch(() => undefined);
-        }
-        if (target) {
-          await shortcuts.register(target, (event) => {
-            if (event.state === "Pressed") cancelDictation();
-          });
-        }
-      } catch {
-        // Another app owns the cancel key; the ✕ button still cancels.
-      }
+    const setCancelShortcut = (shortcuts: string[]) => {
+      const wanted = shortcuts.join(" ");
+      if (wanted === cancelKeys) return;
+      cancelKeys = wanted;
+      releaseCancelKeys.forEach((release) => void release());
+      releaseCancelKeys = shortcuts.map((shortcut) => {
+        const registered = registerShortcut(shortcut, ({ state }) => {
+          if (state === "down") cancelDictation();
+        });
+        // When another app has the key, the settings say so and the ✕ button
+        // still cancels.
+        void registered.then(({ state }) =>
+          useDesktopStore.getState().setShortcutState(shortcut, state),
+        );
+        return () => registered.then(({ unregister }) => unregister());
+      });
     };
 
     const computePhase = (): BubblePhase => {
@@ -116,10 +124,15 @@ export function startDictationBubbleBridge(): () => void {
         st.dictationOutcome,
         st.dictationSource,
       );
-      if (FINISHED.has(phase) && dismissedGeneration === generation) {
-        return "idle";
-      }
-      return phase;
+      const over = FINISHED.has(phase) && dismissedGeneration === generation;
+      const { words } = useLearnedWords.getState();
+      if (
+        (over || phase === "idle" || phase === "inserted") &&
+        words.length &&
+        words !== dismissedWords
+      )
+        return "learned";
+      return over ? "idle" : phase;
     };
 
     // Cancel shortcut and the bubble's ✕. Checked again here: the shortcut is
@@ -145,6 +158,13 @@ export function startDictationBubbleBridge(): () => void {
           ? bubbleLiveDetail(st.liveTranscript)
           : null;
       }
+      if (phase === "learned")
+        return previewDetail(
+          useLearnedWords
+            .getState()
+            .words.map(({ replacement }) => replacement)
+            .join(", "),
+        );
       return bubbleDetailFor(
         phase,
         st.dictationOutcome,
@@ -162,10 +182,7 @@ export function startDictationBubbleBridge(): () => void {
       // In the interface language as it is now: the bubble follows it.
       const t = getT();
       const mac = isMacPlatform();
-      const keyNames = {
-        Shift: t("studio.keys.shift"),
-        Escape: t("studio.keys.esc"),
-      };
+      const keyNames = shortcutKeyNames(t);
       const state: BubbleState = {
         phase,
         starting: st.recordingState === "requesting-permission",
@@ -192,9 +209,10 @@ export function startDictationBubbleBridge(): () => void {
       // The cancel key is taken from every other app while it is registered,
       // and it discards the audio: only for a dictation, never a Studio
       // recording, and never while the user is recording a new shortcut.
-      void setCancelShortcut(
-        canCancel(phase, dictation) && !st.shortcutsSuspended,
-        st.shortcuts.cancel,
+      setCancelShortcut(
+        canCancel(phase, dictation) && !st.shortcutsSuspended
+          ? combinationsOf(st.shortcuts, "cancel")
+          : [],
       );
 
       const size = bubbleSizeFor(phase);
@@ -210,10 +228,12 @@ export function startDictationBubbleBridge(): () => void {
       }
 
       clearTimeout(lingerTimer);
-      if (FINISHED.has(phase)) {
+      if (FINISHED.has(phase) || phase === "learned") {
         const lingerFor = generation;
+        const { words } = useLearnedWords.getState();
         lingerTimer = setTimeout(() => {
           dismissedGeneration = lingerFor;
+          if (phase === "learned") dismissedWords = words;
           push();
         }, lingerMsFor(phase));
       }
@@ -250,6 +270,9 @@ export function startDictationBubbleBridge(): () => void {
         push();
       }),
     );
+
+    cleanups.push(startWordLearning());
+    cleanups.push(useLearnedWords.subscribe(() => push()));
 
     // A change of interface language reaches the bubble at once.
     cleanups.push(useI18nStore.subscribe(() => push()));
@@ -295,9 +318,13 @@ export function startDictationBubbleBridge(): () => void {
           case "finish":
             store.stopVoiceCapture();
             return;
+          case "forget-words":
+            forgetLearnedWords();
+            return;
           case "cancel":
-            if (FINISHED.has(computePhase())) {
+            if (FINISHED.has(computePhase()) || computePhase() === "learned") {
               dismissedGeneration = generation;
+              dismissedWords = useLearnedWords.getState().words;
               push();
               return;
             }
@@ -316,7 +343,7 @@ export function startDictationBubbleBridge(): () => void {
     }
     cleanups.push(unlistenReady, unlistenAction, () => {
       clearTimeout(lingerTimer);
-      void setCancelShortcut(false, "");
+      setCancelShortcut([]);
     });
     push();
   })();

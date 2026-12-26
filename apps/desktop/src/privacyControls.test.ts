@@ -105,6 +105,7 @@ describe("delete all my data", () => {
       { command: "reader_purge_books" },
       { command: "delete_provider_key", args: { provider: "openrouter" } },
       { command: "delete_provider_key", args: { provider: "opencode" } },
+      { command: "forget_ai_tools" },
     ]);
   });
 
@@ -136,7 +137,7 @@ describe("delete all my data", () => {
 
     assert.equal(result.recordingsRemoved, 2);
     assert.deepEqual(result.problems, [problem]);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
     assert.equal(storage.data.size, 0);
   });
 
@@ -158,7 +159,7 @@ describe("delete all my data", () => {
     );
     assert.deepEqual(result.problems, []);
     assert.equal(order[0], "forget sync");
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
     assert.equal(storage.data.size, 0);
   });
 

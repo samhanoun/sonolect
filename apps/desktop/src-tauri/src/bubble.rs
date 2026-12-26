@@ -5,6 +5,7 @@
 //! away from the app the user is dictating into. These commands size it and
 //! pin it bottom-centre on the monitor under the mouse pointer.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::plugin::TauriPlugin;
 use tauri::{
     AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, RunEvent, Runtime, WebviewWindow,
@@ -69,11 +70,54 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<(), String
             .map_err(|e| e.to_string())?;
     }
     if !window.is_visible().unwrap_or(false) {
+        // Before anybody can see it, and again after: some versions of
+        // Windows forget it while the window is hidden. No bubble at all is
+        // better than one that everybody in the meeting sees.
+        let private = HIDDEN_FROM_SHARING.load(Ordering::Relaxed);
+        if private {
+            hide_from_sharing(&window, true)?;
+        }
         window.show().map_err(|e| e.to_string())?;
+        if private {
+            hide_from_sharing(&window, true).inspect_err(|_| {
+                let _ = window.hide();
+            })?;
+        }
     }
     // Some window managers drop the flag while the window is hidden.
     let _ = window.set_always_on_top(true);
     Ok(())
+}
+
+/// What the user wants, also when Windows did not do it.
+static HIDDEN_FROM_SHARING: AtomicBool = AtomicBool::new(false);
+
+/// Keeps the bubble out of screen sharing, recordings and screenshots, or
+/// lets it be seen there again. Windows 10 before version 2004 shows a black
+/// box in its place.
+#[tauri::command]
+pub fn bubble_hide_from_sharing(app: AppHandle, on: bool) -> Result<(), String> {
+    HIDDEN_FROM_SHARING.store(on, Ordering::Relaxed);
+    hide_from_sharing(&bubble_window(&app)?, on)
+}
+
+/// Tauri can do this too, but does not say when Windows refuses.
+#[cfg(target_os = "windows")]
+fn hide_from_sharing(window: &WebviewWindow, on: bool) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    };
+    let affinity = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    let handle = window.hwnd().map_err(|e| e.to_string())?;
+    // SAFETY: the bubble is a window of this process and is never closed.
+    let done = unsafe { SetWindowDisplayAffinity(handle.0.cast(), affinity) } != 0;
+    done.then_some(())
+        .ok_or_else(|| "Windows did not let Sonolect change who sees the bubble.".to_owned())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn hide_from_sharing(window: &WebviewWindow, on: bool) -> Result<(), String> {
+    window.set_content_protected(on).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -97,24 +141,6 @@ pub fn bubble_open_main(app: AppHandle) -> Result<(), String> {
     show_main(&app)
 }
 
-/// Called right before pasting a dictation. If clicking the bubble (or the
-/// main window) took focus away from the app the user was dictating into,
-/// hand focus back to that app so the paste lands there. Does nothing when
-/// another app is already in front (the user may have switched on purpose).
-#[tauri::command]
-pub async fn bubble_restore_target() -> bool {
-    tauri::async_runtime::spawn_blocking(|| {
-        let restored = focus::restore_if_ours();
-        if restored {
-            // Give the target a moment to process the activation before the paste keystroke.
-            std::thread::sleep(std::time::Duration::from_millis(90));
-        }
-        restored
-    })
-    .await
-    .unwrap_or(false)
-}
-
 /// The bubble's lifecycle hooks, registered with `.plugin(bubble::init())`.
 ///
 /// They live in a plugin rather than in `Builder::setup` because a second
@@ -129,9 +155,9 @@ pub async fn bubble_restore_target() -> bool {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("sonolect-bubble")
         // Plugins are set up on the main thread, whose event loop pumps the
-        // out-of-context WinEvent messages the focus hook relies on.
+        // out-of-context WinEvent messages the window hook relies on.
         .setup(|app, _api| {
-            focus::install();
+            crate::target::watch();
             crate::tray::install(app);
             Ok(())
         })
@@ -153,6 +179,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                     app.exit(0);
                 }
             }
+            RunEvent::Exit => crate::insertion::before_exit(),
             #[cfg(target_os = "macos")]
             RunEvent::Reopen {
                 has_visible_windows: false,
@@ -163,96 +190,6 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             _ => {}
         })
         .build()
-}
-
-#[cfg(target_os = "windows")]
-mod focus {
-    use std::ffi::c_void;
-    use std::ptr::null_mut;
-    use std::sync::atomic::{AtomicPtr, Ordering};
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-    use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow,
-        EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
-    };
-
-    /// The last foreground window that belongs to another app: the paste target.
-    static LAST_EXTERNAL: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
-
-    fn is_own(hwnd: HWND) -> bool {
-        let mut pid = 0u32;
-        // SAFETY: GetWindowThreadProcessId accepts any window handle and only
-        // writes the owning process id into `pid`.
-        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
-        // SAFETY: GetCurrentProcessId has no preconditions.
-        pid == unsafe { GetCurrentProcessId() }
-    }
-
-    unsafe extern "system" fn on_foreground(
-        _hook: HWINEVENTHOOK,
-        _event: u32,
-        hwnd: HWND,
-        _object: i32,
-        _child: i32,
-        _thread: u32,
-        _time: u32,
-    ) {
-        // WINEVENT_SKIPOWNPROCESS: our own windows never reach this callback.
-        if !hwnd.is_null() {
-            LAST_EXTERNAL.store(hwnd, Ordering::Relaxed);
-        }
-    }
-
-    pub fn install() {
-        // SAFETY: plain Win32 calls. The hook procedure is a static function and
-        // the hook lives for the whole process; plugin setup runs on the main
-        // thread, whose event loop pumps the out-of-context hook messages.
-        unsafe {
-            let current = GetForegroundWindow();
-            if !current.is_null() && !is_own(current) {
-                LAST_EXTERNAL.store(current, Ordering::Relaxed);
-            }
-            SetWinEventHook(
-                EVENT_SYSTEM_FOREGROUND,
-                EVENT_SYSTEM_FOREGROUND,
-                null_mut(),
-                Some(on_foreground),
-                0,
-                0,
-                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-            );
-        }
-    }
-
-    pub fn restore_if_ours() -> bool {
-        let target = LAST_EXTERNAL.load(Ordering::Relaxed);
-        if target.is_null() {
-            return false;
-        }
-        // SAFETY: the handles are only compared and passed back to user32,
-        // which validates them (IsWindow) before use.
-        unsafe {
-            let current = GetForegroundWindow();
-            if !current.is_null() && !is_own(current) {
-                return false;
-            }
-            if IsWindow(target) == 0 {
-                return false;
-            }
-            SetForegroundWindow(target) != 0
-        }
-    }
-}
-
-#[cfg(not(target_os = "windows"))]
-mod focus {
-    pub fn install() {}
-
-    pub fn restore_if_ours() -> bool {
-        false
-    }
 }
 
 #[cfg(test)]

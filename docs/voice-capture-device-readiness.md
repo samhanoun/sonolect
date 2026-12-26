@@ -21,7 +21,7 @@ Steps:
 4. Speak a fixed phrase such as `Sonolect hardware readiness test, one two three.`
 5. Select `Stop`. Check that the dock goes through `Processing…` to `Your words are ready` and that the phrase appears in the editor. Check that the system's microphone indicator turns off.
 6. Open Library. Check that the recording is listed and plays back.
-7. Use the keyboard. Press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS) once to start and again to stop. Hold `Ctrl+Shift+V` (`Cmd+Shift+V` on macOS) to talk and release it to stop.
+7. Use the keyboard. Press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS) once to start and again to stop. Hold `Ctrl+Win` (`Cmd+Shift+Space` on macOS) to talk and release it to stop. Tap it to go on listening, and press it again to stop. The Start menu must stay closed, and `Ctrl+Win+Left` must still change the desktop without dictating.
 8. Select `Dismiss` on the dock and check that a second recording starts.
 9. Turn off microphone access for the app in the system privacy settings, then start a recording. Check that the dock shows `Recording needs attention` with a reason, instead of failing silently.
 
@@ -95,5 +95,26 @@ Steps:
 4. In the Library, press `Save audio` on both recordings. Each saves a `sonolect-recording-….opus` file that plays in another player. A recording made in speech quality saves a `.wav`.
 5. Start a long recording and end the app from the task manager. After relaunch, choose `Compress saved recordings` (or finish another recording): the leftover `{id}.hq.opus` becomes `{id}.opus`. The Library still plays the recording, from its WAV, which stays beside the Opus file because the crash cut the Opus file up to a second earlier; `Save audio` saves the Opus file. Pressing `Compress saved recordings` again says that every saved recording is already compressed, and answers at once.
 6. Dictation shortcuts, with Record from set to `This computer's sound`:
-   - With Sonolect in front, press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS): the dock says `Recording computer sound…`. Press it again to stop. Hold `Ctrl+Shift+V` (`Cmd+Shift+V` on macOS) for the same with hold-to-talk.
+   - With Sonolect in front, press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS): the dock says `Recording computer sound…`. Press it again to stop. Hold `Ctrl+Win` (`Cmd+Shift+Space` on macOS) for the same with hold-to-talk.
    - With another app in front, the same shortcuts open the microphone, and the text is pasted into that app.
+7. Pasting on Windows, with a picture or some files on the clipboard first:
+   - Dictate into Notepad, Word, a browser field, a chat, Windows Terminal, cmd, and VS Code (editor and terminal). The text arrives once, and the picture is still there to paste afterwards.
+   - Start in one window, go to another, stop: the text lands in the first one. The same with the first one minimised. With it closed, the bubble says so and Ctrl+V pastes the text.
+   - Dictate with the desktop in front, and into a window run as administrator: the bubble says why nothing was pasted, and Ctrl+V works.
+   - Press Win+V: no dictation is listed.
+8. Audio and video files:
+   - Drop three files on the window from the file manager, on any page: the window says where to drop them, and the Transcribe page opens with the list. Drop a PDF: it is refused in words.
+   - While a long file is transcribed, dictate into another app: the text arrives as fast as without the file, and the file goes on afterwards.
+   - A video of an hour or more, and a file on a USB stick that is pulled out meanwhile: the list says what went wrong, and `Try again` works once it is back.
+9. The text at the cursor, on Windows, in Notepad, Word, a browser field and a chat:
+   - Put the cursor in the middle of a sentence and dictate: a small letter, one space on each side, no full stop. After a full stop: a capital. Over selected text: it is replaced.
+   - Dictate a name that comes out wrong, and correct it: within a few seconds the bubble says which word was learned. `Undo` takes it out of the dictionary again.
+   - In VS Code nothing asks about a screen reader. In a password field the text goes in as it was said.
+10. AI tools: switch on Settings, AI tools, and put the configuration shown there into an AI tool. Ask it for your last recordings: it lists them, and Settings shows the request. Dictations are missing until `Dictations too` is on, and so are recordings made before this version. A new Studio recording and a new audio file are there at once. Switched off, the tool is told that nothing is allowed.
+11. Sonolect in Windows:
+    - Dictate with sounds on, through speakers and through Bluetooth headphones: one sound when it listens, one when it stops, one when the text is in place. The words of the sound do not end up in the text.
+    - Play music in a browser and in a player. With `Pause what plays` both stop and go on. With `Mute other apps` they are silent and heard again, at the same volume. In a call, the others are still heard. End Sonolect from the Task Manager in the middle of a dictation: after the next start nothing is muted.
+    - The tray icon changes while it listens and works. Its menu pastes the last dictation into the window you were in.
+    - Open Sonolect twice: the first window comes to the front. Run `sonolect_desktop.exe --toggle` from a terminal twice: a dictation starts and ends. `--stop` without a running Sonolect says so, with exit code 3.
+    - Switch on `Start with Windows` and sign in again: the tray icon is there, no window. Switched off in the Task Manager, the setting shows it.
+    - Share the screen with the bubble hidden: you see it, the others do not.

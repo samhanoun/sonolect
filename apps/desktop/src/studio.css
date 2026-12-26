@@ -939,9 +939,285 @@ body {
 .studio-form-grid label {
   margin: 0;
 }
+.studio-form-grid-two {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 18px;
+}
+.studio-empty + .studio-card {
+  margin-top: 20px;
+}
+.studio-shell input[type="checkbox"] {
+  accent-color: var(--n-accent);
+}
+.studio-form-grid-text {
+  align-items: start;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+}
+.studio-form-grid textarea {
+  resize: vertical;
+}
+.studio-form-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.studio-form-grid-text .studio-form-buttons {
+  /* Beside the fields, not beside their labels. */
+  margin-top: 26px;
+}
+.studio-shell .studio-form-hint {
+  margin-top: 14px;
+  font-size: 12px;
+}
+.studio-vocabulary-search {
+  position: relative;
+  display: block;
+  margin: 0 0 6px;
+}
+.studio-vocabulary-search svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.studio-shell .studio-vocabulary-search input {
+  margin: 0;
+  padding-left: 36px;
+}
+.studio-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+.studio-shell .studio-choice {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  margin: 0;
+  padding: 13px 15px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 10px;
+  background: var(--n-raised);
+  font-size: 13px;
+  cursor: pointer;
+}
+.studio-choice:hover {
+  background: var(--n-hover);
+}
+.studio-choice:has(input:checked) {
+  border-color: var(--n-accent);
+  background: var(--n-accent-soft);
+}
+.studio-choice:has(input:focus-visible) {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.studio-shell .studio-choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.studio-choice strong {
+  color: var(--n-text);
+  font-weight: 500;
+}
+.studio-choice small {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-tryout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 18px;
+  font-size: 12px;
+}
+.studio-shell .studio-tryout label {
+  margin: 0;
+}
+.studio-tryout textarea {
+  resize: vertical;
+}
+.studio-tryout > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  color: var(--n-text-2);
+}
+.studio-tryout output {
+  margin-top: 6px;
+  padding: 11px 13px;
+  border-left: 2px solid var(--n-accent);
+  background: var(--n-raised);
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.studio-vocabulary-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.studio-count {
+  margin-right: 6px;
+  color: var(--n-text-3);
+  font-size: 12px;
+}
+.studio-vocabulary-tools .studio-button {
+  padding: 7px 11px;
+}
+.studio-vocabulary-tools .studio-button[aria-pressed="true"] {
+  border-color: var(--n-accent);
+  color: var(--n-accent);
+}
+.studio-vocabulary-chosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--n-line);
+}
+.studio-shell .studio-vocabulary-chosen label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+.studio-shell .studio-vocabulary-chosen input,
+.studio-shell .studio-vocabulary-row input {
+  width: auto;
+  margin: 0;
+}
+.studio-star[aria-pressed="true"] {
+  color: var(--n-accent);
+}
+.studio-star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.studio-vocabulary-file ul {
+  margin: 14px 0;
+  padding: 12px 15px;
+  border-radius: 8px;
+  background: var(--n-raised);
+  color: var(--n-text-2);
+  font: 12px/1.9 var(--n-mono);
+  list-style: none;
+}
+.studio-vocabulary-file li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-undoable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.studio-undoable .studio-button {
+  padding: 5px 11px;
+}
+.studio-variables {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.studio-shell button.studio-chip {
+  background: none;
+  font-size: 12px;
+}
+button.studio-chip:hover {
+  border-color: var(--n-accent);
+  color: var(--n-text);
+}
+.studio-code {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: var(--n-raised);
+  color: var(--n-text-2);
+  font: 12px/1.7 var(--n-mono);
+  overflow-x: auto;
+}
+.studio-used {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-used li {
+  display: flex;
+  gap: 14px;
+  padding: 7px 0;
+  font-size: 12px;
+}
+.studio-used time {
+  margin-left: auto;
+  color: var(--n-text-3);
+}
+.studio-spoken {
+  margin-top: 24px;
+}
+.studio-spoken h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.studio-spoken dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 28px;
+  margin-top: 16px;
+}
+.studio-spoken dl > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.studio-spoken dt {
+  font-weight: 500;
+}
+.studio-spoken dd {
+  margin: 0;
+}
+.studio-shell .studio-option {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 11px;
+  margin: 18px 0 0;
+  font-size: 13px;
+}
+.studio-shell .studio-option input {
+  flex: none;
+  width: auto;
+  margin: 3px 0 0;
+}
+.studio-option span {
+  display: grid;
+  gap: 2px;
+}
+.studio-option strong {
+  font-weight: 500;
+}
+.studio-shell .studio-spoken > p {
+  margin-top: 6px;
+  font-size: 13px;
+}
 .studio-vocabulary-row {
   display: flex;
-  gap: 20px;
+  gap: 12px;
   align-items: center;
   border-bottom: 1px solid #edf0e9;
   padding: 15px 0;
@@ -954,11 +1230,15 @@ body {
   min-width: 140px;
   font-weight: 500;
 }
-.studio-vocabulary-row > span {
-  color: #acb8a3;
-}
 .studio-vocabulary-row > p {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .studio-progress {
   width: 100%;
@@ -1177,7 +1457,8 @@ body {
   .studio-voice-visual {
     display: none;
   }
-  .studio-form-grid {
+  .studio-form-grid,
+  .studio-tryout {
     grid-template-columns: 1fr;
   }
   .studio-topbar > div:first-child {
@@ -1187,7 +1468,8 @@ body {
     left: calc(50% + 70px);
   }
 }
-.studio-grid + .studio-card {
+.studio-grid + .studio-card,
+.studio-card + .studio-card {
   margin-top: 20px;
 }
 .studio-inline-status {

@@ -29,14 +29,24 @@ export const BUBBLE_VISIBILITY_KEY = "sonolect.bubbleVisibility";
 export const DEFAULT_BUBBLE_VISIBILITY: BubbleVisibility = "dictating";
 
 export type BubblePhase =
-  "idle" | "listening" | "transcribing" | "inserted" | "copied" | "error";
+  | "idle"
+  | "listening"
+  | "transcribing"
+  | "inserted"
+  | "copied"
+  | "error"
+  /** A word the user corrected went into the dictionary. */
+  | "learned";
 
 export type DictationSource = "app" | "hotkey" | "bubble";
 
-/** What happened to the last bubble dictation once it was transcribed. */
+/**
+ * What happened to the last bubble dictation once it was transcribed. `note`
+ * is what the bubble says about it when the usual line would not do.
+ */
 export type DictationOutcome =
-  | { kind: "inserted"; text: string }
-  | { kind: "copied"; text: string; reason: string }
+  | { kind: "inserted"; text: string; note?: string }
+  | { kind: "copied"; text: string; reason: string; note?: string }
   | { kind: "empty" }
   | { kind: "error"; message: string };
 
@@ -64,12 +74,14 @@ export type BubbleState = {
   dictation: boolean;
 };
 
-export type BubbleAction = "toggle" | "finish" | "cancel" | "open-app";
+export type BubbleAction =
+  "toggle" | "finish" | "cancel" | "open-app" | "forget-words";
 
 const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "toggle",
   "finish",
   "cancel",
+  "forget-words",
   "open-app",
 ];
 
@@ -185,10 +197,10 @@ export function bubbleDetailFor(
   pasteKey = "Ctrl+V",
 ): string | null {
   if (phase === "inserted" && outcome?.kind === "inserted") {
-    return previewDetail(outcome.text);
+    return outcome.note ?? previewDetail(outcome.text);
   }
   if (phase === "copied" && outcome?.kind === "copied") {
-    return t("bubble.copiedDetail", { key: pasteKey });
+    return outcome.note ?? t("bubble.copiedDetail", { key: pasteKey });
   }
   if (phase === "error") {
     if (outcome?.kind === "empty") return t("studio.transcribe.noSpeech");
@@ -230,9 +242,12 @@ export function shouldShowBubble(
   return phase !== "idle";
 }
 
-/** How long a finished state stays before idle. An error takes longer to read. */
+/**
+ * How long a finished state stays before idle. An error takes longer to read,
+ * and a learned word can be taken back.
+ */
 export function lingerMsFor(phase: BubblePhase): number {
-  return phase === "error" ? 7000 : 2200;
+  return phase === "error" || phase === "learned" ? 7000 : 2200;
 }
 
 /** A transcription shorter than this shows no timer: it would only flash. */
@@ -318,9 +333,13 @@ export function displayAccelerator(
 /**
  * The short form for a small key cap: ⌘⇧M on macOS, "Ctrl ⇧ M" elsewhere.
  */
-export function compactAccelerator(accelerator: string, mac = false): string {
-  if (mac) return displayAccelerator(accelerator, true);
-  return displayAccelerator(accelerator, false, { Shift: "⇧" })
+export function compactAccelerator(
+  accelerator: string,
+  mac = false,
+  names: Record<string, string> = {},
+): string {
+  if (mac) return displayAccelerator(accelerator, true, names);
+  return displayAccelerator(accelerator, false, { ...names, Shift: "⇧" })
     .split("+")
     .join(" ");
 }

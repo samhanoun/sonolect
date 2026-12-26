@@ -1,0 +1,453 @@
+/**
+ * Main-window side of the tray icon. Describes what the icon, its tooltip and
+ * its menu say, and does what is chosen there or asked for from outside, as
+ * with `sonolect_desktop.exe --toggle`.
+ */
+import { isMacPlatform, isTauriRuntime } from "./desktopNative";
+import {
+  bubbleDetailFor,
+  bubblePhaseFor,
+  canCancel,
+  displayAccelerator,
+  isDictation,
+  type DictationSource,
+} from "./dictationBubble";
+import {
+  changeDictationSettings,
+  useDictationSettings,
+} from "./dictationSettings";
+import { dictationEnd } from "./dictationSounds";
+import { getT, useI18nStore, type Translator } from "./i18n";
+import { listMicrophones, microphoneName, type Microphone } from "./microphone";
+import {
+  copyText,
+  pasteDictation,
+  rememberTarget,
+  type PasteOutcome,
+} from "./pasteTarget";
+import { nativeProviderCall } from "./providerSettings";
+import { STT_LANGUAGES, type STTLanguage } from "./sttLanguages";
+import { useDesktopStore } from "./store/appStore";
+
+const TRAY_ACTION_EVENT = "sonolect://tray/action";
+/** How long the icon shows that a dictation went wrong. */
+const PROBLEM_MS = 30_000;
+
+export type TrayState = "idle" | "listening" | "working" | "problem";
+
+export type TrayItem =
+  | { kind: "line" }
+  | { kind: "action"; id: string; label: string; enabled: boolean }
+  | { kind: "choice"; id: string; label: string; checked: boolean }
+  | { kind: "menu"; id: string; label: string; items: TrayItem[] };
+
+export type TrayView = { state: TrayState; tooltip: string; items: TrayItem[] };
+
+/** Everything the tray says something about. */
+export type TrayFacts = {
+  state: TrayState;
+  /** Whether it is a dictation, and not a recording made in the Studio. */
+  dictation: boolean;
+  /** What went wrong, for the state "problem". */
+  problem?: string | undefined;
+  cancellable: boolean;
+  /** Whether there is a dictation to paste or copy again. */
+  hasLast: boolean;
+  microphones: Microphone[];
+  /** Empty: the one Windows uses. */
+  micDeviceId: string;
+  languages: readonly STTLanguage[];
+  language: string;
+};
+
+function tooltipFor({ state, dictation, problem }: TrayFacts, t: Translator) {
+  switch (state) {
+    case "listening":
+      return t(dictation ? "studio.tray.listening" : "studio.tray.recording");
+    case "working":
+      return t("studio.tray.working");
+    case "problem":
+      return t("studio.tray.problem", {
+        detail: problem ?? t("bubble.error.generic"),
+      });
+    default:
+      return "Sonolect";
+  }
+}
+
+function toggleLabel({ state, dictation }: TrayFacts, t: Translator) {
+  if (state !== "listening") return t("studio.tray.start");
+  return t(dictation ? "studio.tray.stop" : "studio.tray.stopRecording");
+}
+
+/** What the tray is to show. "open" and "quit" are done by the native side. */
+export function trayView(facts: TrayFacts, t: Translator): TrayView {
+  const action = (id: string, label: string, enabled = true): TrayItem => ({
+    kind: "action",
+    id,
+    label,
+    enabled,
+  });
+  const line: TrayItem = { kind: "line" };
+  const microphone = (deviceId: string, label: string): TrayItem => ({
+    kind: "choice",
+    id: `microphone:${deviceId}`,
+    label,
+    checked: facts.micDeviceId === deviceId,
+  });
+  return {
+    state: facts.state,
+    tooltip: tooltipFor(facts, t),
+    items: [
+      action("toggle", toggleLabel(facts, t)),
+      action("cancel", t("studio.tray.cancel"), facts.cancellable),
+      line,
+      action("paste-last", t("studio.tray.pasteLast"), facts.hasLast),
+      action("copy-last", t("studio.tray.copyLast"), facts.hasLast),
+      line,
+      {
+        kind: "menu",
+        id: "microphones",
+        label: t("studio.tray.microphone"),
+        items: [
+          microphone("", t("studio.mic.systemDefault")),
+          ...facts.microphones.map((found, index) =>
+            microphone(
+              found.deviceId,
+              microphoneName(found, index, (position) =>
+                t("studio.mic.numbered", { position }),
+              ),
+            ),
+          ),
+        ],
+      },
+      {
+        kind: "menu",
+        id: "languages",
+        label: t("studio.tray.language"),
+        items: facts.languages.map(({ code, nativeName }) => ({
+          kind: "choice",
+          id: `language:${code}`,
+          label:
+            code === "auto" ? t("studio.settings.languageAuto") : nativeName,
+          checked: facts.language === code,
+        })),
+      },
+      line,
+      action("open", t("studio.tray.open")),
+      action("settings", t("studio.tray.settings")),
+      action("quit", t("studio.tray.quit")),
+    ],
+  };
+}
+
+/** The last dictation, to paste or copy it once more. */
+export type LastDictation = {
+  text: () => string | undefined;
+  paste: () => Promise<PasteOutcome>;
+  copy: () => Promise<boolean>;
+};
+
+/** Remembers the last dictation as long as Sonolect runs, and nowhere else. */
+function rememberLast(): LastDictation & { stop: () => void } {
+  let last: string | undefined;
+  const note = () => {
+    const { dictationOutcome: outcome } = useDesktopStore.getState();
+    if (outcome?.kind === "inserted" || outcome?.kind === "copied")
+      last = outcome.text;
+  };
+  note();
+  return {
+    stop: useDesktopStore.subscribe(note),
+    text: () => last,
+    copy: () => copyText(last ?? ""),
+    // The tray itself has the focus: the text goes to the window before it.
+    // It was asked for, so it is pasted also where dictations are copied.
+    paste: async () => {
+      const { keepOnClipboard, appRules } = useDictationSettings.getState();
+      const target = await rememberTarget();
+      return await pasteDictation(
+        { text: last ?? "", pressEnter: false },
+        {
+          target: target?.id,
+          autoPaste: true,
+          keepOnClipboard,
+          rules: appRules,
+        },
+      );
+    },
+  };
+}
+
+function sourceNow(): DictationSource {
+  return typeof document !== "undefined" && document.hasFocus()
+    ? "app"
+    : "hotkey";
+}
+
+const store = () => useDesktopStore.getState();
+
+/** Unlike "toggle", each of these does nothing when it is already so. */
+function startDictation() {
+  const { recordingState, queuedCapture } = store();
+  if (recordingState === "recording" || queuedCapture) return;
+  // One that is only starting is kept, also when it was to be stopped again.
+  if (recordingState === "requesting-permission")
+    void store().startVoiceCapture(sourceNow());
+  else store().toggleRecording(sourceNow());
+}
+
+function stopDictation() {
+  const { recordingState, queuedCapture } = store();
+  if (queuedCapture) store().queueCapture(undefined);
+  if (
+    recordingState === "recording" ||
+    recordingState === "requesting-permission"
+  )
+    store().stopVoiceCapture();
+}
+
+function phaseNow() {
+  const { recordingState, dictationOutcome, dictationSource } = store();
+  return bubblePhaseFor(recordingState, dictationOutcome, dictationSource);
+}
+
+function cancellable() {
+  return canCancel(phaseNow(), isDictation(store().dictationSource));
+}
+
+function stateNow(): TrayState {
+  if (dictationEnd(store()) === "problem") return "problem";
+  switch (phaseNow()) {
+    case "listening":
+      return "listening";
+    case "transcribing":
+      return "working";
+    default:
+      return "idle";
+  }
+}
+
+/**
+ * Keeps the tray in sync, from the main window. `last` can be given by
+ * whoever keeps the dictations; `languages` are those offered in the menu.
+ * Returns what stops it.
+ */
+export function startTrayBridge({
+  last: given,
+  languages = STT_LANGUAGES,
+}: {
+  last?: LastDictation;
+  languages?: readonly STTLanguage[];
+} = {}): () => void {
+  if (!isTauriRuntime()) return () => undefined;
+  let disposed = false;
+  const cleanups: Array<() => void> = [];
+
+  void (async () => {
+    const [{ listen }, { invoke }] = await Promise.all([
+      import("@tauri-apps/api/event"),
+      import("@tauri-apps/api/core"),
+    ]);
+    if (disposed) return;
+
+    let last = given;
+    if (!last) {
+      const remembered = rememberLast();
+      cleanups.push(remembered.stop);
+      last = remembered;
+    }
+    const lastDictation = last;
+    let microphones: Microphone[] = [];
+    let sent = "";
+    let fade: ReturnType<typeof setTimeout> | undefined;
+    let faded = false;
+    /** A paste from the tray that did not work: no dictation says so. */
+    let notice: string | undefined;
+
+    const problemDetail = (t: Translator) => {
+      const { dictationOutcome, voiceError } = store();
+      return (
+        notice ??
+        bubbleDetailFor(
+          phaseNow(),
+          dictationOutcome,
+          voiceError,
+          t,
+          displayAccelerator("CommandOrControl+V", isMacPlatform()),
+        ) ??
+        undefined
+      );
+    };
+
+    const push = () => {
+      if (disposed) return;
+      const t = getT();
+      let state = stateNow();
+      if (state === "idle" && notice) state = "problem";
+      if (state === "problem" && faded) state = "idle";
+      const { dictationSource, micDeviceId, sttLanguage } = store();
+      const view = trayView(
+        {
+          state,
+          dictation: isDictation(dictationSource),
+          problem: state === "problem" ? problemDetail(t) : undefined,
+          cancellable: cancellable(),
+          hasLast: Boolean(lastDictation.text()),
+          microphones,
+          micDeviceId,
+          languages,
+          language: sttLanguage,
+        },
+        t,
+      );
+      const now = JSON.stringify(view);
+      if (now === sent) return;
+      sent = now;
+      void invoke("tray_update", { view }).catch(() => {
+        sent = "";
+      });
+    };
+
+    /** Something happened: a problem is shown from now on, for a while. */
+    const news = (what?: string) => {
+      notice = what;
+      faded = false;
+      clearTimeout(fade);
+      if (notice || stateNow() === "problem")
+        fade = setTimeout(() => {
+          faded = true;
+          push();
+        }, PROBLEM_MS);
+      push();
+    };
+
+    const pasteLast = async () => {
+      if (!lastDictation.text()) return;
+      const outcome = await lastDictation.paste();
+      if (disposed) return;
+      if (outcome.kind === "error") news(outcome.message);
+      else if (outcome.kind === "copied")
+        news(outcome.note ?? getT()("studio.tray.copied"));
+    };
+
+    const copyLast = async () => {
+      if (!(await lastDictation.copy()) && !disposed)
+        news(getT()("studio.tray.notCopied"));
+    };
+
+    const run = (action: string) => {
+      const [kind, ...rest] = action.split(":");
+      const value = rest.join(":");
+      switch (kind) {
+        case "toggle":
+          return store().toggleRecording(sourceNow());
+        case "start":
+          return startDictation();
+        case "stop":
+          return stopDictation();
+        case "cancel":
+          if (cancellable()) store().cancelVoiceCapture();
+          return;
+        case "paste-last":
+          return void pasteLast().catch(() => undefined);
+        case "copy-last":
+          return void copyLast().catch(() => undefined);
+        case "microphone":
+          if (!value || microphones.some(({ deviceId }) => deviceId === value))
+            store().setMicDeviceId(value);
+          return;
+        case "language":
+          if (languages.some(({ code }) => code === value))
+            store().setSttLanguage(value);
+          return;
+        case "settings":
+          store().setActiveView("settings");
+          void invoke("bubble_open_main").catch(() => undefined);
+      }
+    };
+
+    let round = 0;
+    const findMicrophones = async () => {
+      const mine = ++round;
+      const found = await listMicrophones().catch(() => []);
+      if (disposed || mine !== round) return;
+      microphones = found;
+      push();
+    };
+
+    const stopListening = await listen<unknown>(
+      TRAY_ACTION_EVENT,
+      ({ payload }) => {
+        if (typeof payload === "string") run(payload);
+      },
+    );
+    if (disposed) {
+      stopListening();
+      return;
+    }
+    cleanups.push(stopListening, () => clearTimeout(fade));
+
+    cleanups.push(
+      useDesktopStore.subscribe((now, before) => {
+        if (
+          now.recordingState !== before.recordingState ||
+          now.dictationOutcome !== before.dictationOutcome ||
+          now.voiceError !== before.voiceError
+        )
+          news();
+        else push();
+        // The names are only told once the microphone was allowed.
+        if (
+          now.recordingState === "recording" &&
+          before.recordingState !== "recording"
+        )
+          void findMicrophones();
+      }),
+      useI18nStore.subscribe(push),
+    );
+    const devices = globalThis.navigator?.mediaDevices;
+    if (devices?.addEventListener) {
+      const changed = () => void findMicrophones();
+      devices.addEventListener("devicechange", changed);
+      cleanups.push(() => devices.removeEventListener("devicechange", changed));
+    }
+    // The first description also tells the native side that somebody listens.
+    news();
+    void findMicrophones();
+  })().catch(() => undefined);
+
+  return () => {
+    disposed = true;
+    cleanups.forEach((cleanup) => cleanup());
+  };
+}
+
+/**
+ * Keeps the bubble out of screen sharing, or shows it there again. The choice
+ * is only kept when it was carried out.
+ */
+export async function hideBubbleFromSharing(on: boolean): Promise<void> {
+  const set = (value: boolean) =>
+    nativeProviderCall<null>("bubble_hide_from_sharing", { on: value });
+  try {
+    await set(on);
+  } catch (error) {
+    // The switch stays off, and so does the bubble's own note of it.
+    if (on) await set(false).catch(() => undefined);
+    throw error;
+  }
+  changeDictationSettings({ hideBubbleFromSharing: on });
+}
+
+/** At the start: the window does not remember the choice, the settings do. */
+export async function restoreBubbleSharing(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  if (!useDictationSettings.getState().hideBubbleFromSharing) return;
+  try {
+    await nativeProviderCall<null>("bubble_hide_from_sharing", { on: true });
+  } catch (error) {
+    // The choice stays: the bubble is not shown while others would see it.
+    store().addToast(error instanceof Error ? error.message : String(error));
+  }
+}

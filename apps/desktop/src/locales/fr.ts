@@ -336,8 +336,6 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.transcribe.subtitle":
     "Enregistrez votre voix, importez un fichier audio ou travaillez votre prochain brouillon.",
   "studio.transcribe.import": "Importer un audio",
-  "studio.transcribe.importRunning":
-    "Un fichier audio est en cours de transcription. Sa transcription s'ouvrira ici une fois terminée.",
   "studio.transcribe.yourTranscript": "Votre transcription",
   "studio.transcribe.editorLabel": "Éditeur de transcription",
   "studio.transcribe.placeholder":
@@ -690,25 +688,47 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.vocab.count.other": "{count} entrées · stockées en local",
   "studio.vocab.deleteLabel": "Supprimer {name}",
   "studio.vocab.empty":
-    "Aucune entrée pour l'instant. Ajoutez-en une ci-dessus pour personnaliser vos brouillons.",
+    "Aucune entrée pour l'instant. Ajoutez la première ci-dessus.",
+  "studio.vocab.save": "Enregistrer",
+  "studio.vocab.cancelEdit": "Annuler la modification",
+  "studio.vocab.editLabel": "Modifier {name}",
+  "studio.vocab.search": "Rechercher dans la liste",
+  "studio.vocab.noMatch": "Aucun résultat pour cette recherche.",
   "studio.dictionary.title": "Vos mots, bien orthographiés",
   "studio.dictionary.subtitle":
-    "Apprenez à la mise en forme locale les noms, les termes et les orthographes que vous utilisez.",
-  "studio.dictionary.spokenLabel": "Forme prononcée ou reconnue",
-  "studio.dictionary.spokenPlaceholder": "Un mot à corriger",
-  "studio.dictionary.replacementLabel": "Orthographe souhaitée",
-  "studio.dictionary.replacementPlaceholder": "Comment il doit s'écrire",
+    "Les noms, les lieux et les termes que la reconnaissance vocale doit guetter, et leur orthographe.",
+  "studio.dictionary.spokenLabel": "Souvent entendu comme (facultatif)",
+  "studio.dictionary.spokenPlaceholder": "Ce qui apparaît à la place",
+  "studio.dictionary.replacementLabel": "Mot ou nom",
+  "studio.dictionary.replacementPlaceholder": "Comme il doit s'écrire",
+  "studio.dictionary.hint":
+    "Le mot seul suffit le plus souvent. Si autre chose apparaît encore à sa place, modifiez l'entrée et ajoutez-le.",
+  "studio.dictionary.heardAs": "aussi quand «\u00a0{spoken}\u00a0» est entendu",
   "studio.dictionary.add": "Ajouter le mot",
   "studio.dictionary.listTitle": "Dictionnaire personnel",
   "studio.snippets.title": "Dites-en moins, écrivez-en plus",
   "studio.snippets.subtitle":
-    "Enregistrez des blocs de texte réutilisables, développés en local dans vos brouillons.",
-  "studio.snippets.triggerLabel": "Raccourci",
-  "studio.snippets.triggerPlaceholder": "/signature",
+    "Dites quelques mots et obtenez tout un texte\u00a0: une adresse, un lien, une réponse que vous donnez souvent.",
+  "studio.snippets.triggerLabel": "Quand vous dites",
+  "studio.snippets.triggerPlaceholder": "mon adresse mail",
   "studio.snippets.bodyLabel": "Texte à insérer",
   "studio.snippets.bodyPlaceholder": "Votre texte réutilisable",
   "studio.snippets.add": "Ajouter l'extrait",
   "studio.snippets.listTitle": "Vos extraits",
+  "studio.snippets.hint":
+    "Choisissez des mots que vous ne diriez pas autrement\u00a0: ils sont remplacés partout où vous les dites. Le texte est inséré exactement comme il est écrit ici.",
+  "studio.spoken.title": "À dire pendant la dictée",
+  "studio.spoken.subtitle":
+    "Ces commandes marchent dans toutes les dictées. Faites une courte pause avant et après.",
+  "studio.spoken.newLine": "«\u00a0Nouvelle ligne\u00a0»",
+  "studio.spoken.newLine.effect": "Passe à la ligne suivante",
+  "studio.spoken.newParagraph": "«\u00a0Nouveau paragraphe\u00a0»",
+  "studio.spoken.newParagraph.effect": "Laisse une ligne vide",
+  "studio.spoken.scratch": "«\u00a0Efface ça\u00a0»",
+  "studio.spoken.scratch.effect": "Supprime la dernière phrase",
+  "studio.spoken.pressEnter": "«\u00a0Appuie sur entrée\u00a0»",
+  "studio.spoken.pressEnter.effect":
+    "Appuie sur Entrée quand vous terminez une dictée par ces mots, pour envoyer un message par exemple. Dans un terminal, cela lance la commande.",
 
   // Studio settings and privacy
   "studio.settings.eyebrow": "Votre espace, vos règles",
@@ -767,7 +787,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.shortcutPressKeys": "Appuyez sur une combinaison…",
   "studio.settings.shortcutReset": "Réinitialiser",
   "studio.settings.shortcutNeedModifier":
-    "Incluez Ctrl/Cmd, Alt ou Maj (ou utilisez une touche F1–F12).",
+    "Incluez Ctrl/Cmd, Alt ou Maj (ou utilisez une touche F1–F24).",
   "studio.settings.shortcutConflict":
     "Ce raccourci est déjà utilisé pour «\u00a0{action}\u00a0». Choisissez une autre combinaison.",
   "studio.settings.shortcutSaved": "Raccourci mis à jour.",
@@ -818,8 +838,8 @@ export const fr: Record<LocaleKeys, string> = {
   // Note sync between devices
   "studio.sync.title": "Synchronisation entre appareils",
   "studio.sync.subtitle":
-    "Vos notes sur tous vos appareils, chiffrées de bout en bout : le serveur de synchronisation les conserve mais ne peut pas les lire.",
-  "studio.sync.server": "Serveur de synchronisation : {server}",
+    "Vos notes sur tous vos appareils, chiffrées de bout en bout\u00a0: le serveur de synchronisation les conserve mais ne peut pas les lire.",
+  "studio.sync.server": "Serveur de synchronisation\u00a0: {server}",
   "studio.sync.audioStays":
     "Les enregistrements restent sur l'appareil qui les a faits. Seules les notes se synchronisent.",
   "studio.sync.offState": "La synchronisation est désactivée.",
@@ -833,7 +853,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.sync.cancel": "Annuler",
   "studio.sync.warning":
     "Rejoindre partage chaque note avec quiconque détient ce code.",
-  "studio.sync.lastSync": "Dernière synchronisation : {time}.",
+  "studio.sync.lastSync": "Dernière synchronisation\u00a0: {time}.",
   "studio.sync.neverSynced": "Pas encore synchronisé.",
   "studio.sync.syncing": "Synchronisation…",
   "studio.sync.syncNow": "Synchroniser maintenant",
@@ -851,7 +871,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Vos autres appareils continuent de se synchroniser. Celui-ci pourra la rejoindre de nouveau avec le code.",
   "studio.sync.deleteServer": "Supprimer la copie du serveur",
   "studio.sync.deleteServerHint":
-    "Vos autres appareils voient « Cette synchronisation a été supprimée » et désactivent la synchronisation. Chaque appareil garde ses notes.",
+    "Vos autres appareils voient «\u00a0Cette synchronisation a été supprimée\u00a0» et désactivent la synchronisation. Chaque appareil garde ses notes.",
   "studio.sync.turningOff": "Désactivation…",
   "studio.sync.notesKept": "Vos notes restent sur cet appareil.",
   "studio.sync.error.unauthorized":
@@ -871,14 +891,15 @@ export const fr: Record<LocaleKeys, string> = {
     "Ce n'est pas un code de synchronisation Sonolect.",
   "studio.sync.pairing.version":
     "Mettez Sonolect à jour pour utiliser ce code.",
-  "studio.sync.pairing.length": "Vérifiez le code : il compte 56 caractères.",
+  "studio.sync.pairing.length":
+    "Vérifiez le code\u00a0: il compte 56 caractères.",
   "studio.sync.pairing.typo": "Un caractère est erroné.",
   "studio.sync.preview":
     "La synchronisation fonctionne dans l'application installée.",
   "studio.sync.deleteAllHint":
     "La synchronisation est aussi désactivée sur cet appareil.",
   "studio.sync.deleteAllServer":
-    "La synchronisation est activée. Supprimer aussi la copie de vos notes sur le serveur ? OK la supprime : vos autres appareils désactivent la synchronisation et gardent leurs notes. Annuler la conserve pour eux.",
+    "La synchronisation est activée. Supprimer aussi la copie de vos notes sur le serveur ? OK la supprime\u00a0: vos autres appareils désactivent la synchronisation et gardent leurs notes. Annuler la conserve pour eux.",
 
   // Studio models and providers
   "studio.task.stt": "Reconnaissance vocale",
@@ -1176,9 +1197,6 @@ export const fr: Record<LocaleKeys, string> = {
   "native.notInProgress": "Cet enregistrement n'est plus en cours.",
   "native.cannotReadRecording":
     "Impossible de lire l'enregistrement\u00a0: {reason}",
-  "studio.transcribe.fileTooLargeApp":
-    "Choisissez un fichier audio de moins de 100 Mo.",
-  "studio.transcribe.reading": "Lecture du fichier audio…",
   "studio.transcribe.progress": "Transcription en cours… {done} sur {total}",
   "studio.mic.title": "Microphone",
   "studio.mic.meta": "L'entrée qui enregistre votre voix",
@@ -1229,10 +1247,6 @@ export const fr: Record<LocaleKeys, string> = {
   "native.cannotCompress":
     "Impossible d'écrire l'audio compressé\u00a0: {reason}",
   "native.opusError": "Erreur Opus\u00a0: {reason}",
-  "toast.shortcutsUnavailable":
-    "Les raccourcis de dictée n'ont pas pu être activés. Une autre application les utilise peut-être déjà.",
-  "error.importInProgress":
-    "Un fichier audio est en cours de transcription. Réessayez une fois qu'elle est terminée.",
   "studio.source.label": "Enregistrer depuis",
   "studio.source.microphone": "Le microphone",
   "studio.source.system": "Le son de cet ordinateur",
@@ -1274,13 +1288,13 @@ export const fr: Record<LocaleKeys, string> = {
   "native.pcmFormatChanged":
     "Le format audio a changé pendant l'enregistrement.",
   "native.invalidQuality": "Qualité d'enregistrement non valide.",
-  "native.cannotConvert": "Impossible de convertir l'audio : {reason}",
+  "native.cannotConvert": "Impossible de convertir l'audio\u00a0: {reason}",
   "native.syncNotAvailable":
     "La synchronisation n'est pas disponible dans cette version de Sonolect.",
   "native.syncKeychainLinux":
-    "La synchronisation est indisponible sur ce système : elle garde sa clé dans un trousseau (Secret Service, comme GNOME Keyring ou KWallet), et aucun n'est lancé.",
+    "La synchronisation est indisponible sur ce système\u00a0: elle garde sa clé dans un trousseau (Secret Service, comme GNOME Keyring ou KWallet), et aucun n'est lancé.",
   "native.syncKeychainUnavailable":
-    "La synchronisation est indisponible sur ce système : le trousseau n'a pas pu être ouvert.",
+    "La synchronisation est indisponible sur ce système\u00a0: le trousseau n'a pas pu être ouvert.",
   "native.syncKeychainFailed":
     "La clé de synchronisation n'a pas pu être lue ou enregistrée dans le trousseau.",
   "native.syncInvalidKey": "Ce n'est pas une clé de synchronisation valide.",
@@ -1342,4 +1356,357 @@ export const fr: Record<LocaleKeys, string> = {
     "Impossible de charger le modèle d'intervenants\u00a0: {reason}",
   "native.speakerModelFailed":
     "Le modèle d'intervenants a échoué\u00a0: {reason}",
+  "studio.transcribe.new": "Nouveau",
+  "studio.transcribe.newHint":
+    "Commence une transcription vide. Annuler fait revenir celle-ci.",
+  "studio.dictationSettings.title": "Dictée",
+  "studio.dictationSettings.hint":
+    "Comment vos mots arrivent dans l’application où vous écrivez.",
+  "studio.dictationSettings.spaceAfter":
+    "Ajouter une espace après chaque dictée",
+  "studio.dictationSettings.spaceAfter.effect":
+    "Pour que la suivante ne la touche pas. Pas après un extrait dit seul, comme une adresse e-mail.",
+  "toast.notSaved":
+    "Ce changement n’a pas pu être enregistré\u00a0: l’espace réservé aux réglages est plein. Effacez du texte dans le Studio, puis réessayez.",
+  "studio.common.cancel": "Annuler",
+  "studio.vocab.import": "Importer",
+  "studio.vocab.export": "Exporter",
+  "studio.vocab.select": "Sélectionner",
+  "studio.vocab.selectAll.one": "Sélectionner {count} entrée",
+  "studio.vocab.selectAll.other": "Tout sélectionner ({count})",
+  "studio.vocab.deleteSelected.one": "Supprimer {count}",
+  "studio.vocab.deleteSelected.other": "Supprimer {count}",
+  "studio.vocab.star": "Mettre {name} en premier",
+  "studio.vocab.star.effect":
+    "Le moteur vocal tient compte en premier des mots marqués d’une étoile.",
+  "studio.vocab.more": "Afficher la suite ({count} restantes)",
+  "studio.vocab.deleted.one": "{count} entrée supprimée.",
+  "studio.vocab.deleted.other": "{count} entrées supprimées.",
+  "studio.vocab.imported.one": "{count} entrée importée.",
+  "studio.vocab.imported.other": "{count} entrées importées.",
+  "studio.vocab.file.tooLarge":
+    "Ce fichier dépasse 3 Mo. Divisez-le en fichiers plus petits.",
+  "studio.vocab.file.nothing":
+    "Aucune entrée trouvée dans {name}. Mettez un mot par ligne, ou deux colonnes\u00a0: ce qui est dit, puis ce qu’il faut écrire.",
+  "studio.vocab.file.unreadable": "Impossible de lire {name}.",
+  "studio.vocab.file.new.one": "{count} nouvelle",
+  "studio.vocab.file.new.other": "{count} nouvelles",
+  "studio.vocab.file.changed.one": "{count} modifiée",
+  "studio.vocab.file.changed.other": "{count} modifiées",
+  "studio.vocab.file.same.one": "{count} déjà présente",
+  "studio.vocab.file.same.other": "{count} déjà présentes",
+  "studio.vocab.file.skipped.one": "{count} ligne non comprise",
+  "studio.vocab.file.skipped.other": "{count} lignes non comprises",
+  "studio.vocab.file.left.one": "{count} laissée de côté, la liste est pleine",
+  "studio.vocab.file.left.other":
+    "{count} laissées de côté, la liste est pleine",
+  "studio.vocab.file.take.one": "Ajouter {count} entrée",
+  "studio.vocab.file.take.other": "Ajouter {count} entrées",
+  "studio.snippets.variables": "Se remplit tout seul\u00a0:",
+  "studio.snippets.preview": "Collé maintenant\u00a0: {text}",
+  "studio.snippets.unknown":
+    "Collé tel quel, car cela ne correspond à rien\u00a0: {names}",
+  "studio.snippets.variable.date": "Date",
+  "studio.snippets.variable.dateLong": "Date longue",
+  "studio.snippets.variable.dateIso": "2026-12-31",
+  "studio.snippets.variable.time": "Heure",
+  "studio.snippets.variable.weekday": "Jour de la semaine",
+  "studio.snippets.variable.name": "Mon nom",
+  "studio.snippets.variable.firstName": "Mon prénom",
+  "studio.snippets.variable.email": "Mon e-mail",
+  "studio.snippets.you": "À propos de vous",
+  "studio.snippets.you.hint":
+    "Pour les extraits qui contiennent votre nom ou votre e-mail. Gardé sur cet appareil.",
+  "studio.snippets.you.name": "Votre nom",
+  "studio.snippets.you.email": "Votre e-mail",
+  "studio.rules.title": "Style d’écriture",
+  "studio.rules.hint":
+    "Comment vos paroles sont écrites. Cela se fait sur votre ordinateur, avant toute correction par l’IA.",
+  "studio.rules.written": "Soigné",
+  "studio.rules.written.effect": "Majuscules, points, sans «\u00a0euh\u00a0».",
+  "studio.rules.chat": "Message",
+  "studio.rules.chat.effect": "Pas de point après une phrase seule.",
+  "studio.rules.small": "Minuscules",
+  "studio.rules.small.effect":
+    "Décontracté\u00a0: ni majuscules, ni point final.",
+  "studio.rules.asSaid": "Tel quel",
+  "studio.rules.asSaid.effect": "Chaque mot reste, même «\u00a0euh\u00a0».",
+  "studio.rules.example":
+    "Euh, le le rapport est prêt. Virgule, appelle-moi dans vingt-cinq minutes.",
+  "studio.rules.said": "Ce que vous dites",
+  "studio.rules.result": "Ce qui est écrit",
+  "studio.rules.more": "Régler chaque règle",
+  "studio.rules.capitals": "Mettre une majuscule en début de phrase",
+  "studio.rules.capitals.effect":
+    "Les noms de votre dictionnaire gardent toujours la leur.",
+  "studio.rules.fillers": "Retirer les «\u00a0euh\u00a0» et les mots répétés",
+  "studio.rules.fillers.effect":
+    "«\u00a0Le le rapport\u00a0» devient «\u00a0le rapport\u00a0». «\u00a0Très très\u00a0» reste.",
+  "studio.rules.punctuation": "Écrire la ponctuation dictée",
+  "studio.rules.punctuation.effect":
+    "Faites une pause, dites «\u00a0point d’interrogation\u00a0» ou «\u00a0virgule\u00a0», et continuez. «\u00a0Ouvrez les guillemets … fermez les guillemets\u00a0» marche sans pause.",
+  "studio.rules.lists": "Écrire des listes",
+  "studio.rules.lists.effect":
+    "Dites «\u00a0numéro un …, numéro deux …\u00a0», ou «\u00a0nouvelle puce\u00a0» avant chaque élément.",
+  "studio.rules.digits": "Écrire les nombres en chiffres",
+  "studio.rules.digits.effect":
+    "À partir de 10, en français et en anglais\u00a0: «\u00a0vingt-cinq pour cent\u00a0» devient «\u00a025 %\u00a0».",
+  "studio.rules.finalStop": "Point à la fin",
+  "studio.rules.finalStop.always": "Toujours",
+  "studio.rules.finalStop.several": "Seulement après plusieurs phrases",
+  "studio.rules.finalStop.never": "Jamais",
+  "studio.rules.moreFillers": "Retirer aussi",
+  "studio.rules.moreFillers.placeholder": "en gros, du coup",
+  "studio.keys.space": "Espace",
+  "studio.keys.enter": "Entrée",
+  "studio.keys.backspace": "Retour arrière",
+  "studio.keys.delete": "Suppr",
+  "studio.keys.insert": "Inser",
+  "studio.keys.home": "Début",
+  "studio.keys.end": "Fin",
+  "studio.keys.pageUp": "Page préc.",
+  "studio.keys.pageDown": "Page suiv.",
+  "studio.keys.up": "Flèche haut",
+  "studio.keys.down": "Flèche bas",
+  "studio.keys.left": "Flèche gauche",
+  "studio.keys.right": "Flèche droite",
+  "studio.keys.leftCtrl": "Ctrl gauche",
+  "studio.keys.rightCtrl": "Ctrl droite",
+  "studio.keys.leftAlt": "Alt gauche",
+  "studio.keys.rightAlt": "Alt droite (AltGr)",
+  "studio.keys.capsLock": "Verr. Maj",
+  "studio.keys.middleMouse": "Bouton central de la souris",
+  "studio.keys.mouse": "Bouton {button} de la souris",
+  "studio.keys.numpad": "Pavé numérique {digit}",
+  "studio.shortcuts.holdOrTap":
+    "Maintenir pour parler, ou appuyer brièvement pour continuer sans tenir",
+  "studio.shortcuts.works": "Fonctionne",
+  "studio.shortcuts.taken": "Pris par une autre application",
+  "studio.shortcuts.impossible": "Impossible ici",
+  "studio.shortcuts.cancelWhen":
+    "Réservé à Sonolect seulement pendant une dictée.",
+  "studio.shortcuts.navWhen": "Fonctionne quand Sonolect est au premier plan.",
+  "studio.shortcuts.changeKeys": "Modifier {keys} ({action})",
+  "studio.shortcuts.remove": "Retirer",
+  "studio.shortcuts.removeKeys": "Retirer {keys} ({action})",
+  "studio.shortcuts.add": "En ajouter un",
+  "studio.shortcuts.addTo": "En ajouter un ({action})",
+  "studio.shortcuts.pressHint":
+    "Appuyez sur une combinaison ou une touche de fonction. Échap pour revenir.",
+  "studio.shortcuts.pressHintAlone":
+    "Appuyez sur une combinaison, une touche seule comme Ctrl droite, ou un bouton latéral de la souris. Échap pour revenir.",
+  "studio.shortcuts.trying": "Vérification de {keys}…",
+  "studio.shortcuts.keptTaken":
+    "Une autre application utilise déjà {keys}. Votre raccourci n’a pas changé.",
+  "studio.shortcuts.keptImpossible":
+    "{keys} ne peut pas servir sur cet ordinateur. Votre raccourci n’a pas changé.",
+  "studio.shortcuts.useInstead": "Utiliser plutôt {keys}",
+  "studio.shortcuts.refuseKey":
+    "Cette touche ne peut pas servir de raccourci ici. Essayez-en une autre.",
+  "studio.shortcuts.refuseReserved":
+    "Windows garde cette combinaison pour lui. Essayez-en une autre.",
+  "studio.shortcuts.warnApps":
+    "D’autres applications utilisent aussi cette combinaison. Elles ne la reçoivent plus tant que Sonolect est ouvert.",
+  "studio.shortcuts.warnMouse":
+    "Ce bouton ne fait plus son travail habituel, comme revenir à la page précédente, tant que Sonolect est ouvert.",
+  "studio.shortcuts.warnAlone":
+    "Cette touche sert aussi à d’autres raccourcis. Si une autre touche suit dans la seconde, rien n’est dicté.",
+  "studio.shortcuts.warnLanguage":
+    "Windows peut aussi changer la langue du clavier avec ces touches.",
+  "studio.shortcuts.warnAltGr":
+    "Sur beaucoup de claviers, ces touches écrivent un caractère, comme @ ou €. Elles ne le font plus tant que Sonolect est ouvert.",
+  "studio.shortcuts.tap":
+    "Si vous appuyez brièvement sur la touche à maintenir",
+  "studio.shortcuts.tap.tap": "Continuer d’écouter jusqu’au prochain appui",
+  "studio.shortcuts.tap.doubleTap": "Continuer d’écouter après deux appuis",
+  "studio.shortcuts.tap.off": "Ne rien faire de plus",
+  "studio.shortcuts.seeAll": "Voir tous les raccourcis",
+  "studio.shortcuts.sheetTitle": "Raccourcis clavier",
+  "studio.shortcuts.sheetClose": "Fermer",
+  "studio.shortcuts.sheetEverywhere": "Dictée, dans toutes les applications",
+  "studio.shortcuts.sheetPreview": "Dictée, sur cette page seulement",
+  "studio.shortcuts.sheetSonolect": "Dans Sonolect",
+  "studio.shortcuts.sheetTranscript": "Dans la transcription",
+  "studio.shortcuts.sheetShow": "Afficher cette liste",
+  "studio.shortcuts.undo": "Annuler la dernière modification",
+  "studio.shortcuts.redo": "Rétablir la modification",
+  "studio.shortcuts.sheetChange": "Les modifier dans les réglages",
+  "toast.shortcutTaken":
+    "Une autre application utilise déjà {keys}. Choisissez un autre raccourci dans les réglages.",
+  "toast.shortcutFails":
+    "{keys} ne fonctionne pas sur cet ordinateur. Choisissez un autre raccourci dans les réglages.",
+  "bubble.paste.elevated":
+    "Copié. Cette fenêtre est en mode administrateur\u00a0: appuyez vous-même sur {key}.",
+  "bubble.paste.noField":
+    "Copié. Aucune zone de texte n’était ouverte\u00a0: cliquez au bon endroit, puis appuyez sur {key}.",
+  "bubble.paste.notTaken":
+    "Copié. L’application n’a pas pris le texte\u00a0: cliquez au bon endroit, puis appuyez sur {key}.",
+  "bubble.paste.targetGone":
+    "Copié. La fenêtre où vous dictiez est fermée. Appuyez sur {key} là où vous voulez le texte.",
+  "bubble.paste.targetRefused":
+    "Copié. La fenêtre où vous dictiez est restée derrière. Revenez-y et appuyez sur {key}.",
+  "bubble.paste.switched":
+    "Copié. Une autre fenêtre est passée devant. Appuyez sur {key} là où vous voulez le texte.",
+  "bubble.paste.replaced":
+    "Autre chose a été copié entre-temps. Votre dictée est maintenant dans le presse-papiers\u00a0: appuyez sur {key}.",
+  "bubble.paste.lineBreak":
+    "Non collé\u00a0: un simple retour à la ligne pourrait lancer une commande ici.",
+  "bubble.paste.enterMissed": "Collé. Appuyez vous-même sur Entrée.",
+  "bubble.paste.enterHeldBack": "Collé. Dans un terminal, Entrée est à vous.",
+  "bubble.paste.linesJoined": "Collé sur une seule ligne, sans rien lancer.",
+  "bubble.paste.enterFailed": "Impossible d’appuyer sur Entrée.",
+  "studio.paste.title": "Où vont vos mots",
+  "studio.paste.hint":
+    "Sonolect colle la dictée dans l’application où vous écrivez.",
+  "studio.paste.auto": "Coller automatiquement",
+  "studio.paste.auto.effect":
+    "Désactivé\u00a0: vos mots sont seulement copiés, et vous les collez où vous voulez.",
+  "studio.paste.where": "Quelle fenêtre",
+  "studio.paste.where.start": "La fenêtre du début",
+  "studio.paste.where.start.effect":
+    "Vous pouvez regarder autre chose pendant que vous parlez.",
+  "studio.paste.where.current": "La fenêtre au premier plan à la fin",
+  "studio.paste.where.current.effect":
+    "Allez là où le texte doit arriver avant d’arrêter.",
+  "studio.paste.keep": "Laisser la dictée dans le presse-papiers",
+  "studio.paste.keep.effect":
+    "Désactivé\u00a0: ce que vous aviez copié avant revient. Une dictée n’apparaît jamais dans Win+V.",
+  "studio.paste.rules.title": "Applications à part",
+  "studio.paste.rules.hint":
+    "Sonolect connaît la plupart des terminaux et des éditeurs. Ajoutez une application si le collage y échoue, ou pour appuyer sur Entrée après chaque dictée. Dans un terminal, Entrée n’est jamais automatique.",
+  "studio.paste.rules.method": "Coller avec",
+  "studio.paste.rules.enter": "Puis appuyer sur",
+  "studio.paste.rules.add": "Ajouter la dernière application utilisée",
+  "studio.paste.rules.added": "{app} est dans la liste.",
+  "studio.paste.rules.already": "{app} est déjà dans la liste.",
+  "studio.paste.rules.removed": "Le collage dans {app} redevient habituel.",
+  "studio.paste.rules.noApp":
+    "Pas encore d’autre application. Ouvrez celle que vous voulez, revenez et réessayez.",
+  "studio.paste.rules.remove": "Retirer {app}",
+  "studio.paste.method.auto": "Ce qui convient à l’application",
+  "studio.paste.method.ctrlV": "Ctrl+V",
+  "studio.paste.method.ctrlShiftV": "Ctrl+Maj+V",
+  "studio.paste.method.shiftInsert": "Maj+Inser",
+  "studio.paste.method.type": "La frappe, lettre par lettre",
+  "studio.paste.method.copy": "Rien\u00a0: copier seulement",
+  "studio.paste.enter.none": "Rien",
+  "studio.paste.enter.enter": "Entrée",
+  "studio.paste.enter.ctrlEnter": "Ctrl+Entrée",
+  "native.selectionUnreadable": "La sélection n’a pas pu être lue.",
+  "native.selectionWindowsOnly":
+    "La lecture de la sélection ne fonctionne que sous Windows.",
+  "native.selectionNoApp": "Aucune application n’est au premier plan.",
+  "native.selectionTerminal":
+    "Une sélection dans un terminal ne peut pas être modifiée.",
+  "native.selectionElevated":
+    "Cette fenêtre a les droits d’administrateur, donc Sonolect ne peut pas lire la sélection.",
+  "native.selectionSwitched": "Une autre fenêtre est passée au premier plan.",
+  "native.clipboardBusy": "Un autre programme occupe le presse-papiers.",
+  "studio.files.title": "Fichiers à transcrire",
+  "studio.files.drop": "Déposez ici des fichiers audio ou vidéo",
+  "studio.files.dropNow": "Déposez pour transcrire",
+  "studio.files.hint":
+    "MP3, M4A, WAV, FLAC, OGG, MP4, MOV, MKV et WebM, jusqu’à quatre heures chacun. Ils restent où ils sont.",
+  "studio.files.pick": "Choisir des fichiers",
+  "studio.files.kind": "Audio et vidéo",
+  "studio.files.count": "{done} sur {total} terminés",
+  "studio.files.clear": "Retirer les terminés",
+  "studio.files.waiting": "en attente",
+  "studio.files.working": "Transcription en cours…",
+  "studio.files.saved": "enregistré dans la bibliothèque",
+  "studio.files.cut":
+    "les quatre premières heures seulement, enregistrées dans la bibliothèque",
+  "studio.files.open": "Ouvrir",
+  "studio.files.openNamed": "Ouvrir le texte de {name}",
+  "studio.files.progress": "Avancement de {name}",
+  "studio.files.retry": "Réessayer {name}",
+  "studio.files.cancel": "Arrêter la transcription de {name}",
+  "studio.files.remove": "Retirer {name} de la liste",
+  "toast.filesNotMedia":
+    "Seuls les fichiers audio et vidéo peuvent être transcrits.",
+  "native.fileUnreadable": "Ce fichier ne peut pas être lu.",
+  "native.fileNoSound": "Il n’y a pas de son dans ce fichier.",
+  "native.fileGone":
+    "Ce fichier n’est plus dans la liste. Ajoutez-le à nouveau.",
+  "native.fileCancelled": "La transcription a été annulée.",
+  "native.fileTwice": "Ce fichier est déjà en cours de transcription.",
+  "bubble.phase.learned": "Mot appris",
+  "studio.dictationSettings.fitCursor":
+    "Continuer le texte à l’endroit du curseur",
+  "studio.dictationSettings.fitCursor.effect":
+    "Au milieu d’une phrase, une dictée commence par une minuscule et met une seule espace. Le texte autour du curseur est lu sur cet appareil et jamais enregistré. Les éditeurs de code et les terminaux ne sont pas interrogés.",
+  "studio.dictationSettings.learnWords": "Apprendre les mots que vous corrigez",
+  "studio.dictationSettings.learnWords.effect":
+    "Corrigez un nom dans la demi-minute après une dictée, et il entre dans votre dictionnaire. Vous le voyez aussitôt et pouvez l’annuler. Seul le mot est enregistré.",
+  "studio.aiTools.title": "Outils d’IA",
+  "studio.aiTools.hint":
+    "Un outil d’IA de cet ordinateur, comme un assistant de code, peut chercher dans votre bibliothèque Sonolect. Il lance lui-même le lecteur de Sonolect\u00a0: aucun port n’est ouvert, et il ne peut que lire.",
+  "studio.aiTools.enabled": "Autoriser les outils d’IA à lire ma bibliothèque",
+  "studio.aiTools.enabled.effect":
+    "L’outil peut envoyer ce qu’il lit à son propre service en ligne, même si Sonolect ne travaille que sur cet ordinateur.",
+  "studio.aiTools.dictations": "Les dictées aussi",
+  "studio.aiTools.dictations.effect":
+    "Ce que vous avez dicté dans d’autres applications\u00a0: messages, e-mails, documents. Les anciens enregistrements et les notes vocales du téléphone en font partie, car ils n’indiquent pas ce qu’ils sont.",
+  "studio.aiTools.configure":
+    "Mettez ceci dans la configuration de votre outil d’IA\u00a0:",
+  "studio.aiTools.copied": "Configuration copiée.",
+  "studio.aiTools.used": "Dernières demandes",
+  "studio.aiTools.neverUsed": "Aucun outil n’a encore rien demandé.",
+  "studio.aiTools.unnamed": "Outil sans nom",
+  "studio.tray.listening": "Sonolect\u00a0: à l’écoute",
+  "studio.tray.recording": "Sonolect\u00a0: enregistrement en cours",
+  "studio.tray.working": "Sonolect\u00a0: transcription en cours",
+  "studio.tray.problem": "Sonolect\u00a0: {detail}",
+  "studio.tray.start": "Démarrer la dictée",
+  "studio.tray.stop": "Arrêter la dictée",
+  "studio.tray.stopRecording": "Arrêter l’enregistrement",
+  "studio.tray.cancel": "Annuler la dictée",
+  "studio.tray.pasteLast": "Coller la dernière dictée",
+  "studio.tray.copyLast": "Copier la dernière dictée",
+  "studio.tray.copied": "La dernière dictée a été copiée, pas collée.",
+  "studio.tray.notCopied": "La dernière dictée n’a pas pu être copiée.",
+  "studio.tray.microphone": "Microphone",
+  "studio.tray.language": "Langue parlée",
+  "studio.tray.open": "Ouvrir Sonolect",
+  "studio.tray.settings": "Réglages",
+  "studio.tray.quit": "Quitter Sonolect",
+  "studio.sounds.title": "Sons et musique",
+  "studio.sounds.on": "Jouer des sons pendant la dictée",
+  "studio.sounds.on.effect":
+    "Quand le micro écoute, quand il s’arrête, quand le texte est en place et en cas de problème. Les enregistrements du Studio restent silencieux.",
+  "studio.sounds.volume": "Volume",
+  "studio.sounds.try": "Écouter",
+  "studio.sounds.media":
+    "La musique et les autres applications pendant la dictée",
+  "studio.sounds.media.off": "Ne rien changer",
+  "studio.sounds.media.off.effect": "Tout continue de jouer.",
+  "studio.sounds.media.pause": "Mettre en pause",
+  "studio.sounds.media.pause.effect":
+    "La musique et les vidéos reprennent ensuite. Fonctionne avec les lecteurs que Windows reconnaît.",
+  "studio.sounds.media.mute": "Couper le son",
+  "studio.sounds.media.mute.effect":
+    "Elles continuent sans le son. Les appels ne sont pas touchés.",
+  "studio.startup.title": "Sonolect dans Windows",
+  "studio.startup.withWindows": "Démarrer avec Windows",
+  "studio.startup.withWindows.effect":
+    "Sonolect attend alors dans la zone de notification, sans ouvrir sa fenêtre.",
+  "studio.startup.hideBubble": "Masquer la bulle lors d’un partage d’écran",
+  "studio.startup.hideBubble.effect":
+    "Vous la voyez toujours, mais pas les réunions, les enregistrements ni les captures d’écran. Sur un ancien Windows 10, un rectangle noir la remplace.",
+  "studio.startup.words":
+    "Piloter la dictée depuis un script ou un autre outil",
+  "studio.startup.words.hint":
+    "Relancez Sonolect avec l’un de ces mots. La copie déjà ouverte s’occupe du reste.",
+  "studio.startup.word.toggle": "démarre ou arrête une dictée",
+  "studio.startup.word.start": "démarre une dictée",
+  "studio.startup.word.stop": "l’arrête et écrit le texte",
+  "studio.startup.word.cancel": "l’abandonne",
+  "studio.startup.word.pasteLast": "colle de nouveau la dernière dictée",
+  "studio.startup.word.show": "affiche cette fenêtre",
+  "native.startupNotChanged":
+    "Windows n’a pas laissé Sonolect modifier les programmes lancés au démarrage.",
+  "native.startupOnlyWindows":
+    "Le lancement au démarrage ne fonctionne que sous Windows pour l’instant.",
+  "native.bubbleSharingNotChanged":
+    "Windows n’a pas laissé Sonolect changer qui voit la bulle.",
 };

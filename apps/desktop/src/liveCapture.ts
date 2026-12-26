@@ -35,6 +35,8 @@ export type LiveCaptureSettings = {
   model?: string;
   /** Somebody at the microphone, not a file or the computer's sound. */
   dictation?: boolean;
+  /** Whether what is said goes into another app. It stays with the record. */
+  intoApp?: boolean;
   /** "high" keeps a 48 kHz copy of a live recording; speech when absent. */
   quality?: CaptureQuality;
 };
@@ -271,33 +273,5 @@ export class LiveCaptureSession {
     } finally {
       this.unlisten();
     }
-  }
-}
-
-/**
- * Sends audio that already exists (an imported file) through a session, one
- * second at a time, mixed down to mono. Waits for each second to be stored,
- * so a long file never queues up in memory twice.
- */
-export async function streamRecordedAudio(
-  session: LiveCaptureSession,
-  channels: Float32Array[],
-  sampleRate: number,
-): Promise<void> {
-  const frames = channels[0]?.length ?? 0;
-  const block = Math.max(1, Math.round(sampleRate));
-  for (let offset = 0; offset < frames; offset += block) {
-    const end = Math.min(frames, offset + block);
-    let mono = channels[0]!.subarray(offset, end);
-    if (channels.length > 1) {
-      const mixed = new Float32Array(end - offset);
-      for (const channel of channels)
-        for (let index = 0; index < mixed.length; index++)
-          mixed[index]! += (channel[offset + index] ?? 0) / channels.length;
-      mono = mixed;
-    }
-    session.push(mono, sampleRate);
-    await session.sent();
-    if (session.stalledBy) throw new Error(session.stalledBy);
   }
 }

@@ -27,19 +27,23 @@ import {
   liveTail,
 } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
+import { followFiles } from "../fileQueue";
+import { shortcutKeyNames } from "../shortcuts";
+import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
 import {
   StudioOverview,
   StudioTranscribe,
   StudioLibrary,
-  StudioVocabulary,
   StudioSettings,
   useSavedCaptures,
 } from "./StudioWorkbench";
 import { StudioSpeech } from "./StudioSpeech";
+import { StudioVocabulary } from "./StudioVocabulary";
 import { MiniPlayer } from "./reader/MiniPlayer";
 import "../studio.css";
 import "../studio-night.css";
+import "../styles/paste.css";
 import "../reader.css";
 
 type NavigationGroup = "workspace" | "personalize";
@@ -315,6 +319,16 @@ export default function StudioShell() {
   useEffect(() => {
     void setProviderMode(privacyLevel === "cloud").catch(() => undefined);
   }, [privacyLevel]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    return followFiles((taken, others) => {
+      const { activeView, addToast } = useDesktopStore.getState();
+      if (taken) setActiveView("transcribe");
+      // A page of its own may take other files.
+      else if (others && activeView === "transcribe")
+        addToast("toast.filesNotMedia");
+    });
+  }, [setActiveView]);
   const pages: Partial<Record<ViewId, React.ReactNode>> = {
     home: <StudioOverview captures={captures} />,
     transcribe: <StudioTranscribe onSaved={refresh} />,
@@ -350,7 +364,13 @@ export default function StudioShell() {
           {recordingState === "recording"
             ? t("studio.dictation.stop")
             : t("studio.dictation.new")}
-          <kbd>{compactAccelerator(shortcuts.toggle, isMacPlatform())}</kbd>
+          <kbd>
+            {compactAccelerator(
+              shortcuts.toggle,
+              isMacPlatform(),
+              shortcutKeyNames(t),
+            )}
+          </kbd>
         </button>
         {navigationGroups.map((group) => (
           <div className="studio-nav-group" key={group.id}>
@@ -423,7 +443,11 @@ export default function StudioShell() {
             >
               <Search size={17} />
               <kbd>
-                {compactAccelerator(shortcuts.commandPalette, isMacPlatform())}
+                {compactAccelerator(
+                  shortcuts.commandPalette,
+                  isMacPlatform(),
+                  shortcutKeyNames(t),
+                )}
               </kbd>
             </button>
           </div>
@@ -432,6 +456,7 @@ export default function StudioShell() {
       </main>
       <RecordingDock />
       <MiniPlayer />
+      <FileDropCover />
       <StudioNotices />
       <QuickNavigation />
     </div>

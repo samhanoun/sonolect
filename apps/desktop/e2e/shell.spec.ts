@@ -1,0 +1,82 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  emitNativeEvent,
+  installMockTauri,
+  nativeCalls,
+} from "./support/mockTauri";
+
+async function openOnWindows(page: Page) {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
+  );
+  await installMockTauri(page, []);
+  await page.goto("/");
+}
+
+const openSettings = (page: Page) =>
+  page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+
+const lastView = async (page: Page) =>
+  (await nativeCalls(page, "tray_update")).at(-1)?.args.view as
+    { state: string; items: { id?: string; label?: string }[] } | undefined;
+
+test.describe("Sonolect in Windows", () => {
+  test("starts with Windows and hides the bubble when asked", async ({
+    page,
+  }) => {
+    await openOnWindows(page);
+    await openSettings(page);
+    const card = page.getByRole("region", { name: "Sonolect in Windows" });
+    const withWindows = card.getByLabel("Start with Windows");
+    await expect(withWindows).toBeEnabled();
+    await expect(withWindows).not.toBeChecked();
+    await withWindows.click();
+    await expect(withWindows).toBeChecked();
+
+    const hideBubble = card.getByLabel("Hide the bubble from screen sharing");
+    await hideBubble.click();
+    await expect(hideBubble).toBeChecked();
+    expect(
+      (await nativeCalls(page, "bubble_hide_from_sharing")).map(
+        ({ args }) => args,
+      ),
+    ).toEqual([{ on: true }]);
+  });
+
+  test("keeps the choice for sounds and music", async ({ page }) => {
+    await openOnWindows(page);
+    await openSettings(page);
+    const card = page.getByRole("region", { name: "Sounds and music" });
+    await expect(card.getByLabel("Leave them")).toBeChecked();
+    await card.getByLabel("Pause what plays").check();
+    await card.getByLabel("Play sounds while dictating").click();
+    await expect(card.getByLabel("Volume")).toHaveCount(0);
+
+    const saved = await page.evaluate(() =>
+      window.localStorage.getItem("sonolect.dictation.v1"),
+    );
+    expect(JSON.parse(saved ?? "{}")).toMatchObject({
+      mediaWhileDictating: "pause",
+      sounds: false,
+    });
+  });
+
+  test("the tray says what it can do and opens the settings", async ({
+    page,
+  }) => {
+    await openOnWindows(page);
+    await expect.poll(async () => (await lastView(page))?.state).toBe("idle");
+    const labels = (await lastView(page))!.items.map(({ label }) => label);
+    expect(labels).toContain("Start dictation");
+    expect(labels).toContain("Quit Sonolect");
+
+    await emitNativeEvent(page, "sonolect://tray/action", "settings");
+    await expect(
+      page.getByRole("region", { name: "Sounds and music" }),
+    ).toBeVisible();
+    expect(await nativeCalls(page, "bubble_open_main")).toHaveLength(1);
+  });
+});

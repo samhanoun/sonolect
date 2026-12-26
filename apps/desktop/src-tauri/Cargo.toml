@@ -42,37 +42,61 @@ icu_normalizer = { version = "2", default-features = false, features = ["compile
 regex = "1"
 # The tokenizers of the voices are published with a Git hash (SHA-1), no SHA-256.
 sha1 = "0.10"
+# Audio and video files of any length, read from disk piece by piece.
+symphonia = { version = "0.6.1", default-features = false, features = [
+    "mp3", "aac", "isomp4", "flac", "wav", "pcm", "adpcm", "ogg", "vorbis", "mkv", "alac", "aiff", "caf",
+] }
+# The system's own dialog to pick them.
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # OS keychains: provider API keys (Windows) and the sync key (every platform).
 keyring = { version = "3.6", features = ["windows-native"] }
-# In-process paste: clipboard write kept out of clipboard history, then Ctrl+V via SendInput.
-arboard = { version = "3.7", default-features = false }
 # Dictation bubble: remember the app being dictated into and give focus back to it.
 # System audio: WASAPI loopback recording of the default playback device.
 cpal = "0.18"
-# Voices of Windows, called in this process: the version tauri already uses.
-windows = { version = "0.62", features = [
+# Sync key: written with CredWriteW so it stays on this computer.
+# Command-line modes: attached to the terminal they were started from.
+# Shortcuts that are no hotkeys (Ctrl+Win, Right Ctrl, mouse buttons): low-level hooks.
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# COM, which windows-sys leaves raw: the text around the cursor (UI Automation),
+# pausing what plays (WinRT), muting other apps (Core Audio) and the voices of
+# the reader (WinRT and SAPI).
+windows = { version = "0.62.2", features = [
+    "Foundation_Collections",
+    "Media_Control",
     "Media_Core",
     "Media_SpeechSynthesis",
     "Storage_Streams",
+    "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Media_Audio",
     "Win32_Media_Speech",
     "Win32_System_Com",
-    "Win32_UI_Shell",
-] }
-# Sync key: written with CredWriteW so it stays on this computer.
-# Command-line modes: attached to the terminal they were started from.
-windows-sys = { version = "0.101", features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_Security_Credentials",
-    "Win32_System_Console",
-    "Win32_System_LibraryLoader",
-    "Win32_System_Threading",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
     "Win32_UI_Accessibility",
-    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

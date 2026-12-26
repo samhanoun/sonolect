@@ -19,7 +19,7 @@ use std::{
         mpsc, Arc, Mutex,
     },
     thread,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::Emitter;
 
@@ -212,6 +212,29 @@ pub fn wav_header(samples: u64) -> [u8; 44] {
 
 /// Transcribes one chunk of samples.
 pub type Transcriber = Box<dyn FnMut(&[i16]) -> Result<WhisperResult, String> + Send>;
+/// How a recording goes through its chunks.
+#[derive(Clone, Copy)]
+pub struct Pace {
+    /// How long chunks that wait may get when they are joined; 0 keeps them
+    /// apart.
+    joined: usize,
+    /// Whether another recording goes first at the moment.
+    gives_way: fn() -> bool,
+}
+
+impl From<usize> for Pace {
+    /// A recording that waits for no other.
+    fn from(joined: usize) -> Self {
+        Self {
+            joined,
+            gives_way: || false,
+        }
+    }
+}
+
+/// How often a recording that gives way looks whether it can go on.
+const WAY_CHECK: Duration = Duration::from_millis(50);
+
 /// Told about the segments of each chunk as soon as it is transcribed.
 pub type PartialSink = Box<dyn Fn(&[WhisperSegment]) + Send>;
 
@@ -354,14 +377,13 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// `joined` is how long chunks that wait may get when they are joined; 0
-    /// keeps them apart.
     pub fn begin(
         wav_path: &Path,
         transcribe: Transcriber,
         on_partial: PartialSink,
-        joined: usize,
+        pace: impl Into<Pace>,
     ) -> Result<Self, String> {
+        let Pace { joined, gives_way } = pace.into();
         let mut file = File::create(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
         file.write_all(&wav_header(0))
             .map_err(|e| format!("Cannot save recording: {e}"))?;
@@ -373,6 +395,9 @@ impl Recorder {
             let mut transcript = Transcript::new(transcribe, on_partial);
             let mut held = None;
             while let Some(job) = next_job(&queue, &mut held, joined) {
+                while gives_way() && !cancelled.load(Ordering::SeqCst) {
+                    thread::sleep(WAY_CHECK);
+                }
                 if cancelled.load(Ordering::SeqCst) {
                     transcript.fail(INTERRUPTED.into());
                     break;
@@ -506,7 +531,7 @@ impl Recorder {
 const INTERRUPTED: &str = "Processing was interrupted. Retry this recording.";
 const INVALID_MONO_PCM: &str = "Invalid 16-bit mono PCM audio or sample rate.";
 const INVALID_PCM: &str = "Invalid 16-bit PCM audio or frame size.";
-const FOUR_HOURS: &str = "The recording reached the four-hour limit.";
+pub const FOUR_HOURS: &str = "The recording reached the four-hour limit.";
 const FORMAT_CHANGED: &str = "The audio format changed during the recording.";
 
 fn samples_of(pcm: &[u8]) -> Vec<i16> {
@@ -570,10 +595,10 @@ impl LiveAudio {
         quality: Quality,
         transcribe: Transcriber,
         on_partial: PartialSink,
-        joined: usize,
+        pace: impl Into<Pace>,
     ) -> Result<Self, String> {
         let wav = directory.join(format!("{id}.wav"));
-        let recorder = Recorder::begin(&wav, transcribe, on_partial, joined)?;
+        let recorder = Recorder::begin(&wav, transcribe, on_partial, pace)?;
         Ok(Self {
             wav,
             high_path: directory.join(format!("{id}.hq.opus")),
@@ -808,14 +833,40 @@ struct Live {
     audio: LiveAudio,
     /// Keeps the WAV from being compressed while it is still being written.
     hold: compact_audio::Hold,
+    source: Source,
+}
+
+/// Where the sound of a recording comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    /// Somebody who dictates and waits for the text.
+    Dictation,
+    /// The sound of the computer, or a microphone that records for longer.
+    Device,
+    /// A file, which can wait.
+    File,
 }
 
 /// What a command answers when its recording has ended or was replaced.
 pub const NOT_IN_PROGRESS: &str = "This recording is no longer in progress.";
 
-/// The one recording in progress. The microphone is a single device, so a
-/// second recording replaces a first that was never finished.
-static LIVE: Mutex<Option<Live>> = Mutex::new(None);
+/// The recordings in progress: one from a device and one from a file at most.
+/// The microphone is a single device, so a second recording replaces a first
+/// that was never finished.
+static LIVE: Mutex<Vec<Live>> = Mutex::new(Vec::new());
+
+/// Whether somebody dictates or waits for the last words. A file that is
+/// transcribed meanwhile stops until then, so it never makes them wait for
+/// more than the chunk it is at.
+fn dictating() -> bool {
+    LIVE.lock()
+        .is_ok_and(|live| live.iter().any(|live| live.source == Source::Dictation))
+        || FINISHING.lock().is_ok_and(|finishing| {
+            finishing
+                .iter()
+                .any(|finishing| finishing.source == Source::Dictation)
+        })
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -974,11 +1025,58 @@ fn finished(
     }
 }
 
+/// The title a file's recording gets: its name, without the ending.
+fn title_of_file(name: &str) -> Option<String> {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
+    let title: String = name
+        .rsplit_once('.')
+        .map_or(name, |(start, _)| start)
+        .trim()
+        .chars()
+        .filter(|letter| !letter.is_control())
+        .take(120)
+        .collect();
+    (!title.is_empty()).then_some(title)
+}
+
+/// The record of a recording that begins, marked for retry until it ends
+/// well. It says whether it is a dictation into another app, among the fields
+/// that every synced device keeps as they are. Without that word nobody may
+/// take it for a mere recording (see `ai_tools`).
+pub(super) fn begun(
+    id: &str,
+    created_at_ms: u64,
+    language: Option<String>,
+    file: Option<&str>,
+    into_app: Option<bool>,
+) -> local_history::Capture {
+    let dictated = if file.is_some() {
+        Some(false)
+    } else {
+        into_app
+    };
+    local_history::Capture {
+        id: id.to_owned(),
+        created_at_ms,
+        error: Some(INTERRUPTED.into()),
+        language,
+        title: file.and_then(title_of_file),
+        extra: dictated
+            .map(|dictated| ("dictated".to_owned(), dictated.into()))
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    }
+}
+
 /// Starts a live recording and returns its ID. `quality` is "speech" (the
 /// default) or "high", which keeps a 48 kHz Opus copy of what is recorded.
-/// `dictation` tells somebody at the microphone from a file or the sound of
-/// the computer.
+/// `dictation` tells somebody at the microphone from the sound of the
+/// computer. `file` is the name of the file the audio comes from, if it does:
+/// it is transcribed beside a recording and gives way to a dictation.
+/// `into_app` says whether what is said goes into another app.
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)] // They are the names the page sends.
 pub fn capture_begin(
     app: tauri::AppHandle,
     language: Option<String>,
@@ -987,8 +1085,15 @@ pub fn capture_begin(
     model: Option<String>,
     quality: Option<String>,
     dictation: Option<bool>,
+    file: Option<String>,
+    into_app: Option<bool>,
 ) -> Result<String, String> {
     let quality = Quality::parse(quality.as_deref())?;
+    let source = match (&file, dictation) {
+        (Some(_), _) => Source::File,
+        (None, Some(true)) => Source::Dictation,
+        _ => Source::Device,
+    };
     // An online model may give no timings: a longer chunk would blur them.
     let joined = if is_online(provider.as_deref()) {
         0
@@ -1001,22 +1106,20 @@ pub fn capture_begin(
         model_path,
         provider,
         model,
-        dictation.unwrap_or(false),
+        source == Source::Dictation,
     )?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?;
     let id = format!("{}-{}", now.as_nanos(), std::process::id());
     let directory = local_history::directory(&app)?;
-    let mut record = local_history::Capture {
-        id: id.clone(),
-        created_at_ms: now.as_millis() as u64,
-        duration_ms: 0,
-        transcript: None,
-        error: Some(INTERRUPTED.into()),
+    let mut record = begun(
+        &id,
+        now.as_millis() as u64,
         language,
-        ..Default::default()
-    };
+        file.as_deref(),
+        into_app,
+    );
     let hold = compact_audio::hold(&id);
     let audio = LiveAudio::begin(
         &directory,
@@ -1024,18 +1127,28 @@ pub fn capture_begin(
         quality,
         transcribe,
         partial_sink(&app, &id),
-        joined,
+        Pace {
+            joined,
+            gives_way: if source == Source::File {
+                dictating
+            } else {
+                || false
+            },
+        },
     )?;
     local_history::write_record(&app, &mut record)?;
-    let previous = LIVE
-        .lock()
-        .map_err(|_| "Speech engine unavailable")?
-        .replace(Live {
+    let previous = {
+        let mut live = LIVE.lock().map_err(|_| "Speech engine unavailable")?;
+        let previous = take_same_kind(&mut live, source);
+        live.push(Live {
             id: id.clone(),
             record,
             audio,
             hold,
+            source,
         });
+        previous
+    };
     if let Some(previous) = previous {
         // Never finished (the window was reloaded, say). Its audio stays in
         // the library, marked for retry.
@@ -1064,7 +1177,7 @@ pub fn capture_append(request: tauri::ipc::Request<'_>) -> Result<u64, String> {
 /// milliseconds.
 pub fn append_live(id: &str, format: PcmFormat, samples: &[i16]) -> Result<u64, String> {
     let mut live = LIVE.lock().map_err(|_| "Speech engine unavailable")?;
-    match live.as_mut().filter(|live| live.id == id) {
+    match live.iter_mut().find(|live| live.id == id) {
         Some(live) => live.audio.append(format, samples),
         None => Err(NOT_IN_PROGRESS.into()),
     }
@@ -1073,30 +1186,48 @@ pub fn append_live(id: &str, format: PcmFormat, samples: &[i16]) -> Result<u64, 
 /// How the recording `id` is kept, while it is in progress.
 pub fn live_quality(id: &str) -> Option<Quality> {
     LIVE.lock().ok().and_then(|live| {
-        live.as_ref()
-            .filter(|live| live.id == id)
+        live.iter()
+            .find(|live| live.id == id)
             .map(|live| live.audio.quality)
     })
 }
 
-/// The ID of the recording in progress, if any.
-pub fn live_id() -> Option<String> {
+/// The IDs of the recordings in progress.
+pub fn live_ids() -> Vec<String> {
     LIVE.lock()
-        .ok()
-        .and_then(|live| live.as_ref().map(|live| live.id.clone()))
+        .map(|live| live.iter().map(|live| live.id.clone()).collect())
+        .unwrap_or_default()
+}
+
+pub fn is_live(id: &str) -> bool {
+    live_ids().iter().any(|live| live == id)
+}
+
+/// Takes out the recording a new one from `source` replaces.
+fn take_same_kind(live: &mut Vec<Live>, source: Source) -> Option<Live> {
+    let is_file = source == Source::File;
+    live.iter()
+        .position(|live| (live.source == Source::File) == is_file)
+        .map(|index| live.swap_remove(index))
 }
 
 fn take_live(id: &str) -> Result<Live, String> {
     let mut live = LIVE.lock().map_err(|_| "Speech engine unavailable")?;
-    if live.as_ref().is_some_and(|live| live.id == id) {
-        live.take().ok_or_else(|| NOT_IN_PROGRESS.into())
-    } else {
-        Err(NOT_IN_PROGRESS.into())
-    }
+    live.iter()
+        .position(|live| live.id == id)
+        .map(|index| live.swap_remove(index))
+        .ok_or_else(|| NOT_IN_PROGRESS.into())
 }
 
-/// The recording being finished, and the flag that ends its transcription.
-static FINISHING: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
+/// A recording whose last words are being transcribed.
+struct Finishing {
+    id: String,
+    source: Source,
+    /// Ends its transcription.
+    abandoned: Arc<AtomicBool>,
+}
+
+static FINISHING: Mutex<Vec<Finishing>> = Mutex::new(Vec::new());
 
 /// Ends the live recording and returns its full transcript.
 #[tauri::command]
@@ -1108,13 +1239,18 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Whisper
             mut record,
             audio,
             hold: _hold,
+            source,
         } = take_live(&id)?;
         if let Ok(mut finishing) = FINISHING.lock() {
-            *finishing = Some((id.clone(), Arc::clone(&audio.recorder.abandoned)));
+            finishing.push(Finishing {
+                id: id.clone(),
+                source,
+                abandoned: Arc::clone(&audio.recorder.abandoned),
+            });
         }
         let outcome = audio.finish();
         if let Ok(mut finishing) = FINISHING.lock() {
-            finishing.take_if(|(finishing, _)| *finishing == id);
+            finishing.retain(|finishing| finishing.id != id);
         }
         let outcome = outcome?;
         if outcome.duration_ms == 0 {
@@ -1141,12 +1277,11 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Whisper
 /// interrupted.
 #[tauri::command(async)]
 pub fn capture_cancel(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    if let Ok(Some((_, abandoned))) = FINISHING
-        .lock()
-        .map(|finishing| finishing.clone().filter(|(finishing, _)| *finishing == id))
-    {
-        abandoned.store(true, Ordering::SeqCst);
-        return Ok(());
+    if let Ok(finishing) = FINISHING.lock() {
+        if let Some(finishing) = finishing.iter().find(|finishing| finishing.id == id) {
+            finishing.abandoned.store(true, Ordering::SeqCst);
+            return Ok(());
+        }
     }
     let live = take_live(&id)?;
     live.audio.cancel();
@@ -1465,6 +1600,48 @@ mod tests {
             "not passed off as whole"
         );
         assert!(starts.recv().is_err(), "nothing else was transcribed");
+    }
+
+    #[test]
+    fn a_file_waits_while_somebody_dictates_and_can_still_be_cancelled() {
+        static DICTATING: AtomicBool = AtomicBool::new(true);
+        let pace = || Pace {
+            joined: 0,
+            gives_way: || DICTATING.load(Ordering::SeqCst),
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let mut audio = speech(4.0);
+        audio.extend(silence(1.0));
+
+        // Cancelled while it waits: nothing is transcribed.
+        let wav = folder.path().join("8-1.wav");
+        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), pace()).unwrap();
+        recorder.append(&pcm(&audio)).unwrap();
+        recorder.abandoned.store(true, Ordering::SeqCst);
+        let outcome = recorder.finish().unwrap();
+        assert_eq!((outcome.text.as_str(), outcome.segments.len()), ("", 0));
+
+        let wav = folder.path().join("8-2.wav");
+        let (heard, hears) = mpsc::channel();
+        let sink: PartialSink = Box::new(move |_| heard.send(()).unwrap());
+        let mut recorder = Recorder::begin(&wav, fake_engine(), sink, pace()).unwrap();
+        recorder.append(&pcm(&audio)).unwrap();
+        assert!(hears.recv_timeout(Duration::from_millis(200)).is_err());
+        DICTATING.store(false, Ordering::SeqCst);
+        assert!(hears.recv_timeout(Duration::from_secs(5)).is_ok());
+        assert_eq!(recorder.finish().unwrap().error, None);
+    }
+
+    #[test]
+    fn a_file_gives_its_name_to_its_recording() {
+        let title = |name: &str| title_of_file(name);
+        assert_eq!(title("Team call.mp3").as_deref(), Some("Team call"));
+        assert_eq!(title("v1.2 notes.m4a").as_deref(), Some("v1.2 notes"));
+        assert_eq!(title("no ending").as_deref(), Some("no ending"));
+        assert_eq!(title(r"C:\calls\one.wav").as_deref(), Some("one"));
+        assert_eq!(title(".mp3"), None);
+        assert_eq!(title(""), None);
+        assert_eq!(title(&"é".repeat(300)).unwrap().chars().count(), 120);
     }
 
     #[test]

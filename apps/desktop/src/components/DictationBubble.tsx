@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  BookPlus,
   Check,
   ClipboardCheck,
   Mic,
@@ -47,6 +48,7 @@ const PHASE_LABELS: Record<BubblePhase, LocaleKeys> = {
   inserted: "bubble.phase.inserted",
   copied: "bubble.phase.copied",
   error: "bubble.phase.error",
+  learned: "bubble.phase.learned",
 };
 
 async function send(action: BubbleAction) {
@@ -228,6 +230,7 @@ export default function DictationBubble() {
                 <ClipboardCheck size={15} strokeWidth={2.2} />
               )}
               {phase === "error" && <AlertCircle size={15} strokeWidth={2.2} />}
+              {phase === "learned" && <BookPlus size={15} strokeWidth={2.2} />}
               {t(PHASE_LABELS[phase])}
             </span>
           )}
@@ -254,6 +257,14 @@ export default function DictationBubble() {
               ? "…"
               : formatElapsed(elapsedMs)}
           </span>
+        ) : phase === "learned" ? (
+          <button
+            type="button"
+            className="bubble__undo"
+            onClick={() => void send("forget-words")}
+          >
+            {t("studio.common.undo")}
+          </button>
         ) : (
           <span className="bubble__spacer" />
         )}

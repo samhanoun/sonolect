@@ -6,6 +6,7 @@ import {
   Cpu,
   Download,
   FileAudio,
+  FilePlus2,
   Mic,
   Pause,
   Play,
@@ -22,11 +23,7 @@ import {
   useDesktopStore,
 } from "../store/appStore";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
-import {
-  acceleratorFromKeyboardEvent,
-  findShortcutConflict,
-  type ShortcutAction,
-} from "../shortcuts";
+import { shortcutKeyNames } from "../shortcuts";
 import {
   nativeProviderCall,
   setProviderMode,
@@ -36,6 +33,13 @@ import {
 } from "../providerSettings";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
+import { StudioAiTools } from "./StudioAiTools";
+import { StudioDictationSettings } from "./StudioDictationSettings";
+import { StudioPasteSettings } from "./StudioPasteSettings";
+import { StudioSoundSettings } from "./StudioSoundSettings";
+import { StudioStartupSettings } from "./StudioStartupSettings";
+import { StudioShortcuts } from "./StudioShortcuts";
+import { StudioWritingRules } from "./StudioWritingRules";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
@@ -59,7 +63,6 @@ import {
   saveCaptureFormat,
   type CaptureFormat,
 } from "../captureStorage";
-import { transcribeAudioFile } from "../liveCaptureNative";
 import { downloadFile, readCaptureAudioFile } from "../captureAudioFile";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { loadBubbleVisibility, saveBubbleVisibility } from "../bubbleBridge";
@@ -72,6 +75,7 @@ import {
   exportTranscript,
   type TranscriptExportFormat,
 } from "../transcriptExport";
+import { saveTextFile } from "../saveTextFile";
 import {
   RETENTION_DAY_CHOICES,
   applyCaptureRetention,
@@ -83,7 +87,10 @@ import {
   type RetentionDays,
 } from "../privacyControls";
 import { rememberAudioless } from "../captureAudio";
+import { clearFiles } from "../fileQueue";
 import { useNotesChanged } from "../notesChanged";
+import { StudioFileQueue } from "./StudioFileQueue";
+import { localizeNativeMessage } from "../nativeMessages";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
@@ -201,28 +208,6 @@ export type SavedCapture = {
 function cameThroughSync(capture: SavedCapture): boolean {
   return capture.hasAudio === false && capture.origin !== undefined;
 }
-/**
- * A recording just transcribed into the editor: reads the version it was
- * saved with, so that a later save keeps a version that sync wrote
- * meanwhile. Unknown until then (and when it cannot be read): the first
- * save then overwrites as before.
- */
-function learnOpenedVersion(id: string) {
-  void nativeProviderCall<{ hlc?: CaptureVersion } | null>("read_sync_note", {
-    id,
-  })
-    .then((note) => {
-      const { openedVersion, transcriptSegments, setOpenedVersion } =
-        useDesktopStore.getState();
-      if (
-        note &&
-        openedVersion === null &&
-        singleCaptureId(transcriptSegments) === id
-      )
-        setOpenedVersion(id, note.hlc ?? null);
-    })
-    .catch(() => undefined);
-}
 /** Lists the library, and remembers which notes have no audio here. */
 async function listSavedCaptures(): Promise<SavedCapture[]> {
   const captures = await nativeProviderCall<SavedCapture[]>(
@@ -332,7 +317,13 @@ export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
             {recordingState === "recording"
               ? t("studio.dictation.stop")
               : t("studio.dictation.start")}
-            <kbd>{compactAccelerator(shortcuts.toggle, isMacPlatform())}</kbd>
+            <kbd>
+              {compactAccelerator(
+                shortcuts.toggle,
+                isMacPlatform(),
+                shortcutKeyNames(t),
+              )}
+            </kbd>
           </button>
         </div>
         <SignalMeter live={recordingState === "recording"} />
@@ -439,84 +430,23 @@ export function StudioTranscribe({
   const instruction =
     customInstruction ?? t("studio.transcribe.defaultInstruction");
   const allowCloud = () => useDesktopStore.getState().privacyLevel === "cloud";
-  // The app's recorder holds one recording at a time: a file is not imported
-  // while it records or takes another file, and nothing is recorded while it
-  // takes a file. An import goes on when the page is left, so whether one
-  // runs is asked of the store, not of this page.
   const capturing = isCapturing(state.recordingState);
-  const importing = isTauriRuntime() && state.importingAudio;
+  /** The browser preview takes one short file; the app has its own list. */
   const importAudio = async (file?: File) => {
     if (!file) return;
-    const native = isTauriRuntime();
-    // The browser preview has no speech engine: say so before the file is read.
-    if (
-      !native &&
-      !previewCanTranscribe({
-        privacyLevel: useDesktopStore.getState().privacyLevel,
-        sttProvider: preferences.stt.provider,
-      })
-    ) {
+    const settings = {
+      privacyLevel: useDesktopStore.getState().privacyLevel,
+      sttProvider: preferences.stt.provider,
+    };
+    // It has no speech engine: say so before the file is read.
+    if (!previewCanTranscribe(settings)) {
       setMessage(t("studio.transcribe.previewImport"));
       if (input.current) input.current.value = "";
       return;
     }
-    if (native) {
-      const { recordingState, importingAudio } = useDesktopStore.getState();
-      // The notice under the editor already says an import is running.
-      if (isCapturing(recordingState) || importingAudio) {
-        if (input.current) input.current.value = "";
-        return;
-      }
-      useDesktopStore.setState({ importingAudio: true });
-    }
     setBusy(true);
     setMessage("");
     try {
-      if (isTauriRuntime()) {
-        // The app records files of any length through its chunked recorder.
-        if (file.size > 100 * 1024 * 1024)
-          throw new Error(t("studio.transcribe.fileTooLargeApp"));
-        setMessage(t("studio.transcribe.reading"));
-        const online = preferences.stt.provider !== "local" && allowCloud();
-        if (online) await setProviderMode(true);
-        const long = await transcribeAudioFile(
-          file,
-          {
-            language: state.sttLanguage,
-            modelPath: state.whisperConfig.modelPath,
-            ...(online
-              ? {
-                  provider: preferences.stt.provider,
-                  model: preferences.stt.model,
-                }
-              : {}),
-          },
-          ({ transcribedMs, durationMs }) =>
-            setMessage(
-              t("studio.transcribe.progress", {
-                done: formatTimestamp(transcribedMs),
-                total: formatTimestamp(durationMs),
-              }),
-            ),
-        );
-        if (long) {
-          void applyCaptureFormat(nativeProviderCall).catch(() => undefined);
-          state.openCapture({
-            id: long.captureId!,
-            durationMs: long.durationMs,
-            transcript: long.text,
-            segments: long.segments,
-          });
-          learnOpenedVersion(long.captureId!);
-          setMessage(
-            long.text
-              ? t("studio.transcribe.saved")
-              : t("studio.transcribe.noSpeech"),
-          );
-          return;
-        }
-        setMessage("");
-      }
       if (file.size > 25 * 1024 * 1024)
         throw new Error(t("studio.transcribe.fileTooLarge"));
       const wav = await prepareLocalAudio(file);
@@ -561,7 +491,6 @@ export function StudioTranscribe({
           transcript: result.transcript || "",
           segments: result.segments ?? [],
         });
-        learnOpenedVersion(result.captureId);
       } else state.setTranscript(result.transcript || "");
       setMessage(
         result.transcript
@@ -571,7 +500,6 @@ export function StudioTranscribe({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
-      if (native) useDesktopStore.setState({ importingAudio: false });
       setBusy(false);
       await onSaved();
       if (input.current) input.current.value = "";
@@ -642,14 +570,7 @@ export function StudioTranscribe({
       segments: state.transcriptSegments,
       title: t("studio.transcribe.exportTitle"),
     });
-    const url = URL.createObjectURL(
-      new Blob([file.content], { type: file.mimeType }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `sonolect-${file.filename}`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveTextFile(`sonolect-${file.filename}`, file.content, file.mimeType);
   };
   return (
     <div className="studio-page">
@@ -659,22 +580,27 @@ export function StudioTranscribe({
           <h1>{t("studio.transcribe.title")}</h1>
           <p>{t("studio.transcribe.subtitle")}</p>
         </div>
-        <button
-          className="studio-button secondary"
-          onClick={() => input.current?.click()}
-          disabled={busy || importing || (capturing && isTauriRuntime())}
-        >
-          <Upload size={16} />
-          {t("studio.transcribe.import")}
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept="audio/*"
-          hidden
-          onChange={(event) => void importAudio(event.target.files?.[0])}
-        />
+        {!isTauriRuntime() && (
+          <>
+            <button
+              className="studio-button secondary"
+              onClick={() => input.current?.click()}
+              disabled={busy}
+            >
+              <Upload size={16} />
+              {t("studio.transcribe.import")}
+            </button>
+            <input
+              ref={input}
+              type="file"
+              accept="audio/*"
+              hidden
+              onChange={(event) => void importAudio(event.target.files?.[0])}
+            />
+          </>
+        )}
       </div>
+      {isTauriRuntime() && <StudioFileQueue />}
       {/* Not in the one developer setup where the preview transcribes. */}
       {!isTauriRuntime() &&
         !previewCanTranscribe({
@@ -712,6 +638,18 @@ export function StudioTranscribe({
                 ? t("studio.mode.local")
                 : t("studio.mode.cloud")}
             </span>
+            <button
+              className="studio-button ghost"
+              title={t("studio.transcribe.newHint")}
+              disabled={busy || capturing || !state.transcript}
+              onClick={() => {
+                state.clearActiveSession();
+                setMessage("");
+              }}
+            >
+              <FilePlus2 size={15} />
+              {t("studio.transcribe.new")}
+            </button>
           </div>
           {view === "text" ? (
             <textarea
@@ -814,17 +752,10 @@ export function StudioTranscribe({
                 <p>{state.liveTranscript}</p>
               </div>
             )}
-          {(message ||
-            player.error ||
-            state.voiceError ||
-            (importing && !busy)) && (
+          {(message || player.error || state.voiceError) && (
             <StatusNotice
               text={
-                message ||
-                player.error ||
-                (state.voiceError
-                  ? t.message(state.voiceError)
-                  : t("studio.transcribe.importRunning"))
+                message || player.error || t.message(state.voiceError ?? "")
               }
             />
           )}
@@ -1065,7 +996,11 @@ export function StudioLibrary({
               <p className="studio-transcript-preview">
                 {item.transcript || t("studio.library.noTranscript")}
               </p>
-              {item.error && <p className="studio-muted">{item.error}</p>}
+              {item.error && (
+                <p className="studio-muted">
+                  {localizeNativeMessage(item.error, t)}
+                </p>
+              )}
               {item.conflictOf && originalDate(item.conflictOf) && (
                 <p className="studio-muted">
                   {t("studio.library.conflictOf", {
@@ -1166,125 +1101,6 @@ export function StudioLibrary({
               </div>
             </article>
           ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function StudioVocabulary({ snippets = false }: { snippets?: boolean }) {
-  const state = useDesktopStore();
-  const t = useT();
-  const [first, setFirst] = useState(""),
-    [second, setSecond] = useState("");
-  const items = snippets
-    ? state.snippets.map((item) => ({
-        id: item.id,
-        first: item.trigger,
-        second: item.body,
-      }))
-    : state.dictionaryEntries.map((item) => ({
-        id: item.id,
-        first: item.spoken,
-        second: item.replacement,
-      }));
-  const add = () => {
-    if (!first.trim() || !second.trim()) return;
-    if (snippets) state.addSnippet(first, second);
-    else state.addDictionaryEntry(first, second);
-    setFirst("");
-    setSecond("");
-  };
-  return (
-    <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.vocab.eyebrow")}</p>
-          <h1>
-            {snippets
-              ? t("studio.snippets.title")
-              : t("studio.dictionary.title")}
-          </h1>
-          <p>
-            {snippets
-              ? t("studio.snippets.subtitle")
-              : t("studio.dictionary.subtitle")}
-          </p>
-        </div>
-      </div>
-      <section className="studio-card">
-        <div className="studio-form-grid">
-          <label>
-            {snippets
-              ? t("studio.snippets.triggerLabel")
-              : t("studio.dictionary.spokenLabel")}
-            <input
-              value={first}
-              onChange={(e) => setFirst(e.target.value)}
-              placeholder={
-                snippets
-                  ? t("studio.snippets.triggerPlaceholder")
-                  : t("studio.dictionary.spokenPlaceholder")
-              }
-            />
-          </label>
-          <label>
-            {snippets
-              ? t("studio.snippets.bodyLabel")
-              : t("studio.dictionary.replacementLabel")}
-            <input
-              value={second}
-              onChange={(e) => setSecond(e.target.value)}
-              placeholder={
-                snippets
-                  ? t("studio.snippets.bodyPlaceholder")
-                  : t("studio.dictionary.replacementPlaceholder")
-              }
-            />
-          </label>
-          <button
-            className="studio-button"
-            onClick={add}
-            disabled={!first.trim() || !second.trim()}
-          >
-            {snippets ? t("studio.snippets.add") : t("studio.dictionary.add")}
-          </button>
-        </div>
-      </section>
-      <div className="studio-section-heading">
-        <h2>
-          {snippets
-            ? t("studio.snippets.listTitle")
-            : t("studio.dictionary.listTitle")}
-        </h2>
-        <span className="studio-muted">
-          {t.count("studio.vocab.count", items.length)}
-        </span>
-      </div>
-      {items.length ? (
-        <section className="studio-card">
-          {items.map((item) => (
-            <div className="studio-vocabulary-row" key={item.id}>
-              <strong>{item.first}</strong>
-              <span>→</span>
-              <p>{item.second}</p>
-              <button
-                className="studio-icon-button"
-                aria-label={t("studio.vocab.deleteLabel", { name: item.first })}
-                onClick={() =>
-                  snippets
-                    ? state.removeSnippet(item.id)
-                    : state.removeDictionaryEntry(item.id)
-                }
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          ))}
-        </section>
-      ) : (
-        <div className="studio-empty compact">
-          <p>{t("studio.vocab.empty")}</p>
         </div>
       )}
     </div>
@@ -1436,6 +1252,7 @@ function PrivacyControls({
           return;
         }
       }
+      clearFiles();
       const result = await deleteAllLocalData(
         native
           ? nativeProviderCall
@@ -1548,20 +1365,6 @@ const WHISPER_PRESET_LABELS: Record<string, LocaleKeys> = {
   "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
 };
 
-const SHORTCUT_LABELS: Record<ShortcutAction, LocaleKeys> = {
-  toggle: "studio.settings.shortcutToggle",
-  pushToTalk: "studio.settings.shortcutHold",
-  cancel: "studio.settings.shortcutCancel",
-  commandPalette: "studio.settings.shortcutNav",
-};
-
-const SHORTCUT_ORDER: readonly ShortcutAction[] = [
-  "toggle",
-  "pushToTalk",
-  "cancel",
-  "commandPalette",
-];
-
 export function StudioSettings({
   onLibraryChanged,
 }: {
@@ -1571,10 +1374,7 @@ export function StudioSettings({
   const t = useT();
   // The shortcuts are CommandOrControl: Cmd on macOS, Ctrl elsewhere.
   const mac = isMacPlatform();
-  const keyNames = {
-    Shift: t("studio.keys.shift"),
-    Escape: t("studio.keys.esc"),
-  };
+  const keyNames = shortcutKeyNames(t);
   const toggleKeys = displayAccelerator(state.shortcuts.toggle, mac, keyNames);
   const holdKeys = displayAccelerator(
     state.shortcuts.pushToTalk,
@@ -1590,68 +1390,6 @@ export function StudioSettings({
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(0),
     [message, setMessage] = useState("");
-  const [editingShortcut, setEditingShortcut] = useState<ShortcutAction | null>(
-    null,
-  );
-  const [shortcutNotice, setShortcutNotice] = useState("");
-
-  useEffect(() => {
-    if (!editingShortcut) return;
-    state.setShortcutsSuspended(true);
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (
-        editingShortcut !== "cancel" &&
-        event.key === "Escape" &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.shiftKey
-      ) {
-        setEditingShortcut(null);
-        setShortcutNotice("");
-        return;
-      }
-      if (
-        ["Control", "Shift", "Alt", "Meta", "OS", "AltGraph"].includes(
-          event.key,
-        )
-      ) {
-        return;
-      }
-      const candidate = acceleratorFromKeyboardEvent(event, {
-        allowSingleKey: editingShortcut === "cancel",
-      });
-      if (!candidate) {
-        setShortcutNotice(t("studio.settings.shortcutNeedModifier"));
-        return;
-      }
-      const conflict = findShortcutConflict(
-        useDesktopStore.getState().shortcuts,
-        editingShortcut,
-        candidate,
-      );
-      if (conflict) {
-        setShortcutNotice(
-          t("studio.settings.shortcutConflict", {
-            action: t(SHORTCUT_LABELS[conflict]),
-          }),
-        );
-        return;
-      }
-      useDesktopStore.getState().setShortcut(editingShortcut, candidate);
-      setEditingShortcut(null);
-      setShortcutNotice(t("studio.settings.shortcutSaved"));
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      useDesktopStore.getState().setShortcutsSuspended(false);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingShortcut, t]);
-
   useEffect(() => {
     let cancelled = false;
     if (isTauriRuntime()) {
@@ -1917,65 +1655,16 @@ export function StudioSettings({
           </select>
         </label>
       </section>
+      <StudioDictationSettings />
+      <StudioPasteSettings />
+      <StudioSoundSettings />
+      <StudioStartupSettings />
+      <StudioWritingRules />
       <MicrophoneSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />
-      <section className="studio-card">
-        <div className="studio-shortcut-header">
-          <h3>{t("studio.settings.shortcutsTitle")}</h3>
-          <button
-            type="button"
-            className="studio-button ghost"
-            onClick={() => {
-              setEditingShortcut(null);
-              state.resetShortcuts();
-              setShortcutNotice(t("studio.settings.shortcutResetDone"));
-            }}
-          >
-            {t("studio.settings.shortcutReset")}
-          </button>
-        </div>
-        {SHORTCUT_ORDER.map((action) => {
-          const isEditing = editingShortcut === action;
-          const display = displayAccelerator(
-            state.shortcuts[action],
-            mac,
-            keyNames,
-          );
-          return (
-            <div className="studio-workflow-row" key={action}>
-              <span>{t(SHORTCUT_LABELS[action])}</span>
-              <span className="studio-shortcut-controls">
-                {isEditing ? (
-                  <span className="studio-shortcut-recording" role="status">
-                    {t("studio.settings.shortcutPressKeys")}
-                  </span>
-                ) : (
-                  <kbd>{display}</kbd>
-                )}
-                <button
-                  type="button"
-                  className="studio-button secondary"
-                  onClick={() => {
-                    setShortcutNotice("");
-                    setEditingShortcut(isEditing ? null : action);
-                  }}
-                >
-                  {isEditing
-                    ? t("studio.settings.shortcutCancelEdit")
-                    : t("studio.settings.shortcutChange")}
-                </button>
-              </span>
-            </div>
-          );
-        })}
-        {shortcutNotice && (
-          <p role="status" className="studio-notice">
-            {shortcutNotice}
-          </p>
-        )}
-        <p className="studio-muted">{t("studio.settings.storageHint")}</p>
-      </section>
+      <StudioAiTools />
+      <StudioShortcuts />
       {message && (
         <p role="status" className="studio-notice">
           {message}

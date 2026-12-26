@@ -913,7 +913,7 @@ pub async fn detect_speakers(
             Err(TryLockError::WouldBlock) => return Err(BUSY.to_string()),
         };
         CANCEL.store(false, Ordering::SeqCst);
-        if streaming::live_id().as_deref() == Some(id.as_str()) {
+        if streaming::is_live(&id) {
             return Err(STILL_RECORDING.into());
         }
         let directory = local_history::directory(&app)?;

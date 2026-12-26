@@ -6,7 +6,6 @@ import type { CaptureQuality } from "./captureStorage";
 import type { DesktopWhisperResult } from "./desktopWhisper";
 import {
   LiveCaptureSession,
-  streamRecordedAudio,
   type LiveCaptureHandlers,
   type LiveCaptureNativeResult,
   type LiveCaptureSettings,
@@ -176,6 +175,7 @@ export const nativeLiveCapture: LiveCaptureTransport = {
       model: settings.model,
       quality: settings.quality,
       dictation: settings.dictation,
+      intoApp: settings.intoApp,
     }),
   append: (captureId, pcm, format) =>
     nativeProviderCall<number>(
@@ -436,69 +436,4 @@ export async function recordSystemAudio(
       await session.cancel();
     },
   };
-}
-
-/** Decodes an audio file, at 16 kHz when the webview can do that itself. */
-async function decodeForSpeech(file: Blob) {
-  const data = await file.arrayBuffer();
-  let context: BaseAudioContext;
-  try {
-    context = new OfflineAudioContext(1, 1, 16000);
-  } catch {
-    context = new AudioContext();
-  }
-  try {
-    const decoded = await context.decodeAudioData(data);
-    return {
-      sampleRate: decoded.sampleRate,
-      durationMs: Math.round(decoded.duration * 1000),
-      channels: Array.from({ length: decoded.numberOfChannels }, (_, index) =>
-        decoded.getChannelData(index),
-      ),
-    };
-  } finally {
-    if (context instanceof AudioContext) await context.close();
-  }
-}
-
-export type AudioFileProgress = {
-  /** How far into the file the text has got, in milliseconds. */
-  transcribedMs: number;
-  durationMs: number;
-  segments: TranscriptSegment[];
-};
-
-/**
- * Transcribes an audio file of any length through the live recorder, which
- * saves it to the library and works through it chunk by chunk. Resolves with
- * `undefined` when the recorder cannot start (no speech model, say), so the
- * caller can fall back to the short-recording path and its messages.
- */
-export async function transcribeAudioFile(
-  file: Blob,
-  settings: LiveCaptureSettings,
-  onProgress?: (progress: AudioFileProgress) => void,
-  transport: LiveCaptureTransport = nativeLiveCapture,
-): Promise<(DesktopWhisperResult & { durationMs: number }) | undefined> {
-  const audio = await decodeForSpeech(file);
-  let session: LiveCaptureSession;
-  try {
-    session = await LiveCaptureSession.start(transport, settings, {
-      onPartial: (segments) =>
-        onProgress?.({
-          transcribedMs: segments.at(-1)?.endMs ?? 0,
-          durationMs: audio.durationMs,
-          segments,
-        }),
-    });
-  } catch {
-    return undefined;
-  }
-  try {
-    await streamRecordedAudio(session, audio.channels, audio.sampleRate);
-  } catch (error) {
-    await session.cancel().catch(() => undefined);
-    throw error;
-  }
-  return { ...(await session.finish()), durationMs: audio.durationMs };
 }

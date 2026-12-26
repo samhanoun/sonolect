@@ -1,0 +1,112 @@
+/** How dictation behaves, as the user set it. */
+import { create } from "zustand";
+import type { TapToLock } from "./holdOrTap";
+import type { MediaWhileDictating } from "./mediaWhileDictating";
+import { parseAppRules, type AppRule } from "./pasteTarget";
+import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
+import {
+  DEFAULT_TEXT_RULES,
+  parseTextRules,
+  type TextRules,
+} from "./textRules";
+
+export type DictationSettings = {
+  /**
+   * Whether "press enter" at the end of a dictation presses it. Off until it
+   * is asked for: an Enter can send a message or run a command.
+   */
+  spokenEnter: boolean;
+  /** What a short press of the hold key does. */
+  tapToLock: TapToLock;
+  /** Whether a dictation ends with a space, for the next one to follow. */
+  spaceAfter: boolean;
+  /** Whether a dictation goes on from the text around the cursor. */
+  fitCursor: boolean;
+  /** Whether a word the user corrects after a paste goes in the dictionary. */
+  learnWords: boolean;
+  /** Off: a dictation is only copied, and the user pastes it. */
+  autoPaste: boolean;
+  /** The window a dictation goes to: where it was started, or in front at the end. */
+  pasteWhere: "start" | "current";
+  /** Whether the dictation stays on the clipboard after the paste. */
+  keepOnClipboard: boolean;
+  /** Apps that need another way to paste, or an Enter after the text. */
+  appRules: AppRule[];
+  /** Whether short sounds say how a dictation is going. */
+  sounds: boolean;
+  /** How loud they are, from 0 to 100. */
+  soundVolume: number;
+  /** What happens to music and other apps while a dictation is recorded. */
+  mediaWhileDictating: MediaWhileDictating;
+  /** Whether screen sharing and screenshots leave the bubble out. */
+  hideBubbleFromSharing: boolean;
+  /** Who the user is, for the snippets that say so. Stays on this device. */
+  name: string;
+  email: string;
+  /** How a dictation is written down. */
+  rules: TextRules;
+};
+
+export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
+  spokenEnter: false,
+  tapToLock: "tap",
+  spaceAfter: true,
+  fitCursor: true,
+  learnWords: true,
+  autoPaste: true,
+  pasteWhere: "start",
+  keepOnClipboard: false,
+  appRules: [],
+  sounds: true,
+  soundVolume: 40,
+  mediaWhileDictating: "off",
+  hideBubbleFromSharing: false,
+  name: "",
+  email: "",
+  rules: DEFAULT_TEXT_RULES,
+};
+
+/** The settings that are one of a few words. */
+const CHOICES: Record<string, readonly unknown[] | undefined> = {
+  tapToLock: ["tap", "doubleTap", "off"] satisfies TapToLock[],
+  mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],
+};
+
+/** Reads each setting by itself: a damaged one does not take the others along. */
+export function parseDictationSettings(raw: string | null): DictationSettings {
+  let saved: Record<string, unknown> = {};
+  try {
+    const value: unknown = JSON.parse(raw ?? "{}");
+    if (value && typeof value === "object")
+      saved = value as Record<string, unknown>;
+  } catch {
+    // Damaged as a whole: the defaults.
+  }
+  // What is not of the kind it should be was not saved by this app.
+  const fits = (name: string, usual: unknown) =>
+    typeof saved[name] === typeof usual &&
+    (CHOICES[name]?.includes(saved[name]) ?? true);
+  return {
+    ...(Object.fromEntries(
+      Object.entries(DEFAULT_DICTATION_SETTINGS).map(([name, usual]) => [
+        name,
+        fits(name, usual) ? saved[name] : usual,
+      ]),
+    ) as DictationSettings),
+    pasteWhere: saved.pasteWhere === "current" ? "current" : "start",
+    appRules: parseAppRules(saved.appRules),
+    rules: parseTextRules(saved.rules),
+  };
+}
+
+export const useDictationSettings = create<DictationSettings>(() =>
+  parseDictationSettings(loadSettings(SETTINGS_KEYS.dictation)),
+);
+
+export function changeDictationSettings(change: Partial<DictationSettings>) {
+  useDictationSettings.setState(change);
+  saveSettings(
+    SETTINGS_KEYS.dictation,
+    JSON.stringify(useDictationSettings.getState()),
+  );
+}

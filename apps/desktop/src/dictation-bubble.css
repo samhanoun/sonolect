@@ -257,6 +257,25 @@ html.bubble-window #root {
   color: var(--lime);
 }
 
+.bubble__undo {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink, #eef2ea);
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.bubble__undo:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
 /* The microphone usually opens at once: said only when it takes longer. */
 .bubble__starting {
   font-size: 12px;
@@ -285,6 +304,7 @@ html.bubble-window #root {
 }
 
 /* What went wrong and what to do about it: up to three lines. */
+.bubble--copied + .bubble__detail,
 .bubble--error + .bubble__detail {
   display: -webkit-box;
   -webkit-box-orient: vertical;

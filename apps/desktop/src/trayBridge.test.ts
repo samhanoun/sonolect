@@ -1,0 +1,412 @@
+import { strict as assert } from "node:assert";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { useDictationSettings } from "./dictationSettings";
+import type { DictationOutcome, DictationSource } from "./dictationBubble";
+import type { Translator } from "./i18n";
+import { useDesktopStore, type RecordingState } from "./store/appStore";
+import {
+  hideBubbleFromSharing,
+  restoreBubbleSharing,
+  startTrayBridge,
+  trayView,
+  type LastDictation,
+  type TrayFacts,
+  type TrayItem,
+  type TrayView,
+} from "./trayBridge";
+
+const LANGUAGES = [
+  { code: "auto", name: "Auto", nativeName: "Auto" },
+  { code: "fr", name: "French", nativeName: "Français" },
+];
+
+/** Shows keys and their parameters instead of texts. */
+const t = ((key: string, params?: Record<string, unknown>) =>
+  params ? `${key} ${Object.values(params).join(" ")}` : key) as Translator;
+
+const facts = (change: Partial<TrayFacts> = {}): TrayFacts => ({
+  state: "idle",
+  dictation: true,
+  cancellable: false,
+  hasLast: false,
+  microphones: [],
+  micDeviceId: "",
+  languages: LANGUAGES,
+  language: "auto",
+  ...change,
+});
+
+function find(items: TrayItem[], id: string): TrayItem | undefined {
+  for (const item of items) {
+    if (item.kind === "line") continue;
+    if (item.id === id) return item;
+    const inside = item.kind === "menu" ? find(item.items, id) : undefined;
+    if (inside) return inside;
+  }
+  return undefined;
+}
+
+function choice(view: TrayView, id: string) {
+  const item = find(view.items, id);
+  assert.ok(item?.kind === "choice", id);
+  return item;
+}
+
+function action(view: TrayView, id: string) {
+  const item = find(view.items, id);
+  assert.ok(item?.kind === "action", id);
+  return item;
+}
+
+describe("tray: what it says", () => {
+  it("offers what fits the moment", () => {
+    const idle = trayView(facts(), t);
+    assert.equal(idle.tooltip, "Sonolect");
+    assert.equal(action(idle, "toggle").label, "studio.tray.start");
+    assert.equal(action(idle, "cancel").enabled, false);
+    assert.equal(action(idle, "paste-last").enabled, false);
+    // The native side refuses a menu without these two.
+    assert.ok(action(idle, "open") && action(idle, "quit"));
+
+    const listening = trayView(
+      facts({ state: "listening", cancellable: true, hasLast: true }),
+      t,
+    );
+    assert.equal(listening.tooltip, "studio.tray.listening");
+    assert.equal(action(listening, "toggle").label, "studio.tray.stop");
+    assert.equal(action(listening, "cancel").enabled, true);
+    assert.equal(action(listening, "copy-last").enabled, true);
+
+    const studio = trayView(facts({ state: "listening", dictation: false }), t);
+    assert.equal(studio.tooltip, "studio.tray.recording");
+    assert.equal(action(studio, "toggle").label, "studio.tray.stopRecording");
+  });
+
+  it("says what went wrong", () => {
+    const view = trayView(facts({ state: "problem", problem: "No sound." }), t);
+    assert.equal(view.tooltip, "studio.tray.problem No sound.");
+  });
+
+  it("ticks the microphone and the language in use", () => {
+    const view = trayView(
+      facts({
+        microphones: [
+          { deviceId: "a:1", label: "Desk" },
+          { deviceId: "b", label: "" },
+        ],
+        micDeviceId: "a:1",
+        language: "fr",
+      }),
+      t,
+    );
+    assert.equal(choice(view, "microphone:").checked, false);
+    assert.equal(choice(view, "microphone:a:1").checked, true);
+    assert.equal(choice(view, "microphone:b").label, "studio.mic.numbered 2");
+    assert.equal(choice(view, "language:fr").checked, true);
+    assert.equal(
+      choice(view, "language:auto").label,
+      "studio.settings.languageAuto",
+    );
+  });
+});
+
+const views: TrayView[] = [];
+const commands: string[] = [];
+const pasted: Array<Record<string, unknown>> = [];
+let refuses = "";
+const callbacks = new Map<number, (value: unknown) => void>();
+let listener: number | undefined;
+
+const tauri = {
+  transformCallback(callback: (value: unknown) => void) {
+    const id = callbacks.size + 1;
+    callbacks.set(id, callback);
+    return id;
+  },
+  unregisterCallback: () => undefined,
+  async invoke(command: string, args: Record<string, unknown> = {}) {
+    if (command === "plugin:event|listen") {
+      assert.equal(views.length, 0, "it listens before it says so");
+      listener = Number(args.handler);
+      return listener;
+    }
+    if (command === refuses) {
+      commands.push(command);
+      throw "The bubble could not be hidden from screen sharing.";
+    }
+    if (command === "tray_update") views.push(args.view as TrayView);
+    else commands.push(command);
+    if (command === "dictation_target_remember") return { id: 7 };
+    if (command === "insert_text_into_active_app") {
+      pasted.push(args);
+      return { ok: true, method: "paste", status: "" };
+    }
+    return undefined;
+  },
+};
+
+async function settle() {
+  for (let round = 0; round < 5; round += 1)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+function choose(id: string) {
+  assert.ok(listener !== undefined);
+  callbacks.get(listener)?.({ event: "", id: listener, payload: id });
+}
+
+const latest = () => {
+  const view = views.at(-1);
+  assert.ok(view);
+  return view;
+};
+
+const asked: string[] = [];
+const original = useDesktopStore.getState();
+
+function capture(
+  dictationSource: DictationSource,
+  recordingState: RecordingState,
+  dictationOutcome?: DictationOutcome,
+) {
+  useDesktopStore.setState({
+    dictationSource,
+    recordingState,
+    dictationOutcome,
+    queuedCapture: undefined,
+  });
+}
+
+let outcome: DictationOutcome = { kind: "inserted", text: "Hello" };
+let lastText: string | undefined;
+const last: LastDictation = {
+  text: () => lastText,
+  paste: async () => {
+    asked.push("paste");
+    return outcome;
+  },
+  copy: async () => {
+    asked.push("copy");
+    return true;
+  },
+};
+
+describe("tray: what is chosen there", () => {
+  let stop: () => void = () => undefined;
+  let plug: () => void = () => undefined;
+  let devices = [{ kind: "audioinput", deviceId: "desk", label: "Desk" }];
+
+  before(async () => {
+    const globals = globalThis as unknown as Record<string, unknown>;
+    globals.window = globalThis;
+    globals.__TAURI_INTERNALS__ = tauri;
+    globals.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener: () => undefined,
+    };
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        platform: "Win32",
+        mediaDevices: {
+          enumerateDevices: async () => devices,
+          addEventListener: (_: string, changed: () => void) => {
+            plug = changed;
+          },
+          removeEventListener: () => undefined,
+        },
+      },
+    });
+    useDesktopStore.setState({
+      startVoiceCapture: async (source) => void asked.push(`start ${source}`),
+      stopVoiceCapture: () => void asked.push("stop"),
+      cancelVoiceCapture: () => void asked.push("cancel"),
+      toggleRecording: (source) => void asked.push(`toggle ${source}`),
+      queueCapture: (source) => void asked.push(`queue ${source}`),
+      setMicDeviceId: (id) => void asked.push(`microphone ${id}`),
+      setSttLanguage: (code) => void asked.push(`language ${code}`),
+      setActiveView: (view) => void asked.push(`view ${view}`),
+    });
+    stop = startTrayBridge({ last, languages: LANGUAGES });
+    await settle();
+  });
+
+  after(async () => {
+    stop();
+    useDesktopStore.setState(original);
+    await settle();
+  });
+
+  beforeEach(async () => {
+    lastText = undefined;
+    refuses = "";
+    capture("hotkey", "idle");
+    await settle();
+    asked.length = 0;
+    commands.length = 0;
+  });
+
+  it("follows a dictation, and says each thing once", async () => {
+    capture("hotkey", "recording");
+    assert.equal(latest().state, "listening");
+    capture("hotkey", "uploading");
+    assert.equal(latest().state, "working");
+    capture("hotkey", "completed");
+    const count = views.length;
+    // Still pasting: nothing new to say, whatever else changes in the store.
+    useDesktopStore.setState({ liveTranscript: "Hello" });
+    assert.equal(views.length, count);
+    lastText = "Hello";
+    capture("hotkey", "completed", { kind: "inserted", text: "Hello" });
+    assert.equal(latest().state, "idle");
+    assert.equal(action(latest(), "paste-last").enabled, true);
+    capture("hotkey", "completed", { kind: "error", message: "No sound." });
+    assert.equal(latest().state, "problem");
+    capture("app", "recording");
+    assert.equal(latest().state, "listening");
+    assert.equal(action(latest(), "cancel").enabled, false);
+  });
+
+  it("starts, stops and cancels only what is there", () => {
+    choose("stop");
+    choose("cancel");
+    assert.deepEqual(asked, []);
+    choose("start");
+    choose("toggle");
+    assert.deepEqual(asked, ["toggle hotkey", "toggle hotkey"]);
+
+    asked.length = 0;
+    capture("hotkey", "recording");
+    choose("start");
+    assert.deepEqual(asked, []);
+    choose("stop");
+    choose("cancel");
+    assert.deepEqual(asked, ["stop", "cancel"]);
+
+    asked.length = 0;
+    capture("hotkey", "requesting-permission");
+    choose("start");
+    assert.deepEqual(asked, ["start hotkey"]);
+
+    asked.length = 0;
+    capture("app", "recording");
+    choose("cancel");
+    assert.deepEqual(asked, [], "a Studio recording is never thrown away");
+
+    capture("hotkey", "uploading");
+    useDesktopStore.setState({ queuedCapture: "hotkey" });
+    choose("start");
+    choose("stop");
+    assert.deepEqual(asked, ["queue undefined"]);
+  });
+
+  it("changes the microphone and the language, if they exist", () => {
+    choose("microphone:desk");
+    choose("microphone:");
+    choose("microphone:gone");
+    choose("language:fr");
+    choose("language:xx");
+    choose("anything else");
+    assert.deepEqual(asked, ["microphone desk", "microphone ", "language fr"]);
+  });
+
+  it("lists a microphone that is plugged in", async () => {
+    devices = [
+      ...devices,
+      { kind: "audioinput", deviceId: "headset", label: "Headset" },
+    ];
+    plug();
+    await settle();
+    assert.equal(choice(latest(), "microphone:headset").label, "Headset");
+  });
+
+  it("opens the settings", async () => {
+    choose("settings");
+    await settle();
+    assert.deepEqual(asked, ["view settings"]);
+    assert.deepEqual(commands, ["bubble_open_main"]);
+  });
+
+  it("pastes and copies the last dictation, and says when it could not", async () => {
+    choose("paste-last");
+    await settle();
+    assert.deepEqual(asked, [], "there is none yet");
+
+    lastText = "Hello";
+    choose("copy-last");
+    choose("paste-last");
+    await settle();
+    assert.deepEqual(asked, ["copy", "paste"]);
+    assert.equal(latest().state, "idle");
+
+    outcome = { kind: "error", message: "The app did not take the text." };
+    choose("paste-last");
+    await settle();
+    assert.equal(latest().state, "problem");
+    capture("hotkey", "recording");
+    capture("hotkey", "idle");
+    assert.equal(latest().state, "idle");
+  });
+
+  it("hides the bubble again at the start, and keeps the choice when it cannot", async () => {
+    useDictationSettings.setState({ hideBubbleFromSharing: false });
+    await restoreBubbleSharing();
+    assert.deepEqual(commands, []);
+    useDictationSettings.setState({ hideBubbleFromSharing: true });
+    await restoreBubbleSharing();
+    assert.deepEqual(commands, ["bubble_hide_from_sharing"]);
+    refuses = "bubble_hide_from_sharing";
+    await restoreBubbleSharing();
+    assert.equal(useDictationSettings.getState().hideBubbleFromSharing, true);
+    assert.equal(useDesktopStore.getState().toasts.length, 1);
+  });
+
+  it("does not say that the bubble is hidden when Windows refused", async () => {
+    useDictationSettings.setState({ hideBubbleFromSharing: false });
+    refuses = "bubble_hide_from_sharing";
+    await assert.rejects(hideBubbleFromSharing(true));
+    assert.equal(useDictationSettings.getState().hideBubbleFromSharing, false);
+    // Asked to hide it, then to forget that again.
+    assert.deepEqual(commands, [
+      "bubble_hide_from_sharing",
+      "bubble_hide_from_sharing",
+    ]);
+  });
+});
+
+describe("tray: the last dictation, when nobody else keeps it", () => {
+  it("goes to the window before the tray, and only once there is one", async () => {
+    views.length = 0;
+    commands.length = 0;
+    capture("hotkey", "idle");
+    const stop = startTrayBridge();
+    await settle();
+    choose("paste-last");
+    await settle();
+    assert.equal(commands.length, 0);
+
+    // Only to be copied, as the user set it: "paste" pastes all the same.
+    useDictationSettings.setState({ autoPaste: false });
+    capture("hotkey", "completed", {
+      kind: "copied",
+      text: "Hello Ada",
+      reason: "",
+    });
+    capture("app", "idle");
+    assert.equal(action(latest(), "paste-last").enabled, true);
+    choose("paste-last");
+    choose("copy-last");
+    await settle();
+    stop();
+    useDictationSettings.setState({ autoPaste: true });
+    assert.equal(pasted.length, 1);
+    assert.equal(pasted[0]?.text, "Hello Ada");
+    assert.equal(pasted[0]?.pressEnter, false);
+    const options = pasted[0]?.options as {
+      target: number;
+      autoPaste: boolean;
+    };
+    assert.equal(options.target, 7);
+    assert.equal(options.autoPaste, true);
+    assert.ok(commands.includes("copy_text"));
+  });
+});

@@ -15,7 +15,8 @@
         "title": "Sonolect",
         "width": 1200,
         "height": 800,
-        "label": "main"
+        "label": "main",
+        "visible": false
       },
       {
         "label": "recorder",

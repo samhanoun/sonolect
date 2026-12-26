@@ -2,7 +2,6 @@ import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
 import {
   applyDictionary,
-  buildInsertionPlan,
   expandSnippets,
   isOnboardingComplete,
   normalizeDictionaryEntry,
@@ -200,26 +199,19 @@ describe("Wispr-style dictation workflow helpers", () => {
     });
     assert.deepEqual(snippet, {
       id: "s",
-      trigger: "/thanks",
+      trigger: "thanks",
       body: "Thank you!",
     });
-  });
-
-  it("chooses native insertion before clipboard fallback when active app automation is available", () => {
-    assert.deepEqual(buildInsertionPlan(" hello world ", true, true), {
-      method: "native-insert",
-      text: "hello world",
-      status: "Inserted polished dictation into the active app.",
-    });
-  });
-
-  it("chooses clipboard fallback insertion when active app automation is unavailable", () => {
-    assert.deepEqual(buildInsertionPlan(" hello world ", true), {
-      method: "clipboard-fallback",
-      text: "hello world",
-      status:
-        "Copied polished dictation to clipboard. Paste into the app you were using.",
-    });
+    // A word to know has one spelling, given in either field.
+    for (const only of [{ spoken: "Sonolect" }, { replacement: "Sonolect" }])
+      assert.deepEqual(normalizeDictionaryEntry({ id: "w", ...only }), {
+        id: "w",
+        spoken: "Sonolect",
+        replacement: "Sonolect",
+      });
+    assert.equal(normalizeDictionaryEntry({ id: "w", spoken: " " }), null);
+    const ada = { id: "w", spoken: "ada", replacement: "Ada", starred: true };
+    assert.deepEqual(normalizeDictionaryEntry(ada), ada);
   });
 
   it("tracks onboarding completion across mic, shortcut, Whisper, and privacy setup", () => {
