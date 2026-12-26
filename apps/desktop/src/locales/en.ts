@@ -1112,6 +1112,43 @@ export const en = {
     "For snippets that hold your name or email. Kept on this device.",
   "studio.snippets.you.name": "Your name",
   "studio.snippets.you.email": "Your email",
+  "studio.rules.title": "Writing style",
+  "studio.rules.hint":
+    "How your words are written down. This happens on your computer, before any AI clean-up.",
+  "studio.rules.written": "Written",
+  "studio.rules.written.effect": "Capitals, full stops, no “um”.",
+  "studio.rules.chat": "Chat",
+  "studio.rules.chat.effect": "No full stop after a single sentence.",
+  "studio.rules.small": "Small letters",
+  "studio.rules.small.effect": "Relaxed: no capitals, no last full stop.",
+  "studio.rules.asSaid": "As I said it",
+  "studio.rules.asSaid.effect": "Every word stays, “um” too.",
+  "studio.rules.example":
+    "Um, the the report is ready. Comma, call me at twenty five past ten.",
+  "studio.rules.said": "What you say",
+  "studio.rules.result": "What is written",
+  "studio.rules.more": "Set each rule yourself",
+  "studio.rules.capitals": "Start sentences with a capital",
+  "studio.rules.capitals.effect":
+    "Names in your dictionary always keep theirs.",
+  "studio.rules.fillers": "Leave out “um” and words said twice",
+  "studio.rules.fillers.effect":
+    "“The the report” becomes “the report”. “Very very” stays.",
+  "studio.rules.punctuation": "Write punctuation said by name",
+  "studio.rules.punctuation.effect":
+    "Pause, say “question mark” or “comma”, and go on. “Open quote … close quote” works without a pause.",
+  "studio.rules.lists": "Write lists",
+  "studio.rules.lists.effect":
+    "Say “number one …, number two …”, or “bullet point” before each item.",
+  "studio.rules.digits": "Write numbers as digits",
+  "studio.rules.digits.effect":
+    "From 10 up, in English and French: “twenty-five percent” becomes “25%”.",
+  "studio.rules.finalStop": "Full stop at the end",
+  "studio.rules.finalStop.always": "Always",
+  "studio.rules.finalStop.several": "Only after several sentences",
+  "studio.rules.finalStop.never": "Never",
+  "studio.rules.moreFillers": "Also leave out",
+  "studio.rules.moreFillers.placeholder": "basically, you know",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

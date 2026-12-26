@@ -38,6 +38,7 @@ import {
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioDictationSettings } from "./StudioDictationSettings";
+import { StudioWritingRules } from "./StudioWritingRules";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
@@ -1812,6 +1813,7 @@ export function StudioSettings({
         </label>
       </section>
       <StudioDictationSettings />
+      <StudioWritingRules />
       <MicrophoneSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />

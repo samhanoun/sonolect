@@ -274,6 +274,32 @@ test.describe("Sonolect studio", () => {
     await expect(space).not.toBeChecked();
   });
 
+  test("the writing style is tried out as it changes, and kept", async ({
+    page,
+  }) => {
+    await nav(page, "Settings").click();
+    const card = page.getByRole("region", { name: "Writing style" });
+    await card.getByLabel("What you say").fill("um, see you. Number 2.");
+    const written = card.getByRole("status");
+    await expect(written).toHaveText("See you. Number 2.");
+    await card.getByRole("radio", { name: /Small letters/ }).check();
+    await expect(written).toHaveText("see you. number 2");
+    await card.getByText("Set each rule yourself").click();
+    await card.getByLabel("Also leave out").fill("see you");
+    await expect(written).toHaveText("number 2");
+
+    await page.reload();
+    await nav(page, "Settings").click();
+    await expect(
+      card.getByRole("radio", { name: /Small letters/ }),
+    ).toBeChecked();
+    await nav(page, "Transcribe").click();
+    const editor = page.getByLabel("Transcript editor");
+    await editor.fill("Um, hello there.");
+    await page.getByRole("button", { name: "Clean up locally" }).click();
+    await expect(editor).toHaveValue("hello there");
+  });
+
   test("the spoken Enter is off until it is switched on", async ({ page }) => {
     await nav(page, "Snippets").click();
     const spokenEnter = page.getByRole("checkbox", { name: /Press enter/ });

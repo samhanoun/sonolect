@@ -2,11 +2,20 @@ import {
   HELD,
   applyKnownWords,
   applySpokenCommands,
+  escapeRegex,
   holdSnippets,
   releaseSnippets,
   wholeWord,
   type SpokenText,
 } from "./dictationText";
+import { numbersAsDigits } from "./spokenNumbers";
+import {
+  DEFAULT_TEXT_RULES,
+  applyLists,
+  applySpokenPunctuation,
+  withoutStumbles,
+  type TextRules,
+} from "./textRules";
 import { fillSnippet, type SnippetValues } from "./snippetVariables";
 
 export type DictionaryEntry = {
@@ -44,7 +53,11 @@ const FRENCH =
  * Fillers that stand as whole words, one or several in a row, with the
  * punctuation around them. "uh-huh" is an answer, not a filler.
  */
-function fillerPattern(text: string, language?: string): RegExp {
+function fillerPattern(
+  text: string,
+  language: string | undefined,
+  more: string,
+): RegExp {
   const known =
     language && language !== "auto"
       ? language.toLowerCase().split("-")[0]
@@ -54,6 +67,15 @@ function fillerPattern(text: string, language?: string): RegExp {
     fillers.push("um+");
   // Hay in German, and a common verb in Catalan.
   if (known ? known === "fr" : FRENCH.test(text)) fillers.push("heu+");
+  // The user's own, the longest first: "you know what" before "you know".
+  fillers.push(
+    ...more
+      .split(/[,;\n]/)
+      .map((filler) => filler.trim())
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+      .map((filler) => escapeRegex(filler).replace(/ +/g, "[ \\t]+")),
+  );
   return new RegExp(
     `(^|[,\\t ]+|[^\\p{L}\\p{M}\\p{N}_-])(?:(?:${fillers.join("|")})(?![\\p{L}\\p{M}\\p{N}_-])[,.!?…\\t ]*)+`,
     "giu",
@@ -64,9 +86,9 @@ function fillerPattern(text: string, language?: string): RegExp {
  * Takes the fillers out. A sentence that ended in one keeps its end, and loses
  * the comma before it.
  */
-function withoutFillers(text: string, language?: string): string {
+function withoutFillers(text: string, language?: string, more = ""): string {
   return text.replace(
-    fillerPattern(text, language),
+    fillerPattern(text, language, more),
     (run: string, before: string, offset: number) => {
       const said = text.slice(0, offset);
       const rest = text.slice(offset + run.length);
@@ -183,6 +205,47 @@ function smallWords(dictionary: readonly DictionaryEntry[]): string[] {
     .map((entry) => entry.replacement);
 }
 
+/** Words whose capital is their own, wherever they stand. */
+const OWN_CAPITAL = /^(?:I(?![\p{L}\p{M}])|\S*\p{Ll}\S*\p{Lu}|\p{Lu}{2})/u;
+
+/**
+ * A sentence without the capital the engine gave it. German nouns, names from
+ * the dictionary, "I" and "NASA" keep theirs.
+ */
+function withoutCapital(sentence: string, options: PolishOptions): string {
+  const german = options.language?.toLowerCase().split("-")[0] === "de";
+  const known = options.dictionary?.some(
+    ({ replacement }) =>
+      sentence.startsWith(replacement) &&
+      !/^[\p{L}\p{M}\p{N}]/u.test(sentence.slice(replacement.length)),
+  );
+  return german || known || OWN_CAPITAL.test(sentence)
+    ? sentence
+    : sentence.charAt(0).toLowerCase() + sentence.slice(1);
+}
+
+/** The full stop that ends a text, and nothing else. */
+const LAST_STOP = /(?<![.\s])[.。।](?=\s*$)/u;
+/** A line of a list. */
+const LIST_LINE = /^(?:\d+\.|-) /;
+
+/**
+ * Leaves out the full stops of a list and, of a text that stands `alone`, the
+ * one at the very end, as in a chat.
+ * One of a short form stays: "etc."
+ */
+function withoutLastStop(text: string, alone: boolean): string {
+  if (/(?:^|[^\p{L}])(?:etc|a\.m|p\.m|e\.g|i\.e)\.$/iu.test(text)) return text;
+  return text
+    .split("\n")
+    .map((line, index, lines) =>
+      (alone && index === lines.length - 1) || LIST_LINE.test(line)
+        ? line.replace(LAST_STOP, "")
+        : line,
+    )
+    .join("\n");
+}
+
 /** Gives one sentence its capital and its end. */
 function finishedSentence(
   sentence: string,
@@ -219,7 +282,19 @@ export type PolishOptions = {
   spaceAfter?: boolean;
   /** What the variables of a snippet stand for. */
   values?: SnippetValues;
+  /** How it is written down. */
+  rules?: TextRules;
 };
+
+/** What was said, without what was not meant to be written. */
+function meant(raw: string, options: PolishOptions): string {
+  const { fillers, moreFillers, punctuation } =
+    options.rules ?? DEFAULT_TEXT_RULES;
+  const said = fillers
+    ? withoutStumbles(withoutFillers(raw, options.language, moreFillers))
+    : raw;
+  return punctuation ? applySpokenPunctuation(said) : said;
+}
 
 /**
  * Tidies spoken text without changing its words. `language` is the one it was
@@ -229,7 +304,7 @@ export function polishDictation(
   raw: string,
   options: PolishOptions = {},
 ): string {
-  return tidy(withoutFillers(raw, options.language), options);
+  return tidy(meant(raw, options), options);
 }
 
 /**
@@ -241,7 +316,7 @@ export function composeDictation(
   options: PolishOptions = {},
 ): SpokenText {
   const { text, pressEnter } = applySpokenCommands(
-    withoutFillers(raw, options.language),
+    meant(raw, options),
     options,
   );
   // A line break asked for first or last goes in the app too: the dictation
@@ -290,7 +365,14 @@ function tidy(text: string, options: PolishOptions): string {
 
   const dictionary = options.dictionary ?? [];
   const small = smallWords(dictionary);
-  const { text: held, bodies } = holdSnippets(cleaned, options.snippets ?? []);
+  const rules = options.rules ?? DEFAULT_TEXT_RULES;
+  const { text: marked, bodies } = holdSnippets(
+    cleaned,
+    options.snippets ?? [],
+  );
+  const listed = rules.lists ? applyLists(marked) : marked;
+  const held = rules.digits ? numbersAsDigits(listed) : listed;
+  let count = 0;
   const paragraphs = applyKnownWords(
     applyDictionary(held, dictionary),
     dictionary,
@@ -303,15 +385,19 @@ function tidy(text: string, options: PolishOptions): string {
         .split(/(?<=[.!?])\s+(?![\])}»”])/)
         .map((sentence) => sentence.trim())
         .filter(Boolean)
-        .map((sentence) =>
-          finishedSentence(sentence, index === paragraphs.length - 1, small),
-        );
+        .map((sentence) => {
+          count += 1;
+          const last = index === paragraphs.length - 1;
+          const finished = finishedSentence(sentence, last, small);
+          return rules.capitals ? finished : withoutCapital(finished, options);
+        });
       return sentences.join(" ");
     })
     .join("");
+  const alone = rules.finalStop === "never" || count === 1;
   const { values } = options;
   return releaseSnippets(
-    polished,
+    rules.finalStop === "always" ? polished : withoutLastStop(polished, alone),
     values ? bodies.map((body) => fillSnippet(body, values)) : bodies,
   );
 }
