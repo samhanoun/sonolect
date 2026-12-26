@@ -44,6 +44,7 @@ const tauri = {
     if (command === "capture_finish") {
       return { text: heard, segments: [], captureId: args.id };
     }
+    if (command === "dictation_target_remember") return { id: 7, app: null };
     if (command === "insert_text_into_active_app") {
       pastedArgs = args;
       return { ok: true, method: "native-insert", status: "Inserted." };
@@ -325,7 +326,17 @@ describe("a dictation from the key press to the paste", () => {
         "the paste",
         () => count("insert_text_into_active_app") > before,
       );
-      assert.deepEqual(pastedArgs, { text, pressEnter });
+      assert.deepEqual(pastedArgs, {
+        text,
+        pressEnter,
+        // Into the window it was started for.
+        options: {
+          target: 7,
+          autoPaste: true,
+          keepOnClipboard: false,
+          rules: [],
+        },
+      });
       await waitFor(
         "the outcome",
         () => state().dictationOutcome?.kind === "inserted",

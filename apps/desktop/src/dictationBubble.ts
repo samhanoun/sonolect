@@ -33,10 +33,13 @@ export type BubblePhase =
 
 export type DictationSource = "app" | "hotkey" | "bubble";
 
-/** What happened to the last bubble dictation once it was transcribed. */
+/**
+ * What happened to the last bubble dictation once it was transcribed. `note`
+ * is what the bubble says about it when the usual line would not do.
+ */
 export type DictationOutcome =
-  | { kind: "inserted"; text: string }
-  | { kind: "copied"; text: string; reason: string }
+  | { kind: "inserted"; text: string; note?: string }
+  | { kind: "copied"; text: string; reason: string; note?: string }
   | { kind: "empty" }
   | { kind: "error"; message: string };
 
@@ -185,10 +188,10 @@ export function bubbleDetailFor(
   pasteKey = "Ctrl+V",
 ): string | null {
   if (phase === "inserted" && outcome?.kind === "inserted") {
-    return previewDetail(outcome.text);
+    return outcome.note ?? previewDetail(outcome.text);
   }
   if (phase === "copied" && outcome?.kind === "copied") {
-    return t("bubble.copiedDetail", { key: pasteKey });
+    return outcome.note ?? t("bubble.copiedDetail", { key: pasteKey });
   }
   if (phase === "error") {
     if (outcome?.kind === "empty") return t("studio.transcribe.noSpeech");

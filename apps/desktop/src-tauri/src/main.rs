@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Manager;
 mod audio_feed;
 mod bubble;
+#[cfg(target_os = "windows")]
+mod clipboard_win;
 mod compact_audio;
 mod fbank;
 mod graphics_card;
@@ -22,6 +24,7 @@ mod local_tts;
 mod model_download;
 mod online;
 mod resample;
+mod selection;
 mod speakers;
 mod speech;
 mod streaming;
@@ -29,6 +32,7 @@ mod sync;
 mod system_audio;
 #[cfg(target_os = "windows")]
 mod system_loopback;
+mod target;
 mod tray;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -374,7 +378,6 @@ fn main() {
             bubble::bubble_show,
             bubble::bubble_hide,
             bubble::bubble_open_main,
-            bubble::bubble_restore_target,
             transcribe_audio,
             online::save_provider_key,
             online::provider_key_status,
@@ -426,6 +429,10 @@ fn main() {
             streaming::capture_finish,
             streaming::capture_cancel,
             insertion::insert_text_into_active_app,
+            insertion::copy_text,
+            selection::read_selection,
+            target::dictation_target_remember,
+            target::dictation_last_app,
             input_hook::shortcut_hook_set,
             check_accessibility_permission,
             open_accessibility_settings,

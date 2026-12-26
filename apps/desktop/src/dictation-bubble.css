@@ -285,6 +285,7 @@ html.bubble-window #root {
 }
 
 /* What went wrong and what to do about it: up to three lines. */
+.bubble--copied + .bubble__detail,
 .bubble--error + .bubble__detail {
   display: -webkit-box;
   -webkit-box-orient: vertical;

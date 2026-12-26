@@ -97,3 +97,8 @@ Steps:
 6. Dictation shortcuts, with Record from set to `This computer's sound`:
    - With Sonolect in front, press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS): the dock says `Recording computer sound…`. Press it again to stop. Hold `Ctrl+Win` (`Cmd+Shift+Space` on macOS) for the same with hold-to-talk.
    - With another app in front, the same shortcuts open the microphone, and the text is pasted into that app.
+7. Pasting on Windows, with a picture or some files on the clipboard first:
+   - Dictate into Notepad, Word, a browser field, a chat, Windows Terminal, cmd, and VS Code (editor and terminal). The text arrives once, and the picture is still there to paste afterwards.
+   - Start in one window, go to another, stop: the text lands in the first one. The same with the first one minimised. With it closed, the bubble says so and Ctrl+V pastes the text.
+   - Dictate with the desktop in front, and into a window run as administrator: the bubble says why nothing was pasted, and Ctrl+V works.
+   - Press Win+V: no dictation is listed.

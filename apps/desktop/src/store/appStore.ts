@@ -81,13 +81,13 @@ import {
 } from "../wisprWorkflow";
 import type { SnippetValues } from "../snippetVariables";
 import type { SpokenText } from "../dictationText";
-import { useDictationSettings } from "../dictationSettings";
 import {
-  insertTextIntoActiveApp,
-  isTauriRuntime,
-  restoreDictationTarget,
-  type ShortcutState,
-} from "../desktopNative";
+  pasteDictation,
+  rememberTarget,
+  type DictationTarget,
+} from "../pasteTarget";
+import { useDictationSettings } from "../dictationSettings";
+import { isTauriRuntime, type ShortcutState } from "../desktopNative";
 import { formatDuration } from "../lib/format";
 import {
   levelFromSamples,
@@ -376,6 +376,8 @@ let discardCapture = false;
 let captureGeneration = 0;
 /** How many recordings were started, to tell one from the next. */
 let capturesStarted = 0;
+/** The window the last dictation was started for. */
+let dictationTarget: Promise<DictationTarget | undefined> | undefined;
 /** The app's own recording that was stopped last. */
 let finishingCapture: string | undefined;
 let meterContext: AudioContext | undefined;
@@ -485,34 +487,22 @@ function stopLevelMeter() {
   levelListeners.forEach((listener) => listener(0));
 }
 
-/** Paste one bubble/hotkey dictation into whatever app has focus. */
-async function deliverDictation({
-  text,
-  pressEnter,
-}: SpokenText): Promise<DictationOutcome> {
-  if (!text && !pressEnter) return { kind: "empty" };
-  await restoreDictationTarget();
-  const result = await insertTextIntoActiveApp(text, pressEnter);
-  if (result.ok) return { kind: "inserted", text };
-  if (result.method === "clipboard-only") {
-    // The native status already says the text is on the clipboard.
-    return { kind: "copied", text, reason: result.status };
-  }
-  try {
-    if (!text) throw new Error("Only an Enter: there is nothing to copy.");
-    // Only works while a Sonolect window has focus; otherwise Chromium refuses.
-    await navigator.clipboard.writeText(text);
-    return {
-      kind: "copied",
-      text,
-      reason: getT()("bubble.status.copied", { status: result.status }),
-    };
-  } catch {
-    return {
-      kind: "error",
-      message: getT()("bubble.pasteFailed"),
-    };
-  }
+/**
+ * Pastes one bubble or hotkey dictation into the window it was started for, or
+ * into the one in front if the user prefers that.
+ */
+async function deliverDictation(
+  spoken: SpokenText,
+  target: Promise<DictationTarget | undefined> | undefined,
+): Promise<DictationOutcome> {
+  const { autoPaste, pasteWhere, keepOnClipboard, appRules } =
+    useDictationSettings.getState();
+  return await pasteDictation(spoken, {
+    target: pasteWhere === "start" ? (await target)?.id : undefined,
+    autoPaste,
+    keepOnClipboard,
+    rules: appRules,
+  });
 }
 
 /**
@@ -535,6 +525,8 @@ export async function completeCapture(
     api,
   };
   const started = capturesStarted;
+  // Before anything is waited for: the next dictation has its own.
+  const target = dictationTarget;
   const { dictationSource } = useDesktopStore.getState();
   const apart = dictationSource !== "app" && Boolean(api.captureId);
   // Sent to a transcription job: no text yet, only the message saying so.
@@ -610,6 +602,7 @@ export async function completeCapture(
       values: snippetValues(api.language ?? sttLanguage),
       rules,
     }),
+    target,
   );
   // Not when the next recording has started meanwhile: that one would show
   // what became of this one.
@@ -1001,6 +994,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         // the sound it already has.
         stoppedAt = undefined;
         muteOpeningStream(false);
+        dictationTarget = source === "app" ? undefined : rememberTarget();
       }
       set({
         dictationSource: source,
@@ -1012,6 +1006,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
     capturesStarted += 1;
     startNext = undefined;
+    dictationTarget = source === "app" ? undefined : rememberTarget();
     set({
       dictationSource: source,
       dictationOutcome: undefined,

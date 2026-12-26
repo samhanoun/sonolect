@@ -40,6 +40,7 @@ import { StudioSpeech } from "./StudioSpeech";
 import { StudioVocabulary } from "./StudioVocabulary";
 import "../studio.css";
 import "../studio-night.css";
+import "../styles/paste.css";
 
 type NavigationGroup = "workspace" | "personalize";
 const navigation: {

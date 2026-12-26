@@ -1,0 +1,75 @@
+.studio-paste-rules {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--n-line);
+}
+.studio-shell .studio-paste-rules h4 {
+  margin: 0 0 4px;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-shell .studio-paste-rules ul {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-paste-rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+  padding: 12px 14px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 10px;
+  background: var(--n-raised);
+}
+.studio-shell .studio-paste-rules label {
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-shell .studio-paste-rules select {
+  width: 100%;
+  margin: 5px 0 0;
+}
+.studio-paste-app {
+  display: grid;
+  align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-paste-app strong {
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-paste-app small {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-paste-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-top: 16px;
+}
+.studio-paste-add [role="status"] {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+@media (max-width: 860px) {
+  .studio-paste-rules li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .studio-paste-app {
+    grid-column: 1;
+  }
+  .studio-paste-rules li > button {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+}
