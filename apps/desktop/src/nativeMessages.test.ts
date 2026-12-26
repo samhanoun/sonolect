@@ -82,7 +82,7 @@ describe("native message translation", () => {
       "src-tauri",
       "src",
     );
-    const rust = readdirSync(directory)
+    const rust = readdirSync(directory, { recursive: true, encoding: "utf8" })
       .filter((name) => name.endsWith(".rs"))
       .map((name) => readFileSync(join(directory, name), "utf8"))
       .join("\n");

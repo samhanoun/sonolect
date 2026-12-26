@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import { version } from "../package.json";
+import { callIsBusy } from "./callStore";
 import { isTauriRuntime, isWindowsPlatform } from "./desktopNative";
 import { dictationIsBusy } from "./dictationBusy";
 import { useFileQueue, type QueuedFile } from "./fileQueue";
@@ -136,7 +137,7 @@ export function lookEveryDay(daily: boolean): void {
 /** Whether a restart would interrupt nothing at this moment. */
 export const mayRestartNow = (): boolean =>
   canRestart(
-    dictationIsBusy(useDesktopStore.getState()),
+    dictationIsBusy(useDesktopStore.getState()) || callIsBusy(),
     useFileQueue.getState().files,
     useReaderStore.getState().exporting !== null,
   );

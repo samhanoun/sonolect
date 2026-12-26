@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   isOnlineSource,
   plainAnswer,
+  readsHere,
   textRunner,
   tokensOf,
   warmTextModel,
@@ -56,6 +57,49 @@ test("online models are not asked in Local only", async () => {
   );
   assert.equal(asked, 1);
   await assert.rejects(textRunner({ ...choice, model: "" }, () => true)(task));
+});
+
+test("it is known which models read on this computer", async () => {
+  let status: unknown;
+  Object.assign(globalThis, {
+    window: {
+      __TAURI_INTERNALS__: {
+        async invoke() {
+          if (status instanceof Error) throw status.message;
+          return status;
+        },
+      },
+    },
+  });
+  const choice = {
+    source: "ollama",
+    address: "",
+    model: "small",
+    keepMinutes: 5,
+  } as const;
+  const engine = (address: string, online = false) => ({
+    address,
+    models: [{ id: "small", online }],
+  });
+  status = engine("http://127.0.0.1:11434");
+  assert.equal(await readsHere(choice), true);
+  assert.equal(await readsHere({ ...choice, source: "openrouter" }), false);
+  // Ollama lists models that run on its own servers.
+  status = engine("http://127.0.0.1:11434", true);
+  assert.equal(await readsHere(choice), false);
+  // Another computer in the network.
+  status = engine("http://192.168.1.20:11434");
+  assert.equal(await readsHere(choice), false);
+  // It is not running, or the model is gone.
+  status = { address: "http://127.0.0.1:11434", models: [] };
+  assert.equal(await readsHere(choice), undefined);
+  status = new Error("Blocked.");
+  assert.equal(await readsHere(choice), undefined);
+  const server = { ...choice, source: "server" } as const;
+  assert.equal(
+    await readsHere({ ...server, address: "http://192.168.1.20:1234" }),
+    false,
+  );
 });
 
 test("loading ahead says what went wrong and never throws", async () => {

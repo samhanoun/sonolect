@@ -47,6 +47,7 @@ import { FirstStepsCard } from "./StudioFirstRun";
 import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
+import { StudioCallSettings } from "./StudioCallSettings";
 import { StudioCleanup } from "./StudioCleanup";
 import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
@@ -59,7 +60,7 @@ import { StudioLocalModel } from "./StudioLocalModel";
 import { segmentsToSave, singleCaptureId } from "../segmentEditor";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
-import { copyTranscript } from "../richClipboard";
+import { copyTranscript, transcriptClipboard } from "../richClipboard";
 import {
   CAPTURE_FORMATS,
   compressCaptures,
@@ -716,7 +717,11 @@ export function StudioTranscribe({
         <aside className="studio-editor-tools">
           <StudioSummary
             key={state.transcriptNumber}
-            transcript={state.transcript}
+            // With the names, it can say who does what.
+            transcript={
+              transcriptClipboard(state.transcript, state.transcriptSegments)
+                .text
+            }
             onInsert={(summary) => {
               const { transcript, setTranscript } = useDesktopStore.getState();
               setTranscript(`${summary}\n\n${transcript}`);
@@ -1182,6 +1187,7 @@ export function StudioSettings({
               <StudioDictationSettings />
               {bubble}
               <StudioSoundSettings />
+              <StudioCallSettings />
             </>
           ),
           microphone: <MicrophoneSettings />,

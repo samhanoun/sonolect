@@ -25,5 +25,10 @@ describe("the dictation settings", () => {
     );
     assert.equal(parseDictationSettings('{"name":"Ada"}').name, "Ada");
     assert.equal(parseDictationSettings('{"name":4}').name, "");
+    // Only lengths the recorder knows.
+    const longest = (raw: string) => parseDictationSettings(raw).longestCall;
+    assert.equal(longest('{"longestCall":240}'), 240);
+    assert.equal(longest('{"longestCall":9999}'), 120);
+    assert.equal(DEFAULT_DICTATION_SETTINGS.callReminder, false);
   });
 });

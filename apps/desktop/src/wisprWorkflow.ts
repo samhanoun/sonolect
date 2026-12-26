@@ -43,9 +43,9 @@ export type Snippet = {
 
 /** Languages in which "um" is a common word. */
 const UM_IS_A_WORD = new Set(["de", "pt", "lb", "is", "fo"]);
-/** Words that give German and Portuguese away. */
+/** Words that give German and Portuguese away. "Número um" begins a list. */
 const GERMAN_OR_PORTUGUESE =
-  /(?:^|\s)(?:und|nicht|ist|wir|ich|uhr|não|uma|você|muito)(?=[\s,.!?]|$)/i;
+  /(?:^|\s)(?:und|nicht|ist|wir|ich|uhr|não|uma|você|muito|número)(?=[\s,.!?]|$)/i;
 const PORTUGUESE = /(?:^|\s)(?:não|uma|você|muito|estão)(?=[\s,.!?]|$)/i;
 /** Words that give French away, and are not German or Catalan. */
 const FRENCH =

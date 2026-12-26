@@ -12,6 +12,7 @@ mod audio_feed;
 mod audio_file;
 mod bubble;
 mod bubble_place;
+mod call_watch;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
 mod command_line;
@@ -366,6 +367,10 @@ fn main() {
             local_engine::local_model_status,
             local_engine::list_local_models,
             local_engine::download_local_model,
+            local_engine::stop_model_download,
+            local_engine::discard_model_download,
+            local_engine::remove_local_model,
+            local_engine::choose_local_model,
             local_engine::warm_local_model,
             local_engine::set_expected_words,
             local_engine::free_local_model,
@@ -441,6 +446,14 @@ fn main() {
             streaming::capture_cancel,
             streaming::cancelled::capture_cancel_over,
             streaming::cancelled::capture_cancel_undo,
+            streaming::calls::call_begin,
+            streaming::calls::call_append,
+            streaming::calls::call_notes,
+            streaming::calls::call_may_last,
+            streaming::calls::call_in_progress,
+            streaming::calls::call_finish,
+            streaming::calls::call_cancel,
+            call_watch::watch_for_calls,
             insertion::insert_text_into_active_app,
             insertion::copy_text,
             insertion::clipboard_text,

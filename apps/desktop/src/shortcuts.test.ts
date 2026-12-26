@@ -198,6 +198,13 @@ describe("editable shortcuts helpers", () => {
     assert.deepEqual(parsed, DEFAULTS);
   });
 
+  it("has none for a call until one is chosen", () => {
+    assert.equal("recordCall" in DEFAULTS, false);
+    assert.equal(suggestExtra(DEFAULTS, "recordCall", {}), "Alt+Shift+M");
+    const config = withExtraShortcut(DEFAULTS, "recordCall", "Alt+Shift+M");
+    assert.deepEqual(parseShortcuts(serializeShortcuts(config)), config);
+  });
+
   it("drops a transform's combination that is damaged or in use", () => {
     const parsed = parseShortcuts(
       JSON.stringify({

@@ -283,6 +283,16 @@ describe("dictation bubble visibility and size", () => {
     assert.equal(shouldShowBubble("off", "listening"), false);
   });
 
+  it("shows a call, and asks about one even without a bubble", () => {
+    assert.equal(shouldShowBubble("dictating", "call"), true);
+    assert.equal(shouldShowBubble("off", "call"), false);
+    // Who turned the reminder on wants to be asked.
+    assert.equal(shouldShowBubble("off", "callNoticed"), true);
+    // Neither ✕ nor Esc throws a call away.
+    assert.equal(canCancel("call", true), false);
+    assert.equal(canCancel("callEnding", true), false);
+  });
+
   it("uses a compact window when idle", () => {
     assert.deepEqual(bubbleSizeFor("idle"), BUBBLE_IDLE_SIZE);
     assert.deepEqual(bubbleSizeFor("listening"), BUBBLE_ACTIVE_SIZE);

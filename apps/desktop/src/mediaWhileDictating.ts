@@ -4,6 +4,7 @@
  */
 import { isTauriRuntime, isWindowsPlatform } from "./desktopNative";
 import { isDictation } from "./dictationBubble";
+import { useCall } from "./callStore";
 import type { DictationMoment } from "./dictationSounds";
 import { useDictationSettings } from "./dictationSettings";
 import { useDesktopStore } from "./store/appStore";
@@ -46,7 +47,8 @@ export function startQuietMedia(): () => void {
       return;
     }
     const how = useDictationSettings.getState().mediaWhileDictating;
-    if (how === "off") return;
+    // During a call the sound of the computer is what the others say.
+    if (how === "off" || useCall.getState().phase === "recording") return;
     quiet = true;
     send("media_quiet", { how });
   });

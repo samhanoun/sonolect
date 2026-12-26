@@ -163,7 +163,7 @@ Steps:
     - Dictate a sentence with a name in it, open a file with a name in its title and let a paste fail: none of these words are in the report.
 19. The first steps, with a Windows account where Sonolect was never used:
     - Start Sonolect: the first steps open. The recommended model fits the computer.
-    - Start the download and go on: the percentage continues in the row of steps. Disconnect the network once: a reason and a way to try again appear.
+    - Start the download and go on: the percentage continues in the row of steps. Disconnect the network once: "waiting for the connection" appears, and the download goes on when the network is back within a minute; after that, a reason and a way to continue appear. Pause it, quit Sonolect, start it again: Continue goes on from the same amount.
     - Microphone: test, speak, and see `Sonolect hears you.` Unplug the headset during a test: no freeze, and another microphone can be chosen.
     - Shortcut: hold and release the keys shown. They light up, and nothing is recorded.
     - First dictation: hold the keys, speak, release. The text lands in the practice field and in no other window, and the bubble behaves as usual.
@@ -197,3 +197,29 @@ Steps:
 26. Words and imports:
     - With ten words in the dictionary, record ten seconds of silence with a local model: none of the words appear. Then say three of them quickly: all three are there.
     - Import a real export of each app you can get (Wispr Flow, OpenWhispr, Otter, Zoom), and compare the preview with the file.
+
+## Recording a call (hand test)
+
+CI records calls made of invented voices only. Use this pass in the desktop app, for a real call with a second person or a second device who knows about the recording.
+
+Steps:
+
+1. Headset: open Calls, select `Start recording`, read the question about agreement and accept. Speak in turns. Check that both level bars move, that You and Others are right, and that the live text comes in order.
+2. Stop. Play the note: both sides are heard at the right time. Open the Library, choose the filter Calls, export it, open it in the editor and make a summary.
+3. Loudspeakers: do the same without a headset. Let the others speak alone for a minute, then speak at the same time as them. What only they said must stand there once, and nothing you said may be missing. Answer with a single "yes" and "no" in the middle of their long sentences: each answer is there, live and after `Transcribe again`.
+4. Dictate into another app during the call, best while both sides speak. The dictation must be pasted nearly as fast as usual, since it waits for one sentence of the call at most, and the call must go on. Cancel another one with Esc and bring it back from the bubble: its text is pasted, and none of it is in the call.
+5. Drop an audio file on the window during the call. Both must end with their whole text.
+6. Switch the microphone off at the headset, unplug it, plug it in again. The page says what is wrong with your side, the others go on, and your side comes back at the right time.
+7. Change the output device of the computer during the call. The side of the others must come back within a few seconds.
+8. Mute yourself in the call app: Sonolect still records you, as the page says.
+9. During the call, look at the Library and, if an AI tool is connected, ask it for the last recordings. The call is in neither. After the call it is in both.
+10. End the app in the Task Manager during a call and start it again. The call is in the Library with a message. Play it, then transcribe it again: both sides are there.
+11. Quit from the tray during a call and start again: the call is in the Library with its length, and what was said is in its sound. Do it again right after `Stop recording`, while the last words are written down: what was understood by then is in the text.
+12. Let the computer sleep for a minute during a call and wake it. The times after that must still fit the sound.
+13. Settings › Calls: turn on `Ask to record when a call begins`. Start a call in another app: after 5 to 10 seconds the bubble asks, once. Say no: it does not ask again for this call. Opening the microphone test of an app for two seconds must not ask.
+14. Say nothing on both sides for a minute: Sonolect asks whether the call is over. `Keep recording` must keep it.
+15. Set the limit to 30 minutes and let a call reach it: five minutes before the end the page says so, then the call is saved. In another one, choose a longer limit when the page says so: the call goes on.
+16. Start and stop from the tray, from the bubble, from the command palette and with a shortcut.
+17. With three people in the call, get the speaker model and check that the others are told apart. Rename one of them.
+18. Delete the call and check that no file with its number is left in the recordings folder. Start another one, write a note and select `Delete all my data` while it runs: after the restart the Library and the folder are empty.
+19. macOS with `ffmpeg` and BlackHole, Linux with `pactl` and `parec`: repeat 1 and 2. Then once without these programs: only your side is recorded, and the page says why.

@@ -6,14 +6,15 @@
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs,
-    io::{Cursor, Read},
+    io::{Cursor, ErrorKind, Read},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard, Once, OnceLock,
     },
+    thread,
     time::{Duration, Instant, SystemTime},
 };
 use tauri::{Emitter, Manager};
@@ -24,12 +25,13 @@ use whisper_rs::{
 
 use super::{
     diagnostics::line,
+    file_import,
     graphics_card::{self, Card, Place},
     joining::{self, Before},
-    model_download::{self, PinnedModel},
+    model_download::{self, DownloadError, PinnedModel},
     speech, speech_supervisor,
     speech_worker::{Failure, SpeechEngine, Stop},
-    WhisperResult,
+    streaming, WhisperResult,
 };
 
 struct ModelPreset {
@@ -109,7 +111,18 @@ pub struct LocalModelPresetStatus {
     pub filename: String,
     pub path: String,
     pub size_bytes: u64,
+    /// What a stopped download has left: the next one goes on from there.
+    pub partial_bytes: u64,
     pub installed: bool,
+}
+
+/// How far the download of a model is.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelProgress {
+    preset: &'static str,
+    done_bytes: u64,
+    total_bytes: u64,
 }
 
 fn find_preset(id: &str) -> Option<&'static ModelPreset> {
@@ -318,11 +331,33 @@ fn lock_engine() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
 /// preview makes way for them.
 static WANTED: AtomicUsize = AtomicUsize::new(0);
 
-fn lock_for_work() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
-    WANTED.fetch_add(1, Ordering::SeqCst);
-    let engine = lock_engine();
-    WANTED.fetch_sub(1, Ordering::SeqCst);
-    engine
+fn lock_for_work(
+    gives_way: fn() -> bool,
+    stop: Stop<'_>,
+) -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
+    let take = || {
+        WANTED.fetch_add(1, Ordering::SeqCst);
+        let engine = lock_engine();
+        WANTED.fetch_sub(1, Ordering::SeqCst);
+        engine
+    };
+    take_in_turn(take, gives_way, stop)
+}
+
+/// Takes what others wait for as well. Somebody who gives way asks again once
+/// it is there: a dictation can have begun while it waited in line, and would
+/// then wait for this one too.
+fn take_in_turn<T>(take: impl Fn() -> T, gives_way: fn() -> bool, stop: Stop<'_>) -> T {
+    loop {
+        let taken = take();
+        if !gives_way() || stop() {
+            return taken;
+        }
+        drop(taken);
+        while gives_way() && !stop() {
+            thread::sleep(super::streaming::WAY_CHECK);
+        }
+    }
 }
 
 /// Asks an engine that may look for graphics cards: the one that is loaded, or
@@ -522,9 +557,10 @@ fn transcribe_with(
     model_path: &Path,
     samples: &[f32],
     heard: &Heard,
+    gives_way: fn() -> bool,
     stop: Stop<'_>,
 ) -> Result<WhisperResult, String> {
-    let mut engine = lock_for_work()?;
+    let mut engine = lock_for_work(gives_way, stop)?;
     if stop() {
         return Err(Failure::Stopped.into_text());
     }
@@ -732,32 +768,135 @@ pub fn list_local_models(app: tauri::AppHandle) -> Result<Vec<LocalModelPresetSt
                 filename: preset.filename.to_owned(),
                 path: path.to_string_lossy().into(),
                 size_bytes: preset.pin.size,
+                partial_bytes: model_download::partial_size(&path),
                 installed,
             }
         })
         .collect())
 }
 
+const UNKNOWN_MODEL: &str = "Choose a valid model from the catalog.";
+
+/// The latest download, by the number the page gives it, and whether it is to
+/// stop. A stop may arrive before the download it means.
+struct Latest(Option<(u64, Arc<AtomicBool>)>);
+static DOWNLOAD: Mutex<Latest> = Mutex::new(Latest(None));
+
+impl Latest {
+    fn stop_sign(&mut self, attempt: u64) -> Arc<AtomicBool> {
+        match &self.0 {
+            Some((latest, sign)) if *latest == attempt => sign.clone(),
+            // Too late: it is over, and the next one goes on.
+            Some((latest, _)) if *latest > attempt => Arc::default(),
+            _ => self.0.insert((attempt, Arc::default())).1.clone(),
+        }
+    }
+}
+
+fn stop_sign(attempt: u64) -> Arc<AtomicBool> {
+    let mut latest = DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner());
+    latest.stop_sign(attempt)
+}
+
+/// Often enough for a bar that moves, not for a page that does nothing else.
+const TELL_EVERY: Duration = Duration::from_millis(200);
+
 /// Explicit model installation only. No audio or transcript is transmitted.
+/// Answers nothing when `stop_model_download` stopped it.
 #[tauri::command]
 pub async fn download_local_model(
     app: tauri::AppHandle,
     preset: Option<String>,
-) -> Result<ModelStatus, String> {
+    attempt: u64,
+) -> Result<Option<ModelStatus>, String> {
     let preset_id = preset
         .as_deref()
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .unwrap_or(DEFAULT_PRESET_ID);
-    let chosen = find_preset(preset_id).ok_or("Choose a valid model from the catalog.")?;
+    let chosen = find_preset(preset_id).ok_or(UNKNOWN_MODEL)?;
+    let stopped = stop_sign(attempt);
+    if stopped.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let path = models_dir(&app)?.join(chosen.filename);
-        model_download::download_verified(&app, &chosen.pin, &path, "local-model-progress")?;
-        let path_string = path.to_string_lossy().into_owned();
-        local_model_status(app, Some(path_string))
+        let mut told: Option<Instant> = None;
+        let mut progress = |done_bytes| {
+            let total_bytes = chosen.pin.size;
+            let is_due = told.is_none_or(|told| told.elapsed() >= TELL_EVERY);
+            if is_due || done_bytes == total_bytes {
+                told = Some(Instant::now());
+                let progress = ModelProgress {
+                    preset: chosen.id,
+                    done_bytes,
+                    total_bytes,
+                };
+                let _ = app.emit("local-model-progress", progress);
+            }
+        };
+        let file = (&chosen.pin).into();
+        match model_download::download_resumable(&file, &path, &stopped, &mut progress) {
+            Ok(()) => local_model_status(app, Some(path.to_string_lossy().into_owned())).map(Some),
+            Err(DownloadError::Cancelled) => Ok(None),
+            Err(DownloadError::Failed(message)) => Err(message),
+        }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Stops the download of a model. What came until now is kept.
+#[tauri::command]
+pub fn stop_model_download(attempt: u64) {
+    stop_sign(attempt).store(true, Ordering::SeqCst);
+}
+
+/// Throws away what a stopped download has left of a model.
+#[tauri::command(async)]
+pub fn discard_model_download(app: tauri::AppHandle, preset: String) -> Result<(), String> {
+    let chosen = find_preset(&preset).ok_or(UNKNOWN_MODEL)?;
+    model_download::discard(&models_dir(&app)?.join(chosen.filename))
+}
+
+/// Deletes a downloaded model from this computer.
+#[tauri::command(async)]
+pub fn remove_local_model(app: tauri::AppHandle, preset: String) -> Result<(), String> {
+    let chosen = find_preset(&preset).ok_or(UNKNOWN_MODEL)?;
+    if streaming::is_busy() {
+        return Err("Finish your recording first.".into());
+    }
+    let path = models_dir(&app)?.join(chosen.filename);
+    model_download::discard(&path)?;
+    // The engine may have loaded it: it waits for what is being written.
+    let mut removed = Ok(());
+    unload(|| removed = fs::remove_file(&path));
+    match removed {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err("The model could not be deleted.".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Lets the user choose a model file of their own. `kind` is what the dialog
+/// calls them. Nothing if the dialog is closed.
+#[tauri::command]
+pub async fn choose_local_model(
+    window: tauri::WebviewWindow,
+    kind: String,
+) -> Result<Option<String>, String> {
+    let chosen = file_import::ask(&window, move |dialog| {
+        let file = dialog.add_filter(kind, &["bin"]).pick_file();
+        async { file.await.into_iter().collect() }
+    })
+    .await?;
+    match chosen.first() {
+        Some(path) if !is_ggml_model(path) => {
+            Err("This file is not a Whisper model (GGML, .bin).".into())
+        }
+        path => Ok(path.map(|path| path.to_string_lossy().into_owned())),
+    }
 }
 
 pub fn transcribe(
@@ -1015,11 +1154,22 @@ impl Heard {
 
 thread_local! {
     static GIVEN_UP: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
+    static GIVES_WAY: Cell<fn() -> bool> = const { Cell::new(to_nobody) };
+}
+
+fn to_nobody() -> bool {
+    false
 }
 
 /// Whatever this thread transcribes from now on stops when `given_up` is set.
 pub fn stop_with(given_up: Arc<AtomicBool>) {
     GIVEN_UP.set(Some(given_up));
+}
+
+/// Whatever this thread transcribes from now on waits while `gives_way` says
+/// that somebody else goes first.
+pub fn give_way_while(gives_way: fn() -> bool) {
+    GIVES_WAY.set(gives_way);
 }
 
 /// Whether the engine knows a language by this code.
@@ -1049,7 +1199,13 @@ pub fn transcribe_samples(
             .is_some_and(|given_up| given_up.load(Ordering::SeqCst))
     };
     let samples = at_least_shortest(samples);
-    transcribe_with(model_path, &samples, &heard.with_expected_words(), &stop)
+    transcribe_with(
+        model_path,
+        &samples,
+        &heard.with_expected_words(),
+        GIVES_WAY.get(),
+        &stop,
+    )
 }
 
 /// The likeliest of the languages `among` which the speech must be. It costs
@@ -1193,6 +1349,7 @@ fn run(
     }
     state.full(params, samples).map_err(|e| e.to_string())?;
     let mut segments = vec![];
+    let mut written = String::new();
     for index in 0..state.full_n_segments() {
         let segment = state.get_segment(index).ok_or("Missing speech segment")?;
         let text = segment
@@ -1205,12 +1362,15 @@ fn run(
         // Dots or a dash on their own are not words either.
         if !text.contains(char::is_alphanumeric)
             || speech::is_invented(&voiced, whispered, start_ms, end_ms, sureness(&segment))
+            || !whispered && speech::is_repeat(&written, &text, &voiced, start_ms, end_ms)
             || heard.words.as_deref().is_some_and(|expected| {
                 !whispered && speech::is_echo(expected, &text, &voiced, start_ms, end_ms)
             })
         {
             continue;
         }
+        written.push_str(&text);
+        written.push(' ');
         segments.push(super::WhisperSegment {
             start_ms,
             end_ms,
@@ -1246,6 +1406,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_stop_reaches_its_download_in_either_order_and_no_later_one() {
+        let mut latest = Latest(None);
+        let set = |sign: Arc<AtomicBool>| sign.store(true, Ordering::SeqCst);
+        let stopped = |sign: Arc<AtomicBool>| sign.load(Ordering::SeqCst);
+        let running = latest.stop_sign(7);
+        set(latest.stop_sign(7));
+        assert!(stopped(running));
+        // The stop was faster than the download.
+        set(latest.stop_sign(8));
+        assert!(stopped(latest.stop_sign(8)));
+        // A stop that comes when the next one has begun.
+        let next = latest.stop_sign(9);
+        set(latest.stop_sign(8));
+        assert!(!stopped(next));
+    }
+
+    #[test]
     fn the_words_to_expect_are_one_clean_line() {
         let words = |words: &[&str]| {
             expected_words_line(&words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>())
@@ -1277,6 +1454,42 @@ mod tests {
         assert_eq!(likeliest(&among(&["xx"]), chances), None);
         assert_eq!(likeliest(&[], chances), None);
         assert!(knows_language("fr") && !knows_language("xx") && !knows_language("f\0r"));
+    }
+
+    #[test]
+    fn who_gives_way_does_not_take_the_engine_before_a_dictation() {
+        static DICTATING: AtomicBool = AtomicBool::new(false);
+        let engine = Arc::new(Mutex::new(()));
+        let (taken, takes) = std::sync::mpsc::channel();
+        // One side of a call is in the engine, the other waits in line.
+        let at_work = engine.lock().unwrap();
+        let waiting = thread::spawn({
+            let engine = Arc::clone(&engine);
+            move || {
+                let take = || {
+                    let guard = engine.lock().unwrap();
+                    taken.send(()).unwrap();
+                    guard
+                };
+                let _guard = take_in_turn(take, || DICTATING.load(Ordering::SeqCst), &|| false);
+                assert!(!DICTATING.load(Ordering::SeqCst), "it went first");
+            }
+        });
+        thread::sleep(Duration::from_millis(50));
+        // Somebody begins to dictate at this moment.
+        DICTATING.store(true, Ordering::SeqCst);
+        drop(at_work);
+        // It is its turn, and it lets go at once.
+        takes.recv().unwrap();
+        let dictation = engine.lock().unwrap();
+        assert!(!waiting.is_finished());
+        drop(dictation);
+        DICTATING.store(false, Ordering::SeqCst);
+        waiting.join().unwrap();
+        assert!(takes.recv().is_ok());
+        // Given up meanwhile: it does not wait for the end of the dictation.
+        DICTATING.store(true, Ordering::SeqCst);
+        take_in_turn(|| (), || DICTATING.load(Ordering::SeqCst), &|| true);
     }
 
     #[test]

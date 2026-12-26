@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { isTauriRuntime } from "./desktopNative";
 import { getT } from "./i18n";
 import { nativeProviderCall, setProviderMode } from "./providerSettings";
+import { isOnThisComputer } from "./speechServices";
 
 export const TEXT_SOURCES = [
   "ollama",
@@ -117,6 +118,28 @@ export const textEngineStatus = ({
   address,
 }: Pick<TextModelChoice, "source" | "address">) =>
   nativeProviderCall<EngineStatus>("text_engine_status", { source, address });
+
+/**
+ * Whether what the model reads stays on this computer. Undefined when that is
+ * not known, as while Ollama is not running: it also lists models that run on
+ * its own servers.
+ */
+export async function readsHere({
+  source,
+  address,
+  model,
+}: TextModelChoice): Promise<boolean | undefined> {
+  if (isOnlineSource(source)) return false;
+  try {
+    const engine = await textEngineStatus({ source, address });
+    if (!isOnThisComputer(engine.address)) return false;
+    const chosen = engine.models.find(({ id }) => id === model);
+    return chosen && !chosen.online;
+  } catch {
+    // Refused, as an address elsewhere is with "Local only".
+    return address && !isOnThisComputer(address) ? false : undefined;
+  }
+}
 
 /**
  * A runner for the chosen model. `cloudAllowed` is asked at each task: online

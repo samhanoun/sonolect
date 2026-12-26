@@ -1,10 +1,12 @@
 /** What the library shows: the filter, the order, the days and the search. */
 import type { CaptureKind, SavedCapture } from "./captureStorage";
+import { transcriptClipboard } from "./richClipboard";
 
 export const LIBRARY_FILTERS = [
   "all",
   "dictations",
   "recordings",
+  "calls",
   "files",
   "favourites",
   "failed",
@@ -26,6 +28,7 @@ const PASSES: Record<LibraryFilter, (capture: SavedCapture) => boolean> = {
   all: () => true,
   dictations: (capture) => captureKind(capture) === "dictation",
   recordings: (capture) => captureKind(capture) === "recording",
+  calls: (capture) => captureKind(capture) === "call",
   files: (capture) => captureKind(capture) === "file",
   favourites: (capture) => capture.pinned === true,
   failed: (capture) => Boolean(capture.error),
@@ -45,6 +48,17 @@ export function countByFilter(
 
 export type CaptureTextView = "final" | "said" | "previous";
 
+/** What was said. In a call, each turn begins with who said it. */
+function whatWasSaid(
+  capture: SavedCapture,
+  { transcript, segments }: Pick<SavedCapture, "transcript" | "segments">,
+): string {
+  const text = transcript?.trim() ?? "";
+  return captureKind(capture) === "call"
+    ? transcriptClipboard(text, segments).text
+    : text;
+}
+
 /**
  * The texts of a recording, the one to show first. What was pasted comes
  * first until the transcript is changed, and a refined text from the phone is
@@ -53,7 +67,7 @@ export type CaptureTextView = "final" | "said" | "previous";
 export function captureTexts(
   capture: SavedCapture,
 ): { view: CaptureTextView; text: string }[] {
-  const said = capture.transcript?.trim() ?? "";
+  const said = whatWasSaid(capture, capture);
   const texts: { view: CaptureTextView; text: string }[] = [];
   const add = (view: CaptureTextView, text: string | undefined) => {
     const trimmed = text?.trim();
@@ -69,7 +83,7 @@ export function captureTexts(
     if (final.trim() !== said) add("final", final);
     add("said", said);
   }
-  add("previous", capture.previous?.transcript);
+  if (capture.previous) add("previous", whatWasSaid(capture, capture.previous));
   return texts;
 }
 
@@ -106,6 +120,7 @@ function searchable(capture: SavedCapture): string {
       [
         capture.title,
         capture.app,
+        capture.ownNotes,
         ...texts,
         texts.length ? undefined : capture.error,
       ]
@@ -287,11 +302,15 @@ export function excerpt(
 export const JOINT_FORMATS = ["txt", "md", "json"] as const;
 export type JointFormat = (typeof JOINT_FORMATS)[number];
 
-/** Several recordings in one file, each under its own heading. */
+/**
+ * Several recordings in one file, each under its own heading. `notesHeading`
+ * stands above what the user wrote down during a call.
+ */
 export function joinCaptures(
   captures: readonly SavedCapture[],
   format: JointFormat,
   heading: (capture: SavedCapture) => string,
+  notesHeading = "",
 ): string {
   if (format === "json")
     return JSON.stringify(
@@ -303,12 +322,21 @@ export function joinCaptures(
         app: capture.app ?? null,
         text: shownText(capture),
         transcript: capture.transcript,
+        ...(capture.ownNotes ? { notes: capture.ownNotes } : {}),
       })),
       null,
       2,
     );
   const mark = format === "md" ? "## " : "";
   return `${captures
-    .map((capture) => `${mark}${heading(capture)}\n\n${shownText(capture)}`)
+    .map((capture) =>
+      [
+        `${mark}${heading(capture)}`,
+        shownText(capture),
+        ...(capture.ownNotes
+          ? [`${mark && "### "}${notesHeading}`, capture.ownNotes]
+          : []),
+      ].join("\n\n"),
+    )
     .join("\n\n")}\n`;
 }

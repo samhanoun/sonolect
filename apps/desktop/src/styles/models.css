@@ -1,0 +1,78 @@
+/* The speech models and their downloads: Settings and the first steps. */
+.studio-speech-models {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studio-speech-models > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--n-line);
+  border-radius: 10px;
+}
+
+.studio-speech-models > li.in-use {
+  border-color: var(--n-accent-line);
+  background: var(--n-accent-soft);
+}
+
+.studio-speech-models > li > div:first-child {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 3px;
+  min-width: 0;
+}
+
+.studio-speech-models strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--n-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.studio-speech-models small {
+  color: var(--n-text-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.studio-speech-models .studio-model-file {
+  color: var(--n-text-3);
+  font: 400 12px var(--n-mono);
+}
+
+/* A download that runs takes the whole width under its model. */
+.studio-speech-models .studio-model-download:has(progress) {
+  flex: 1 1 100%;
+}
+
+.studio-model-download .studio-progress {
+  display: block;
+  margin: 0;
+}
+
+.studio-shell .studio-model-download > p {
+  margin: 8px 0 12px;
+  color: var(--n-text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-models-message:empty {
+  display: none;
+}
+
+.studio-models-message {
+  margin: 12px 0 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}

@@ -176,6 +176,56 @@ test.describe("The bubble", () => {
   });
 });
 
+test.describe("A call in the bubble", () => {
+  test("shows its time and a button that ends it", async ({ page }) => {
+    await openBubble(page);
+    await show(page, {
+      phase: "call",
+      dictation: false,
+      startedAt: Date.now() - 65_000,
+    });
+    await expect(page.getByText("Call", { exact: true })).toBeVisible();
+    await expect(page.locator(".bubble__timer")).toHaveText(/^1:0\d$/);
+    // Nothing here throws the call away.
+    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Stop recording" }).click();
+    await expect.poll(() => said(page)).toContain("call-stop");
+    await show(page, { phase: "callEnding", dictation: false });
+    await expect(page.getByText("Writing down the call")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Stop recording" }),
+    ).toHaveCount(0);
+  });
+
+  test("asks before it records, and whether a silent call is over", async ({
+    page,
+  }) => {
+    await openBubble(page, 156);
+    await show(page, {
+      phase: "callNoticed",
+      dictation: false,
+      detail: "Meetings uses the microphone.",
+      notice: { action: "Record it" },
+    });
+    await expect(page.getByText("Record this call?")).toBeVisible();
+    await page.getByRole("button", { name: "Record it" }).click();
+    await expect.poll(() => said(page)).toContain("notice");
+    await show(page, {
+      phase: "call",
+      dictation: false,
+      startedAt: Date.now() - 600_000,
+      detail: "Nobody has spoken for a minute. Is the call over?",
+      notice: { action: "Keep recording" },
+    });
+    await expect(
+      page.getByRole("button", { name: "Keep recording" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Stop recording" }),
+    ).toBeVisible();
+  });
+});
+
 test.describe("The problem report", () => {
   test("is read first, then copied, saved or deleted", async ({ page }) => {
     await installMockTauri(page, []);

@@ -6,6 +6,7 @@ import { installMockVoiceCapture } from "./support/mockVoice";
 const PAGES: Array<[string, RegExp]> = [
   ["Overview", /Make room for your thoughts/],
   ["Transcribe", /Find your flow/],
+  ["Calls", /Record a call/],
   ["Text to speech", /Listen to anything you read/],
   ["Library", /Your voice library/],
   ["Notes", /^Notes$/],

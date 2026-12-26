@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LAUNCH_LOCALES, LOCALE_NAMES } from "../src/i18n";
 import { TEXTS } from "../scripts/locales";
+import { statesOfCalls } from "./support/calls";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
-const PAGES = 11;
+const PAGES = 12;
 
 const recordings: MockCapture[] = [
   {
@@ -24,8 +25,14 @@ const recordings: MockCapture[] = [
   },
 ];
 
-const openIn = async (page: Page, locale: string, textSize = "100") => {
+const openIn = async (
+  page: Page,
+  locale: string,
+  textSize = "100",
+  more: Parameters<typeof installMockTauri>[2] = {},
+) => {
   await installMockTauri(page, recordings, {
+    ...more,
     textModels: [{ id: "llama3.2" }],
     update: { state: "ready", version: "0.2.0", notes: "Faster start." },
   });
@@ -126,6 +133,31 @@ for (const locale of LAUNCH_LOCALES) {
             expect.soft(await cutOff(page), where).toEqual([]);
         }
       });
+
+    test("every state of a call fits a small window", async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 760 });
+      await openIn(page, locale, "100", {
+        hold: ["call_finish"],
+        speakerModel: false,
+        systemAudio: true,
+      });
+      await pageButton(page, 2).click();
+      for await (const state of statesOfCalls(page, locale)) {
+        expect.soft(await tooWide(page), state).toEqual([]);
+        expect.soft(await cutOff(page), state).toEqual([]);
+        // The name of a microphone may be cut, but not what we say ourselves.
+        const computer = page.locator(".studio-call-side.others small");
+        for (const source of await computer.all())
+          expect
+            .soft(
+              await source.evaluate(
+                (text) => text.scrollWidth - text.clientWidth,
+              ),
+              state,
+            )
+            .toBeLessThanOrEqual(0);
+      }
+    });
 
     test("it is chosen in the settings, at once and for later", async ({
       page,

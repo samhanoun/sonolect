@@ -4783,6 +4783,7 @@ dependencies = [
  "icu_normalizer",
  "keyring",
  "kodama",
+ "libc",
  "num_cpus",
  "ogg",
  "opus",

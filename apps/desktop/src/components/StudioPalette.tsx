@@ -15,6 +15,7 @@ import {
   ListChecks,
   Mic,
   Palette,
+  Phone,
   Quote,
   RefreshCw,
   RotateCcw,
@@ -33,6 +34,7 @@ import {
   changeAppearance,
   useAppearance,
 } from "../appearance";
+import { callIsBusy, toggleCall, useCall } from "../callStore";
 import type { SavedCapture } from "../captureStorage";
 import { CLEANUP_LEVELS } from "../cleanup";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
@@ -203,6 +205,7 @@ function useCommands(
   );
   const { cleanupLevel, languages } = useDictationSettings();
   const { theme, textSize } = useAppearance();
+  const call = useCall((state) => state.phase);
   const [microphones, setMicrophones] = useState<Microphone[]>([]);
   useEffect(() => {
     let current = true;
@@ -243,6 +246,23 @@ function useCommands(
           store().toggleRecording();
         },
       },
+      isTauriRuntime() &&
+        (call === "recording" || !callIsBusy()) && {
+          id: "do:record-call",
+          kind: "action",
+          title: t(
+            call === "recording"
+              ? "studio.tray.stopCall"
+              : "studio.tray.recordCall",
+          ),
+          words: t("studio.words.calls"),
+          keys: state.shortcuts.recordCall && keys(state.shortcuts.recordCall),
+          Icon: call === "recording" ? Square : Phone,
+          run: () => {
+            store().setActiveView("meeting");
+            toggleCall();
+          },
+        },
       cancellable() && {
         id: "do:cancel",
         kind: "action",
@@ -487,6 +507,7 @@ function useCommands(
         })),
     ];
   }, [
+    call,
     cleanupLevel,
     languages,
     last,

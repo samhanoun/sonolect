@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { LocaleKeys } from "./locales/en";
+import { lookForLocalModel } from "./preflight";
 import { nativeProviderCall } from "./providerSettings";
 import { useDesktopStore } from "./store/appStore";
 
@@ -13,6 +14,8 @@ export type SpeechModel = {
   filename: string;
   path: string;
   sizeBytes: number;
+  /** What a stopped download has left. The next one goes on from there. */
+  partialBytes: number;
   installed: boolean;
 };
 
@@ -25,10 +28,26 @@ export const MODEL_IDS = [
 ] as const;
 export type ModelId = (typeof MODEL_IDS)[number];
 
-export const MODEL_LABELS: Record<string, LocaleKeys> = {
-  "base-q8_0": "studio.settings.whisperPresetBase",
-  "small-q8_0": "studio.settings.whisperPresetSmall",
-  "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
+/** What a model is called, whom it suits, and its name among experts. */
+export const MODEL_TEXTS: Record<
+  ModelId,
+  { name: LocaleKeys; hint: LocaleKeys; file: string }
+> = {
+  "base-q8_0": {
+    name: "studio.firstRun.model.base",
+    hint: "studio.firstRun.model.baseHint",
+    file: "Whisper Base",
+  },
+  "small-q8_0": {
+    name: "studio.firstRun.model.small",
+    hint: "studio.firstRun.model.smallHint",
+    file: "Whisper Small",
+  },
+  "large-v3-turbo-q5_0": {
+    name: "studio.firstRun.model.large",
+    hint: "studio.firstRun.model.largeHint",
+    file: "Whisper Large v3 Turbo",
+  },
 };
 
 type ModelInstall = {
@@ -38,6 +57,12 @@ type ModelInstall = {
   /** The model being downloaded, and how far it is in percent. */
   installing: string | null;
   progress: number;
+  doneBytes: number;
+  totalBytes: number;
+  /** Bytes a second over the last seconds, once there is something to say. */
+  pace: number | null;
+  /** Nothing has come for a while: the connection is away. */
+  stalled: boolean;
   /** The last download failed, or the model could not be looked at. */
   error: string;
   /** The model that was installed since Sonolect started. */
@@ -49,6 +74,10 @@ export const useModelInstall = create<ModelInstall>(() => ({
   status: null,
   installing: null,
   progress: 0,
+  doneBytes: 0,
+  totalBytes: 0,
+  pace: null,
+  stalled: false,
   error: "",
   installed: null,
 }));
@@ -56,23 +85,45 @@ export const useModelInstall = create<ModelInstall>(() => ({
 const reason = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+/** What had arrived when. */
+export type Arrival = { at: number; bytes: number };
+
+/** A pace over less than this jumps too much to be read. */
+const PACE_FROM_MS = 1500;
+const PACE_OVER_MS = 6000;
+const STALLED_AFTER_MS = 4000;
+
+/** Bytes a second between the first and the last of `arrivals`. */
+export function paceOf(arrivals: readonly Arrival[]): number | null {
+  const first = arrivals[0];
+  const last = arrivals.at(-1);
+  if (!first || !last || last.at - first.at < PACE_FROM_MS) return null;
+  return ((last.bytes - first.bytes) * 1000) / (last.at - first.at);
+}
+
+const percentOf = (done: number, total: number) =>
+  total > 0 ? Math.floor((Math.min(done, total) * 100) / total) : 0;
+
+/** Which models are there, and how much of the others. */
+async function listModels(): Promise<void> {
+  const models = await nativeProviderCall<SpeechModel[]>(
+    "list_local_models",
+  ).catch(() => undefined);
+  if (Array.isArray(models)) useModelInstall.setState({ models });
+}
+
 /** Looks at the disk again: which models are there, and the one in use. */
 export async function lookForModels(modelPath: string): Promise<void> {
-  const [status, models] = await Promise.all([
+  const [status] = await Promise.all([
     nativeProviderCall<ModelStatus>("local_model_status", {
       modelPath: modelPath || null,
     }).catch((error) => {
       useModelInstall.setState({ error: reason(error) });
       return undefined;
     }),
-    nativeProviderCall<SpeechModel[]>("list_local_models").catch(
-      () => undefined,
-    ),
+    listModels(),
   ]);
-  useModelInstall.setState({
-    ...(status ? { status, error: "" } : {}),
-    ...(Array.isArray(models) ? { models } : {}),
-  });
+  if (status) useModelInstall.setState({ status, error: "" });
 }
 
 /** Takes the model file at `path` for dictations from now on. */
@@ -87,31 +138,141 @@ export function selectModel(id: string, path: string): void {
   useModelInstall.setState({ status: { ready: true, path } });
 }
 
-/** Downloads a model and takes it. One at a time: a second call does nothing. */
+/** What came of a download that was stopped goes too. */
+let throwAway = false;
+/**
+ * Names the download that runs, so that a stop is not lost when it arrives
+ * first. Later ones have higher numbers, also after the page was loaded again.
+ */
+let attempt = 0;
+
+type ModelProgress = { preset: string; doneBytes: number; totalBytes: number };
+
+/**
+ * Downloads a model and takes it, or goes on with it where it was stopped.
+ * One at a time: a second call does nothing.
+ */
 export async function installModel(id: string): Promise<void> {
   if (useModelInstall.getState().installing) return;
-  useModelInstall.setState({ installing: id, progress: 0, error: "" });
+  const before = useModelInstall.getState().models.find((one) => one.id === id);
+  const doneBytes = before?.partialBytes ?? 0;
+  const totalBytes = before?.sizeBytes ?? 0;
+  useModelInstall.setState({
+    installing: id,
+    progress: percentOf(doneBytes, totalBytes),
+    doneBytes,
+    totalBytes,
+    pace: null,
+    stalled: false,
+    error: "",
+  });
+  throwAway = false;
+  attempt = Math.max(attempt + 1, Date.now());
+  let arrivals: Arrival[] = [];
+  let lastAt = performance.now();
+  const watch = setInterval(() => {
+    if (performance.now() - lastAt < STALLED_AFTER_MS) return;
+    arrivals = [];
+    useModelInstall.setState({ stalled: true, pace: null });
+  }, 1000);
   let unlisten: (() => void) | undefined;
   try {
     const { listen } = await import("@tauri-apps/api/event");
-    unlisten = await listen<number>("local-model-progress", ({ payload }) =>
-      useModelInstall.setState({ progress: payload }),
+    unlisten = await listen<ModelProgress>(
+      "local-model-progress",
+      ({ payload: { preset, doneBytes, totalBytes } }) => {
+        if (preset !== id) return;
+        lastAt = performance.now();
+        arrivals = [
+          ...arrivals.filter(({ at }) => lastAt - at <= PACE_OVER_MS),
+          { at: lastAt, bytes: doneBytes },
+        ];
+        useModelInstall.setState({
+          progress: percentOf(doneBytes, totalBytes),
+          doneBytes,
+          totalBytes,
+          pace: paceOf(arrivals),
+          stalled: false,
+        });
+      },
     );
-    const { path } = await nativeProviderCall<ModelStatus>(
+    const status = await nativeProviderCall<ModelStatus | null>(
       "download_local_model",
-      { preset: id },
+      { preset: id, attempt },
     );
-    selectModel(id, path);
-    useModelInstall.setState(({ models }) => ({
-      installed: id,
-      models: models.map((model) =>
-        model.id === id ? { ...model, installed: true, path } : model,
-      ),
-    }));
+    if (status) {
+      selectModel(id, status.path);
+      useModelInstall.setState({ installed: id });
+    } else if (throwAway)
+      await nativeProviderCall("discard_model_download", { preset: id });
   } catch (error) {
     useModelInstall.setState({ error: reason(error) });
   } finally {
+    clearInterval(watch);
     unlisten?.();
+    await listModels();
     useModelInstall.setState({ installing: null });
   }
+}
+
+/** Stops the download. `keep`: what has come stays, to go on from there. */
+export async function stopInstall(keep: boolean): Promise<void> {
+  throwAway = !keep;
+  await nativeProviderCall("stop_model_download", { attempt });
+}
+
+/** Throws away what a stopped download has left. */
+export async function discardPart(id: string): Promise<void> {
+  try {
+    await nativeProviderCall("discard_model_download", { preset: id });
+    useModelInstall.setState({ error: "" });
+  } catch (error) {
+    useModelInstall.setState({ error: reason(error) });
+  }
+  await listModels();
+}
+
+/**
+ * Deletes a model from this computer. If it was in use, another one that is
+ * there takes its place. False if it could not be deleted.
+ */
+export async function removeModel(id: string): Promise<boolean> {
+  const { models, status } = useModelInstall.getState();
+  const model = models.find((one) => one.id === id);
+  if (!model) return false;
+  try {
+    await nativeProviderCall("remove_local_model", { preset: id });
+  } catch (error) {
+    useModelInstall.setState({ error: reason(error) });
+    return false;
+  }
+  if (status?.path !== model.path) {
+    await listModels();
+    return true;
+  }
+  const next = models.find((one) => one.installed && one.id !== id);
+  if (next) selectModel(next.id, next.path);
+  else {
+    const { whisperConfig, setWhisperConfig } = useDesktopStore.getState();
+    setWhisperConfig({ ...whisperConfig, modelPath: "" });
+  }
+  await lookForModels(next?.path ?? "");
+  // A dictation must not count on what is gone.
+  await lookForLocalModel(useDesktopStore.getState().whisperConfig.modelPath);
+  return true;
+}
+
+/**
+ * Lets the user choose a model file of their own and takes it. `kind` is what
+ * the dialog calls such files. False if none was chosen.
+ */
+export async function chooseOwnModel(kind: string): Promise<boolean> {
+  const path = await nativeProviderCall<string | null>("choose_local_model", {
+    kind,
+  });
+  if (!path) return false;
+  const { whisperConfig, setWhisperConfig } = useDesktopStore.getState();
+  setWhisperConfig({ ...whisperConfig, modelPath: path, command: [] });
+  await lookForModels(path);
+  return true;
 }

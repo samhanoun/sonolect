@@ -14,6 +14,7 @@ export type MockCapture = {
     endMs: number;
     text: string;
     speaker?: string;
+    track?: string;
   }[];
   /** False for a note that came through sync: it has no recording here. */
   hasAudio?: boolean;
@@ -24,7 +25,9 @@ export type MockCapture = {
   /** A pinned recording is never deleted by the retention setting. */
   pinned?: boolean;
   /** What only this computer knows, as local_history.rs keeps it. */
-  kind?: "dictation" | "recording" | "file";
+  kind?: "dictation" | "recording" | "file" | "call";
+  /** What the user wrote during a call. */
+  ownNotes?: string;
   addedAtMs?: number;
   finalText?: string;
   finalIsOlder?: boolean;
@@ -56,6 +59,7 @@ export type HeldCommand =
   | "download_speaker_model"
   | "detect_speakers"
   | "capture_finish"
+  | "call_finish"
   | "transcribe_audio"
   | "audio_file_transcribe"
   | "reader_save_book"
@@ -107,6 +111,9 @@ export type MockReader = {
   /** The voice fails on the sentences that hold this text. */
   failOn?: string;
 };
+
+/** The call that is recorded here: there is one at a time. */
+export const CALL_ID = "1700000000009-1";
 
 /** An audio or video file on the user's computer. */
 export type MockFile = { id: string; name: string; sizeBytes: number };
@@ -212,6 +219,10 @@ const toneOpus = readFileSync(
  * is a computer where Sonolect was never used. A download reports its
  * progress. With `keepSettings`, the settings survive a reload of the page.
  *
+ * A call is recorded as `CALL_ID` until it is stopped. What is heard, and the
+ * levels, come from the test with `emitNativeEvent` ("capture-partial" and
+ * "call-state"); at the end the call has the segments that were sent.
+ *
  * A search for updates finds `update`, or that this is the newest version.
  *
  * The dictation shortcuts register with the global-shortcut plugin as they
@@ -304,12 +315,23 @@ export async function installMockTauri(
       models,
       keepSettings,
       update,
+      callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
         window.localStorage.clear();
       window.sessionStorage.setItem("__sonolectE2eOn", "1");
       const installed = new Set(models);
       const modelFile = (id: string) => `ggml-${id}.bin`;
+      const modelSizes: Record<string, number> = {
+        "base-q8_0": 81_768_585,
+        "small-q8_0": 264_464_607,
+        "large-v3-turbo-q5_0": 574_041_195,
+      };
+      /** What stopped downloads have left, in bytes. */
+      const partial = new Map<string, number>();
+      let modelStopped = false;
+      let stoppedAttempt: unknown;
+      const OWN_MODEL = "D:/models/ggml-own.bin";
       const keys = new Set(speechServices.keys);
       // The one of an own server is saved together with its address.
       const keyName = ({ provider, address }: Record<string, unknown>) =>
@@ -382,6 +404,19 @@ export async function installMockTauri(
         | undefined;
       /** The one that was cancelled last, while that can be undone. */
       let cancelled: typeof live;
+      /** The call that is recorded, with what was heard so far. */
+      let call:
+        | {
+            segments: NonNullable<MockCapture["segments"]>;
+            notes: string;
+            startedAt: number;
+            longestMinutes: number;
+            provider: string | undefined;
+          }
+        | undefined;
+      /** Its last words were not waited for. */
+      let callGivenUp = false;
+      const INTERRUPTED = "Processing was interrupted. Retry this recording.";
       /** The audio files the page knows of. */
       const fileNames = new Map(pickedFiles.map(({ id, name }) => [id, name]));
       const cancelledFiles = new Set<string>();
@@ -629,6 +664,12 @@ export async function installMockTauri(
           if (event === "audio-files-dropped")
             for (const { id, name } of (payload as { files: MockFile[] }).files)
               fileNames.set(id, name);
+          const heard = payload as {
+            captureId?: string;
+            segments: NonNullable<MockCapture["segments"]>;
+          };
+          if (event === "capture-partial" && heard.captureId === callId)
+            call?.segments.push(...heard.segments);
           emit(event, payload);
         },
         // The user adds one in the settings of the system.
@@ -682,6 +723,18 @@ export async function installMockTauri(
               live.bytes += (pcm.length / channels / rate) * 16000;
               hear(false);
               return Math.round(live.bytes / 32);
+            }
+            if (command === "call_append") {
+              const pcm = args as unknown as Uint8Array;
+              calls.push({
+                command,
+                args: {
+                  capture: options?.headers?.["x-sonolect-capture"],
+                  bytes: pcm.length,
+                },
+              });
+              if (!call) throw "This recording is no longer in progress.";
+              return 0;
             }
             if (command === "transcribe_audio") {
               const audio = args as unknown as Uint8Array;
@@ -773,12 +826,86 @@ export async function installMockTauri(
                 };
               }
               case "capture_cancel":
+                // The last words of a call are not waited for.
+                if (args.id === callId) {
+                  callGivenUp = true;
+                  release("call_finish");
+                  return true;
+                }
                 cancelled = args.undo ? live : undefined;
                 live = undefined;
                 return cancelled !== undefined;
               case "capture_cancel_over":
                 cancelled = undefined;
                 return null;
+              case "call_begin":
+                if (!recorder)
+                  throw "Install the local speech model in Settings first.";
+                call = {
+                  segments: [],
+                  notes: "",
+                  startedAt: Date.now(),
+                  longestMinutes: args.longestMinutes as number,
+                  provider: args.provider as string | undefined,
+                };
+                callGivenUp = false;
+                return callId;
+              case "call_may_last":
+                if (!call) throw "This recording is no longer in progress.";
+                // As the native side: a limit that is over changes nothing.
+                if (
+                  (args.longestMinutes as number) * 60_000 >
+                  Date.now() - call.startedAt
+                )
+                  call.longestMinutes = args.longestMinutes as number;
+                return call.longestMinutes;
+              case "call_in_progress":
+                return call
+                  ? {
+                      captureId: callId,
+                      elapsedMs: Date.now() - call.startedAt,
+                      segments: call.segments,
+                      ownNotes: call.notes,
+                      longestMinutes: call.longestMinutes,
+                      provider: call.provider ?? null,
+                    }
+                  : null;
+              case "call_notes": {
+                const saved = library.find(({ id }) => id === args.id);
+                if (call) call.notes = args.notes as string;
+                else if (saved) saved.ownNotes = args.notes as string;
+                return null;
+              }
+              case "call_cancel":
+                call = undefined;
+                return null;
+              case "call_finish": {
+                const ended = call;
+                if (!ended) throw "This recording is no longer in progress.";
+                call = undefined;
+                await halfway(command);
+                const text = ended.segments
+                  .map((segment) => segment.text)
+                  .join("\n");
+                library.unshift({
+                  id: callId,
+                  createdAtMs: ended.startedAt,
+                  durationMs: ended.segments.at(-1)?.endMs ?? 1000,
+                  transcript: text || null,
+                  error: callGivenUp ? INTERRUPTED : null,
+                  language: "en",
+                  segments: ended.segments,
+                  kind: "call",
+                  ...(ended.notes ? { ownNotes: ended.notes } : {}),
+                });
+                if (callGivenUp) throw INTERRUPTED;
+                return {
+                  captureId: callId,
+                  text,
+                  segments: ended.segments,
+                  language: "en",
+                };
+              }
               case "last_dictation":
                 return (
                   library.find(({ finalText }) => finalText)?.finalText ?? null
@@ -1056,6 +1183,8 @@ export async function installMockTauri(
                 if (typeof args.title === "string") capture.title = args.title;
                 if (typeof args.pinned === "boolean")
                   capture.pinned = args.pinned;
+                if (typeof args.ownNotes === "string")
+                  capture.ownNotes = args.ownNotes;
                 return null;
               }
               case "save_dictation_result": {
@@ -1160,51 +1289,64 @@ export async function installMockTauri(
                 return { ...graphicsCards };
               case "graphics_cards":
                 return { ...graphicsCards };
-              case "local_model_status":
-                if (installed.has("base-q8_0"))
-                  return { ready: true, path: "ggml-base-q8_0.bin" };
+              case "local_model_status": {
+                const there = Object.keys(modelSizes)
+                  .filter((id) => installed.has(id))
+                  .map(modelFile);
+                const path =
+                  (args.modelPath as string) ||
+                  (there[0] ?? modelFile("base-q8_0"));
                 return {
-                  ready: [...installed]
-                    .map(modelFile)
-                    .includes(args.modelPath as string),
-                  path: args.modelPath || modelFile("base-q8_0"),
+                  ready: path === OWN_MODEL || there.includes(path),
+                  path,
                 };
+              }
               case "list_local_models":
-                return [
-                  {
-                    id: "base-q8_0",
-                    filename: "ggml-base-q8_0.bin",
-                    path: "ggml-base-q8_0.bin",
-                    sizeBytes: 81_768_585,
-                    installed: installed.has("base-q8_0"),
-                  },
-                  {
-                    id: "small-q8_0",
-                    filename: "ggml-small-q8_0.bin",
-                    path: "ggml-small-q8_0.bin",
-                    sizeBytes: 264_464_607,
-                    installed: installed.has("small-q8_0"),
-                  },
-                  {
-                    id: "large-v3-turbo-q5_0",
-                    filename: "ggml-large-v3-turbo-q5_0.bin",
-                    path: "ggml-large-v3-turbo-q5_0.bin",
-                    sizeBytes: 574_041_195,
-                    installed: installed.has("large-v3-turbo-q5_0"),
-                  },
-                ];
+                return Object.entries(modelSizes).map(([id, sizeBytes]) => ({
+                  id,
+                  filename: modelFile(id),
+                  path: modelFile(id),
+                  sizeBytes,
+                  partialBytes: partial.get(id) ?? 0,
+                  installed: installed.has(id),
+                }));
               case "download_local_model": {
                 const preset =
                   typeof args.preset === "string" && args.preset
                     ? args.preset
                     : "base-q8_0";
-                emit("local-model-progress", 0);
-                emit("local-model-progress", 40);
+                const totalBytes = modelSizes[preset]!;
+                const tell = (doneBytes: number) =>
+                  emit("local-model-progress", {
+                    preset,
+                    doneBytes,
+                    totalBytes,
+                  });
+                if (args.attempt === stoppedAttempt) return null;
+                modelStopped = false;
+                tell(partial.get(preset) ?? 0);
+                partial.set(preset, totalBytes * 0.4);
+                tell(totalBytes * 0.4);
                 await halfway(command);
-                emit("local-model-progress", 100);
+                if (modelStopped) return null;
+                tell(totalBytes);
+                partial.delete(preset);
                 installed.add(preset);
                 return { ready: true, path: modelFile(preset) };
               }
+              case "stop_model_download":
+                modelStopped = true;
+                stoppedAttempt = args.attempt;
+                release("download_local_model");
+                return null;
+              case "discard_model_download":
+                partial.delete(args.preset as string);
+                return null;
+              case "remove_local_model":
+                installed.delete(args.preset as string);
+                return null;
+              case "choose_local_model":
+                return OWN_MODEL;
               case "local_tts_voices":
                 return [
                   {
@@ -1428,6 +1570,7 @@ export async function installMockTauri(
       models: options.models ?? ["base-q8_0"],
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
+      callId: CALL_ID,
     },
   );
 }

@@ -1,9 +1,14 @@
+/** The microphone of the user, or the sound of the computer. */
+export type CallTrack = "you" | "others";
+
 export type TranscriptSegment = {
   id: string;
   text: string;
   startMs: number;
   endMs: number;
   speaker?: string;
+  /** In a call: the side it was recorded on, whatever the name is. */
+  track?: CallTrack;
   /** The saved recording this segment was spoken in, for click-to-play. */
   captureId?: string;
   /** The timing is an estimate, not what the speech engine reported. */
@@ -265,6 +270,7 @@ function redistribute(
   const sameSpeaker = replaced.every(
     (segment) => segment.speaker === first.speaker,
   );
+  const track = trackOf(replaced);
   const startMs = sameCapture ? first.startMs : 0;
   const span = sameCapture ? Math.max(0, last.endMs - first.startMs) : 0;
   const total = inserted.reduce((sum, text) => sum + text.length, 0) || 1;
@@ -287,9 +293,18 @@ function redistribute(
       segment.captureId = first.captureId;
     if (mixed) segment.mixed = true;
     if (sameSpeaker && first.speaker) segment.speaker = first.speaker;
+    if (track) segment.track = track;
     cursor = endMs;
     return segment;
   });
+}
+
+/** The side of a call these were all said on. */
+function trackOf(segments: TranscriptSegment[]): CallTrack | undefined {
+  const track = segments[0]?.track;
+  return segments.every((segment) => segment.track === track)
+    ? track
+    : undefined;
 }
 
 /**
@@ -308,7 +323,11 @@ export type SavedCaptureSegment = {
   endMs: number;
   text: string;
   speaker?: string | null;
+  track?: string;
 };
+
+export const isCallTrack = (value: unknown): value is CallTrack =>
+  value === "you" || value === "others";
 
 /**
  * The editor segments of one saved recording. A recording transcribed online
@@ -340,6 +359,7 @@ export function segmentsFromCapture(capture: {
       };
       const speaker = segment.speaker?.trim();
       if (speaker) next.speaker = speaker;
+      if (isCallTrack(segment.track)) next.track = segment.track;
       return next;
     });
 
@@ -373,6 +393,7 @@ export type SegmentToSave = {
   endMs: number;
   text: string;
   speaker?: string;
+  track?: CallTrack;
   approx?: true;
 };
 
@@ -391,6 +412,7 @@ export function segmentsToSave(
       endMs: Math.round(Math.max(segment.startMs, segment.endMs)),
       text: segment.text.trim(),
       ...(segment.speaker ? { speaker: segment.speaker } : {}),
+      ...(segment.track ? { track: segment.track } : {}),
       ...(segment.approx ? { approx: true as const } : {}),
     }));
 }
@@ -467,6 +489,8 @@ export function mergeSegmentRun(
   }
   const speaker = run.find((segment) => segment.speaker)?.speaker;
   if (speaker) merged.speaker = speaker;
+  const track = trackOf(run);
+  if (track) merged.track = track;
   const start = segments.indexOf(first);
   return [
     ...segments.slice(0, start),
@@ -530,25 +554,45 @@ function detectedLabels(
   return labels;
 }
 
-/** Segments with audio of their own, which detection can label. */
+/**
+ * Segments with audio of their own, which detection can label. In a call that
+ * is the side of the others: who speaks into the microphone is known.
+ */
 function recorded(segment: TranscriptSegment) {
-  return Boolean(segment.captureId) && !segment.mixed;
+  return (
+    Boolean(segment.captureId) && !segment.mixed && segment.track !== "you"
+  );
 }
+
+/** The other side of a call, still called what it was called at first. */
+const unnamed = (
+  { track, speaker }: TranscriptSegment,
+  everybody: readonly string[],
+) => track === "others" && everybody.includes(speaker?.trim() ?? "");
 
 /**
  * The names someone typed on recorded segments, by first appearance. Labels
  * that speaker detection gave ("Speaker 2") are not typed names, and neither
- * are the `otherLabels` it may have given in another language.
+ * are the `otherLabels` it may have given in another language, nor the
+ * `everybody` that the other side of a call begins with.
  */
 export function typedSpeakerNames(
   segments: TranscriptSegment[],
   labelFor: (speaker: number) => string,
-  { otherLabels }: { otherLabels?: OtherSpeakerLabels } = {},
+  {
+    otherLabels,
+    everybody = [],
+  }: {
+    otherLabels?: OtherSpeakerLabels;
+    everybody?: readonly string[];
+  } = {},
 ): string[] {
   const detected = detectedLabels(labelFor, otherLabels);
-  return speakerNames(segments.filter(recorded)).filter(
-    (name) => !detected.has(name),
-  );
+  return speakerNames(
+    segments.filter(
+      (segment) => recorded(segment) && !unnamed(segment, everybody),
+    ),
+  ).filter((name) => !detected.has(name));
 }
 
 /** The detected speaker a segment overlaps most, or the nearest one. */
@@ -591,6 +635,9 @@ function detectedSpeaker(
  * whose named segments mostly carry one typed name is called by that name.
  * Labels an earlier detection gave are always replaced, also when it gave
  * them in another language (`otherLabels`).
+ *
+ * In a call only the side of the others is labelled. `everybody` is what they
+ * are called until then, which stays when only one of them speaks.
  */
 export function applySpeakerTurns(
   segments: TranscriptSegment[],
@@ -599,14 +646,25 @@ export function applySpeakerTurns(
   {
     replaceTyped = false,
     otherLabels,
-  }: { replaceTyped?: boolean; otherLabels?: OtherSpeakerLabels } = {},
+    everybody = [],
+  }: {
+    replaceTyped?: boolean;
+    otherLabels?: OtherSpeakerLabels;
+    everybody?: readonly string[];
+  } = {},
 ): TranscriptSegment[] {
   if (!turns.length) return segments;
   const most = Math.max(...turns.map((turn) => turn.speaker));
   const detected = detectedLabels(labelFor, otherLabels, most);
+  const alone = turns.every((turn) => turn.speaker === turns[0]!.speaker);
   const typed = (segment: TranscriptSegment) => {
     const name = segment.speaker?.trim();
-    return name && !replaceTyped && !detected.has(name) ? name : undefined;
+    return name &&
+      !replaceTyped &&
+      !detected.has(name) &&
+      !unnamed(segment, everybody)
+      ? name
+      : undefined;
   };
   const speakers = segments.map((segment) =>
     recorded(segment) ? detectedSpeaker(segment, turns) : undefined,
@@ -630,6 +688,7 @@ export function applySpeakerTurns(
   return segments.map((segment, index) => {
     const speaker = speakers[index];
     if (speaker === undefined) return segment;
+    if (alone && unnamed(segment, everybody)) return segment;
     const name = typed(segment) ?? names.get(speaker) ?? labelFor(speaker);
     return name === segment.speaker
       ? segment

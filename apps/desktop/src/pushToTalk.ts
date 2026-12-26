@@ -6,6 +6,7 @@ import {
   type RegisteredShortcut,
   type ShortcutPress,
 } from "./desktopNative";
+import { toggleCall } from "./callStore";
 import { displayAccelerator, type DictationSource } from "./dictationBubble";
 import { useDictationSettings } from "./dictationSettings";
 import { createHoldOrTap } from "./holdOrTap";
@@ -147,17 +148,21 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
     })),
     ...(isTauriRuntime()
       ? [
-          { accelerator: config.pasteLast, what: "paste" as const },
-          { accelerator: config.copyLast, what: "copy" as const },
+          {
+            accelerator: config.pasteLast,
+            run: () => void repeatLast("paste"),
+          },
+          { accelerator: config.copyLast, run: () => void repeatLast("copy") },
+          { accelerator: config.recordCall, run: toggleCall },
         ]
       : []
-    ).flatMap(({ accelerator, what }) =>
+    ).flatMap(({ accelerator, run }) =>
       accelerator
         ? [
             {
               accelerator,
               onPress: (press: ShortcutPress) => {
-                if (pressed(accelerator, press)) void repeatLast(what);
+                if (pressed(accelerator, press)) run();
               },
             },
           ]

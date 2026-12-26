@@ -5,6 +5,7 @@ import { isTauriRuntime } from "../desktopNative";
 import { useDictationSettings } from "../dictationSettings";
 import { useT, type LocaleKeys } from "../i18n";
 import {
+  captureKind,
   captureTexts,
   excerpt,
   highlight,
@@ -119,6 +120,8 @@ export function StudioCaptureText({
       </p>
     );
   const part = excerpt(shown.text, terms);
+  const text = open ? shown.text : part.text;
+  const inCall = captureKind(capture) === "call";
 
   const act = async (action: () => Promise<void>) => {
     setWorking(true);
@@ -180,7 +183,11 @@ export function StudioCaptureText({
         </div>
       )}
       <p className="studio-transcript-preview" dir="auto">
-        <Highlighted text={open ? shown.text : part.text} terms={terms} />
+        <Highlighted
+          // A line for each turn of a call is enough here.
+          text={inCall ? text.replaceAll("\n\n", "\n") : text}
+          terms={terms}
+        />
       </p>
       <div className="studio-library-text-actions">
         {part.cut && (

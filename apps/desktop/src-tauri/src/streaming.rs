@@ -11,7 +11,7 @@
 //! text appears while the user is still speaking.
 use serde::{Deserialize, Serialize};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs::{self, File},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -37,6 +37,8 @@ use super::{
     WhisperResult, WhisperSegment,
 };
 
+/// A call, with what the user says and what the others say apart.
+pub mod calls;
 /// Brings back a dictation that was cancelled a moment ago.
 pub mod cancelled;
 
@@ -47,8 +49,6 @@ pub const MAX_SAMPLES: u64 = 4 * 3600 * SAMPLE_RATE;
 const FRAME: usize = 320;
 /// A chunk is never cut shorter than this, so the engine has context.
 const MIN_CHUNK: usize = 3 * SAMPLE_RATE as usize;
-/// Batch file transcription prefers longer chunks to cut encoder passes.
-const MIN_CHUNK_FILE: usize = 15 * SAMPLE_RATE as usize;
 /// Without any pause, a chunk is cut here (under Whisper's 30 s window).
 const MAX_CHUNK: usize = 25 * SAMPLE_RATE as usize;
 /// A pause is 300 ms of quiet.
@@ -60,8 +60,9 @@ const QUIET_SILENCE_RMS: f32 = 26.0;
 /// A sound shorter than this (100 ms) with no voice in it is a click or a
 /// knock.
 const CLICK_FRAMES: usize = 5;
-/// Chunks that wait for the engine are joined up to this length. Above it the
-/// engine looks at its whole 30 s window, which takes longer.
+/// Chunks that wait for the engine, and those of a saved recording, are joined
+/// up to this length. Above it the engine looks at its whole 30 s window,
+/// which takes longer.
 const JOINED_CHUNK: usize = 389_120;
 /// The WAV header is brought up to date this often while recording.
 const HEADER_SYNC_SAMPLES: u64 = 5 * SAMPLE_RATE;
@@ -157,7 +158,6 @@ fn make_louder(audio: &mut [f32]) {
 pub struct Chunker {
     pending: Vec<i16>,
     start: u64,
-    min_chunk: usize,
     /// Frames under this level are silent.
     silence: f32,
 }
@@ -167,22 +167,12 @@ impl Default for Chunker {
         Self {
             pending: Vec::new(),
             start: 0,
-            min_chunk: MIN_CHUNK,
             silence: SILENCE_RMS,
         }
     }
 }
 
 impl Chunker {
-    /// Chunker for batch file transcription: waits longer before cutting so
-    /// Whisper runs fewer full encoder passes.
-    pub fn for_file() -> Self {
-        Self {
-            min_chunk: MIN_CHUNK_FILE,
-            ..Self::default()
-        }
-    }
-
     /// Adds audio and returns the chunks that are now complete.
     pub fn push(&mut self, samples: &[i16]) -> Vec<Chunk> {
         self.pending.extend_from_slice(samples);
@@ -210,7 +200,7 @@ impl Chunker {
     }
 
     fn cut_point(&self) -> Option<usize> {
-        if self.pending.len() < self.min_chunk {
+        if self.pending.len() < MIN_CHUNK {
             return None;
         }
         let levels = frame_levels(&self.pending);
@@ -220,7 +210,7 @@ impl Chunker {
             return Some(levels.len() * FRAME);
         }
         let quiet = pause_level(loudest, self.silence);
-        let earliest = self.min_chunk / FRAME;
+        let earliest = MIN_CHUNK / FRAME;
         let mut run = 0;
         for (index, level) in levels.iter().enumerate() {
             run = if *level < quiet { run + 1 } else { 0 };
@@ -239,6 +229,55 @@ impl Chunker {
         (from..levels.len())
             .min_by(|a, b| levels[*a].total_cmp(&levels[*b]))
             .map(|frame| frame.max(1) * FRAME)
+    }
+}
+
+/// Cuts a saved recording into pieces for the engine: at its pauses, as while
+/// it was recorded, and joined again up to `JOINED_CHUNK`, so that the engine
+/// runs seldom. A longer silence is in no piece: around one, the engine writes
+/// sentences twice, or leaves them out.
+pub struct Pieces {
+    chunker: Chunker,
+    /// Waits for what follows it.
+    held: Option<Chunk>,
+}
+
+impl Pieces {
+    /// Frames under the level `silence` are silent.
+    pub fn new(silence: f32) -> Self {
+        Self {
+            chunker: Chunker {
+                silence,
+                ..Chunker::default()
+            },
+            held: None,
+        }
+    }
+
+    /// Adds audio and returns the pieces that are now complete.
+    pub fn push(&mut self, samples: &[i16]) -> Vec<Chunk> {
+        let chunks = self.chunker.push(samples);
+        chunks.into_iter().filter_map(|it| self.join(it)).collect()
+    }
+
+    /// The pieces left when the recording ends.
+    pub fn finish(mut self) -> impl Iterator<Item = Chunk> {
+        let last = self.chunker.finish().and_then(|it| self.join(it));
+        last.into_iter().chain(self.held)
+    }
+
+    /// Returns the piece before this chunk once it is complete.
+    fn join(&mut self, chunk: Chunk) -> Option<Chunk> {
+        if chunk.silent {
+            return self.held.take();
+        }
+        match &mut self.held {
+            Some(held) if held.samples.len() + chunk.samples.len() <= JOINED_CHUNK => {
+                held.samples.extend(chunk.samples);
+                None
+            }
+            held => held.replace(chunk),
+        }
     }
 }
 
@@ -270,7 +309,7 @@ pub fn wav_header(samples: u64) -> [u8; 44] {
 /// Transcribes one chunk of samples.
 pub type Transcriber = Box<dyn FnMut(&[i16]) -> Result<WhisperResult, String> + Send>;
 /// How a recording goes through its chunks.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Pace {
     /// How long chunks that wait may get when they are joined; 0 keeps them
     /// apart.
@@ -279,6 +318,9 @@ pub struct Pace {
     gives_way: fn() -> bool,
     /// Frames under this level are silent.
     silence: f32,
+    /// Set to go on no longer, with what was understood until then. The two
+    /// sides of a call share one.
+    stopped: Arc<AtomicBool>,
 }
 
 impl From<usize> for Pace {
@@ -288,12 +330,13 @@ impl From<usize> for Pace {
             joined,
             gives_way: || false,
             silence: SILENCE_RMS,
+            stopped: Arc::default(),
         }
     }
 }
 
 /// How often a recording that gives way looks whether it can go on.
-const WAY_CHECK: Duration = Duration::from_millis(50);
+pub const WAY_CHECK: Duration = Duration::from_millis(50);
 
 /// Told about the segments of each chunk as soon as it is transcribed.
 pub type PartialSink = Box<dyn Fn(&[WhisperSegment]) + Send>;
@@ -330,6 +373,8 @@ thread_local! {
     /// What was said before the piece this thread transcribes. Beside the
     /// `Transcriber`, since only the local engine makes use of it.
     static BEFORE: RefCell<Option<Before>> = const { RefCell::new(None) };
+    /// The sample of the recording at which that piece begins.
+    static PIECE_AT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Everything heard so far, with timings on the recording's own clock.
@@ -384,6 +429,7 @@ impl Transcript {
             .and_then(|said| said.before(chunk.start_sample, &chunk.samples));
         let follows = before.is_some();
         BEFORE.set(before);
+        PIECE_AT.set(chunk.start_sample);
         match self.transcribe_piece(&chunk.samples) {
             Ok(result) => {
                 self.failed = 0;
@@ -619,18 +665,20 @@ impl Recorder {
             joined,
             gives_way,
             silence,
+            stopped: abandoned,
         } = pace.into();
         let mut file = File::create(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
         file.write_all(&wav_header(0))
             .map_err(|e| format!("Cannot save recording: {e}"))?;
         let mut saved = File::open(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
         let (jobs, queue) = mpsc::channel::<Job>();
-        let abandoned = Arc::new(AtomicBool::new(false));
         let cancelled = Arc::clone(&abandoned);
         let said = Arc::<Mutex<Said>>::default();
         let says = Arc::clone(&said);
         let worker = thread::spawn(move || {
             super::local_engine::stop_with(Arc::clone(&cancelled));
+            // The engine asks once more when it is this recording's turn.
+            super::local_engine::give_way_while(gives_way);
             let mut transcript = Transcript {
                 said: says,
                 ..Transcript::new(transcribe, on_partial)
@@ -1037,13 +1085,10 @@ fn transcribe_saved(
     transcribe: Transcriber,
     on_partial: PartialSink,
 ) -> Result<Outcome, String> {
-    let chunker = Chunker {
-        silence,
-        ..Chunker::for_file()
-    };
+    let pieces = Pieces::new(silence);
     if compact_audio::is_compressed(audio_path) {
         let samples = compact_audio::open(audio_path)?;
-        return transcribe_samples(samples, chunker, transcribe, on_partial);
+        return transcribe_samples(samples, pieces, transcribe, on_partial);
     }
     // Counts the last seconds of a recording cut off by a crash, which its
     // header was not brought up to date with.
@@ -1060,7 +1105,7 @@ fn transcribe_saved(
         reader
             .into_samples::<i16>()
             .map(|sample| sample.map_err(|e| format!("Invalid WAV audio: {e}"))),
-        chunker,
+        pieces,
         transcribe,
         on_partial,
     )
@@ -1068,7 +1113,7 @@ fn transcribe_saved(
 
 fn transcribe_samples(
     samples: impl Iterator<Item = Result<i16, String>>,
-    mut chunker: Chunker,
+    mut pieces: Pieces,
     transcribe: Transcriber,
     on_partial: PartialSink,
 ) -> Result<Outcome, String> {
@@ -1079,18 +1124,16 @@ fn transcribe_samples(
         block.push(sample?);
         if block.len() == SAMPLE_RATE as usize {
             total += block.len() as u64;
-            for chunk in chunker.push(&block) {
-                transcript.add(&chunk);
+            for piece in pieces.push(&block) {
+                transcript.add(&piece);
             }
             block.clear();
         }
     }
     total += block.len() as u64;
-    for chunk in chunker.push(&block) {
-        transcript.add(&chunk);
-    }
-    if let Some(chunk) = chunker.finish() {
-        transcript.add(&chunk);
+    let last = pieces.push(&block);
+    for piece in last.into_iter().chain(pieces.finish()) {
+        transcript.add(&piece);
     }
     if total == 0 {
         return Err("No audio was recorded.".into());
@@ -1304,7 +1347,7 @@ pub fn forget_old_failures(app: &tauri::AppHandle) {
 
 /// Removes the sound of a recording whose text is kept.
 fn remove_sound(directory: &Path, id: &str) {
-    for extension in ["wav", "opus", "hq.opus"] {
+    for extension in local_history::SOUND_FILES {
         let _ = fs::remove_file(directory.join(format!("{id}.{extension}")));
     }
 }
@@ -1331,6 +1374,8 @@ enum Source {
     Device,
     /// A file, which can wait.
     File,
+    /// Both sides of a call. They are kept in `calls`, not in `LIVE`.
+    Call,
 }
 
 /// What a command answers when its recording has ended or was replaced.
@@ -1356,7 +1401,8 @@ fn dictating() -> bool {
 
 /// Whether anything is recorded or transcribed.
 pub fn is_busy() -> bool {
-    LIVE.lock().is_ok_and(|live| !live.is_empty())
+    calls::is_on()
+        || LIVE.lock().is_ok_and(|live| !live.is_empty())
         || FINISHING
             .lock()
             .is_ok_and(|finishing| !finishing.is_empty())
@@ -1626,6 +1672,7 @@ fn finished(
 ) -> Result<WhisperResult, String> {
     record.duration_ms = outcome.duration_ms;
     record.language = outcome.language.clone().or(record.language.take());
+    record.local.in_progress = None;
     match outcome.error {
         Some(error) => {
             // Keep what was understood before the failure; retry redoes it all.
@@ -1838,6 +1885,7 @@ pub fn capture_begin(
             } else {
                 SILENCE_RMS
             },
+            stopped: Arc::default(),
         },
     )?;
     if let Some(show) = show {
@@ -1907,8 +1955,9 @@ pub fn live_quality(id: &str) -> Option<Quality> {
     })
 }
 
-/// The IDs of the recordings in progress, of those that end without a trace
-/// and of those that were cancelled: the library does not know them.
+/// The IDs of the recordings in progress, of those that end without a trace,
+/// of calls whose last words are being written down and of dictations that
+/// were cancelled: the library does not know them.
 pub fn live_ids() -> Vec<String> {
     let mut ids: Vec<String> = LIVE
         .lock()
@@ -1923,6 +1972,7 @@ pub fn live_ids() -> Vec<String> {
         );
     }
     ids.extend(cancelled::ids());
+    ids.extend(calls::ids());
     ids
 }
 
@@ -1998,6 +2048,7 @@ fn note_end(source: Source, outcome: &Outcome, waited: Duration) {
         Source::Dictation => "dictation",
         Source::Device => "recording",
         Source::File => "file",
+        Source::Call => "call",
     };
     let done = line(what)
         .number("speech_ms", outcome.duration_ms)
@@ -2164,9 +2215,22 @@ pub fn retranscribe(
     let had_record = local_history::read_record(&directory, id).is_some();
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
-    let (transcribe, took_over) =
-        transcriber(app, language.clone(), model_path, provider, model, false)?;
-    let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
+    let (outcome, took_over) = if calls::has_sides(&directory, id) {
+        calls::transcribe_again(
+            app,
+            &directory,
+            id,
+            language.clone(),
+            model_path,
+            provider,
+            model,
+        )?
+    } else {
+        let (transcribe, took_over) =
+            transcriber(app, language.clone(), model_path, provider, model, false)?;
+        let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
+        (outcome, took_over)
+    };
     // Read again now: a change that came through sync while this ran stays.
     local_history::change_record(
         app,
@@ -2607,6 +2671,7 @@ mod tests {
             joined: 0,
             gives_way: || DICTATING.load(Ordering::SeqCst),
             silence: SILENCE_RMS,
+            stopped: Arc::default(),
         };
         let folder = tempfile::tempdir().unwrap();
         let mut audio = speech(4.0);
@@ -2917,8 +2982,9 @@ mod tests {
         let (seen, sink) = collector();
         let outcome = transcribe_file(&wav, fake_engine(), sink).unwrap();
         assert_eq!(outcome.duration_ms, 60_000);
-        assert_eq!(outcome.segments.len(), 4);
-        assert_eq!(seen.lock().unwrap().len(), 4);
+        // Four sentences each, and the last two.
+        assert_eq!(outcome.segments.len(), 3);
+        assert_eq!(seen.lock().unwrap().len(), 3);
         assert!(outcome
             .segments
             .windows(2)
@@ -2932,20 +2998,46 @@ mod tests {
     }
 
     #[test]
-    fn chunker_for_file_waits_fifteen_seconds_before_cutting() {
-        let mut live = Chunker::default();
-        let mut file = Chunker::for_file();
-        let mut audio = speech(5.0);
-        audio.extend(silence(1.0));
-        audio.extend(speech(5.0));
-        audio.extend(silence(1.0));
-        assert!(live.push(&audio).len() >= 2);
-        assert!(file.push(&audio).is_empty());
-        let mut more = speech(5.0);
-        more.extend(silence(1.0));
-        let chunks = file.push(&more);
-        assert_eq!(chunks.len(), 1);
-        assert!(chunks[0].samples.len() >= MIN_CHUNK_FILE);
+    fn a_saved_recording_is_cut_at_long_silences_and_joined_over_short_ones() {
+        // Three sentences in one go, a silence, one more, and a long end.
+        let mut audio = Vec::new();
+        for pause in [1.0, 1.0, 9.0, 12.0] {
+            audio.extend(speech(5.0));
+            audio.extend(silence(pause));
+        }
+        let mut pieces = Pieces::new(SILENCE_RMS);
+        let mut found = vec![];
+        for second in audio.chunks(16_000) {
+            found.extend(pieces.push(second));
+        }
+        found.extend(pieces.finish());
+        let sounds: Vec<_> = found
+            .iter()
+            .map(|piece| {
+                let (first, end) = sound_in(&piece.samples).unwrap();
+                let at = |sample: usize| (piece.start_sample + sample as u64) / 16_000;
+                assert!(piece.samples.len() <= JOINED_CHUNK);
+                assert!(piece.samples.len() - (end - first) <= 2 * MIN_CHUNK);
+                (at(first), at(end))
+            })
+            .collect();
+        assert_eq!(sounds, [(0, 17), (26, 31)]);
+
+        // Somebody who never pauses: nothing is lost.
+        let mut pieces = Pieces::new(SILENCE_RMS);
+        let audio = speech(70.0);
+        let mut found = vec![];
+        for second in audio.chunks(16_000) {
+            found.extend(pieces.push(second));
+        }
+        found.extend(pieces.finish());
+        let mut end = 0;
+        for piece in &found {
+            assert_eq!(piece.start_sample, end);
+            assert!(piece.samples.len() <= MAX_CHUNK);
+            end += piece.samples.len() as u64;
+        }
+        assert_eq!(end, audio.len() as u64);
     }
 
     #[test]
@@ -2992,8 +3084,8 @@ mod tests {
         let outcome = transcribe_file(&opus, fake_engine(), sink).unwrap();
         // Same length and the same pauses found as in the WAV.
         assert_eq!(outcome.duration_ms, 60_000);
-        assert_eq!(outcome.segments.len(), 4);
-        assert_eq!(seen.lock().unwrap().len(), 4);
+        assert_eq!(outcome.segments.len(), 3);
+        assert_eq!(seen.lock().unwrap().len(), 3);
 
         fs::write(&opus, b"not audio").unwrap();
         assert_eq!(
@@ -3066,10 +3158,10 @@ mod tests {
         let bytes = fs::read(&opus).unwrap();
         assert_eq!((bytes[28 + 9], &bytes[28..36]), (2, &b"OpusHead"[..]));
         assert_eq!(compact_audio::open(&opus).unwrap().count(), 12 * 16_000);
-        // And it is transcribed again like any recording (longer file chunks).
+        // And it is transcribed again like any recording.
         let again = transcribe_file(&opus, fake_engine(), Box::new(|_| {})).unwrap();
         assert_eq!(again.duration_ms, 12_000);
-        assert_eq!(again.segments.len(), 1);
+        assert_eq!(again.segments.len(), 2);
     }
 
     #[test]

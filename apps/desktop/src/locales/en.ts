@@ -705,7 +705,6 @@ export const en = {
   "studio.settings.whisperPresetTurbo":
     "Accurate: Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
   "studio.settings.whisperUseInstalled": "Use this model",
-  "studio.settings.whisperActive": "Active model",
   "studio.settings.whisperSwitched": "Local speech model updated.",
   "studio.settings.modelInUse": "Local model in use: {model}",
   "studio.settings.modelSlow":
@@ -726,12 +725,27 @@ export const en = {
   "studio.settings.modelMissing":
     "Install a model once, then dictate without an internet connection.",
   "studio.settings.downloading": "Downloading {progress}%",
-  "studio.settings.reinstall": "Reinstall verified model",
   "studio.settings.install": "Install local model",
   "studio.settings.modelDownloaded":
     "Model downloaded and checksum verified. You can use it offline.",
   "studio.settings.existingModel": "Use an existing model",
-  "studio.settings.modelPath": "Whisper .bin file path",
+  "studio.modelDownload.label": "Download of the model “{model}”",
+  "studio.modelDownload.amount": "{done} of {total}",
+  "studio.modelDownload.paused": "Paused: {amount}",
+  "studio.modelDownload.waiting": "waiting for the connection…",
+  "studio.modelDownload.soon": "less than a minute left",
+  "studio.modelDownload.minutes.one": "about {count} min left",
+  "studio.modelDownload.minutes.other": "about {count} min left",
+  "studio.modelDownload.pause": "Pause",
+  "studio.modelDownload.continue": "Continue",
+  "studio.modelDownload.cancel": "Cancel",
+  "studio.modelDownload.remove": "Remove the model “{model}”",
+  "studio.modelDownload.confirmRemove":
+    "Remove the model “{model}” from this computer? This frees {size}. You can download it again at any time.",
+  "studio.modelDownload.removed": "The model “{model}” was removed.",
+  "studio.modelDownload.ownKind": "Whisper model",
+  "studio.modelDownload.ownHint":
+    "A Whisper model file (.bin) that is on this computer already.",
   "studio.settings.interfaceLanguage": "Interface language",
   "studio.settings.dictationLanguage": "Dictation language",
   "studio.settings.languageAuto": "Auto-detect",
@@ -1058,6 +1072,143 @@ export const en = {
   "notice.action.chooseMicrophone": "Choose a microphone",
   "notice.action.goOn": "Keep going",
   "notice.action.openLibrary": "Open the Library",
+  "studio.nav.calls": "Calls",
+  "studio.call.eyebrow": "Calls",
+  "studio.call.title": "Record a call",
+  "studio.call.subtitle":
+    "What you say and what the others say, in one note, with who said what.",
+  "studio.call.you": "You",
+  "studio.call.others": "Others",
+  "studio.call.start": "Start recording",
+  "studio.call.starting": "Starting…",
+  "studio.call.howTo":
+    "Join your call in any app, then start here. The call has to play on this computer, through a headset or loudspeakers. A headset keeps the two sides apart best.",
+  "studio.call.fromMicrophone": "Your microphone",
+  "studio.call.fromComputer": "The sound of this computer",
+  "studio.call.limit": "The recording ends by itself after {time}.",
+  "studio.call.stays":
+    "The call is recorded and written down on this computer.",
+  "studio.call.goesOnline": "Both sides are sent to {name} to be written down.",
+  "studio.call.settings": "Settings for calls",
+  "studio.call.preview":
+    "Calls are recorded in the Sonolect app, not in this preview.",
+  "studio.call.onMac":
+    "On a Mac, the sound of the computer needs ffmpeg and the free BlackHole driver. Without them, only your side is recorded.",
+  "studio.call.onLinux":
+    "On Linux, the sound of the computer needs the programs pactl and parec, for PulseAudio or PipeWire. Without them, only your side is recorded.",
+  "studio.call.noComputerSound":
+    "The sound of this computer cannot be recorded right now. Only your side is recorded.",
+  "studio.call.agreeTitle": "Do the others know?",
+  "studio.call.agreeBody":
+    "In many places, everybody in a call has to agree before it is recorded. Tell the others first. Sonolect says this only once.",
+  "studio.call.agreeStart": "They know, start",
+  "studio.call.ready": "Ready",
+  "studio.call.recording": "Recording",
+  "studio.call.stop": "Stop recording",
+  "studio.call.discard": "Throw away",
+  "studio.call.discardAsk":
+    "Throw this call away? Its sound, text and notes are deleted for good.",
+  "studio.call.discardNot": "Keep it",
+  "studio.call.level": "How loud: {name}",
+  "studio.call.muteHint":
+    "Muting yourself in the call does not mute this recording.",
+  "studio.call.textTitle": "What is said",
+  "studio.call.textAfter": "What was said",
+  "studio.call.textEmpty":
+    "The text appears here a few seconds after somebody speaks.",
+  "studio.call.newest": "Go to the newest",
+  "studio.call.notes": "My notes",
+  "studio.call.notesHint": "Saved with the call as you write.",
+  "studio.call.notesPlaceholder": "Decisions, names, what to do next…",
+  "studio.call.quiet": "Nobody has spoken for a minute. Is the call over?",
+  "studio.call.goesOn": "Keep recording",
+  "studio.call.endsSoon.one":
+    "The recording ends in one minute, at the limit you set.",
+  "studio.call.endsSoon.other":
+    "The recording ends in {count} minutes, at the limit you set.",
+  "studio.call.tryAgain": "Try again",
+  "studio.call.mic.blocked":
+    "Sonolect may not use the microphone. Allow it in the system settings, then try again.",
+  "studio.call.mic.missing":
+    "No microphone is connected. Plug one in, and it is used at once.",
+  "studio.call.mic.busy":
+    "Another app keeps the microphone to itself. Sonolect keeps trying.",
+  "studio.call.mic.gone":
+    "The microphone was unplugged. Sonolect looks for another one.",
+  "studio.call.mic.muted":
+    "The microphone is switched off. Check the switch of your headset, or the system settings.",
+  "studio.call.mic.failed":
+    "The microphone gives nothing. Sonolect keeps trying.",
+  "studio.call.mic.othersGoOn": "The others are recorded.",
+  "studio.call.mic.never":
+    "Nothing has come from your microphone yet. Is it muted?",
+  "studio.call.mic.stopped":
+    "Nothing has come from your microphone for a while. If you spoke, check that it is not muted.",
+  "studio.call.computer.never":
+    "No sound has played on this computer yet. Check that the call plays here, and not on a phone.",
+  "studio.call.computer.stopped":
+    "Nothing has been heard from the others for a while. If they speak, check where the call plays.",
+  "studio.call.computer.problem":
+    "The others are not recorded right now. {reason}",
+  "studio.call.finishing": "Writing down the last words…",
+  "studio.call.doNotWait": "Do not wait",
+  "studio.call.doNotWaitHint":
+    "The call is kept either way. The library can write down the rest later.",
+  "studio.call.saved": "The call is saved",
+  "studio.call.full": "The recording reached the limit you set.",
+  "studio.call.nobody":
+    "Nobody was heard in this call. Its sound is in the library.",
+  "studio.call.notWritten":
+    "The text of this call is not there yet. Its sound is saved: open the Library and choose “{action}”.",
+  "studio.call.again": "New call",
+  "studio.call.openLibrary": "Open the Library",
+  "studio.call.voicesOffer":
+    "Sonolect can tell the voices of the others apart. It needs a model of {size} once, and works on this computer.",
+  "studio.call.voicesGet": "Download it",
+  "studio.call.voicesDownloading": "Downloading the model… {percent}%",
+  "studio.call.voicesListening":
+    "Telling the voices of the others apart… {percent}%",
+  "studio.call.voicesFound.one":
+    "One voice was heard on the side of the others.",
+  "studio.call.voicesFound.other":
+    "{count} voices were heard on the side of the others. Name them in the editor.",
+  "studio.call.voicesNone":
+    "No voice could be told apart on the side of the others.",
+  "studio.call.summaryNotes": "Include my notes",
+  "studio.call.summaryNotes.effect": "The text model then reads them too.",
+  "studio.call.summaryNotes.away":
+    "The text model you chose is not on this computer. Your notes are then sent to it with the transcript.",
+  "studio.call.voicesInEditor":
+    "The voices of the others got names in the note that is open in the editor. Save it there to keep them.",
+  "studio.call.recent": "Your last calls",
+  "studio.call.untitled": "Call",
+  "studio.callSettings.title": "Calls",
+  "studio.callSettings.longest": "End a call after",
+  "studio.callSettings.longest.effect":
+    "A recording that was forgotten then ends by itself. The call is kept.",
+  "studio.callSettings.reminder": "Ask to record when a call begins",
+  "studio.callSettings.reminder.effect":
+    "When another app uses the microphone for a few seconds, the bubble asks. Nothing is recorded before you say so.",
+  "studio.words.calls":
+    "meeting, conference, Teams, Zoom, Meet, both sides, participants",
+  "studio.tray.recordCall": "Record a call",
+  "studio.tray.stopCall": "Stop recording the call",
+  "studio.tray.inCall": "Sonolect: recording a call",
+  "studio.shortcuts.recordCall.what":
+    "Starts the recording of a call, and ends it.",
+  "bubble.phase.call": "Call",
+  "bubble.phase.callEnding": "Writing down the call",
+  "bubble.phase.callNoticed": "Record this call?",
+  "bubble.callNoticed": "{app} uses the microphone.",
+  "bubble.callRecord": "Record it",
+  "bubble.callSideSilent": "{name}: nothing is heard",
+  "studio.library.filterCalls": "Calls",
+  "studio.library.kindCall": "Call",
+  "studio.library.addNotes": "Add notes",
+  "studio.library.editNotes": "Edit the notes",
+  "studio.library.saveNotes": "Save the notes",
+  "native.callFull": "The call reached its longest length.",
+  "native.callOneAtATime": "A call is already being recorded.",
   "studio.capture.title": "Start and end of a dictation",
   "studio.capture.never": "Never",
   "studio.capture.seconds": "{count} seconds",
@@ -1158,6 +1309,12 @@ export const en = {
   "native.invalidTranscription": "Invalid transcription response.",
   "native.localPcm": "Local speech requires mono 16 kHz PCM audio.",
   "native.checksum": "Model checksum failed. Please retry the download.",
+  "native.diskNeeds":
+    "This download needs {size} MB more free space on the disk.",
+  "native.downloadStopped": "The download was stopped.",
+  "native.recordingFirst": "Finish your recording first.",
+  "native.modelNotDeleted": "The model could not be deleted.",
+  "native.notWhisper": "This file is not a Whisper model (GGML, .bin).",
   "native.discoveryInterrupted": "Model discovery was interrupted.",
   "native.downloadFailed": "Model download failed: {reason}",
   "native.modelTooLarge": "Model exceeded its expected size.",
@@ -2314,12 +2471,9 @@ export const en = {
   "studio.firstRun.model.whyBase":
     "Sonolect found no graphics card it can use. The fast model suits your processor best.",
   "studio.firstRun.model.download": "Download ({size})",
-  "studio.firstRun.model.downloading":
-    "{progress}% downloaded. You can go on meanwhile.",
+  "studio.firstRun.model.meanwhile": "You can go on meanwhile.",
   "studio.firstRun.model.ready": "The speech model is ready.",
   "studio.firstRun.model.failed": "The download did not work.",
-  "studio.firstRun.model.useFile": "Use this file",
-  "studio.firstRun.model.noFile": "There is no speech model at this place.",
   "studio.firstRun.microphone.title": "Can Sonolect hear you?",
   "studio.firstRun.microphone.text":
     "Choose your microphone, start the test and say a few words. Nothing is recorded.",

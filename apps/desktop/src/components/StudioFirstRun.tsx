@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Download, Keyboard, Mic, RotateCcw } from "lucide-react";
+import { Check, Keyboard, Mic, RotateCcw } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { formatSize } from "../captureStorage";
 import {
   hooksAvailable,
   isMacPlatform,
@@ -30,7 +29,7 @@ import { LAUNCH_LOCALES, LOCALE_NAMES, useT, type LocaleKeys } from "../i18n";
 import { MOST_LANGUAGES } from "../liveCapture";
 import {
   MODEL_IDS,
-  installModel,
+  MODEL_TEXTS,
   lookForModels,
   selectModel,
   useModelInstall,
@@ -54,6 +53,7 @@ import {
   useRecordedKeys,
   useShortcutName,
 } from "./StudioShortcuts";
+import { ModelDownload, OwnModelFile, sizeOf } from "./StudioSpeechModels";
 import { useMicrophoneTest } from "./useMicrophoneTest";
 import "../styles/capture.css";
 import "../styles/firstrun.css";
@@ -166,26 +166,12 @@ function LanguageStep({
 
 /* 2. Speech model */
 
-const MODEL_TEXTS: Record<ModelId, readonly [LocaleKeys, LocaleKeys]> = {
-  "base-q8_0": ["studio.firstRun.model.base", "studio.firstRun.model.baseHint"],
-  "small-q8_0": [
-    "studio.firstRun.model.small",
-    "studio.firstRun.model.smallHint",
-  ],
-  "large-v3-turbo-q5_0": [
-    "studio.firstRun.model.large",
-    "studio.firstRun.model.largeHint",
-  ],
-};
-
 function ModelStep() {
   const t = useT();
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const { models, status, installing, progress, error } = useModelInstall();
+  const { models, status, installing, error } = useModelInstall();
   const { cards, message, inUse } = useGraphicsCards(modelPath);
   const [picked, setPicked] = useState<ModelId>();
-  const [file, setFile] = useState("");
-  const [noFile, setNoFile] = useState(false);
   // Asked while the graphics cards are looked at: it takes a moment.
   const known = cards !== undefined || message !== "";
   const best = known
@@ -208,19 +194,6 @@ function ModelStep() {
         ? "studio.firstRun.model.whySmall"
         : "studio.firstRun.model.whyBase";
 
-  const takeFile = async () => {
-    const before = store().whisperConfig;
-    const path = file.trim();
-    setNoFile(false);
-    store().setWhisperConfig({ ...before, modelPath: path });
-    await lookForModels(path);
-    if (useModelInstall.getState().status?.ready) return;
-    // The one from before stays in use.
-    store().setWhisperConfig(before);
-    await lookForModels(before.modelPath);
-    setNoFile(true);
-  };
-
   return (
     <>
       <fieldset disabled={installing !== null}>
@@ -229,7 +202,7 @@ function ModelStep() {
         </legend>
         <div className="studio-first-models">
           {MODEL_IDS.map((id) => {
-            const [name, hint] = MODEL_TEXTS[id];
+            const { name, hint } = MODEL_TEXTS[id];
             const size = models.find((one) => one.id === id)?.sizeBytes;
             return (
               <label className="studio-choice" key={id}>
@@ -269,42 +242,21 @@ function ModelStep() {
           : t("studio.firstRun.model.looking")}
       </p>
       <div className="studio-first-action">
-        {installing ? (
-          <>
-            <progress
-              className="studio-progress"
-              max={100}
-              value={progress}
-              aria-label={t("studio.settings.downloading", { progress })}
-            />
-            <p>{t("studio.firstRun.model.downloading", { progress })}</p>
-          </>
-        ) : model?.installed ? (
-          model.id !== used && (
-            <button
-              type="button"
-              className="studio-button"
-              onClick={() => selectModel(model.id, model.path)}
-            >
-              {t("studio.settings.whisperUseInstalled")}
-            </button>
-          )
-        ) : (
-          <button
-            type="button"
-            className="studio-button"
-            disabled={!selected || !isTauriRuntime()}
-            onClick={() => selected && void installModel(selected)}
-          >
-            <Download size={15} aria-hidden="true" />
-            {model
-              ? t("studio.firstRun.model.download", {
-                  size: sizeOf(model.sizeBytes, t.locale),
-                })
-              : t("studio.settings.install")}
-          </button>
-        )}
+        {selected && model?.installed && !installing
+          ? model.id !== used && (
+              <button
+                type="button"
+                className="studio-button"
+                onClick={() => selectModel(model.id, model.path)}
+              >
+                {t("studio.settings.whisperUseInstalled")}
+              </button>
+            )
+          : selected && <ModelDownload id={selected} />}
       </div>
+      {installing && (
+        <p className="studio-muted">{t("studio.firstRun.model.meanwhile")}</p>
+      )}
       {error && !installing && (
         <p role="alert" className="studio-notice">
           {t("studio.firstRun.model.failed")} {error}
@@ -313,40 +265,10 @@ function ModelStep() {
       <Works
         text={ready && !installing ? t("studio.firstRun.model.ready") : ""}
       />
-      <details className="studio-details">
-        <summary>{t("studio.settings.existingModel")}</summary>
-        <label>
-          {t("studio.settings.modelPath")}
-          <span className="studio-first-file">
-            <input
-              value={file}
-              aria-describedby="first-file"
-              onChange={(event) => {
-                setFile(event.target.value);
-                setNoFile(false);
-              }}
-            />
-            <button
-              type="button"
-              className="studio-button secondary"
-              disabled={!file.trim() || installing !== null}
-              onClick={() => void takeFile()}
-            >
-              {t("studio.firstRun.model.useFile")}
-            </button>
-          </span>
-        </label>
-        <p className="studio-muted" id="first-file" role="status">
-          {noFile && t("studio.firstRun.model.noFile")}
-        </p>
-      </details>
+      <OwnModelFile />
     </>
   );
 }
-
-/** To the nearest megabyte: nobody needs more to decide. */
-const sizeOf = (bytes: number, locale: string) =>
-  formatSize(Math.round(bytes / 1e6) * 1e6, locale);
 
 /* 3. Microphone */
 

@@ -10,9 +10,9 @@
 //! `local_engine` only checks its size and GGML magic number before
 //! whisper.cpp opens the file.
 //!
-//! There are two ways to download. `download_verified` starts again from
-//! nothing after any failure. `download_resumable` can be cancelled at any
-//! moment, and goes on where it stopped after a lost connection.
+//! A download can be stopped at any moment. What came until then stays in the
+//! `.part` file, and the next download goes on from there; `discard` throws it
+//! away. A connection that is lost on the way is tried again without asking.
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -23,7 +23,7 @@ use std::{
         mpsc::{self, RecvTimeoutError},
         Mutex,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::Emitter;
 
@@ -70,27 +70,18 @@ pub fn download_verified(
     dest: &Path,
     event: &str,
 ) -> Result<(), String> {
-    let _downloading = Downloading::start(dest)?;
-    fs::create_dir_all(dest.parent().ok_or("Invalid model directory")?)
-        .map_err(|e| e.to_string())?;
-    let client = reqwest::blocking::Client::builder()
-        .https_only(true)
-        .timeout(std::time::Duration::from_secs(600))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = client
-        .get(model.url)
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("Model download failed: {e}"))?;
-    save_verified(response, model, dest, |percent| {
-        let _ = app.emit(event, percent);
-    })?;
-    let _ = app.emit(event, 100u32);
-    Ok(())
+    let mut told = None;
+    let mut progress = |done: u64| {
+        let percent = (done * 100 / model.size) as u32;
+        if told != Some(percent) {
+            told = Some(percent);
+            let _ = app.emit(event, percent);
+        }
+    };
+    let never = AtomicBool::new(false);
+    download_resumable(&model.into(), dest, &never, &mut progress).map_err(String::from)
 }
 
-/// Where a download is written until it has been checked.
 fn partial_path(dest: &Path) -> PathBuf {
     let mut name = dest.file_name().unwrap_or_default().to_os_string();
     name.push(".part");
@@ -99,54 +90,6 @@ fn partial_path(dest: &Path) -> PathBuf {
 
 fn hex(digest: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-/// Writes `source` to `dest` by way of a `.part` file that is renamed only
-/// when its size and SHA-256 match the pin. On any failure the `.part` file
-/// is removed and `dest` is left as it was.
-fn save_verified(
-    mut source: impl Read,
-    model: &PinnedModel,
-    dest: &Path,
-    mut progress: impl FnMut(u32),
-) -> Result<(), String> {
-    let partial = partial_path(dest);
-    let result = (|| -> Result<(), String> {
-        let mut file = fs::File::create(&partial).map_err(|e| e.to_string())?;
-        let mut hash = Sha256::new();
-        let mut downloaded = 0u64;
-        let mut buffer = vec![0u8; 65536];
-        let mut last_progress = 0;
-        loop {
-            let count = source
-                .read(&mut buffer)
-                .map_err(|e| format!("Model download failed: {e}"))?;
-            if count == 0 {
-                break;
-            }
-            downloaded += count as u64;
-            if downloaded > model.size {
-                return Err("Model exceeded its expected size.".into());
-            }
-            hash.update(&buffer[..count]);
-            file.write_all(&buffer[..count])
-                .map_err(|e| e.to_string())?;
-            if downloaded - last_progress > 1_000_000 {
-                progress((downloaded * 100 / model.size) as u32);
-                last_progress = downloaded;
-            }
-        }
-        file.sync_all().map_err(|e| e.to_string())?;
-        drop(file);
-        if downloaded != model.size || hex(&hash.finalize()) != model.sha256 {
-            return Err("Model checksum failed. Please retry the download.".into());
-        }
-        fs::rename(&partial, dest).map_err(|e| e.to_string())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&partial);
-    }
-    result
 }
 
 /// A file for `download_resumable`. The address can be put together while the
@@ -187,6 +130,15 @@ impl From<String> for DownloadError {
     }
 }
 
+impl From<DownloadError> for String {
+    fn from(error: DownloadError) -> Self {
+        match error {
+            DownloadError::Cancelled => "The download was stopped.".into(),
+            DownloadError::Failed(message) => message,
+        }
+    }
+}
+
 impl From<&str> for DownloadError {
     fn from(message: &str) -> Self {
         Self::Failed(message.into())
@@ -204,12 +156,21 @@ const BAD_CHECKSUM: &str = "Model checksum failed. Please retry the download.";
 const NO_DATA: Duration = Duration::from_secs(30);
 /// How often `cancel` is looked at while nothing arrives.
 const CANCEL_CHECK: Duration = Duration::from_millis(100);
+/// The pauses before a connection that was lost on the way is tried again. A
+/// router that starts again and a computer that wakes up need about that long.
+const TRY_AGAIN_AFTER: [Duration; 4] = [
+    Duration::from_secs(1),
+    Duration::from_secs(4),
+    Duration::from_secs(15),
+    Duration::from_secs(40),
+];
+/// What stays free on the disk: a computer without any space misbehaves.
+const LEFT_FREE: u64 = 100_000_000;
 
 /// Downloads `file` to `dest` until `cancel` is set, telling `progress` how
-/// many bytes are there. What came before a lost connection is kept in the
-/// `.part` file and is not asked for again, also when the server refuses for a
-/// while; a cancelled download leaves nothing. `dest` only ever appears whole
-/// and checked.
+/// many bytes are there. What came until then, or before a lost connection, is
+/// kept in the `.part` file and is not asked for again, also when the server
+/// refuses for a while. `dest` only ever appears whole and checked.
 pub fn download_resumable(
     file: &PinnedFile,
     dest: &Path,
@@ -217,7 +178,11 @@ pub fn download_resumable(
     progress: &mut dyn FnMut(u64),
 ) -> Result<(), DownloadError> {
     let _downloading = Downloading::start(dest)?;
-    fs::create_dir_all(dest.parent().ok_or("Invalid model directory")?).map_err(disk_error)?;
+    let folder = dest.parent().ok_or("Invalid model directory")?;
+    fs::create_dir_all(folder).map_err(disk_error)?;
+    if let Some(free) = free_space(folder) {
+        enough_space(file.size - partial_size(dest).min(file.size), free)?;
+    }
     let client = reqwest::blocking::Client::builder()
         .https_only(true)
         .connect_timeout(NO_DATA)
@@ -225,9 +190,109 @@ pub fn download_resumable(
         .timeout(NO_DATA)
         .build()
         .map_err(|e| e.to_string())?;
-    let url = file.url.clone();
-    let open = move |start| open_at(&client, &url, start);
-    save_resumable(open, file, dest, cancel, progress)
+    let attempt = |progress: &mut dyn FnMut(u64)| {
+        let (client, url) = (client.clone(), file.url.clone());
+        let open = move |start| open_at(&client, &url, start);
+        receive(open, file, &partial_path(dest), cancel, progress)
+    };
+    let received = patiently(attempt, &TRY_AGAIN_AFTER, cancel, progress);
+    put_in_place(received, dest)
+}
+
+/// Makes `attempt` again after a lost connection, with a pause from `pauses`
+/// before each. They start over whenever more of the file has arrived than ever
+/// before. Before anything has, there is no second attempt: whoever has no
+/// connection wants to know it at once.
+fn patiently(
+    mut attempt: impl FnMut(&mut dyn FnMut(u64)) -> Result<(), Unfinished>,
+    pauses: &[Duration],
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), Unfinished> {
+    let mut furthest = None;
+    let mut left = [].iter();
+    loop {
+        let mut further = false;
+        let result = attempt(&mut |done| {
+            further |= furthest.is_some_and(|furthest| done > furthest);
+            furthest = furthest.max(Some(done));
+            progress(done);
+        });
+        if further {
+            left = pauses.iter();
+        }
+        match (result, left.next()) {
+            (Err(Unfinished::Interrupted(_)), Some(pause)) => {
+                let since = Instant::now();
+                while since.elapsed() < *pause {
+                    if cancel.load(Ordering::SeqCst) {
+                        return Err(Unfinished::Stopped);
+                    }
+                    std::thread::sleep(CANCEL_CHECK.min(*pause));
+                }
+            }
+            (result, _) => return result,
+        }
+    }
+}
+
+/// How much of `dest` an earlier download has left.
+pub fn partial_size(dest: &Path) -> u64 {
+    fs::metadata(partial_path(dest)).map_or(0, |metadata| metadata.len())
+}
+
+/// Throws away what a stopped download has left of `dest`.
+pub fn discard(dest: &Path) -> Result<(), String> {
+    let _not_now = Downloading::start(dest)?;
+    match fs::remove_file(partial_path(dest)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(disk_error(error)),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `needed` more bytes fit where `free` are free.
+fn enough_space(needed: u64, free: u64) -> Result<(), String> {
+    match (needed + LEFT_FREE).saturating_sub(free) {
+        0 => Ok(()),
+        missing => Err(format!(
+            "This download needs {} MB more free space on the disk.",
+            missing.div_ceil(1_000_000)
+        )),
+    }
+}
+
+/// How many bytes this user can still write into `folder`; nothing if the
+/// system does not say.
+#[cfg(windows)]
+fn free_space(folder: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let name: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+    let mut free = 0u64;
+    let told = unsafe {
+        GetDiskFreeSpaceExW(
+            name.as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (told != 0).then_some(free)
+}
+
+#[cfg(unix)]
+#[allow(clippy::unnecessary_cast)] // The fields have other sizes on other systems.
+fn free_space(folder: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let name = std::ffi::CString::new(folder.as_os_str().as_bytes()).ok()?;
+    let mut disk = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    let disk = unsafe {
+        if libc::statvfs(name.as_ptr(), disk.as_mut_ptr()) != 0 {
+            return None;
+        }
+        disk.assume_init()
+    };
+    Some(disk.f_bavail as u64 * disk.f_frsize as u64)
 }
 
 /// Asks for a file from the byte `start` on. Returns where the answer really
@@ -327,31 +392,29 @@ fn arrivals<S: Read>(
 enum Unfinished {
     /// The connection or the server: what came so far is good.
     Interrupted(String),
-    /// Its content, the disk or a cancel: the next download starts afresh.
-    Lost(DownloadError),
+    /// `cancel` was set: what came so far is good.
+    Stopped,
+    /// Its content or the disk: the next download starts afresh.
+    Lost(String),
 }
 
-impl<T: Into<DownloadError>> From<T> for Unfinished {
+impl<T: Into<String>> From<T> for Unfinished {
     fn from(error: T) -> Self {
         Self::Lost(error.into())
     }
 }
 
-fn save_resumable<S: Read>(
-    open: impl FnOnce(u64) -> Result<(u64, S), String> + Send + 'static,
-    file: &PinnedFile,
-    dest: &Path,
-    cancel: &AtomicBool,
-    progress: &mut dyn FnMut(u64),
-) -> Result<(), DownloadError> {
+/// Moves the `.part` file to `dest` once it is `received`.
+fn put_in_place(received: Result<(), Unfinished>, dest: &Path) -> Result<(), DownloadError> {
     let partial = partial_path(dest);
-    let result = receive(open, file, &partial, cancel, progress)
+    let placed = received
         .and_then(|()| fs::rename(&partial, dest).map_err(|error| disk_error(error).into()));
-    result.map_err(|unfinished| match unfinished {
+    placed.map_err(|unfinished| match unfinished {
         Unfinished::Interrupted(message) => message.into(),
-        Unfinished::Lost(error) => {
+        Unfinished::Stopped => DownloadError::Cancelled,
+        Unfinished::Lost(message) => {
             let _ = fs::remove_file(&partial);
-            error
+            message.into()
         }
     })
 }
@@ -369,7 +432,9 @@ fn receive<S: Read>(
     let arrivals = arrivals(open, done);
     loop {
         if cancel.load(Ordering::SeqCst) {
-            return Err(DownloadError::Cancelled.into());
+            // The next download reads it again.
+            let _ = output.sync_all();
+            return Err(Unfinished::Stopped);
         }
         match arrivals.recv_timeout(CANCEL_CHECK) {
             Ok(Arrived::From(from)) if from != done => {
@@ -489,48 +554,6 @@ mod tests {
     }
 
     #[test]
-    fn a_matching_download_is_moved_into_place() {
-        let folder = tempfile::tempdir().unwrap();
-        let dest = folder.path().join("model.onnx");
-        let data = model_bytes();
-        let mut seen = vec![];
-        save_verified(Cursor::new(data.clone()), &pin(&data), &dest, |percent| {
-            seen.push(percent)
-        })
-        .unwrap();
-        assert_eq!(fs::read(&dest).unwrap(), data);
-        assert!(!folder.path().join("model.onnx.part").exists());
-        assert!(!seen.is_empty() && seen.windows(2).all(|pair| pair[0] < pair[1]));
-        assert_eq!(read_verified(&dest, &pin(&data)), Ok(data));
-    }
-
-    #[test]
-    fn a_download_with_the_wrong_hash_or_size_is_thrown_away() {
-        let folder = tempfile::tempdir().unwrap();
-        let dest = folder.path().join("model.onnx");
-        let data = model_bytes();
-        let mut damaged = data.clone();
-        damaged[1234] ^= 1;
-        let checksum = "Model checksum failed. Please retry the download.";
-        assert_eq!(
-            save_verified(Cursor::new(damaged), &pin(&data), &dest, |_| {}).unwrap_err(),
-            checksum
-        );
-        assert_eq!(
-            save_verified(Cursor::new(&data[..1000]), &pin(&data), &dest, |_| {}).unwrap_err(),
-            checksum
-        );
-        let mut longer = data.clone();
-        longer.push(0);
-        assert_eq!(
-            save_verified(Cursor::new(longer), &pin(&data), &dest, |_| {}).unwrap_err(),
-            "Model exceeded its expected size."
-        );
-        assert!(!dest.exists());
-        assert!(!folder.path().join("model.onnx.part").exists());
-    }
-
-    #[test]
     fn a_model_is_checked_again_before_it_is_read() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("model.onnx");
@@ -592,6 +615,18 @@ mod tests {
             data: Cursor::new(data[..count].to_vec()),
             fails_at_the_end: true,
         }
+    }
+
+    /// One attempt, as `download_resumable` makes it.
+    fn save_resumable(
+        open: impl FnOnce(u64) -> Result<(u64, Source), String> + Send + 'static,
+        file: &PinnedFile,
+        dest: &Path,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), DownloadError> {
+        let received = receive(open, file, &partial_path(dest), cancel, progress);
+        put_in_place(received, dest)
     }
 
     fn save(
@@ -745,7 +780,127 @@ mod tests {
         });
         assert_eq!(result, Err(DownloadError::Cancelled));
         assert!(start.elapsed() < Duration::from_secs(5));
-        assert!(!dest.exists() && !partial_path(&dest).exists());
+        assert!(!dest.exists());
+        assert_eq!(partial_size(&dest), 0);
+    }
+
+    #[test]
+    fn a_stopped_download_goes_on_from_there_or_is_thrown_away() {
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        let data = model_bytes();
+        let file = PinnedFile::from(&pin(&data));
+        let stop_after = |bytes: u64| {
+            let cancel = AtomicBool::new(false);
+            let source = whole(&data);
+            save_resumable(
+                move |start| Ok((start, source)),
+                &file,
+                &dest,
+                &cancel,
+                &mut |done| cancel.store(done >= bytes, Ordering::SeqCst),
+            )
+        };
+        assert_eq!(stop_after(1_000_000), Err(DownloadError::Cancelled));
+        let kept = partial_size(&dest);
+        assert!((1_000_000..file.size).contains(&kept), "{kept}");
+
+        let rest = whole(&data[kept as usize..]);
+        let went_on = move |start| {
+            assert_eq!(start, kept);
+            Ok((start, rest))
+        };
+        assert_eq!(save(went_on, &file, &dest), Ok(()));
+        assert_eq!(fs::read(&dest).unwrap(), data);
+
+        assert_eq!(stop_after(500_000), Err(DownloadError::Cancelled));
+        assert!(partial_size(&dest) > 0);
+        let running = Downloading::start(&dest).unwrap();
+        assert!(discard(&dest).is_err(), "not while it is being written");
+        drop(running);
+        discard(&dest).unwrap();
+        assert!(!partial_path(&dest).exists());
+        // The model from before is still there, and nothing to throw away is fine.
+        assert_eq!(fs::read(&dest).unwrap(), data);
+        discard(&dest).unwrap();
+    }
+
+    const SOON: [Duration; 2] = [Duration::from_millis(1); 2];
+
+    /// Attempts that end as `ends` says: after how many bytes, and whether the
+    /// file is whole then. Returns the result and how many were made.
+    fn attempts(ends: &[(u64, bool)]) -> (Result<(), DownloadError>, usize) {
+        let mut made = 0;
+        let mut done = 0;
+        let attempt = |progress: &mut dyn FnMut(u64)| {
+            let (until, whole) = ends[made];
+            made += 1;
+            progress(done);
+            if until > done {
+                progress(until);
+                done = until;
+            }
+            match whole {
+                true => Ok(()),
+                false => Err(Unfinished::Interrupted(INTERRUPTED.into())),
+            }
+        };
+        let never = AtomicBool::new(false);
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        fs::write(partial_path(&dest), b"whole").unwrap();
+        let result = patiently(attempt, &SOON, &never, &mut |_| {});
+        (put_in_place(result, &dest), made)
+    }
+
+    #[test]
+    fn a_connection_lost_on_the_way_is_tried_again() {
+        // Each time a little more comes, however often it breaks.
+        let breaks = [10, 20, 20, 30, 30, 40].map(|until| (until, false));
+        let ends = [&breaks[..], &[(50, true)]].concat();
+        assert_eq!(attempts(&ends), (Ok(()), 7));
+        // Nothing more comes: it is said after the last pause.
+        let ends = [(10, false), (10, false), (10, false), (10, true)];
+        assert_eq!(attempts(&ends), (failed(INTERRUPTED), 3));
+        // Nothing came at all: there is no connection, and no use in waiting.
+        assert_eq!(
+            attempts(&[(0, false), (10, true)]),
+            (failed(INTERRUPTED), 1)
+        );
+    }
+
+    #[test]
+    fn a_stop_is_heard_between_two_attempts() {
+        let cancel = AtomicBool::new(false);
+        let mut done = 0;
+        let attempt = |progress: &mut dyn FnMut(u64)| {
+            progress(done);
+            done += 10;
+            progress(done);
+            Err(Unfinished::Interrupted(INTERRUPTED.into()))
+        };
+        let start = Instant::now();
+        let result = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(150));
+                cancel.store(true, Ordering::SeqCst);
+            });
+            patiently(attempt, &[Duration::from_secs(20)], &cancel, &mut |_| {})
+        });
+        assert!(matches!(result, Err(Unfinished::Stopped)));
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_download_that_does_not_fit_is_not_started() {
+        assert_eq!(enough_space(500_000_000, 600_000_000), Ok(()));
+        assert_eq!(
+            enough_space(500_000_000, 187_600_000).unwrap_err(),
+            "This download needs 413 MB more free space on the disk."
+        );
+        let folder = tempfile::tempdir().unwrap();
+        assert!(free_space(folder.path()).is_some_and(|free| free > 0));
+        assert_eq!(free_space(&folder.path().join("not there")), None);
     }
 
     #[test]

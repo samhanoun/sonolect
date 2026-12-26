@@ -92,17 +92,25 @@ export const useDictationNotice = create<{
   notice: DictationNotice | undefined;
 }>(() => ({ notice: undefined }));
 
-export function showNotice(
+/** The notice with its step, not shown yet. */
+export function noticeOf(
   code: NoticeCode,
   values?: DictationNotice["values"],
 ): DictationNotice {
   const action = ACTION_OF[code];
-  const notice: DictationNotice = {
+  return {
     code,
     tone: TONES[code],
     ...(action ? { action } : {}),
     ...(values ? { values } : {}),
   };
+}
+
+export function showNotice(
+  code: NoticeCode,
+  values?: DictationNotice["values"],
+): DictationNotice {
+  const notice = noticeOf(code, values);
   useDictationNotice.setState({ notice });
   return notice;
 }
