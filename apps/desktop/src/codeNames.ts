@@ -83,12 +83,15 @@ export function spokenNames(text: string, inCode = false): Snippet[] {
   // Most dictations have none.
   if (!/case|dot|point|tag|mentionne|arobase/i.test(text)) return [];
   const found = new Map<string, string>();
+  /** Where names stand already, from and to. */
+  const taken: [number, number][] = [];
   const { named, file, hidden, tagged } = inCode ? IN_CODE : ANYWHERE;
   const letters = (kind: string) => kind.replace(/\s/g, "").toLowerCase();
   const add = (said: string, name: string) => {
     if (!found.has(said)) found.set(said, name);
   };
-  for (const { 0: said, groups = {} } of text.matchAll(named)) {
+  for (const { 0: said, index, groups = {} } of text.matchAll(named)) {
+    taken.push([index, index + said.length]);
     const write = CASES.find(([style]) =>
       new RegExp(`^${style}$`, "i").test(groups.style!),
     )![1];
@@ -103,9 +106,9 @@ export function spokenNames(text: string, inCode = false): Snippet[] {
         (groups.kind ? `.${letters(groups.kind)}` : ""),
     );
   }
-  for (const { 0: said, groups = {} } of text.matchAll(file)) {
+  for (const { 0: said, index, groups = {} } of text.matchAll(file)) {
     // "camel case user profile dot tsx" has its name already.
-    if ([...found.keys()].some((longer) => longer.endsWith(said))) continue;
+    if (taken.some(([from, to]) => index >= from && index < to)) continue;
     add(
       said,
       `${groups.tag ? "@" : ""}${groups.name!}.${letters(groups.kind!)}`,

@@ -63,6 +63,17 @@ test("files are tagged only where code is written", () => {
   assert.equal(write(said), said);
 });
 
+test("a file is written each time it is said", () => {
+  assert.equal(
+    write("Open tag main dot tsx and main dot tsx.", true),
+    "Open @main.tsx and main.tsx.",
+  );
+  assert.equal(
+    write("Move camel case user list dot tsx next to list dot tsx."),
+    "Move userList.tsx next to list.tsx.",
+  );
+});
+
 test("the rule can be switched off", () => {
   const raw = "Rename camel case user name.";
   const rules = { ...DEFAULT_TEXT_RULES, codeNames: false };
