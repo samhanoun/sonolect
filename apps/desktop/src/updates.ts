@@ -6,11 +6,12 @@
 import { create } from "zustand";
 import { version } from "../package.json";
 import { isTauriRuntime, isWindowsPlatform } from "./desktopNative";
+import { dictationIsBusy } from "./dictationBusy";
 import { useFileQueue, type QueuedFile } from "./fileQueue";
 import { loadSettings, saveSettings } from "./persistence";
 import { nativeProviderCall } from "./providerSettings";
 import { askForSetting } from "./settingsPage";
-import { useDesktopStore, type RecordingState } from "./store/appStore";
+import { useDesktopStore } from "./store/appStore";
 
 export const THIS_VERSION: string = version;
 /** Only the installer for Windows can take the place of a version so far. */
@@ -75,10 +76,10 @@ export const asksAboutUpdates = (
 
 /** A restart would throw away what is being recorded or written. */
 export const canRestart = (
-  recordingState: RecordingState,
+  dictating: boolean,
   files: readonly Pick<QueuedFile, "state">[],
 ): boolean =>
-  (recordingState === "idle" || recordingState === "error") &&
+  !dictating &&
   !files.some(({ state }) => state === "waiting" || state === "working");
 
 export const useUpdates = create<Updates>(() => ({
@@ -132,7 +133,7 @@ export function lookEveryDay(daily: boolean): void {
 /** Whether a restart would interrupt nothing at this moment. */
 export const mayRestartNow = (): boolean =>
   canRestart(
-    useDesktopStore.getState().recordingState,
+    dictationIsBusy(useDesktopStore.getState()),
     useFileQueue.getState().files,
   );
 

@@ -90,7 +90,8 @@ struct Looking<'a>(&'a AtomicBool);
 
 impl<'a> Looking<'a> {
     fn begin(looking: &'a AtomicBool) -> Option<Self> {
-        (!looking.swap(true, Ordering::SeqCst)).then_some(Self(looking))
+        // Made only when it is ours: a refused one would free the other's.
+        (!looking.swap(true, Ordering::SeqCst)).then(|| Self(looking))
     }
 }
 
@@ -317,6 +318,8 @@ mod tests {
         let looking = AtomicBool::new(false);
         let first = Looking::begin(&looking);
         assert!(first.is_some());
+        // Also the second time: the one turned away has freed nothing.
+        assert!(Looking::begin(&looking).is_none());
         assert!(Looking::begin(&looking).is_none());
         drop(first);
         assert!(Looking::begin(&looking).is_some());

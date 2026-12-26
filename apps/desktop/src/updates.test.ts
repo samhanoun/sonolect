@@ -53,16 +53,11 @@ describe("updates", () => {
   });
 
   it("never restarts in the middle of something", () => {
-    assert.equal(canRestart("idle", []), true);
-    assert.equal(canRestart("error", [{ state: "done" }]), true);
-    for (const state of [
-      "requesting-permission",
-      "recording",
-      "uploading",
-    ] as const)
-      assert.equal(canRestart(state, []), false, state);
-    assert.equal(canRestart("idle", [{ state: "working" }]), false);
-    assert.equal(canRestart("idle", [{ state: "waiting" }]), false);
+    assert.equal(canRestart(false, []), true);
+    assert.equal(canRestart(false, [{ state: "done" }]), true);
+    assert.equal(canRestart(true, []), false);
+    assert.equal(canRestart(false, [{ state: "working" }]), false);
+    assert.equal(canRestart(false, [{ state: "waiting" }]), false);
   });
 
   it("names the version of the app, and gives the page no way around it", () => {

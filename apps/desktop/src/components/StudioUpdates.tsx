@@ -1,4 +1,5 @@
 import { Download, RefreshCw, RotateCcw } from "lucide-react";
+import { dictationIsBusy } from "../dictationBusy";
 import { useFileQueue } from "../fileQueue";
 import { useT } from "../i18n";
 import { useDesktopStore } from "../store/appStore";
@@ -18,9 +19,9 @@ import { StudioOption } from "./StudioOption";
 
 function NewVersion({ version, notes }: { version: string; notes: string }) {
   const t = useT();
-  const recordingState = useDesktopStore((state) => state.recordingState);
+  const dictating = useDesktopStore(dictationIsBusy);
   const files = useFileQueue((state) => state.files);
-  const free = canRestart(recordingState, files);
+  const free = canRestart(dictating, files);
   return (
     <div className="studio-update-ready">
       <strong>{t("studio.updates.ready", { version })}</strong>

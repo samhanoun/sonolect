@@ -4,6 +4,7 @@
  */
 import { create } from "zustand";
 import type { DictationOutcome } from "./dictationBubble";
+import { dictationIsBusy } from "./dictationBusy";
 import { useDictationSettings } from "./dictationSettings";
 import { getT } from "./i18n";
 import { pasteDictation, readSelection } from "./pasteTarget";
@@ -52,18 +53,8 @@ export async function rewriteSelection(id: TransformId): Promise<void> {
   const name = transformName(id, settings.transforms, t);
   if (!name || useSelectionRewrite.getState().rewrite?.state === "working")
     return;
-  const { recordingState, dictationSource, dictationOutcome } =
-    useDesktopStore.getState();
   // The user is speaking, or a dictation is about to be pasted.
-  if (
-    ["requesting-permission", "recording", "uploading"].includes(
-      recordingState,
-    ) ||
-    (recordingState === "completed" &&
-      dictationSource !== "app" &&
-      !dictationOutcome)
-  )
-    return;
+  if (dictationIsBusy(useDesktopStore.getState())) return;
   const fail = (message: string) =>
     show({ state: "over", outcome: { kind: "error", message } });
   if (document.hasFocus()) return fail(t("bubble.rewrite.here"));
