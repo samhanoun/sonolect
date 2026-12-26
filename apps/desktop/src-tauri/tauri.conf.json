@@ -53,7 +53,7 @@
   "plugins": {
     "updater": {
       "requireSignedVersion": true,
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMyQkM1MEZFMzRENUIxOQpSV1FaVzAzakQ4VXJBMzVPVTZJaXcrWE9IU2Vhb0ZjM1QzMEJjWitqNEZJelJrYm1ZTTFWTzVDdQo=",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5RTU3QTA0QkNDNTMyQzAKUldUQU1zVzhCSHJsdWFmRUpZbU5abGdWZFNvdlNwTWVaTjR4Ykg0bDZNNU8xSi9yZm9wNldGbnUK",
       "endpoints": [
         "https://github.com/samhanoun/sonolect/releases/latest/download/latest.json"
       ]
