@@ -53,6 +53,8 @@ export type CallNative = {
    * time that is over already changes nothing.
    */
   mayLast: (captureId: string, longestMinutes: number) => Promise<number>;
+  /** Ends what a page recorded before it was loaded anew. */
+  leaveBehind: () => Promise<void>;
   inProgress: () => Promise<CallInProgress | null>;
   finish: (captureId: string) => Promise<LiveCaptureNativeResult>;
   /** Ends the wait for the last words: the call is kept with what it has. */
@@ -73,6 +75,7 @@ export const nativeCall: CallNative = {
   notes: (id, notes) => nativeProviderCall<void>("call_notes", { id, notes }),
   mayLast: (id, longestMinutes) =>
     nativeProviderCall<number>("call_may_last", { id, longestMinutes }),
+  leaveBehind: () => nativeProviderCall<void>("capture_left_behind"),
   inProgress: () =>
     nativeProviderCall<CallInProgress | null>("call_in_progress"),
   finish: (id) =>

@@ -32,7 +32,7 @@ import {
 } from "./callVoices";
 import { eventsAt, type CalendarEvent } from "./calendar";
 import type { CalendarQuestion } from "./calendarReader";
-import { SILENT_SIDE } from "./calls";
+import { SILENT_SIDE, sideProblem } from "./calls";
 import {
   DEFAULT_DICTATION_SETTINGS,
   changeDictationSettings,
@@ -79,6 +79,8 @@ let finish: (() => void) | undefined;
 let wait = false;
 /** Until when the native side is still beginning. */
 let beginning: Promise<void> | undefined;
+/** How often the page said that it has nothing left from before. */
+let left = 0;
 let running: Awaited<ReturnType<CallNative["inProgress"]>> = null;
 let microphone: CallMicrophoneOptions | undefined;
 /** The limit the native side says holds, when it is not the one asked for. */
@@ -99,6 +101,7 @@ const fake: CallNative = {
     calls.push(`may last ${id} ${minutes}`);
     return holds ?? minutes;
   },
+  leaveBehind: async () => void (left += 1),
   inProgress: async () => running,
   finish: async (id) => {
     calls.push(`finish ${id}`);
@@ -324,6 +327,35 @@ test("it asks whether the call is over, and never ends it for that", async () =>
   assert.equal(useCall.getState().phase, "recording");
 });
 
+test("what is said to Sonolect is no silence, and no dead microphone", async () => {
+  await startCall();
+  const dead = { ...SILENT_SIDE, heard: true, quietMs: 90_000, deadMs: 90_000 };
+  const hears = () => {
+    events!.onState(state({ you: dead, others: dead }));
+    const { you, others, silence } = useCall.getState();
+    return [sideProblem("you", you), sideProblem("others", others), silence];
+  };
+  useDesktopStore.setState({
+    recordingState: "recording",
+    dictationSource: "hotkey",
+  });
+  const [mine, , over] = hears();
+  assert.deepEqual([mine, over], [undefined, "no"]);
+  // Right after it, the microphone has not been heard again yet.
+  useDesktopStore.setState({ recordingState: "idle", dictationSource: "app" });
+  assert.equal(hears()[0], undefined);
+  assert.ok(useCall.getState().you.quietMs < 1_000);
+  // Later it counts again.
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 91_000;
+    const [later, , asks] = hears();
+    assert.deepEqual([later, asks], ["stopped", "asking"]);
+  } finally {
+    Date.now = now;
+  }
+});
+
 test("the clock is not set again for every message", async () => {
   await startCall();
   const { startedAt } = useCall.getState();
@@ -458,8 +490,11 @@ test("a call goes on after the page was loaded again", async () => {
     longestMinutes: 60,
     provider: "groq",
   };
+  left = 0;
   stop = startCalls();
   await settle();
+  // A dictation of the old page would hold up the text of the call for ever.
+  assert.equal(left, 1);
   const { phase, notes, segments, longestMinutes, service } =
     useCall.getState();
   assert.deepEqual(
@@ -469,6 +504,21 @@ test("a call goes on after the page was loaded again", async () => {
   // As the call was begun, whatever the settings say by now.
   assert.deepEqual([longestMinutes, service], [60, "groq"]);
   assert.equal(calls.at(-1), "microphone on");
+});
+
+test("the call does not hear what is said to Sonolect", async () => {
+  await startCall();
+  await settle();
+  const hears = (
+    change: Partial<ReturnType<typeof useDesktopStore.getState>>,
+  ) => {
+    useDesktopStore.setState(change);
+    return !microphone!.isAside!();
+  };
+  assert.ok(hears({ recordingState: "idle", dictationSource: "app" }));
+  assert.ok(!hears({ recordingState: "recording", dictationSource: "hotkey" }));
+  assert.ok(hears({ recordingState: "uploading" }));
+  useDesktopStore.setState({ recordingState: "idle", dictationSource: "app" });
 });
 
 test("a start from elsewhere shows the question that waits already", async () => {

@@ -11,6 +11,7 @@
 
 import type { LocaleKeys, SupportedLocale, Translator } from "./i18n";
 import type { RecordingState } from "./store/appStore";
+import { cutAt } from "./wholeSigns";
 
 export const BUBBLE_WINDOW_LABEL = "recorder";
 export const MAIN_WINDOW_LABEL = "main";
@@ -70,6 +71,8 @@ export type DictationOutcome =
   | { kind: "inserted"; text: string; note?: string }
   | { kind: "copied"; text: string; reason: string; note?: string }
   | { kind: "empty" }
+  /** It was a question: the window of the assistant has the answer. */
+  | { kind: "asked" }
   | { kind: "error"; message: string };
 
 export type BubbleState = {
@@ -193,6 +196,7 @@ export function bubblePhaseFor(
 }
 
 export function phaseOfOutcome({ kind }: DictationOutcome): BubblePhase {
+  if (kind === "asked") return "idle";
   // A failure, or nothing heard: said, so it does not look like a paste that
   // went missing.
   return kind === "inserted" || kind === "copied" ? kind : "error";
@@ -227,7 +231,7 @@ const LIVE_DETAIL_MAX = 42;
 export function previewDetail(text: string, max = DETAIL_MAX): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
-  return `${flat.slice(0, max - 1).trimEnd()}…`;
+  return `${cutAt(flat, max - 1).trimEnd()}…`;
 }
 
 /** Chinese, Japanese and Korean characters are about twice as wide. */

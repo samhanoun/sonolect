@@ -50,6 +50,8 @@ const PROBLEM_OF = {
 const AGAIN_MS = 3_000;
 /** Blocks come 15 times a second: without any, the microphone hangs. */
 const NO_SOUND_MS = 4_000;
+/** The last words said to Sonolect may come a little after its recording. */
+const ASIDE_MS = 300;
 /** Pieces that may wait to be sent, half a second each. */
 const MOST_WAITING = 240;
 
@@ -67,6 +69,12 @@ export type CallMicrophoneOptions = {
   /** The recorder takes no more. */
   onRefused: (message: string) => void;
   onOpened?: (label: string) => void;
+  /**
+   * Whether the user speaks to Sonolect and not to the others: a dictation, or
+   * a question of which nothing is to be kept. The call has silence there, so
+   * that its times stay right.
+   */
+  isAside?: () => boolean;
   devices?: Devices | undefined;
   order?: () => readonly Microphone[];
   /** Hears when the user chooses another microphone, until it is stopped. */
@@ -87,6 +95,7 @@ export function startCallMicrophone({
   onProblem,
   onRefused,
   onOpened,
+  isAside = () => false,
   devices = globalThis.navigator?.mediaDevices,
   order = () => useMicOrder.getState().order,
   followChoice = followChoiceInSettings,
@@ -106,6 +115,7 @@ export function startCallMicrophone({
   /** Each attempt has a number: what an older one still says is ignored. */
   let attempt = 0;
   let problem: CallMicProblem | undefined;
+  let asideUntil = 0;
 
   const tell = (next: CallMicProblem | undefined) => {
     if (next === problem) return;
@@ -183,9 +193,11 @@ export function startCallMicrophone({
         }
         watch();
         if (resampler?.sourceRate !== rate) resampler = new PcmResampler(rate);
-        batcher
-          .push(floatToPcm16(resampler.push(mixToMono(block, channels))))
-          .forEach(push);
+        const mono = mixToMono(block, channels);
+        if (isAside()) asideUntil = performance.now() + ASIDE_MS;
+        const heardHere =
+          performance.now() < asideUntil ? new Float32Array(mono.length) : mono;
+        batcher.push(floatToPcm16(resampler.push(heardHere))).forEach(push);
       });
       if (!current()) return void opening.close().catch(() => undefined);
       source = opening;

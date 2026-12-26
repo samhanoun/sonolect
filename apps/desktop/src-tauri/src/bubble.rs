@@ -97,6 +97,21 @@ fn screen_of(monitor: &Monitor) -> Screen {
     }
 }
 
+/// The screen the bubble is on, or would come to, and its place there. None
+/// where windows cannot be placed.
+pub(crate) fn whereabouts(app: &AppHandle) -> Option<(Screen, Place)> {
+    if !places_windows() {
+        return None;
+    }
+    let monitor = bubble_window(app)
+        .ok()
+        .filter(|window| window.is_visible().unwrap_or(false))
+        .and_then(|window| window.current_monitor().ok().flatten())
+        .or_else(|| target_monitor(app))?;
+    let place = bubble().places.on(&name_of(&monitor));
+    Some((screen_of(&monitor), place))
+}
+
 fn places_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     let folder = app.path().app_local_data_dir().ok()?;
     Some(folder.join(PLACES_FILE))
@@ -121,19 +136,19 @@ fn save(app: &AppHandle, places: &Places) -> Result<(), String> {
 /// would wait for the main thread each time.
 #[cfg(target_os = "windows")]
 #[derive(Clone, Copy)]
-struct Frame(isize);
+pub(crate) struct Frame(isize);
 
 #[cfg(not(target_os = "windows"))]
-struct Frame(WebviewWindow);
+pub(crate) struct Frame(WebviewWindow);
 
 #[cfg(target_os = "windows")]
 impl Frame {
-    fn of(window: &WebviewWindow) -> Result<Self, String> {
+    pub(crate) fn of(window: &WebviewWindow) -> Result<Self, String> {
         let handle = window.hwnd().map_err(|e| e.to_string())?;
         Ok(Self(handle.0 as isize))
     }
 
-    fn spot(&self) -> Option<Spot> {
+    pub(crate) fn spot(&self) -> Option<Spot> {
         use windows_sys::Win32::Foundation::RECT;
         use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
         let mut now = RECT::default();
@@ -148,7 +163,7 @@ impl Frame {
 
     /// The bubble grows and moves in one step, so nobody sees it at its old
     /// place with its new size.
-    fn put(&self, spot: Spot) -> Result<(), String> {
+    pub(crate) fn put(&self, spot: Spot) -> Result<(), String> {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
         };
@@ -190,11 +205,11 @@ impl Frame {
 
 #[cfg(not(target_os = "windows"))]
 impl Frame {
-    fn of(window: &WebviewWindow) -> Result<Self, String> {
+    pub(crate) fn of(window: &WebviewWindow) -> Result<Self, String> {
         Ok(Self(window.clone()))
     }
 
-    fn spot(&self) -> Option<Spot> {
+    pub(crate) fn spot(&self) -> Option<Spot> {
         let (at, size) = (self.0.outer_position().ok()?, self.0.outer_size().ok()?);
         Some(Spot {
             x: at.x,
@@ -204,7 +219,7 @@ impl Frame {
         })
     }
 
-    fn put(&self, spot: Spot) -> Result<(), String> {
+    pub(crate) fn put(&self, spot: Spot) -> Result<(), String> {
         self.0
             .set_size(tauri::PhysicalSize::new(spot.width, spot.height))
             .and_then(|()| {
@@ -275,23 +290,31 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<Edge, Stri
         }
     };
     if !visible {
-        // Before anybody can see it, and again after: some versions of
-        // Windows forget it while the window is hidden. No bubble at all is
-        // better than one that everybody in the meeting sees.
-        let private = HIDDEN_FROM_SHARING.load(Ordering::Relaxed);
-        if private {
-            hide_from_sharing(&window, true)?;
-        }
-        window.show().map_err(|e| e.to_string())?;
-        if private {
-            hide_from_sharing(&window, true).inspect_err(|_| {
-                let _ = window.hide();
-            })?;
-        }
+        show_as_private(&window)?;
     }
     // Some window managers drop the flag while the window is hidden.
     let _ = window.set_always_on_top(true);
     Ok(edge)
+}
+
+/// Shows a window that was hidden, out of screen sharing if the user wants
+/// the bubble there.
+pub(crate) fn show_as_private(window: &WebviewWindow) -> Result<(), String> {
+    // Before anybody can see it, and again after: some versions of Windows
+    // forget it while the window is hidden. No window at all is better than
+    // one that everybody in the meeting sees.
+    let private = HIDDEN_FROM_SHARING.load(Ordering::Relaxed);
+    let done = hide_from_sharing(window, private);
+    if private {
+        done?;
+    }
+    window.show().map_err(|e| e.to_string())?;
+    if private {
+        hide_from_sharing(window, true).inspect_err(|_| {
+            let _ = window.hide();
+        })?;
+    }
+    Ok(())
 }
 
 static EDGE: Mutex<Edge> = Mutex::new(Edge::Bottom);
@@ -468,13 +491,18 @@ pub fn bubble_menu(app: AppHandle, items: Vec<TrayItem>) -> Result<(), String> {
 /// What the user wants, also when Windows did not do it.
 static HIDDEN_FROM_SHARING: AtomicBool = AtomicBool::new(false);
 
-/// Keeps the bubble out of screen sharing, recordings and screenshots, or
-/// lets it be seen there again. Windows 10 before version 2004 shows a black
-/// box in its place.
+/// Keeps the bubble, and the assistant with its answers, out of screen
+/// sharing, recordings and screenshots, or lets them be seen there again.
+/// Windows 10 before version 2004 shows a black box in their place.
 #[tauri::command]
 pub fn bubble_hide_from_sharing(app: AppHandle, on: bool) -> Result<(), String> {
     HIDDEN_FROM_SHARING.store(on, Ordering::Relaxed);
-    hide_from_sharing(&bubble_window(&app)?, on)
+    let bubble = hide_from_sharing(&bubble_window(&app)?, on);
+    // It may be open already. One that is made later asks when it is shown.
+    let assistant = app
+        .get_webview_window(crate::assistant_window::LABEL)
+        .map_or(Ok(()), |window| hide_from_sharing(&window, on));
+    bubble.and(assistant)
 }
 
 /// Tauri can do this too, but does not say when Windows refuses.
@@ -485,7 +513,7 @@ fn hide_from_sharing(window: &WebviewWindow, on: bool) -> Result<(), String> {
     };
     let affinity = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
     let handle = window.hwnd().map_err(|e| e.to_string())?;
-    // SAFETY: the bubble is a window of this process and is never closed.
+    // SAFETY: both are windows of this process that are never closed.
     let done = unsafe { SetWindowDisplayAffinity(handle.0.cast(), affinity) } != 0;
     done.then_some(())
         .ok_or_else(|| "Windows did not let Sonolect change who sees the bubble.".to_owned())

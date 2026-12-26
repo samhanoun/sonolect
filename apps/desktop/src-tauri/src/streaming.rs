@@ -1805,7 +1805,9 @@ pub(super) fn begun(
 /// `dictation` tells somebody at the microphone from the sound of the
 /// computer. `file` is the name of the file the audio comes from, if it does:
 /// it is transcribed beside a recording and gives way to a dictation.
-/// `into_app` says whether what is said goes into another app.
+/// `into_app` says whether what is said goes into another app, and `forget`
+/// that nothing of it is kept, whatever the user keeps of a dictation: a
+/// question to the assistant.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)] // They are the names the page sends.
 pub fn capture_begin(
@@ -1818,10 +1820,13 @@ pub fn capture_begin(
     dictation: Option<bool>,
     file: Option<String>,
     into_app: Option<bool>,
+    forget: Option<bool>,
 ) -> Result<String, String> {
     let quality = Quality::parse(quality.as_deref())?;
     // Only for a dictation: a recording of the Studio is made to be kept.
-    let keep = if into_app == Some(true) {
+    let keep = if forget == Some(true) {
+        Keep::Nothing
+    } else if into_app == Some(true) {
         options().keep
     } else {
         Keep::All
@@ -1924,6 +1929,28 @@ pub fn capture_begin(
         previous.audio.abandon();
     }
     Ok(id)
+}
+
+/// Ends what the page recorded before it was loaded anew. Nobody can end that
+/// any more, and a call would wait for such a dictation from then on.
+#[tauri::command(async)]
+pub fn capture_left_behind(window: tauri::WebviewWindow) {
+    if window.label() == "main" {
+        leave_behind();
+    }
+}
+
+/// Its sound stays in the library, marked for retry.
+fn leave_behind() {
+    // The sound of the computer comes without the page, and goes on.
+    let left = LIVE.lock().ok().and_then(|mut live| {
+        live.iter()
+            .position(|live| live.source == Source::Dictation)
+            .map(|index| live.swap_remove(index))
+    });
+    if let Some(left) = left {
+        left.audio.abandon();
+    }
 }
 
 /// Adds audio to the live recording. The raw IPC body is interleaved 16-bit

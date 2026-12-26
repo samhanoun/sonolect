@@ -90,6 +90,9 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   // Who uses that computer has not read it.
   callAgreementRead: null,
   hideBubbleFromSharing: null,
+  // So is what a model may see and do.
+  assistantReads: null,
+  assistantAdds: null,
   name: null,
   email: null,
   textSource: null,

@@ -25,6 +25,9 @@ function fakes({ refuse }: { refuse?: () => string | undefined } = {}) {
   const problems: (CallMicProblem | undefined)[] = [];
   const refusals: string[] = [];
   const sent: number[] = [];
+  /** The loudest sample of each piece. */
+  const loud: number[] = [];
+  let aside = false;
   let changed: (() => void) | undefined;
   let chosen: (() => void) | undefined;
 
@@ -78,7 +81,11 @@ function fakes({ refuse }: { refuse?: () => string | undefined } = {}) {
       send: async (pcm) => {
         if (refusesSound) throw new Error(refusesSound);
         sent.push(pcm.byteLength);
+        const { buffer, byteOffset, byteLength } = pcm;
+        const samples = new Int16Array(buffer, byteOffset, byteLength / 2);
+        loud.push(samples.reduce((most, one) => Math.max(most, one), 0));
       },
+      isAside: () => aside,
       onProblem: (problem) => problems.push(problem),
       onRefused: (message) => refusals.push(message),
       devices: devices as never,
@@ -104,6 +111,10 @@ function fakes({ refuse }: { refuse?: () => string | undefined } = {}) {
     problems,
     refusals,
     sent,
+    loud,
+    speakAside: (now: boolean) => {
+      aside = now;
+    },
     change: () => changed?.(),
     choose: () => chosen?.(),
     listens: () => Boolean(changed || chosen),
@@ -140,6 +151,32 @@ test("sends what it hears at the rate of the recorder, to the last piece", async
       ({ audio }) =>
         typeof audio === "object" && "echoCancellation" in (audio ?? {}),
     ),
+  );
+});
+
+test("what is said to Sonolect is silence in the call, of the same length", async () => {
+  const fake = fakes();
+  const call = fake.microphone();
+  await wait();
+  const speak = () => {
+    for (let block = 0; block < 10; block += 1) fake.blocks[0]!(0.5, 16_000);
+  };
+  speak();
+  fake.speakAside(true);
+  speak();
+  fake.speakAside(false);
+  // Its last words may still be on their way.
+  speak();
+  await wait(350);
+  speak();
+  await call.stop();
+  assert.equal(
+    fake.sent.reduce((sum, bytes) => sum + bytes, 0),
+    4 * 16_000 * 2,
+  );
+  assert.deepEqual(
+    fake.loud.map((most) => most > 0),
+    [true, true, false, false, false, false, true, true],
   );
 });
 

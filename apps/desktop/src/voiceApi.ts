@@ -55,6 +55,8 @@ type AudioJobResponse = {
 };
 
 export type TranscriptJobResult = {
+  /** Only a part of it could be transcribed. */
+  partMissing?: boolean;
   jobId?: string;
   /** The API's id for the transcript a job will write; never text to show. */
   transcriptId?: string;

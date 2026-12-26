@@ -126,6 +126,7 @@ describe("dictation bubble phases", () => {
     const long = previewDetail("x".repeat(200));
     assert.ok(long.length <= 64);
     assert.ok(long.endsWith("…"));
+    assert.equal(previewDetail("😀".repeat(40)), `${"😀".repeat(31)}…`);
   });
 
   it("writes the detail lines in the interface language", () => {

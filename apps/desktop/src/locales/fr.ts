@@ -1070,6 +1070,8 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.phase.copied": "Copié",
   "bubble.phase.error": "Dictée impossible",
   "bubble.queued": "Continuez : la prochaine dictée suit celle-ci.",
+  "bubble.ask": "Posez votre question.",
+  "bubble.askedNext": "Votre question suit cette dictée.",
   "bubble.copiedDetail": "Copié. Appuyez sur {key} pour coller.",
   "bubble.pasteFailed":
     "Collage impossible. Vos mots sont enregistrés dans Sonolect.",
@@ -1116,6 +1118,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Le service vocal n’a pas répondu. Votre modèle local a pris le relais.",
   "notice.keyRefused":
     "Le service vocal a refusé votre clé. L’enregistrement est dans la bibliothèque.",
+  "notice.questionFirst":
+    "Votre question passe d’abord. Dictez de nouveau après elle.",
   "notice.action.checkKey": "Vérifier la clé",
   "notice.action.getModel": "Obtenir un modèle",
   "notice.action.chooseOnlineModel": "Choisir un modèle",
@@ -1165,6 +1169,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.call.level": "Volume\u00a0: {name}",
   "studio.call.muteHint":
     "Couper votre micro dans l’appel ne coupe pas cet enregistrement.",
+  "studio.call.asideHint":
+    "Ce que vous dictez dans une autre application ou demandez à l’assistant pendant ce temps n’est pas enregistré dans l’appel.",
+  "studio.call.aside":
+    "Vous parlez à Sonolect. L’appel ne vous enregistre pas tant que vous n’avez pas fini.",
   "studio.call.textTitle": "Ce qui est dit",
   "studio.call.textAfter": "Ce qui a été dit",
   "studio.call.textEmpty":
@@ -1873,6 +1881,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.shortcuts.pasteLast.what":
     "Encore une fois, dans l’application au premier plan. Même après un redémarrage.",
   "studio.shortcuts.copyLast.what": "Pour la coller vous-même, où vous voulez.",
+  "studio.shortcuts.assistant.what":
+    "Dites une question ou une petite tâche. La réponse s’affiche dans une petite fenêtre.",
   "studio.shortcuts.refuseKey":
     "Cette touche ne peut pas servir de raccourci ici. Essayez-en une autre.",
   "studio.shortcuts.refuseReserved":
@@ -2057,6 +2067,108 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.aiTools.used": "Dernières demandes",
   "studio.aiTools.neverUsed": "Aucun outil n’a encore rien demandé.",
   "studio.aiTools.unnamed": "Outil sans nom",
+  "studio.assistant.title": "Assistant",
+  "studio.assistant.hint":
+    "Posez une question ou confiez une petite tâche à voix haute, et lisez la réponse dans une petite fenêtre. C’est votre modèle de texte qui répond. Rien n’est conservé, sauf si vous l’enregistrez.",
+  "studio.assistant.noModel": "L’assistant a besoin d’un modèle de texte.",
+  "studio.assistant.shortcut": "Raccourci pour poser une question",
+  "studio.assistant.reads": "L’autoriser à lire ma bibliothèque",
+  "studio.assistant.reads.effect":
+    "Il consulte vos notes, dictées et enregistrements quand une question peut porter sur eux. Seulement avec un modèle de texte sur cet ordinateur.",
+  "studio.assistant.adds": "L’autoriser à proposer des notes et des mots",
+  "studio.assistant.adds.effect":
+    "Une nouvelle note, ou un mot pour le dictionnaire. Vous voyez chaque ajout avant qu’il soit fait, et dites oui ou non.",
+  "studio.assistant.type": "Écrire une question",
+  "assistant.title": "Assistant",
+  "assistant.close": "Fermer",
+  "assistant.empty": "Posez une question ou confiez une petite tâche.",
+  "assistant.empty.kept":
+    "Quand vous fermez cette fenêtre, son contenu disparaît.",
+  "assistant.ask.label": "Votre question",
+  "assistant.ask.first": "Posez une question",
+  "assistant.ask.further": "Posez une autre question",
+  "assistant.ask.send": "Demander",
+  "assistant.speak": "Demander à voix haute",
+  "assistant.speak.taken":
+    "Sonolect est occupé par un autre enregistrement. Vous pouvez écrire votre question.",
+  "assistant.hearing.starting": "Un instant…",
+  "assistant.hearing.listening": "À l’écoute. Posez votre question.",
+  "assistant.hearing.transcribing": "Transcription de votre question…",
+  "assistant.hearing.done": "Terminé",
+  "assistant.phase.waiting": "Attend la fin de votre dictée",
+  "assistant.phase.loading": "Charge le modèle de texte",
+  "assistant.phase.reading": "Lit votre question",
+  "assistant.phase.thinking": "Réfléchit",
+  "assistant.phase.writing": "Écrit",
+  "assistant.phase.searching": "Consulte votre bibliothèque",
+  "assistant.phase.online": "Attend {name}",
+  "assistant.slow":
+    "Cet ordinateur a besoin de temps. Un modèle de texte plus petit répond plus vite.",
+  "assistant.stop": "Arrêter",
+  "assistant.stopped": "Vous avez arrêté cette réponse.",
+  "assistant.again": "Réessayer",
+  "assistant.edit": "Modifier la question",
+  "assistant.askAgain": "Poser à nouveau",
+  "assistant.settings": "Ouvrir les réglages",
+  "assistant.noModel.title": "Il n’y a pas encore de modèle de texte",
+  "assistant.noModel.what":
+    "L’assistant répond avec le modèle de texte qui retouche aussi vos dictées. Choisissez-en un, sur cet ordinateur ou en ligne.",
+  "assistant.noModel.lead": "Choisir un modèle de texte",
+  "assistant.onlyLocal.title": "Le mode local uniquement est activé",
+  "assistant.onlyLocal.what":
+    "Votre modèle de texte est en ligne, et dans ce mode aucun texte ne quitte l’ordinateur. Choisissez un modèle sur cet ordinateur, ou changez de mode.",
+  "assistant.fault.tooLong":
+    "Cette question est trop longue. Raccourcissez-la, ou sélectionnez le long texte dans son application et posez une question dessus.",
+  "assistant.fault.tooLong.short":
+    "Cette question est trop longue. Raccourcissez-la.",
+  "assistant.fault.empty":
+    "Le modèle n’a donné aucune réponse. Réessayez, ou choisissez un autre modèle de texte.",
+  "assistant.cut": "La réponse était trop longue, il manque donc la fin.",
+  "assistant.partly": "Une partie de votre question n’a pas été comprise.",
+  "assistant.withoutTools":
+    "Ce modèle de texte ne peut ni consulter de lui-même votre bibliothèque ni proposer des notes et des mots.",
+  "assistant.selection": "Texte sélectionné",
+  "assistant.selection.in": "Sélectionné dans {app}",
+  "assistant.selection.cut":
+    "Seul le début a été lu\u00a0: il est trop long pour l’assistant.",
+  "assistant.selection.notRead":
+    "Si un texte y est sélectionné, l’assistant ne l’a pas vu.",
+  "assistant.insert": "Insérer",
+  "assistant.replace": "Remplacer la sélection",
+  "assistant.insert.blocked":
+    "Cette réponse ne couvre qu’une partie du texte, elle ne peut donc pas remplacer la sélection. Vous pouvez la copier.",
+  "assistant.insert.changed":
+    "Copié, pas collé\u00a0: autre chose y est sélectionné maintenant. Appuyez sur {key} là où vous voulez le texte.",
+  "assistant.insert.selected":
+    "Copié, pas collé\u00a0: un texte y est sélectionné, et il serait remplacé. Appuyez sur {key} là où vous voulez le texte.",
+  "assistant.insert.unchecked":
+    "Copié, pas collé\u00a0: Sonolect n’a pas pu voir ce qui y est sélectionné. Appuyez sur {key} là où vous voulez le texte.",
+  "assistant.insert.failed":
+    "Cette réponse n’a pu être ni collée ni copiée. Enregistrez-la comme note.",
+  "assistant.copied": "Copié",
+  "assistant.save": "Enregistrer comme note",
+  "assistant.saved": "Enregistré",
+  "assistant.from.here": "Réponse faite sur cet ordinateur.",
+  "assistant.from.server": "Réponse du serveur {name}.",
+  "assistant.from.online": "Réponse en ligne de {name}.",
+  "assistant.from.read": "Lu pour cela\u00a0: {names}.",
+  "assistant.from.unread": "Votre bibliothèque n’a pas été lue pour cela.",
+  "assistant.look": "Chercher dans ma bibliothèque",
+  "assistant.add.note": "Ajouter cette note\u00a0?",
+  "assistant.add.word": "Ajouter ce mot au dictionnaire\u00a0?",
+  "assistant.add.heardAs": "au lieu de «\u00a0{words}\u00a0»",
+  "assistant.add.instead":
+    "«\u00a0{heard}\u00a0» s’écrit maintenant «\u00a0{entry}\u00a0». Si vous ajoutez ceci, ce sera «\u00a0{word}\u00a0».",
+  "assistant.add.warning":
+    "L’assistant a lu des textes que d’autres ont peut-être écrits. N’ajoutez ceci que si vous le vouliez.",
+  "assistant.add.failed": "L’ajout n’a pas pu être fait.",
+  "assistant.add.yes": "Oui, ajouter",
+  "assistant.add.no": "Non",
+  "assistant.add.declined": "Non ajouté.",
+  "assistant.added.note": "Note ajoutée.",
+  "assistant.added.word": "Ajouté au dictionnaire.",
+  "assistant.ready": "La réponse est là.",
+  "assistant.ready.asks": "L’assistant veut ajouter quelque chose.",
   "studio.tray.listening": "Sonolect\u00a0: à l’écoute",
   "studio.tray.recording": "Sonolect\u00a0: enregistrement en cours",
   "studio.tray.working": "Sonolect\u00a0: transcription en cours",
@@ -2066,6 +2178,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.stopRecording": "Arrêter l’enregistrement",
   "studio.tray.cancel": "Annuler la dictée",
   "studio.tray.undoCancel": "Rétablir la dictée annulée",
+  "studio.tray.ask": "Demander à l’assistant",
   "studio.tray.pasteLast": "Coller la dernière dictée",
   "studio.tray.copyLast": "Copier la dernière dictée",
   "studio.tray.copied": "La dernière dictée a été copiée, pas collée.",
@@ -2434,6 +2547,9 @@ export const fr: Record<LocaleKeys, string> = {
   "native.textRefused": "Le serveur du modèle de texte a refusé la demande.",
   "native.textStopped":
     "Le modèle de texte s’est arrêté au milieu de sa réponse.",
+  "native.textStays":
+    "Ce modèle de texte tourne sur un autre ordinateur, donc rien de votre bibliothèque n’a été envoyé.",
+  "native.assistantWindow": "La fenêtre de l’assistant n’a pas pu s’ouvrir.",
   "native.textModelGone":
     "Ce modèle de texte n’est plus installé. Choisissez-en un autre.",
   "native.textTooLong": "Ce texte est trop long pour le modèle de texte.",
@@ -2552,7 +2668,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.group.writing": "Écriture et retouche",
   "studio.group.writing.hint": "L’allure de votre texte avant le collage.",
   "studio.group.tools": "Outils d’IA et appareils",
-  "studio.group.tools.hint": "Ce qui peut aussi lire vos notes.",
+  "studio.group.tools.hint":
+    "L’assistant, et ce qui peut aussi lire vos notes.",
   "studio.group.privacy": "Confidentialité et données",
   "studio.group.privacy.hint":
     "Ce qui reste sur cet ordinateur, et ce qui peut partir en ligne.",
@@ -2585,6 +2702,7 @@ export const fr: Record<LocaleKeys, string> = {
     "IA, réécrire, corriger, nettoyage, grammaire, hésitations, tics de langage",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
   "studio.words.aiTools": "MCP, assistant, Claude, Cursor, accès",
+  "studio.words.assistant": "demander, question, réponse, IA, chat, agent",
   "studio.words.online": "cloud, internet, hors ligne, local, confidentialité",
   "studio.words.recordings":
     "durée de conservation, historique, stockage, espace disque, effacer",
@@ -2618,6 +2736,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.palette.copied": "La dernière dictée est copiée.",
   "studio.palette.dictate.words":
     "enregistrer, enregistrement, démarrer, arrêter, voix",
+  "studio.palette.ask.words": "question, réponse, voix, IA, chat",
+  "studio.palette.askTyping": "Écrire une question à l’assistant",
   "studio.palette.paste.words": "encore, insérer, presse-papiers",
   "studio.palette.paste.where": "dans l’application utilisée avant",
   "studio.palette.undoCancel.words": "annuler, récupérer, échap",

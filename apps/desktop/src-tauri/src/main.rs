@@ -9,6 +9,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Manager;
 mod ai_tools;
+mod assistant_window;
 mod audio_feed;
 mod audio_file;
 mod bubble;
@@ -487,6 +488,11 @@ fn main() {
             text_engine::text_engine_status,
             text_engine::text_engine_run,
             text_engine::text_engine_cancel,
+            text_engine::conversation::text_engine_chat,
+            assistant_window::assistant_show,
+            assistant_window::assistant_hide,
+            assistant_window::assistant_in_front,
+            assistant_window::assistant_forget,
             text_engine::text_engine_unload,
             text_engine::text_engine_download,
             text_engine::text_engine_start_ollama,
@@ -519,6 +525,7 @@ fn main() {
             ai_tools::ai_tools_state,
             ai_tools::set_ai_tools,
             ai_tools::forget_ai_tools,
+            ai_tools::assistant_library,
             own_program::own_program_state,
             own_program::own_program_choose,
             own_program::own_program_forget,
@@ -568,6 +575,7 @@ fn main() {
             sync::sync_request,
             streaming::capture_begin,
             streaming::capture_append,
+            streaming::capture_left_behind,
             streaming::capture_finish,
             streaming::capture_cancel,
             streaming::cancelled::capture_cancel_over,

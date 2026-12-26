@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { assistantStates } from "./support/assistant";
 import {
   aConversation,
   calendarOf,
@@ -231,6 +232,22 @@ for (const theme of ["dark", "light"])
     await openWith(page, { theme });
     for await (const step of firstSteps(page))
       expect.soft(await faintThings(page), step).toEqual([]);
+  });
+
+for (const theme of ["dark", "light"])
+  test(`the assistant is easy to read in the ${theme} theme`, async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    for await (const { state, answers } of assistantStates(context, {
+      theme,
+    })) {
+      await expect(answers.locator("html")).toHaveAttribute(
+        "data-theme",
+        theme,
+      );
+      expect.soft(await faintThings(answers), state).toEqual([]);
+    }
   });
 
 test("the first steps fit a small window with large texts", async ({

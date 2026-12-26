@@ -91,6 +91,10 @@ export type DictationSettings = CleanupSettings & {
   longestCall: number;
   /** The user has read that others may have to agree to be recorded. */
   callAgreementRead: boolean;
+  /** Whether the assistant may look into notes, dictations and recordings. */
+  assistantReads: boolean;
+  /** Whether it may propose to add a note or a word. */
+  assistantAdds: boolean;
 };
 
 /** In minutes. The recorder takes no more than the last one. */
@@ -137,6 +141,8 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   callReminder: false,
   longestCall: 120,
   callAgreementRead: false,
+  assistantReads: false,
+  assistantAdds: false,
 };
 
 /** The settings that are one of a few words. */

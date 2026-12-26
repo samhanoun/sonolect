@@ -1,12 +1,20 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { DictationSource } from "./dictationBubble";
+import { rememberLast } from "./lastDictation";
 import { practiseIn } from "./practice";
+import { askIn } from "./questionField";
+import { speaksToSonolect } from "./dictationBusy";
 import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
-import { completeCapture, useDesktopStore } from "./store/appStore";
+import {
+  completeCapture,
+  takeBackNext,
+  useDesktopStore,
+} from "./store/appStore";
 import { useDictationSettings } from "./dictationSettings";
 import { useDictationNotice } from "./dictationNotices";
 import { useProviderStore } from "./providerSettings";
+import { startWordLearning } from "./wordLearning";
 
 /**
  * A dictation from the key press to the paste, with stand-ins for the
@@ -38,6 +46,8 @@ let keepsCancelled = false;
 let broughtBackWith: Record<string, unknown> = {};
 /** What the library was told of the last dictation. */
 let keptResult: Record<string, unknown> = {};
+/** The last recording that was deleted. */
+let deleted = "";
 /** What the clipboard holds that may be read. */
 let copied: string | null = null;
 /** The commands that fail, and what they say. */
@@ -85,6 +95,7 @@ const tauri = {
       };
     }
     if (command === "clipboard_text") return copied;
+    if (command === "delete_local_capture") deleted = String(args.id);
     if (command === "save_dictation_result")
       keptResult = args.result as Record<string, unknown>;
     if (command === "capture_cancel") return keepsCancelled && args.undo;
@@ -255,13 +266,43 @@ describe("a dictation from the key press to the paste", () => {
     start();
     await waitFor("the recorder", () => count("capture_begin") === 1);
     await pause(320);
+    assert.ok(speaksToSonolect(state()));
     state().stopVoiceCapture();
     assert.equal(state().recordingState, "requesting-permission");
+    // A call that is recorded hears the user again from here on.
+    const heardByCall: boolean[] = [];
+    const watch = useDesktopStore.subscribe((now) => {
+      // For a moment it is "recording", and stopped in the same breath.
+      if (now.recordingState !== "recording")
+        heardByCall.push(!speaksToSonolect(now));
+    });
     release("capture_begin");
     await pasted();
+    watch();
+    assert.ok(heardByCall.length > 0 && heardByCall.every(Boolean));
     assert.equal(count("capture_finish"), 1);
     assert.equal(count("capture_cancel"), 0);
     assert.equal(openMicrophones, 0);
+  });
+
+  it("listens to the end of the last word, and tells a call so", async () => {
+    useDictationSettings.setState({ tailMs: 80 });
+    try {
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      assert.equal(state().recordingState, "uploading");
+      assert.ok(speaksToSonolect(state()));
+      hold("capture_finish");
+      await waitFor("the last word", () => !speaksToSonolect(state()));
+      // The text is still to come.
+      assert.equal(state().recordingState, "uploading");
+      await waitFor("the end", () => count("capture_finish") === 1);
+      release("capture_finish");
+      await pasted();
+    } finally {
+      useDictationSettings.setState({ tailMs: 0 });
+    }
   });
 
   it("gives the text to a field to practise in, and pastes nothing", async () => {
@@ -305,6 +346,7 @@ describe("a dictation from the key press to the paste", () => {
       state().undoCancel();
       assert.equal(state().cancelled, undefined);
       assert.equal(state().recordingState, "uploading");
+      assert.ok(!speaksToSonolect(state()));
       await pasted();
       assert.match(String(broughtBackWith.id), /^capture-/);
       assert.equal((pastedArgs.options as { target: number }).target, 7);
@@ -400,6 +442,321 @@ describe("a dictation from the key press to the paste", () => {
       stop();
       delete globals.document;
       assert.equal(state().cancelled, undefined);
+    });
+  });
+
+  describe("a question to the assistant", () => {
+    const questions: string[] = [];
+    let partly: boolean | undefined;
+    let warmed = 0;
+    const place = {
+      target: Promise.resolve(undefined),
+      atStart: Promise.resolve(undefined),
+      ask: (question: string, partMissing?: boolean) => {
+        questions.push(question);
+        partly = partMissing;
+      },
+      warm: () => void (warmed += 1),
+    };
+    const ask = () => state().startVoiceCapture("hotkey", false, place);
+    const leftNothing = async (captureId: string) => {
+      await waitFor("the end", () => count("delete_local_capture") === 1);
+      assert.equal(deleted, captureId);
+      assert.equal(count("insert_text_into_active_app"), 0);
+      assert.equal(count("save_dictation_result"), 0);
+    };
+    beforeEach(() => {
+      questions.length = warmed = 0;
+      heard = "How far is love lace from here?";
+    });
+    after(() => {
+      heard = "Hello there.";
+    });
+
+    it("goes to the assistant, and nowhere else", async () => {
+      useDesktopStore.setState({
+        dictionaryEntries: [
+          { id: "1", spoken: "love lace", replacement: "Lovelace" },
+        ],
+      });
+      void ask();
+      await recording();
+      assert.equal(state().dictationAsks, true);
+      assert.equal(begunArgs.forget, true);
+      state().stopVoiceCapture();
+      await waitFor("the outcome", () => Boolean(state().dictationOutcome));
+      // By the rules of the user, but by no program of theirs and no model.
+      assert.deepEqual(questions, ["How far is Lovelace from here?"]);
+      assert.equal(state().dictationOutcome?.kind, "asked");
+      assert.equal(count("own_program_run"), 0);
+      assert.equal(count("text_engine_run"), 0);
+      assert.equal(state().transcript, "");
+      await leftNothing(String(begunArgs.id ?? `capture-${captures}`));
+      useDesktopStore.setState({ dictionaryEntries: [] });
+      // The next dictation is one again.
+      state().resetVoiceCapture();
+      start();
+      await recording();
+      assert.equal(state().dictationAsks, false);
+      assert.equal("forget" in begunArgs, false);
+      state().stopVoiceCapture();
+      await pasted();
+      assert.equal(questions.length, 1);
+    });
+
+    it("is spared what is only for dictations", async () => {
+      const { spokenEnter, learnWords, appRules } =
+        useDictationSettings.getState();
+      useDictationSettings.setState({
+        spokenEnter: true,
+        learnWords: true,
+        appRules: [
+          { exe: "editor.exe", name: "Editor", method: "auto", enter: "enter" },
+        ],
+      });
+      state().addSnippet("my address", "1 Main Street, {clipboard}");
+      const last = rememberLast();
+      last.stop();
+      const stopLearning = startWordLearning();
+      heard = "What does my address say about me? Press enter.";
+      void ask();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the outcome", () => Boolean(state().dictationOutcome));
+      assert.deepEqual(questions, [heard]);
+      await leftNothing(`capture-${captures}`);
+      assert.equal(count("clipboard_text"), 0);
+      assert.equal(count("own_program_run"), 0);
+      // It is not the last dictation, and nobody follows what becomes of it.
+      const after = rememberLast();
+      assert.equal(after.text(), last.text());
+      assert.notEqual(after.text(), heard);
+      assert.equal(count("cursor_text"), 0);
+      after.stop();
+      stopLearning();
+      state().setSnippets([]);
+      useDictationSettings.setState({ spokenEnter, learnWords, appRules });
+    });
+
+    it("is not asked when nothing was said", async () => {
+      heard = " ";
+      void ask();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the outcome", () => Boolean(state().dictationOutcome));
+      assert.equal(state().dictationOutcome?.kind, "empty");
+      assert.deepEqual(questions, []);
+    });
+
+    it("leaves no recording behind when it could not be understood", async () => {
+      failing.add("capture_finish");
+      void ask();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the failure", () => state().recordingState === "error");
+      assert.equal(state().voiceError, failWith);
+      await leftNothing(`capture-${captures}`);
+    });
+
+    it("can be cancelled, and brought back", async () => {
+      keepsCancelled = true;
+      void ask();
+      await recording();
+      await pause(320);
+      state().cancelVoiceCapture();
+      assert.ok(state().cancelled);
+      state().undoCancel();
+      assert.equal(state().dictationAsks, true);
+      await waitFor("the question", () => questions.length === 1);
+      await leftNothing(`capture-${captures}`);
+    });
+
+    it("can be brought back from its transcription too", async () => {
+      keepsCancelled = true;
+      void ask();
+      await recording();
+      await pause(320);
+      hold("capture_finish");
+      state().stopVoiceCapture();
+      await waitFor("the end", () => count("capture_finish") === 1);
+      state().cancelVoiceCapture();
+      assert.deepEqual(questions, []);
+      state().undoCancel();
+      await waitFor("the question", () => questions.length === 1);
+      // What the first try still says is not asked a second time.
+      release("capture_finish");
+      await leftNothing(`capture-${captures}`);
+      assert.equal(questions.length, 1);
+    });
+
+    it("waits for the dictation before it", async () => {
+      start();
+      await recording();
+      hold("capture_finish");
+      state().stopVoiceCapture();
+      state().queueCapture("hotkey", { expires: true, place });
+      assert.equal(state().queuedAsks, true);
+      assert.equal(state().dictationAsks, false);
+      // The model for it would push out the one that cleans up this text.
+      await pause(20);
+      assert.equal(warmed, 0);
+      release("capture_finish");
+      await waitFor("the next recording", () => count("capture_begin") === 2);
+      assert.equal(count("insert_text_into_active_app"), 1);
+      await recording();
+      assert.equal(warmed, 1);
+      assert.equal(state().dictationAsks, true);
+      assert.equal(state().queuedAsks, false);
+      state().stopVoiceCapture();
+      await waitFor("the question", () => questions.length === 1);
+    });
+
+    /** The two ways to begin a normal dictation. */
+    const presses = [
+      () => state().toggleRecording("hotkey"),
+      () => startPushToTalk("hotkey"),
+    ];
+
+    it("is not taken for the dictation that is wanted while it waits", async () => {
+      for (const press of presses) {
+        commands.length = questions.length = 0;
+        state().resetVoiceCapture();
+        start();
+        await recording();
+        hold("capture_finish");
+        state().stopVoiceCapture();
+        state().queueCapture("hotkey", { expires: true, place });
+        await pause(320);
+        state().finishQueuedCapture();
+        await pause();
+        assert.equal(state().queuedEnded, true);
+        press();
+        await pause();
+        speak();
+        // It is said, and what is spoken now does not go into the question.
+        assert.equal(
+          useDictationNotice.getState().notice?.code,
+          "questionFirst",
+        );
+        assert.equal(state().queuedEnded, true);
+        stopPushToTalk();
+        release("capture_finish");
+        await waitFor("the question", () => questions.length === 1);
+        assert.equal(count("capture_begin"), 2);
+        assert.equal(count("insert_text_into_active_app"), 1);
+        await waitFor("the end", () => count("delete_local_capture") === 1);
+        assert.equal(recorded.get(`capture-${captures}`), 1024);
+      }
+    });
+
+    it("does not take over the dictation that waits", async () => {
+      start();
+      await recording();
+      hold("capture_finish");
+      state().stopVoiceCapture();
+      state().toggleRecording("hotkey");
+      await pause(320);
+      state().finishQueuedCapture();
+      state().queueCapture("hotkey", { expires: true, place });
+      assert.equal(state().queuedAsks, false);
+      assert.equal(state().queuedEnded, true);
+      release("capture_finish");
+      await waitFor(
+        "both texts",
+        () => count("insert_text_into_active_app") === 2,
+      );
+      assert.deepEqual(questions, []);
+    });
+
+    it("ends by itself when a dictation is wanted before it has started", async () => {
+      for (const press of presses) {
+        commands.length = questions.length = 0;
+        state().resetVoiceCapture();
+        hold("capture_begin");
+        void ask();
+        await waitFor("the recorder", () => count("capture_begin") === 1);
+        await pause(320);
+        state().stopVoiceCapture();
+        press();
+        assert.equal(state().dictationAsks, true, "it is still a question");
+        assert.equal(microphone.enabled, false, "that hears nothing more");
+        release("capture_begin");
+        await waitFor("the question", () => questions.length === 1);
+        await recording();
+        assert.equal(state().dictationAsks, false);
+        assert.equal(count("capture_begin"), 2);
+        await pause(320);
+        state().stopVoiceCapture();
+        await pasted();
+        assert.equal(questions.length, 1);
+        assert.equal(count("insert_text_into_active_app"), 1);
+      }
+    });
+
+    it("follows a dictation that has not started, and leaves it alone", async () => {
+      hold("capture_begin");
+      start();
+      await waitFor("the recorder", () => count("capture_begin") === 1);
+      await pause(320);
+      state().stopVoiceCapture();
+      assert.ok(!speaksToSonolect(state()));
+      void ask();
+      assert.ok(speaksToSonolect(state()), "the question is spoken already");
+      assert.equal(state().dictationAsks, false);
+      release("capture_begin");
+      await waitFor("the next one", () => count("capture_begin") === 2);
+      assert.equal(count("insert_text_into_active_app"), 1);
+      await recording();
+      assert.equal(state().dictationAsks, true);
+      await pause(320);
+      state().stopVoiceCapture();
+      await waitFor("the question", () => questions.length === 1);
+    });
+
+    it("goes on when the key after it was not meant to dictate", async () => {
+      hold("capture_begin");
+      void ask();
+      await waitFor("the recorder", () => count("capture_begin") === 1);
+      await pause(320);
+      state().stopVoiceCapture();
+      startPushToTalk("hotkey");
+      assert.ok(speaksToSonolect(state()));
+      assert.equal(takeBackNext(), true);
+      assert.ok(!speaksToSonolect(state()));
+      assert.equal(takeBackNext(), false);
+      release("capture_begin");
+      await waitFor("the question", () => questions.length === 1);
+      await leftNothing(`capture-${captures}`);
+      assert.equal(count("capture_begin"), 1);
+      assert.equal(state().queuedCapture, undefined);
+    });
+
+    it("is what is dictated while the cursor is in its field", async () => {
+      const leave = askIn(() => place);
+      start();
+      await recording();
+      assert.equal(state().dictationAsks, true);
+      leave();
+      state().stopVoiceCapture();
+      await waitFor("the question", () => questions.length === 1);
+      await leftNothing(`capture-${captures}`);
+      assert.equal(count("dictation_target_remember"), 0);
+    });
+
+    it("tells its window when a part of it is missing", async () => {
+      finishedWith = { problem: "The disk is slow." };
+      const { toasts } = state();
+      useDictationNotice.setState({ notice: undefined });
+      void ask();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the question", () => questions.length === 1);
+      await leftNothing(`capture-${captures}`);
+      finishedWith = {};
+      assert.equal(partly, true);
+      // There is no recording in the library to look at.
+      assert.equal(useDictationNotice.getState().notice, undefined);
+      assert.deepEqual(state().toasts, toasts);
     });
   });
 

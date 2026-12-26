@@ -70,6 +70,7 @@ describe("tray: what it says", () => {
     assert.equal(action(idle, "toggle").label, "studio.tray.start");
     assert.equal(action(idle, "cancel").enabled, false);
     assert.equal(action(idle, "paste-last").enabled, false);
+    assert.equal(action(idle, "ask").label, "studio.tray.ask");
     // The native side refuses a menu without these two.
     assert.ok(action(idle, "open") && action(idle, "quit"));
 
@@ -371,6 +372,13 @@ describe("tray: what is chosen there", () => {
     choose("start");
     choose("stop");
     assert.deepEqual(asked, ["queue undefined"]);
+
+    // Behind a question it says that this one comes first.
+    asked.length = 0;
+    useDesktopStore.setState({ queuedCapture: "hotkey", queuedAsks: true });
+    choose("start");
+    assert.deepEqual(asked, ["queue hotkey"]);
+    useDesktopStore.setState({ queuedCapture: undefined, queuedAsks: false });
   });
 
   it("changes the microphone and the language, if they exist", () => {

@@ -240,6 +240,8 @@ export function startDictationBubbleBridge(): () => void {
             !(notice.code === "micOther" && (liveTranscript || liveOpen))
             ? notice
             : undefined;
+        case "transcribing":
+          return notice.code === "questionFirst" ? notice : undefined;
         case "inserted":
         case "copied":
           return notice.tone === "after" ? notice : undefined;
@@ -279,13 +281,17 @@ export function startDictationBubbleBridge(): () => void {
         return rewrite?.state === "working" ? rewrite.name : null;
       if (phase === "listening" || phase === "transcribing") {
         if (phase === "transcribing" && st.queuedCapture) {
-          return t("bubble.queued");
+          if (!st.queuedAsks) return t("bubble.queued");
+          return t(st.queuedEnded ? "bubble.askedNext" : "bubble.ask");
         }
         // Only for a dictation: the bubble is above every other window, and a
         // Studio recording can be a meeting on a shared screen.
-        return isDictation(st.dictationSource)
-          ? bubbleLiveDetail(liveTextOf(st), bubbleText())
-          : null;
+        if (!isDictation(st.dictationSource)) return null;
+        return (
+          bubbleLiveDetail(liveTextOf(st), bubbleText()) ??
+          // The same bubble, and still something else: nothing gets pasted.
+          (st.dictationAsks && phase === "listening" ? t("bubble.ask") : null)
+        );
       }
       if (phase === "learned")
         return previewDetail(
@@ -431,7 +437,10 @@ export function startDictationBubbleBridge(): () => void {
           st.recordingState === previousState &&
           st.dictationOutcome === prev.dictationOutcome &&
           st.dictationSource === prev.dictationSource &&
+          st.dictationAsks === prev.dictationAsks &&
           st.queuedCapture === prev.queuedCapture &&
+          st.queuedAsks === prev.queuedAsks &&
+          st.queuedEnded === prev.queuedEnded &&
           st.liveTranscript === prev.liveTranscript &&
           st.liveOpen === prev.liveOpen &&
           st.voiceError === prev.voiceError &&

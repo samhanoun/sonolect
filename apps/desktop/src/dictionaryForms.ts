@@ -139,6 +139,22 @@ export function withWord(
   return dictionary.entries();
 }
 
+/**
+ * The word that `heard` is written as so far, when `word` would take that
+ * from it. Nothing when no other entry changes.
+ */
+export function takenFrom(
+  list: readonly DictionaryEntry[],
+  heard: string,
+  word: string,
+): string | undefined {
+  return list.find(
+    (entry) =>
+      entry.replacement !== word &&
+      formsOf(entry).some((form) => key(form) === key(heard)),
+  )?.replacement;
+}
+
 /** The dictionary as if these words had not been learned. */
 export function withoutWords(
   list: readonly DictionaryEntry[],

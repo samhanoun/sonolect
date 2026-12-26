@@ -215,6 +215,7 @@ export async function deleteAllLocalData(
       "studio.privacy.problemSettings",
       () => call("bubble_put", { edge: "bottom" }),
     ],
+    ["studio.privacy.problemSettings", () => call("assistant_forget")],
   ];
   for (const [problem, work] of rest) {
     try {
