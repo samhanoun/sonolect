@@ -9,7 +9,7 @@
 //! goes, which replaces the WAV once the recording is finished. Every
 //! finished chunk is announced with a `capture-partial` event, which is how
 //! text appears while the user is still speaking.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom, Write},
@@ -19,12 +19,14 @@ use std::{
         mpsc, Arc, Mutex,
     },
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 use super::{
-    compact_audio, local_history,
+    compact_audio,
+    local_engine::Heard,
+    local_history,
     resample::{Converter, PcmFormat, HIGH_RATE},
     speech::{self, LanguageClue},
     WhisperResult, WhisperSegment,
@@ -45,6 +47,8 @@ const MAX_CHUNK: usize = 25 * SAMPLE_RATE as usize;
 const PAUSE_FRAMES: usize = 15;
 /// Frames under this level (about -50 dBFS) count as silence.
 const SILENCE_RMS: f32 = 100.0;
+/// The same for somebody who whispers (about -62 dBFS).
+const QUIET_SILENCE_RMS: f32 = 26.0;
 /// A sound shorter than this (100 ms) with no voice in it is a click or a
 /// knock.
 const CLICK_FRAMES: usize = 5;
@@ -81,13 +85,17 @@ pub(crate) fn frame_levels(samples: &[i16]) -> Vec<f32> {
 /// Frames under this level count as a pause. Quiet is relative to the
 /// loudest speech around it, so a noisy room still has pauses.
 pub(crate) fn quiet_level(loudest: f32) -> f32 {
-    (loudest * 0.08).max(SILENCE_RMS * 2.0)
+    pause_level(loudest, SILENCE_RMS)
 }
 
-fn is_silent(samples: &[i16]) -> bool {
+fn pause_level(loudest: f32, silence: f32) -> f32 {
+    (loudest * 0.08).max(silence * 2.0)
+}
+
+fn is_silent(samples: &[i16], silence: f32) -> bool {
     let heard = frame_levels(samples)
         .iter()
-        .filter(|level| **level >= SILENCE_RMS)
+        .filter(|level| **level >= silence)
         .count();
     heard == 0
         || (heard < CLICK_FRAMES && !speech::has_voice(&speech::voiced_frames(&as_floats(samples))))
@@ -98,11 +106,40 @@ fn as_floats(samples: &[i16]) -> Vec<f32> {
     samples.iter().map(|s| f32::from(*s) / 32768.0).collect()
 }
 
+/// How loud soft speech is made for the engine, as the loudness of its loudest
+/// moments (about -20 dBFS), and by how much at most (20 dB).
+const LOUD_ENOUGH: f32 = 0.1;
+const MOST_GAIN: f32 = 10.0;
+
+/// Makes soft speech as loud as normal speech. Speech that is loud enough
+/// stays as it is.
+fn make_louder(audio: &mut [f32]) {
+    let mut levels: Vec<f32> = audio
+        .as_chunks::<FRAME>()
+        .0
+        .iter()
+        .map(|frame| (frame.iter().map(|s| s * s).sum::<f32>() / FRAME as f32).sqrt())
+        .collect();
+    levels.sort_by(f32::total_cmp);
+    // Not the very loudest moment, which can be a knock on the table.
+    let Some(loud) = levels.get(levels.len() * 19 / 20) else {
+        return;
+    };
+    let gain = (LOUD_ENOUGH / loud.max(f32::MIN_POSITIVE)).min(MOST_GAIN);
+    if gain > 1.0 {
+        for sample in audio {
+            *sample = (*sample * gain).clamp(-1.0, 1.0);
+        }
+    }
+}
+
 /// Cuts a stream of samples into chunks at pauses in the speech.
 pub struct Chunker {
     pending: Vec<i16>,
     start: u64,
     min_chunk: usize,
+    /// Frames under this level are silent.
+    silence: f32,
 }
 
 impl Default for Chunker {
@@ -111,6 +148,7 @@ impl Default for Chunker {
             pending: Vec::new(),
             start: 0,
             min_chunk: MIN_CHUNK,
+            silence: SILENCE_RMS,
         }
     }
 }
@@ -120,9 +158,8 @@ impl Chunker {
     /// Whisper runs fewer full encoder passes.
     pub fn for_file() -> Self {
         Self {
-            pending: Vec::new(),
-            start: 0,
             min_chunk: MIN_CHUNK_FILE,
+            ..Self::default()
         }
     }
 
@@ -145,7 +182,7 @@ impl Chunker {
         let samples: Vec<i16> = self.pending.drain(..cut).collect();
         let chunk = Chunk {
             start_sample: self.start,
-            silent: is_silent(&samples),
+            silent: is_silent(&samples, self.silence),
             samples,
         };
         self.start += cut as u64;
@@ -158,11 +195,11 @@ impl Chunker {
         }
         let levels = frame_levels(&self.pending);
         let loudest = levels.iter().copied().fold(0.0, f32::max);
-        if loudest < SILENCE_RMS {
+        if loudest < self.silence {
             // Only silence so far: hand it over so a long pause never piles up.
             return Some(levels.len() * FRAME);
         }
-        let quiet = quiet_level(loudest);
+        let quiet = pause_level(loudest, self.silence);
         let earliest = self.min_chunk / FRAME;
         let mut run = 0;
         for (index, level) in levels.iter().enumerate() {
@@ -220,6 +257,8 @@ pub struct Pace {
     joined: usize,
     /// Whether another recording goes first at the moment.
     gives_way: fn() -> bool,
+    /// Frames under this level are silent.
+    silence: f32,
 }
 
 impl From<usize> for Pace {
@@ -228,6 +267,7 @@ impl From<usize> for Pace {
         Self {
             joined,
             gives_way: || false,
+            silence: SILENCE_RMS,
         }
     }
 }
@@ -238,13 +278,22 @@ const WAY_CHECK: Duration = Duration::from_millis(50);
 /// Told about the segments of each chunk as soon as it is transcribed.
 pub type PartialSink = Box<dyn Fn(&[WhisperSegment]) + Send>;
 
+/// A piece that failed so soon is tried once more. After a longer wait, for an
+/// online model that does not answer, say, the user would wait twice.
+const TRY_AGAIN_WITHIN: Duration = Duration::from_secs(12);
+/// After so many failed pieces in a row, the next ones would fail as well.
+const GIVE_UP_AFTER: usize = 2;
+
 /// Everything heard so far, with timings on the recording's own clock.
 struct Transcript {
     transcribe: Transcriber,
     on_partial: PartialSink,
     segments: Vec<WhisperSegment>,
     language: Option<String>,
+    /// The first failure, which left a piece out.
     error: Option<String>,
+    /// How many pieces in a row failed.
+    failed: usize,
 }
 
 impl Transcript {
@@ -255,18 +304,32 @@ impl Transcript {
             segments: vec![],
             language: None,
             error: None,
+            failed: 0,
         }
     }
 
+    /// Transcribes a piece, a second time if the first one failed for a
+    /// moment only.
+    fn transcribe_piece(&mut self, samples: &[i16]) -> Result<WhisperResult, String> {
+        let started = Instant::now();
+        (self.transcribe)(samples).or_else(|error| {
+            if self.failed > 0 || started.elapsed() > TRY_AGAIN_WITHIN {
+                return Err(error);
+            }
+            (self.transcribe)(samples).map_err(|_| error)
+        })
+    }
+
     fn add(&mut self, chunk: &Chunk) {
-        // After a failure the audio is still saved; the user retries later.
-        if chunk.silent || self.error.is_some() {
+        // The audio is saved either way; the user retries later.
+        if chunk.silent || self.failed >= GIVE_UP_AFTER {
             return;
         }
         let offset_ms = chunk.start_sample * 1000 / SAMPLE_RATE;
         let length_ms = chunk.samples.len() as u64 * 1000 / SAMPLE_RATE;
-        match (self.transcribe)(&chunk.samples) {
+        match self.transcribe_piece(&chunk.samples) {
             Ok(result) => {
+                self.failed = 0;
                 let mut found = result.segments;
                 let text = result.text.trim();
                 if found.is_empty() && !text.is_empty() {
@@ -289,12 +352,17 @@ impl Transcript {
                     self.segments.extend(found);
                 }
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => {
+                self.failed += 1;
+                self.error.get_or_insert(error);
+            }
         }
     }
 
+    /// Nothing more is transcribed.
     fn fail(&mut self, error: String) {
-        self.error.get_or_insert(error);
+        self.failed = GIVE_UP_AFTER;
+        self.error = Some(error);
     }
 
     fn into_outcome(self, samples: u64) -> Outcome {
@@ -383,7 +451,11 @@ impl Recorder {
         on_partial: PartialSink,
         pace: impl Into<Pace>,
     ) -> Result<Self, String> {
-        let Pace { joined, gives_way } = pace.into();
+        let Pace {
+            joined,
+            gives_way,
+            silence,
+        } = pace.into();
         let mut file = File::create(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
         file.write_all(&wav_header(0))
             .map_err(|e| format!("Cannot save recording: {e}"))?;
@@ -413,7 +485,10 @@ impl Recorder {
             file,
             samples: 0,
             synced: 0,
-            chunker: Chunker::default(),
+            chunker: Chunker {
+                silence,
+                ..Chunker::default()
+            },
             jobs: Some(jobs),
             worker: Some(worker),
             abandoned,
@@ -825,6 +900,212 @@ fn transcribe_samples(
     Ok(transcript.into_outcome(total))
 }
 
+/// What stays of a dictation into another app once its text is there.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Keep {
+    #[default]
+    All,
+    /// The text, without the sound.
+    Text,
+    Nothing,
+}
+
+impl Keep {
+    /// How long a recording that could not be transcribed waits for a retry.
+    fn wait_for_retry(self) -> Option<Duration> {
+        match self {
+            Self::All => None,
+            Self::Text => Some(Duration::from_secs(24 * 3600)),
+            Self::Nothing => Some(Duration::from_secs(3600)),
+        }
+    }
+}
+
+/// How the user wants dictations to work. The page tells it at the start and
+/// at each change.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DictationOptions {
+    /// The languages the user speaks; any when there are none.
+    languages: Vec<String>,
+    /// Whether the user whispers or speaks very softly.
+    quiet_voice: bool,
+    keep: Keep,
+    /// Frees the speech model after so many minutes without use; 0 for never.
+    free_model_after: u32,
+}
+
+static OPTIONS: Mutex<Option<DictationOptions>> = Mutex::new(None);
+
+fn options() -> DictationOptions {
+    OPTIONS
+        .lock()
+        .ok()
+        .and_then(|options| options.clone())
+        .unwrap_or_default()
+}
+
+/// The languages of the user as the engine names them, each once.
+fn known_languages(languages: &[String]) -> Vec<String> {
+    let mut known: Vec<String> = vec![];
+    for language in languages {
+        let code = language
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase();
+        if super::local_engine::knows_language(&code) && !known.contains(&code) {
+            known.push(code);
+        }
+    }
+    known
+}
+
+/// Sets how dictations work, from the next one on.
+#[tauri::command(async)]
+pub fn set_dictation_options(
+    app: tauri::AppHandle,
+    options: DictationOptions,
+) -> Result<(), String> {
+    let options = DictationOptions {
+        languages: known_languages(&options.languages),
+        ..options
+    };
+    super::local_engine::free_after(&app, options.free_model_after);
+    *OPTIONS.lock().map_err(|_| "Speech engine unavailable")? = Some(options);
+    forget_old_failures(&app);
+    Ok(())
+}
+
+/// Opens the page of the system that says which apps may use the microphone.
+#[tauri::command(async)]
+pub fn open_microphone_settings() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let opening = std::process::Command::new(
+        PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()))
+            .join("explorer.exe"),
+    )
+    .arg("ms-settings:privacy-microphone")
+    .spawn();
+    #[cfg(target_os = "macos")]
+    let opening = std::process::Command::new("/usr/bin/open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        .spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let opening: std::io::Result<()> = Err(std::io::ErrorKind::Unsupported.into());
+    opening
+        .map(|_| ())
+        .map_err(|_| "The microphone settings of the system could not be opened.".into())
+}
+
+/// The recordings that failed while the user wants no recordings, and when
+/// each of them goes. Kept in a file, so that it also happens after a restart.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Waiting {
+    id: String,
+    until_ms: u64,
+}
+
+static WAITING: Mutex<()> = Mutex::new(());
+
+fn waiting_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("failed-dictations.json"))
+}
+
+fn read_waiting(path: &Path) -> Vec<Waiting> {
+    let mut waiting: Vec<Waiting> = fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    // Files are removed by these names.
+    waiting.retain(|one| local_history::valid_id(&one.id).is_ok());
+    waiting
+}
+
+fn write_waiting(path: &Path, waiting: &[Waiting]) -> Result<(), String> {
+    if waiting.is_empty() {
+        return match fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+            _ => Ok(()),
+        };
+    }
+    let bytes = serde_json::to_vec(waiting).map_err(|e| e.to_string())?;
+    fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_millis() as u64)
+}
+
+/// Splits what waits into what is over by `now` and what still waits.
+fn over_by(waiting: Vec<Waiting>, now: u64) -> (Vec<Waiting>, Vec<Waiting>) {
+    waiting.into_iter().partition(|one| one.until_ms <= now)
+}
+
+/// Removes the recording `id` after `wait`, unless it is transcribed by then,
+/// or leaves it alone again.
+fn forget_after(app: &tauri::AppHandle, id: &str, wait: Option<Duration>) {
+    let Ok(_one_at_a_time) = WAITING.lock() else {
+        return;
+    };
+    let Ok(path) = waiting_file(app) else { return };
+    let mut waiting = read_waiting(&path);
+    waiting.retain(|one| one.id != id);
+    waiting.extend(wait.map(|wait| Waiting {
+        id: id.to_owned(),
+        until_ms: now_ms().saturating_add(wait.as_millis() as u64),
+    }));
+    if let Err(error) = write_waiting(&path, &waiting) {
+        eprintln!("A failed dictation may stay in the library: {error}");
+    }
+}
+
+/// Removes the failed recordings whose time is over. Of one that was
+/// understood in part, the text stays. One that the user has transcribed
+/// since is a note like any other.
+pub fn forget_old_failures(app: &tauri::AppHandle) {
+    let Ok(_one_at_a_time) = WAITING.lock() else {
+        return;
+    };
+    let Ok(path) = waiting_file(app) else { return };
+    let (over, mut waits) = over_by(read_waiting(&path), now_ms());
+    // One that is still recorded stays on the list, should the app crash.
+    let (live, over): (Vec<_>, Vec<_>) = over.into_iter().partition(|one| is_live(&one.id));
+    waits.extend(live);
+    if over.is_empty() {
+        return;
+    }
+    let Ok(directory) = local_history::directory(app) else {
+        return;
+    };
+    for Waiting { id, .. } in &over {
+        match local_history::read_record(&directory, id) {
+            Some(record) if record.error.is_none() => {}
+            Some(record) if record.transcript.is_some() => remove_sound(&directory, id),
+            _ => {
+                let _ = local_history::discard(app, id);
+            }
+        }
+    }
+    let _ = write_waiting(&path, &waits);
+}
+
+/// Removes the sound of a recording whose text is kept.
+fn remove_sound(directory: &Path, id: &str) {
+    for extension in ["wav", "opus", "hq.opus"] {
+        let _ = fs::remove_file(directory.join(format!("{id}.{extension}")));
+    }
+}
+
 // ── Commands ──────────────────────────────────────────────────────────
 
 struct Live {
@@ -834,6 +1115,7 @@ struct Live {
     /// Keeps the WAV from being compressed while it is still being written.
     hold: compact_audio::Hold,
     source: Source,
+    keep: Keep,
 }
 
 /// Where the sound of a recording comes from.
@@ -866,6 +1148,14 @@ fn dictating() -> bool {
                 .iter()
                 .any(|finishing| finishing.source == Source::Dictation)
         })
+}
+
+/// Whether anything is recorded or transcribed.
+pub fn is_busy() -> bool {
+    LIVE.lock().is_ok_and(|live| !live.is_empty())
+        || FINISHING
+            .lock()
+            .is_ok_and(|finishing| !finishing.is_empty())
 }
 
 #[derive(Clone, Serialize)]
@@ -912,18 +1202,32 @@ fn transcriber(
     let model_path = super::local_engine::resolve_model(app, model_path)?;
     // Loaded while the user speaks, should it not be yet.
     super::local_engine::warm(app, model_path.clone());
-    let mut spoken = SpokenLanguage {
-        known: language,
-        likely: dictation.then(recent_language).flatten(),
-    };
+    let DictationOptions {
+        languages,
+        quiet_voice,
+        ..
+    } = options();
+    let quiet = quiet_voice && dictation;
+    let mut spoken = SpokenLanguage::expect(
+        language,
+        &languages,
+        dictation.then(recent_language).flatten(),
+    );
     Ok(Box::new(move |samples: &[i16]| {
-        let audio = as_floats(samples);
+        let mut audio = as_floats(samples);
+        if quiet {
+            make_louder(&mut audio);
+        }
         let clue = match spoken.known {
             Some(_) => LanguageClue::Clear,
             None => speech::language_clue(&speech::voiced_frames(&audio)),
         };
-        let result =
-            super::local_engine::transcribe_samples(&model_path, &audio, spoken.of_chunk(clue))?;
+        let heard = Heard {
+            language: spoken.of_chunk(clue),
+            among: languages.clone(),
+            quiet,
+        };
+        let result = super::local_engine::transcribe_samples(&model_path, &audio, &heard)?;
         if spoken.learn(clue, &result) && dictation {
             remember_language(spoken.known.clone().or(spoken.likely.clone()));
         }
@@ -940,6 +1244,20 @@ struct SpokenLanguage {
 }
 
 impl SpokenLanguage {
+    /// What is known before anything is said: the language that was `chosen`,
+    /// or the only one the user speaks. Otherwise the `recent` one is likely,
+    /// if it is one of theirs.
+    fn expect(chosen: Option<String>, languages: &[String], recent: Option<String>) -> Self {
+        let only = match languages {
+            [only] => Some(only.clone()),
+            _ => None,
+        };
+        Self {
+            known: chosen.or(only),
+            likely: recent.filter(|recent| languages.is_empty() || languages.contains(recent)),
+        }
+    }
+
     /// The language to transcribe a chunk in; the engine detects it when this
     /// is `None`.
     fn of_chunk(&self, clue: LanguageClue) -> Option<String> {
@@ -1025,6 +1343,47 @@ fn finished(
     }
 }
 
+/// What the page gets when a recording is finished.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finished {
+    #[serde(flatten)]
+    pub result: WhisperResult,
+    /// Why a part of the text is missing. The recording is kept for a retry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    problem: Option<String>,
+    /// The user wants no record of it, and there is none.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    not_kept: bool,
+}
+
+/// Somebody waits for the text of a recording: a piece that failed does not
+/// take the others along.
+fn finished_with_gaps(
+    record: &mut local_history::Capture,
+    outcome: Outcome,
+) -> Result<Finished, String> {
+    let interrupted = outcome.error.as_deref() == Some(INTERRUPTED);
+    let understood = WhisperResult {
+        text: outcome.text.clone(),
+        segments: outcome.segments.clone(),
+        language: outcome.language.clone(),
+        capture_id: Some(record.id.clone()),
+    };
+    match finished(record, outcome) {
+        Err(problem) if !interrupted && !understood.text.trim().is_empty() => Ok(Finished {
+            result: understood,
+            problem: Some(problem),
+            not_kept: false,
+        }),
+        result => result.map(|result| Finished {
+            result,
+            problem: None,
+            not_kept: false,
+        }),
+    }
+}
+
 /// The title a file's recording gets: its name, without the ending.
 fn title_of_file(name: &str) -> Option<String> {
     let name = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
@@ -1089,6 +1448,12 @@ pub fn capture_begin(
     into_app: Option<bool>,
 ) -> Result<String, String> {
     let quality = Quality::parse(quality.as_deref())?;
+    // Only for a dictation: a recording of the Studio is made to be kept.
+    let keep = if into_app == Some(true) {
+        options().keep
+    } else {
+        Keep::All
+    };
     let source = match (&file, dictation) {
         (Some(_), _) => Source::File,
         (None, Some(true)) => Source::Dictation,
@@ -1134,9 +1499,20 @@ pub fn capture_begin(
             } else {
                 || false
             },
+            silence: if source == Source::Dictation && options().quiet_voice {
+                QUIET_SILENCE_RMS
+            } else {
+                SILENCE_RMS
+            },
         },
     )?;
-    local_history::write_record(&app, &mut record)?;
+    if keep == Keep::Nothing {
+        // Written should it fail. Until then, this removes what a crash
+        // would leave.
+        forget_after(&app, &id, keep.wait_for_retry());
+    } else {
+        local_history::write_record(&app, &mut record)?;
+    }
     let previous = {
         let mut live = LIVE.lock().map_err(|_| "Speech engine unavailable")?;
         let previous = take_same_kind(&mut live, source);
@@ -1146,6 +1522,7 @@ pub fn capture_begin(
             audio,
             hold,
             source,
+            keep,
         });
         previous
     };
@@ -1192,11 +1569,22 @@ pub fn live_quality(id: &str) -> Option<Quality> {
     })
 }
 
-/// The IDs of the recordings in progress.
+/// The IDs of the recordings in progress, and of those that end without a
+/// trace: the library does not know them.
 pub fn live_ids() -> Vec<String> {
-    LIVE.lock()
+    let mut ids: Vec<String> = LIVE
+        .lock()
         .map(|live| live.iter().map(|live| live.id.clone()).collect())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if let Ok(finishing) = FINISHING.lock() {
+        ids.extend(
+            finishing
+                .iter()
+                .filter(|finishing| finishing.keep == Keep::Nothing)
+                .map(|finishing| finishing.id.clone()),
+        );
+    }
+    ids
 }
 
 pub fn is_live(id: &str) -> bool {
@@ -1223,6 +1611,7 @@ fn take_live(id: &str) -> Result<Live, String> {
 struct Finishing {
     id: String,
     source: Source,
+    keep: Keep,
     /// Ends its transcription.
     abandoned: Arc<AtomicBool>,
 }
@@ -1231,44 +1620,82 @@ static FINISHING: Mutex<Vec<Finishing>> = Mutex::new(Vec::new());
 
 /// Ends the live recording and returns its full transcript.
 #[tauri::command]
-pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<WhisperResult, String> {
+pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finished, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        // `_hold` lasts until the record is written.
-        let Live {
-            id,
-            mut record,
-            audio,
-            hold: _hold,
-            source,
-        } = take_live(&id)?;
+        let live = take_live(&id)?;
         if let Ok(mut finishing) = FINISHING.lock() {
             finishing.push(Finishing {
                 id: id.clone(),
-                source,
-                abandoned: Arc::clone(&audio.recorder.abandoned),
+                source: live.source,
+                keep: live.keep,
+                abandoned: Arc::clone(&live.audio.recorder.abandoned),
             });
         }
-        let outcome = audio.finish();
+        let result = finish_live(&app, live);
         if let Ok(mut finishing) = FINISHING.lock() {
             finishing.retain(|finishing| finishing.id != id);
-        }
-        let outcome = outcome?;
-        if outcome.duration_ms == 0 {
-            local_history::discard(&app, &id)?;
-            return Err("No audio was recorded.".into());
-        }
-        let mut result = finished(&mut record, outcome);
-        // Taken from LIVE, the note is listed, so the user can delete it
-        // while its last words are transcribed. It then stays deleted.
-        if !local_history::write_record_if_kept(&app, &mut record)? {
-            if let Ok(output) = &mut result {
-                output.capture_id = None;
-            }
         }
         result
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
+    // `_hold` lasts until the record is written.
+    let Live {
+        id,
+        mut record,
+        audio,
+        hold: _hold,
+        source,
+        keep,
+    } = live;
+    let outcome = audio.finish()?;
+    if outcome.duration_ms == 0 {
+        local_history::discard(app, &id)?;
+        return Err("No audio was recorded.".into());
+    }
+    let mut result = if source == Source::File {
+        finished(&mut record, outcome).map(|result| Finished {
+            result,
+            problem: None,
+            not_kept: false,
+        })
+    } else {
+        finished_with_gaps(&mut record, outcome)
+    };
+    let complete = result.as_ref().is_ok_and(|done| done.problem.is_none());
+    if keep == Keep::Nothing && complete {
+        local_history::discard(app, &id)?;
+        forget_after(app, &id, None);
+        if let Ok(done) = &mut result {
+            done.result.capture_id = None;
+            done.not_kept = true;
+        }
+        return result;
+    }
+    if keep == Keep::Nothing {
+        // Without its text, it is not sent to the other devices either.
+        record.transcript = None;
+        record.segments.clear();
+        local_history::write_record(app, &mut record)?;
+    } else if !local_history::write_record_if_kept(app, &mut record)? {
+        // Taken from LIVE, the note is listed, so the user can delete it
+        // while its last words are transcribed. It then stays deleted.
+        if let Ok(done) = &mut result {
+            done.result.capture_id = None;
+        }
+        return result;
+    }
+    if !complete {
+        if let Some(wait) = keep.wait_for_retry() {
+            forget_after(app, &id, Some(wait));
+        }
+    } else if keep == Keep::Text {
+        remove_sound(&local_history::directory(app)?, &id);
+    }
+    result
 }
 
 /// Stops the live recording and throws its audio away. One that is being
@@ -1454,10 +1881,10 @@ mod tests {
             noise ^= noise << 5;
             *sample = (noise >> 18) as i16 - 8192;
         }
-        assert!(is_silent(&click));
+        assert!(is_silent(&click, SILENCE_RMS));
         let mut word = silence(4.0);
         word[20_000..22_000].copy_from_slice(&speech(0.125));
-        assert!(!is_silent(&word));
+        assert!(!is_silent(&word, SILENCE_RMS));
     }
 
     #[test]
@@ -1608,6 +2035,7 @@ mod tests {
         let pace = || Pace {
             joined: 0,
             gives_way: || DICTATING.load(Ordering::SeqCst),
+            silence: SILENCE_RMS,
         };
         let folder = tempfile::tempdir().unwrap();
         let mut audio = speech(4.0);
@@ -1686,6 +2114,159 @@ mod tests {
         assert_eq!(saved.duration() as usize, audio.len());
         let read: Vec<i16> = saved.samples::<i16>().map(Result::unwrap).collect();
         assert_eq!(read, audio);
+    }
+
+    /// An engine that fails for the calls named, counted from 1.
+    fn failing_at(calls: &'static [usize]) -> Transcriber {
+        let mut call = 0;
+        let mut works = fake_engine();
+        Box::new(move |samples| {
+            call += 1;
+            if calls.contains(&call) {
+                return Err(format!("failure {call}"));
+            }
+            works(samples)
+        })
+    }
+
+    /// What is understood of `pieces` seconds of speech, one piece each.
+    fn understood(pieces: u64, engine: Transcriber) -> Outcome {
+        let mut transcript = Transcript::new(engine, Box::new(|_| {}));
+        for piece in 0..pieces {
+            transcript.add(&Chunk {
+                start_sample: piece * SAMPLE_RATE,
+                samples: speech(1.0),
+                silent: false,
+            });
+        }
+        transcript.into_outcome(pieces * SAMPLE_RATE)
+    }
+
+    #[test]
+    fn a_piece_that_fails_is_tried_once_more_and_does_not_take_the_others_along() {
+        let whole = understood(3, failing_at(&[2]));
+        assert_eq!((whole.segments.len(), whole.error), (3, None));
+
+        let gap = understood(3, failing_at(&[2, 3]));
+        assert_eq!(gap.error.as_deref(), Some("failure 2"));
+        let starts: Vec<u64> = gap.segments.iter().map(|s| s.start_ms / 1000).collect();
+        assert_eq!(starts, [0, 2], "the middle one is missing");
+
+        // The second one in a row is not tried twice, and then it is enough.
+        let broken = understood(9, failing_at(&[2, 3, 4]));
+        assert_eq!(broken.segments.len(), 1);
+        assert_eq!(broken.error.as_deref(), Some("failure 2"));
+    }
+
+    #[test]
+    fn a_dictation_with_a_gap_is_handed_over_and_says_so() {
+        let mut record = begun("9-1", 1, None, None, Some(true));
+        let done = finished_with_gaps(&mut record, understood(3, failing_at(&[2, 3]))).unwrap();
+        assert_eq!(done.result.text, "1000 ms 1000 ms");
+        assert_eq!(done.result.capture_id.as_deref(), Some("9-1"));
+        assert_eq!(done.problem.as_deref(), Some("failure 2"));
+        assert_eq!(record.error.as_deref(), Some("failure 2"), "to retry");
+        assert_eq!(record.transcript.as_deref(), Some("1000 ms 1000 ms"));
+        let sent = serde_json::to_value(&done).unwrap();
+        assert_eq!(sent["captureId"], "9-1");
+        assert_eq!(sent["problem"], "failure 2");
+        assert_eq!(sent.get("notKept"), None);
+
+        // Nothing was understood, or it was cancelled.
+        let none = understood(1, failing_at(&[1, 2]));
+        assert!(finished_with_gaps(&mut record, none).is_err());
+        let mut cancelled = understood(3, fake_engine());
+        cancelled.error = Some(INTERRUPTED.into());
+        assert!(finished_with_gaps(&mut record, cancelled).is_err());
+        let whole = finished_with_gaps(&mut record, understood(2, fake_engine())).unwrap();
+        assert_eq!(whole.problem, None);
+        assert_eq!(record.error, None);
+    }
+
+    #[test]
+    fn only_the_languages_the_user_speaks_are_expected() {
+        let codes = |codes: &[&str]| codes.iter().map(|c| (*c).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            known_languages(&codes(&[
+                "fr-FR", "EN", "fr", "", "klingon", "zh_TW", "e\0n"
+            ])),
+            ["fr", "en", "zh"]
+        );
+        let expect = |chosen: Option<&str>, languages: &[&str], recent: Option<&str>| {
+            let spoken = SpokenLanguage::expect(
+                chosen.map(str::to_owned),
+                &codes(languages),
+                recent.map(str::to_owned),
+            );
+            (spoken.known, spoken.likely)
+        };
+        let some = |code: &str| Some(code.to_owned());
+        assert_eq!(expect(None, &["fr"], None), (some("fr"), None));
+        assert_eq!(expect(Some("de"), &["fr"], None), (some("de"), None));
+        assert_eq!(expect(None, &["fr", "en"], Some("en")), (None, some("en")));
+        assert_eq!(expect(None, &["fr", "en"], Some("zh")), (None, None));
+        assert_eq!(expect(None, &[], Some("zh")), (None, some("zh")));
+    }
+
+    #[test]
+    fn soft_speech_is_made_louder_and_heard_in_a_quiet_dictation() {
+        let soft: Vec<i16> = speech(1.0).iter().map(|sample| sample / 160).collect();
+        assert!(is_silent(&soft, SILENCE_RMS));
+        assert!(!is_silent(&soft, QUIET_SILENCE_RMS));
+        assert!(is_silent(&silence(1.0), QUIET_SILENCE_RMS));
+
+        let mut louder = as_floats(&soft);
+        make_louder(&mut louder);
+        let gain = louder[20] / as_floats(&soft)[20];
+        assert!((gain - MOST_GAIN).abs() < 0.01, "{gain}");
+        let mut loud = as_floats(&speech(1.0));
+        make_louder(&mut loud);
+        assert_eq!(loud, as_floats(&speech(1.0)), "loud enough already");
+        make_louder(&mut []);
+        make_louder(&mut [0.0; 400]);
+    }
+
+    #[test]
+    fn dictation_options_are_read_with_what_is_missing_left_as_it_was() {
+        let read = |json: &str| serde_json::from_str::<DictationOptions>(json);
+        let none = read("{}").unwrap();
+        assert_eq!((none.keep, none.quiet_voice), (Keep::All, false));
+        let all =
+            read(r#"{"languages":["fr"],"quietVoice":true,"keep":"nothing","freeModelAfter":15}"#)
+                .unwrap();
+        assert_eq!((all.keep, all.free_model_after), (Keep::Nothing, 15));
+        assert!(read(r#"{"keep":"some"}"#).is_err(), "never kept by mistake");
+    }
+
+    #[test]
+    fn a_failed_dictation_waits_for_its_retry_in_a_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("failed-dictations.json");
+        assert_eq!(read_waiting(&path), []);
+        let one = |id: &str, until_ms| Waiting {
+            id: id.to_owned(),
+            until_ms,
+        };
+        let elsewhere = one("../2-1", 100);
+        write_waiting(&path, &[one("1-1", 100), elsewhere, one("2-1", 300)]).unwrap();
+        let (over, waits) = over_by(read_waiting(&path), 200);
+        assert_eq!(over, [one("1-1", 100)]);
+        assert_eq!(waits, [one("2-1", 300)]);
+        write_waiting(&path, &[]).unwrap();
+        assert!(!path.exists());
+        write_waiting(&path, &[]).unwrap();
+        fs::write(&path, "damaged").unwrap();
+        assert_eq!(read_waiting(&path), []);
+    }
+
+    #[test]
+    fn the_sound_goes_and_the_text_stays() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["1-1.wav", "1-1.hq.opus", "1-1.json", "1-10.wav"] {
+            fs::write(folder.path().join(name), "x").unwrap();
+        }
+        remove_sound(folder.path(), "1-1");
+        assert_eq!(files(folder.path()), ["1-1.json", "1-10.wav"]);
     }
 
     #[test]

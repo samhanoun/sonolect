@@ -7,6 +7,11 @@ import {
   type CleanupSettings,
 } from "./cleanup";
 import type { TapToLock } from "./holdOrTap";
+import {
+  KEEP_DICTATIONS,
+  parseMyLanguages,
+  type KeepDictation,
+} from "./liveCapture";
 import type { MediaWhileDictating } from "./mediaWhileDictating";
 import { parseAppRules, type AppRule } from "./pasteTarget";
 import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
@@ -15,6 +20,7 @@ import {
   parseTextRules,
   type TextRules,
 } from "./textRules";
+import { STT_LANGUAGES } from "./sttLanguages";
 import { KEEP_MINUTES, TEXT_SOURCES } from "./textEngine";
 import { parseOwnTransforms, type OwnTransform } from "./transforms";
 
@@ -57,6 +63,22 @@ export type DictationSettings = CleanupSettings & {
   email: string;
   /** How a dictation is written down. */
   rules: TextRules;
+  /** How many seconds the microphone stays ready after a dictation; 0 for not. */
+  micReadySeconds: number;
+  /** How long a dictation goes on after the key, while a voice is heard. */
+  tailMs: number;
+  /** Ends a dictation after so many seconds without a voice; 0 for never. */
+  stopAfterSilence: number;
+  /** Ends a dictation after so many minutes; 0 for never. */
+  longestDictation: number;
+  /** Whispered or very soft speech. */
+  quietVoice: boolean;
+  /** The languages the user speaks. Empty: any. */
+  languages: string[];
+  /** What stays of a dictation once its text is there. */
+  keepDictations: KeepDictation;
+  /** Minutes without use after which the speech model is freed; 0 for never. */
+  freeModelAfter: number;
 };
 
 export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
@@ -87,6 +109,14 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   textKeepMinutes: 10,
   transforms: [],
   transformLanguage: "en",
+  micReadySeconds: 30,
+  tailMs: 250,
+  stopAfterSilence: 120,
+  longestDictation: 30,
+  quietVoice: false,
+  languages: [],
+  keepDictations: "all",
+  freeModelAfter: 0,
 };
 
 /** The settings that are one of a few words. */
@@ -97,6 +127,7 @@ const CHOICES: Record<string, readonly unknown[] | undefined> = {
   textSource: TEXT_SOURCES,
   textKeepMinutes: KEEP_MINUTES,
   mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],
+  keepDictations: KEEP_DICTATIONS,
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */
@@ -128,6 +159,10 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
       : [],
     appStyles: parseAppStyles(saved.appStyles),
     transforms: parseOwnTransforms(saved.transforms),
+    languages: parseMyLanguages(
+      saved.languages,
+      STT_LANGUAGES.map(({ code }) => code),
+    ),
   };
 }
 

@@ -36,13 +36,24 @@ import {
   registerShortcut,
 } from "./desktopNative";
 import { combinationsOf, shortcutKeyNames } from "./shortcuts";
+import {
+  doNoticeAction,
+  noticeActionLabel,
+  noticeText,
+  useDictationNotice,
+  type DictationNotice,
+} from "./dictationNotices";
 import { getLocale, getT, useI18nStore } from "./i18n";
 import {
   cancelSelectionRewrite,
   closeSelectionRewrite,
   useSelectionRewrite,
 } from "./selectionRewrite";
-import { subscribeMicLevel, useDesktopStore } from "./store/appStore";
+import {
+  keepDictating,
+  subscribeMicLevel,
+  useDesktopStore,
+} from "./store/appStore";
 import {
   forgetLearnedWords,
   startWordLearning,
@@ -147,6 +158,34 @@ export function startDictationBubbleBridge(): () => void {
       return over ? "idle" : phase;
     };
 
+    /** What is wrong with the dictation the bubble is about, if anything. */
+    const noticeNow = (phase: BubblePhase): DictationNotice | undefined => {
+      const { notice } = useDictationNotice.getState();
+      const { dictationSource, dictationOutcome, liveTranscript } =
+        useDesktopStore.getState();
+      if (!notice || !isDictation(dictationSource)) return undefined;
+      if (useSelectionRewrite.getState().rewrite) return undefined;
+      switch (phase) {
+        case "listening":
+          // Which microphone records matters less than what it hears.
+          return notice.tone === "during" &&
+            !(notice.code === "micOther" && liveTranscript)
+            ? notice
+            : undefined;
+        case "inserted":
+        case "copied":
+          return notice.tone === "after" ? notice : undefined;
+        case "error":
+          // Nothing was heard, and this is why.
+          return notice.tone === "problem" ||
+            (dictationOutcome?.kind === "empty" && notice.code !== "micOther")
+            ? notice
+            : undefined;
+        default:
+          return undefined;
+      }
+    };
+
     // Cancel shortcut and the bubble's ✕. Checked again here: the shortcut is
     // taken and released asynchronously, and the bubble window only sends requests.
     const cancelDictation = () => {
@@ -162,6 +201,8 @@ export function startDictationBubbleBridge(): () => void {
     const computeDetail = (phase: BubblePhase): string | null => {
       const st = useDesktopStore.getState();
       const t = getT();
+      const notice = noticeNow(phase);
+      if (notice) return noticeText(notice, t);
       const { rewrite } = useSelectionRewrite.getState();
       if (phase === "rewriting")
         return rewrite?.state === "working" ? rewrite.name : null;
@@ -201,6 +242,8 @@ export function startDictationBubbleBridge(): () => void {
       const mac = isMacPlatform();
       const keyNames = shortcutKeyNames(t);
       const { rewrite } = useSelectionRewrite.getState();
+      const notice = noticeNow(phase);
+      const action = notice && noticeActionLabel(notice, t);
       const state: BubbleState = {
         phase,
         starting: st.recordingState === "requesting-permission",
@@ -222,6 +265,7 @@ export function startDictationBubbleBridge(): () => void {
         locale: getLocale(),
         dictation,
         rewrite: rewrite?.state === "over",
+        ...(notice ? { notice: action ? { action } : {} } : {}),
       };
       void emitTo(BUBBLE_WINDOW_LABEL, BUBBLE_STATE_EVENT, state).catch(
         () => undefined,
@@ -236,7 +280,7 @@ export function startDictationBubbleBridge(): () => void {
           : [],
       );
 
-      const size = bubbleSizeFor(phase);
+      const size = bubbleSizeFor(phase, Boolean(notice));
       const visible = shouldShowBubble(visibility, phase);
       const key = visible ? `${size.width}x${size.height}` : "hidden";
       if (key !== lastShown) {
@@ -252,12 +296,15 @@ export function startDictationBubbleBridge(): () => void {
       if (FINISHED.has(phase) || phase === "learned") {
         const lingerFor = generation;
         const { words } = useLearnedWords.getState();
-        lingerTimer = setTimeout(() => {
-          dismissedGeneration = lingerFor;
-          if (phase === "learned") dismissedWords = words;
-          closeSelectionRewrite();
-          push();
-        }, lingerMsFor(phase));
+        lingerTimer = setTimeout(
+          () => {
+            dismissedGeneration = lingerFor;
+            if (phase === "learned") dismissedWords = words;
+            closeSelectionRewrite();
+            push();
+          },
+          lingerMsFor(phase, Boolean(notice)),
+        );
       }
     };
 
@@ -296,6 +343,7 @@ export function startDictationBubbleBridge(): () => void {
 
     cleanups.push(startWordLearning());
     cleanups.push(useLearnedWords.subscribe(() => push()));
+    cleanups.push(useDictationNotice.subscribe(() => push()));
     cleanups.push(
       useSelectionRewrite.subscribe(({ rewrite }) => {
         // What the bubble still said about the last dictation is over.
@@ -365,6 +413,19 @@ export function startDictationBubbleBridge(): () => void {
           case "open-app":
             void invoke("bubble_open_main").catch(() => undefined);
             return;
+          case "notice": {
+            const { notice } = useDictationNotice.getState();
+            if (!notice?.action) return;
+            if (FINISHED.has(computePhase())) dismissedGeneration = generation;
+            void doNoticeAction(notice.action, {
+              open: (page) => {
+                store.setActiveView(page);
+                void invoke("bubble_open_main").catch(() => undefined);
+              },
+              goOn: keepDictating,
+            });
+            return;
+          }
         }
       },
     );

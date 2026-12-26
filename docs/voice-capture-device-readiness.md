@@ -130,3 +130,10 @@ Steps:
     - The same with nothing selected, in a terminal, and with Sonolect in front: nothing changes, and the bubble says why.
     - Press Esc while it works: the selection stays.
     - Go to another window while it works: you stay there, nothing is typed into it, the selection stays, and the new text is on the clipboard.
+14. A dictation that starts at once, and what can go wrong with one:
+    - Dictate twice in a row, starting to speak right at the key the second time: no word is missing. The system shows the microphone as in use for the time set in Settings, then no more.
+    - Go on speaking while the last dictation is transcribed: it becomes the next one.
+    - Unplug the microphone while speaking, mute it with its own switch, block it in the privacy settings of the system, and open it in another app: the bubble says what is wrong, and its button helps.
+    - Close the lid during a dictation and right after one: the first ends there and is pasted, and the next one works.
+    - Whisper with `I whisper or speak very softly` on: the words are there. In a silent room with it on, nothing is made up.
+    - Set `What stays of a dictation` to `Nothing`: the Library shows none of it.

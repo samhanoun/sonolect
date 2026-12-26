@@ -25,6 +25,10 @@ import { bindDictationShortcuts } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
 import { vocabularyOf } from "./dictationText";
+import { useDictationSettings } from "./dictationSettings";
+import { sendDictationOptions } from "./liveCaptureNative";
+import { followMicrophonePermission, lookForLocalModel } from "./preflight";
+import { followMicrophones, microphoneKeeper } from "./warmMicrophone";
 /* ── App Shell ───────────────────────────────────────────────── */
 
 function App() {
@@ -85,6 +89,32 @@ function App() {
       modelPath: modelPath || null,
     }).catch(() => undefined);
   }, [modelPath, transcribesLocally]);
+
+  // How dictations work, for the native side and the microphone.
+  const { languages, quietVoice, keepDictations, freeModelAfter } =
+    useDictationSettings();
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void sendDictationOptions({
+      languages,
+      quietVoice,
+      keep: keepDictations,
+      freeModelAfter,
+    }).catch(() => undefined);
+  }, [languages, quietVoice, keepDictations, freeModelAfter]);
+  const micReadySeconds = useDictationSettings(
+    (state) => state.micReadySeconds,
+  );
+  useEffect(() => microphoneKeeper.keepFor(micReadySeconds), [micReadySeconds]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void followMicrophonePermission();
+    return followMicrophones();
+  }, []);
+  // Asked for before the first dictation, so that none has to wait for it.
+  useEffect(() => {
+    if (isTauriRuntime()) void lookForLocalModel(modelPath);
+  }, [modelPath]);
 
   // The speech engine is told the names it would otherwise guess at.
   const dictionaryEntries = useDesktopStore((state) => state.dictionaryEntries);

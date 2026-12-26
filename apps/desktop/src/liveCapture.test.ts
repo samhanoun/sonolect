@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   LiveCaptureSession,
+  MOST_LANGUAGES,
+  parseMyLanguages,
   type LiveCaptureTransport,
   type LivePartialEvent,
   type PcmFormat,
@@ -113,6 +115,26 @@ describe("live capture session", () => {
       captureId: "17-1",
     });
     await assert.rejects(session.finish(), /already ended/);
+  });
+
+  it("passes on that a part is missing, and that nothing was kept", async () => {
+    const session = await LiveCaptureSession.start(
+      {
+        ...fakeTransport(),
+        finish: async () => ({
+          text: "Hello.",
+          segments: [],
+          problem: "The engine failed.",
+          notKept: true,
+        }),
+      },
+      {},
+    );
+    const result = await session.finish();
+    assert.equal(result.text, "Hello.");
+    assert.equal(result.problem, "The engine failed.");
+    assert.equal(result.notKept, true);
+    assert.equal(result.captureId, undefined);
   });
 
   it("names no recording when the note was deleted before it was saved", async () => {
@@ -345,5 +367,22 @@ describe("live capture session", () => {
     assert.match(stalls[0]!, /not keeping up/);
     release();
     await session.cancel();
+  });
+});
+
+describe("the languages of the user", () => {
+  const known = ["auto", "en", "fr", "es", "de", "it", "pt", "ja"];
+
+  it("are read back as far as they make sense", () => {
+    assert.deepEqual(parseMyLanguages(["fr", "en", "fr"], known), ["fr", "en"]);
+    assert.deepEqual(parseMyLanguages(["auto", "xx", 3, null, "de"], known), [
+      "de",
+    ]);
+    for (const damaged of [undefined, null, "fr", { 0: "fr" }])
+      assert.deepEqual(parseMyLanguages(damaged, known), []);
+  });
+
+  it("are few enough to tell apart", () => {
+    assert.equal(parseMyLanguages(known, known).length, MOST_LANGUAGES);
   });
 });

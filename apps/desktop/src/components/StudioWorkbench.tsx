@@ -31,6 +31,7 @@ import {
   rewriteUsingProvider,
   transcribeUsingProvider,
 } from "../providerSettings";
+import { StudioCaptureSettings } from "./StudioCaptureSettings";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioAiTools } from "./StudioAiTools";
@@ -1673,6 +1674,7 @@ export function StudioSettings({
       <StudioWritingRules />
       <StudioCleanup />
       <MicrophoneSettings />
+      <StudioCaptureSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />
       <StudioSetup />

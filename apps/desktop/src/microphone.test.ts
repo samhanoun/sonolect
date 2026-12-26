@@ -2,14 +2,20 @@ import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
 import {
   MIC_DEVICE_KEY,
+  SYSTEM_MICROPHONE,
+  isVirtualMicrophone,
   listMicrophones,
-  loadMicDeviceId,
+  loadMicOrder,
   microphoneConstraints,
   meterPosition,
   micTestBlocked,
   microphoneName,
+  microphoneProblem,
+  moveMicrophone,
   openMicrophone,
-  saveMicDeviceId,
+  preferMicrophone,
+  refreshOrder,
+  saveMicOrder,
 } from "./microphone";
 
 const device = (kind: MediaDeviceKind, deviceId: string, label = "") =>
@@ -30,6 +36,9 @@ function memoryStorage() {
     values,
   };
 }
+
+const desk = { deviceId: "desk", label: "Desk microphone" };
+const headset = { deviceId: "headset", label: "Headset" };
 
 describe("microphone choice", () => {
   it("lists real microphones once, without the system aliases", async () => {
@@ -120,15 +129,93 @@ describe("microphone choice", () => {
     ]);
   });
 
-  it("remembers the choice and forgets it for the system default", () => {
+  it("remembers the order, and starts with the one chosen before there was an order", () => {
     const storage = memoryStorage();
-    assert.equal(loadMicDeviceId(storage), "");
-    saveMicDeviceId("abc", storage);
-    assert.equal(storage.values.get(MIC_DEVICE_KEY), "abc");
-    assert.equal(loadMicDeviceId(storage), "abc");
-    saveMicDeviceId("", storage);
-    assert.equal(storage.values.has(MIC_DEVICE_KEY), false);
-    assert.equal(loadMicDeviceId(undefined), "");
+    assert.deepEqual(loadMicOrder(storage), [SYSTEM_MICROPHONE]);
+    storage.setItem(MIC_DEVICE_KEY, "abc");
+    assert.deepEqual(
+      loadMicOrder(storage).map(({ deviceId }) => deviceId),
+      ["abc", ""],
+    );
+    const order = [SYSTEM_MICROPHONE, desk, headset];
+    saveMicOrder(order, storage);
+    assert.deepEqual(loadMicOrder(storage), order);
+    storage.setItem("sonolect.micOrder", "{damaged");
+    assert.deepEqual(loadMicOrder(storage), [SYSTEM_MICROPHONE]);
+    assert.deepEqual(loadMicOrder(undefined), [SYSTEM_MICROPHONE]);
+  });
+
+  it("puts the preferred one first and moves the others one place", () => {
+    const order = preferMicrophone([SYSTEM_MICROPHONE, desk], headset);
+    assert.deepEqual(order, [headset, SYSTEM_MICROPHONE, desk]);
+    assert.deepEqual(moveMicrophone(order, 2, -1), [
+      headset,
+      desk,
+      SYSTEM_MICROPHONE,
+    ]);
+    assert.deepEqual(moveMicrophone(order, 0, -1), order, "already first");
+    assert.deepEqual(moveMicrophone(order, 2, 1), order, "already last");
+  });
+
+  it("knows a microphone again by its name when its identifier changed", () => {
+    const again = { ...headset, deviceId: "headset-new" };
+    assert.deepEqual(
+      refreshOrder([headset, SYSTEM_MICROPHONE], [desk, again]),
+      [again, SYSTEM_MICROPHONE],
+    );
+  });
+
+  it("opens the next one of the order that is connected", async () => {
+    const asked: unknown[] = [];
+    const devices = (connected: MediaDeviceInfo[]) => ({
+      enumerateDevices: async () => connected,
+      getUserMedia: async (constraints?: MediaStreamConstraints) => {
+        const { deviceId } = constraints?.audio as MediaTrackConstraints;
+        const wanted = (deviceId as { exact: string } | undefined)?.exact;
+        asked.push(wanted);
+        const found = connected.find((one) => one.deviceId === wanted);
+        if (wanted && !found)
+          throw Object.assign(new Error(), { name: "OverconstrainedError" });
+        return {
+          getAudioTracks: () => [{ label: found?.label ?? "System" }],
+        } as unknown as MediaStream;
+      },
+    });
+    const order = [headset, desk, SYSTEM_MICROPHONE];
+    const opened = await openMicrophone(
+      order,
+      devices([device("audioinput", desk.deviceId, desk.label)]),
+    );
+    assert.equal(opened.label, desk.label);
+    assert.equal(opened.fellBack, true);
+    assert.deepEqual(asked, [headset.deviceId, desk.deviceId]);
+    // The preferred one, under another identifier, is no fallback.
+    const again = await openMicrophone(
+      order,
+      devices([device("audioinput", "headset-new", headset.label)]),
+    );
+    assert.equal(again.label, headset.label);
+    assert.equal(again.fellBack, false);
+  });
+
+  it("leaves the noise in for a quiet voice, and says why it did not open", () => {
+    assert.deepEqual(microphoneConstraints("", "speech", true), {
+      audio: { autoGainControl: true, noiseSuppression: false },
+    });
+    const problems = [
+      "NotAllowedError",
+      "NotFoundError",
+      "NotReadableError",
+      "TypeError",
+    ].map((name) => microphoneProblem({ name }));
+    assert.deepEqual(problems, [
+      "micBlocked",
+      "micMissing",
+      "micBusy",
+      undefined,
+    ]);
+    assert.equal(isVirtualMicrophone("CABLE Output (VB-Audio)"), true);
+    assert.equal(isVirtualMicrophone(headset.label), false);
   });
 
   it("opens the chosen microphone", async () => {

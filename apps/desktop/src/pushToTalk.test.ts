@@ -172,7 +172,7 @@ describe("the shortcuts that start and end a dictation", () => {
     assert.equal(state().recordingState, "recording");
   });
 
-  it("drops a dictation that waits when the key is let go, not after a tap", async () => {
+  it("ends a dictation that waits when the key is let go, not after a tap", async () => {
     await bind();
     const waiting = () =>
       useDesktopStore.setState({
@@ -184,13 +184,17 @@ describe("the shortcuts that start and end a dictation", () => {
     assert.equal(state().queuedCapture, "hotkey");
     await pause(320);
     letGo(HOLD);
-    assert.equal(state().queuedCapture, undefined);
+    // What was said is kept: it only takes nothing more in.
+    assert.equal(state().queuedCapture, "hotkey");
+    assert.equal(state().startedByHold, false);
+    state().queueCapture(undefined);
     press(HOLD);
     letGo(HOLD);
     assert.equal(state().queuedCapture, "hotkey");
+    assert.equal(state().startedByHold, true, "it goes on without the key");
     press(HOLD);
     letGo(HOLD);
-    assert.equal(state().queuedCapture, undefined);
+    assert.equal(state().queuedCapture, undefined, "too short to be a phrase");
     assert.deepEqual(log, []);
   });
 

@@ -305,6 +305,7 @@ html.bubble-window #root {
 
 /* What went wrong and what to do about it: up to three lines. */
 .bubble--copied + .bubble__detail,
+.bubble--notice + .bubble__detail,
 .bubble--error + .bubble__detail {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -312,6 +313,16 @@ html.bubble-window #root {
   border-radius: 10px;
   white-space: normal;
   text-align: center;
+}
+
+/* The step that helps, on its own ground: any window can be behind it. */
+.bubble__help {
+  background: rgba(11, 18, 14, 0.92);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.bubble__help:hover {
+  background: rgba(38, 54, 44, 0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {

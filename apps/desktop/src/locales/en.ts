@@ -768,7 +768,7 @@ export const en = {
   "bubble.phase.inserted": "Inserted",
   "bubble.phase.copied": "Copied",
   "bubble.phase.error": "Couldn't dictate",
-  "bubble.queued": "The next dictation starts after this one.",
+  "bubble.queued": "Go on: the next dictation follows this one.",
   "bubble.copiedDetail": "Copied. Press {key} to paste.",
   "bubble.pasteFailed": "Couldn't paste. Your words are saved in Sonolect.",
   "bubble.error.generic": "Something went wrong.",
@@ -782,6 +782,97 @@ export const en = {
   "studio.privacy.problemRecordings": "Recordings: {reason}",
   "studio.privacy.problemSettings": "Settings: {reason}",
   "studio.privacy.problemSync": "Sync: {reason}",
+  "notice.noModel": "There is no speech model yet. Download one, then dictate.",
+  "notice.noOnlineModel":
+    "No online speech model is chosen. Choose one, or dictate on this computer.",
+  "notice.micBlocked":
+    "Sonolect may not use the microphone. Allow it in the privacy settings of the system.",
+  "notice.micMissing":
+    "No microphone was found. Plug one in, or choose another.",
+  "notice.micBusy":
+    "The microphone does not open. Another app may be using it.",
+  "notice.micAsks": "Allow the microphone in the Sonolect window, then speak.",
+  "notice.micOther":
+    "Your usual microphone is not connected. Recording with “{name}”.",
+  "notice.muted": "The microphone gives no sound at all. Is it muted?",
+  "notice.silent": "No voice is heard. Speak closer, or check the microphone.",
+  "notice.unplugged": "The microphone stopped. What you said before is kept.",
+  "notice.slept": "The computer went to sleep, so the dictation ended there.",
+  "notice.endsSoon": "This dictation ends in one minute.",
+  "notice.stoppedSilence": "Stopped: nobody had spoken for a while.",
+  "notice.stoppedLength": "Stopped: the dictation reached its time limit.",
+  "notice.partMissing":
+    "One part could not be transcribed. The recording is in the Library: try again there.",
+  "notice.action.getModel": "Get a model",
+  "notice.action.chooseOnlineModel": "Choose a model",
+  "notice.action.openMicSettings": "Open the system settings",
+  "notice.action.chooseMicrophone": "Choose a microphone",
+  "notice.action.goOn": "Keep going",
+  "notice.action.openLibrary": "Open the Library",
+  "studio.capture.title": "Start and end of a dictation",
+  "studio.capture.never": "Never",
+  "studio.capture.seconds": "{count} seconds",
+  "studio.capture.oneMinute": "1 minute",
+  "studio.capture.minutes": "{count} minutes",
+  "studio.capture.ready": "Keep the microphone ready after a dictation",
+  "studio.capture.ready.off": "No, close it at once",
+  "studio.capture.ready.effect":
+    "The next dictation then starts at once, without losing the first word. The system shows the microphone as in use. Until you dictate, only the last quarter of a second stays in memory, and nothing is saved.",
+  "studio.capture.tail": "Wait for your last syllable",
+  "studio.capture.tail.off": "No, stop at once",
+  "studio.capture.tail.upTo": "Up to {seconds} seconds",
+  "studio.capture.tail.effect":
+    "For when you let the key go while still speaking. If you are already silent, nothing waits.",
+  "studio.capture.silence": "Stop when nobody speaks for",
+  "studio.capture.silence.effect":
+    "For a dictation you forgot. What you said is still pasted.",
+  "studio.capture.longest": "Longest dictation",
+  "studio.capture.longest.effect":
+    "You are told one minute before. Recordings made in the Studio have no such limit.",
+  "studio.capture.quiet": "I whisper or speak very softly",
+  "studio.capture.quiet.effect":
+    "Quiet words are made louder and no longer taken for noise. In a loud room, leave this off.",
+  "studio.capture.languages": "The languages I speak",
+  "studio.capture.languages.effect":
+    "When the language is on Auto, Sonolect only chooses among these. The menu of the tray icon shows only these.",
+  "studio.capture.languages.any": "None chosen: any language is recognized.",
+  "studio.capture.languages.single":
+    "With a single language, dictation is faster: there is nothing to find out.",
+  "studio.capture.languages.full": "{count} languages at most.",
+  "studio.capture.keep": "What stays of a dictation",
+  "studio.capture.keep.effect":
+    "For dictations into other apps. Recordings made in the Studio are always kept.",
+  "studio.capture.keep.all": "Text and audio",
+  "studio.capture.keep.all.effect":
+    "You can listen again and transcribe again in the Library.",
+  "studio.capture.keep.text": "Text only",
+  "studio.capture.keep.text.effect":
+    "The audio is deleted once it is transcribed. After a failure it stays for a day, so you can try again.",
+  "studio.capture.keep.nothing": "Nothing",
+  "studio.capture.keep.nothing.effect":
+    "The text is pasted and leaves no trace in Sonolect. After a failure the audio stays for an hour, so you can try again.",
+  "studio.capture.free": "Free the speech model’s memory after",
+  "studio.capture.free.effect":
+    "Time without a dictation. The next one loads the model again while you speak, so its text comes a little later.",
+  "studio.capture.free.now": "Free it now",
+  "studio.capture.free.done":
+    "The memory is free. The next dictation loads the model again.",
+  "studio.mic.order": "If this microphone is not connected",
+  "studio.mic.order.effect":
+    "The first microphone of this list that is connected records.",
+  "studio.mic.away": "Not connected",
+  "studio.mic.moveUp": "Move {name} up",
+  "studio.mic.moveDown": "Move {name} down",
+  "studio.mic.forget": "Remove {name} from the list",
+  "studio.mic.add": "Add a microphone",
+  "studio.mic.add.choose": "Choose…",
+  "studio.mic.virtual": "Virtual devices",
+  "studio.mic.bluetoothHint":
+    "With a Bluetooth headset, recording lowers the sound quality of what you hear. The microphone of the computer avoids that.",
+  "native.modelInUse":
+    "The speech model is in use. Try again after this recording.",
+  "native.micSettingsNotOpened":
+    "The microphone settings of the system could not be opened.",
   "native.downloadRunning": "A model download is already running.",
   "native.cannotLoadModel": "Cannot load speech model: {reason}",
   "native.cannotSaveRecording": "Cannot save recording: {reason}",

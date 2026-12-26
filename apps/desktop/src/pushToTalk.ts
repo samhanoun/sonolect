@@ -25,7 +25,7 @@ export function startPushToTalk(source: DictationSource): void {
   const store = useDesktopStore.getState();
   if (store.recordingState === "uploading") {
     // The last phrase is still being transcribed: this one starts right after
-    // it, if the key is still held by then.
+    // it. The microphone listens already.
     store.queueCapture(source, { byHold: true });
     return;
   }
@@ -53,10 +53,10 @@ function pushToTalkRuns(): boolean {
 /** The push-to-talk key was let go. A dictation it did not start goes on. */
 export function stopPushToTalk(): void {
   if (!pushToTalkRuns()) return;
-  const { recordingState, queueCapture, stopVoiceCapture } =
+  const { queuedCapture, finishQueuedCapture, stopVoiceCapture } =
     useDesktopStore.getState();
-  queueCapture(undefined);
-  if (recordingState !== "uploading") stopVoiceCapture();
+  if (queuedCapture) finishQueuedCapture();
+  else stopVoiceCapture();
 }
 
 /** The dictation goes on, or waits, without the key. */

@@ -173,7 +173,9 @@ export default function DictationBubble() {
       onContextMenu={(event) => event.preventDefault()}
     >
       <div
-        className={`bubble bubble--active bubble--${phase}`}
+        className={`bubble bubble--active bubble--${phase} ${
+          state.notice ? "bubble--notice" : ""
+        }`}
         role="status"
         aria-live="polite"
         aria-label={t(starting ? "studio.dock.starting" : label)}
@@ -272,6 +274,15 @@ export default function DictationBubble() {
         )}
       </div>
       {state.detail && <p className="bubble__detail">{state.detail}</p>}
+      {state.notice?.action && (
+        <button
+          type="button"
+          className="bubble__undo bubble__help"
+          onClick={() => void send("notice")}
+        >
+          {state.notice.action}
+        </button>
+      )}
     </div>
   );
 }

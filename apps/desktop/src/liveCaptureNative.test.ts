@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LiveCaptureTransport } from "./liveCapture";
 import {
+  LastWord,
   captureAppendHeaders,
   captureChannels,
+  dictationOptionsArrived,
   loadCaptureSource,
   openPcmSource,
   recordLive,
   recordSystemAudio,
   saveCaptureSource,
+  sendDictationOptions,
   type PcmSource,
   type SystemAudioEnded,
   type SystemAudioFeed,
@@ -127,20 +130,86 @@ describe("recordLive", () => {
     assert.deepEqual(calls, ["listen", "begin", "cancel", "unlisten"]);
   });
 
-  it("closes the microphone feed when the recorder cannot start", async () => {
+  it("closes the microphone feed and says why when the recorder cannot start", async () => {
     const { transport, calls } = fakeTransport(true);
     const microphone = fakeMicrophone();
-    const recording = await recordLive(
-      stream,
-      {},
-      {},
-      transport,
-      microphone.open,
-      20,
+    await assert.rejects(
+      recordLive(stream, {}, {}, transport, microphone.open, 20),
+      /Install the local speech model first/,
     );
-    assert.equal(recording, undefined);
     assert.equal(microphone.state.closed, true);
     assert.deepEqual(calls, ["listen", "unlisten"]);
+  });
+
+  it("waits for the last syllable, and for nothing after a silence", async () => {
+    const block = (level: number) => new Float32Array(1024).fill(level);
+    for (const [last, atLeast, atMost] of [
+      [0.1, 40, 180],
+      [0, 0, 30],
+    ] as const) {
+      const { transport } = fakeTransport();
+      const microphone = fakeMicrophone();
+      const starting = recordLive(
+        stream,
+        { tailMs: 1000 },
+        {},
+        transport,
+        microphone.open,
+        500,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const feed = microphone.state.feed!;
+      feed(block(0.1), 16000);
+      const recording = await starting;
+      feed(block(last), 16000);
+      feed(block(last), 16000);
+      const at = performance.now();
+      const finishing = recording!.finish();
+      if (last) {
+        setTimeout(() => feed(block(0.1), 16000), 20);
+        setTimeout(() => feed(block(0), 16000), 40);
+        setTimeout(() => feed(block(0), 16000), 60);
+      }
+      const { durationMs } = await finishing;
+      const took = performance.now() - at;
+      assert.ok(took >= atLeast && took <= atMost, `${last}: ${took} ms`);
+      assert.equal(microphone.state.closed, true);
+      // The words after the key are in it.
+      assert.equal(durationMs, (last ? 6 * 1024 : 3 * 1024) / 16);
+    }
+  });
+
+  it("never waits longer than it may", async () => {
+    const word = new LastWord();
+    word.hear(0.2);
+    const at = performance.now();
+    await word.over(30);
+    assert.ok(performance.now() - at >= 25);
+    assert.equal(word.isOver, false);
+  });
+
+  it("tells the native side the options once more before a recording when that failed", async () => {
+    const sent: unknown[] = [];
+    let fails = 1;
+    const call = (async (_command: string, args: unknown) => {
+      sent.push(args);
+      if (fails-- > 0) throw new Error("busy");
+    }) as Parameters<typeof sendDictationOptions>[1];
+    const options = {
+      languages: ["en", "fr"],
+      quietVoice: false,
+      keep: "nothing" as const,
+      freeModelAfter: 0,
+    };
+    await assert.rejects(sendDictationOptions(options, call), /busy/);
+    await dictationOptionsArrived(call);
+    await dictationOptionsArrived(call);
+    assert.deepEqual(sent, [{ options }, { options }]);
+    // A recording that would keep what it should not is not begun.
+    fails = 2;
+    await assert.rejects(sendDictationOptions(options, call));
+    await assert.rejects(dictationOptionsArrived(call), /busy/);
+    await sendDictationOptions(options, call);
   });
 
   it("keeps what is said while the recorder is still starting", async () => {

@@ -369,8 +369,8 @@ pub async fn audio_file_transcribe(
     };
     let result = streaming::capture_finish(app.clone(), capture.clone()).await;
     match result {
-        Ok(result) if !job.is_cancelled() => Ok(FileTranscript {
-            result,
+        Ok(finished) if !job.is_cancelled() => Ok(FileTranscript {
+            result: finished.result,
             duration_ms,
             cut,
         }),

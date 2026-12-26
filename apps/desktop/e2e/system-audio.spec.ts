@@ -250,9 +250,9 @@ test.describe("recording this computer's sound", () => {
     await pressShortcut(page, "hold", "Released", false);
     await expect.poll(pasted).toBe(2);
 
-    // Each dictation opened the microphone; the computer's sound was never
-    // recorded, though it is the Studio's choice.
-    expect(await microphoneRequests(page)).toHaveLength(2);
+    // Both recorded the microphone, which stays ready after the first one; the
+    // computer's sound was never recorded, though it is the Studio's choice.
+    expect(await microphoneRequests(page)).toHaveLength(1);
     expect(await nativeCalls(page, "start_system_audio_capture")).toEqual([]);
     const texts = (await nativeCalls(page, "insert_text_into_active_app")).map(
       (call) => (call.args as { text: string }).text,

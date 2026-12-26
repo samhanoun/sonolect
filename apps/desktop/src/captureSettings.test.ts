@@ -74,6 +74,8 @@ it("stopping during the permission request does not leave the microphone recordi
     const { useDesktopStore } = await import("./store/appStore");
     useDesktopStore.setState({ recordingState: "idle" });
     const starting = useDesktopStore.getState().startVoiceCapture();
+    // The question is asked once the check before the recording is done.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     useDesktopStore.getState().stopVoiceCapture();
     grant({
       getTracks: () => [

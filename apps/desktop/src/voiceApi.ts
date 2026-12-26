@@ -64,6 +64,8 @@ export type TranscriptJobResult = {
   language?: string;
   /** The saved recording behind this transcript, for playback in the editor. */
   captureId?: string;
+  /** The user keeps no record of dictations: there is none of this one. */
+  notKept?: boolean;
   status: "submitted" | "completed" | "offline";
   message?: string;
 };

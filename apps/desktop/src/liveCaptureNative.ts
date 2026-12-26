@@ -3,11 +3,12 @@
  * as raw samples, and the native commands that record them.
  */
 import type { CaptureQuality } from "./captureStorage";
-import type { DesktopWhisperResult } from "./desktopWhisper";
 import {
   LiveCaptureSession,
+  type DictationOptions,
   type LiveCaptureHandlers,
   type LiveCaptureNativeResult,
+  type LiveCaptureResult,
   type LiveCaptureSettings,
   type LiveCaptureTransport,
   type LivePartialEvent,
@@ -45,6 +46,34 @@ function createContext(sampleRate: number): AudioContext {
   }
 }
 
+/** A context with the reader of the audio thread in it, ready to be used. */
+export type PreparedContext = {
+  context: AudioContext;
+  /** Without audio worklets, the older script processor reads. */
+  worklets: boolean;
+  /** It is not needed after all. */
+  discard: () => Promise<void>;
+};
+
+/** Made while the microphone opens, so that a recording waits for one only. */
+export async function prepareContext(
+  quality: CaptureQuality = "speech",
+): Promise<PreparedContext | undefined> {
+  if (typeof AudioContext === "undefined") return undefined;
+  const context = createContext(quality === "high" ? 48000 : 16000);
+  const worklets = await context.audioWorklet.addModule(WORKLET_URL).then(
+    () => true,
+    () => false,
+  );
+  return {
+    context,
+    worklets,
+    discard: async () => {
+      if (context.state !== "closed") await context.close();
+    },
+  };
+}
+
 /**
  * How many channels to record: two only in high quality, and only from a
  * microphone that reports two. WebKit reports no channel count, so its
@@ -69,8 +98,11 @@ export async function openPcmSource(
   stream: MediaStream,
   onBlock: (block: Float32Array, sampleRate: number, channels?: number) => void,
   quality: CaptureQuality = "speech",
+  ready?: PreparedContext,
 ): Promise<PcmSource> {
-  const context = createContext(quality === "high" ? 48000 : 16000);
+  const prepared = ready ?? (await prepareContext(quality));
+  if (!prepared) throw new Error("This webview cannot read a microphone.");
+  const { context, worklets } = prepared;
   const sampleRate = context.sampleRate;
   const channels = captureChannels(stream, quality);
   const source = context.createMediaStreamSource(stream);
@@ -83,7 +115,7 @@ export async function openPcmSource(
   let kind: PcmSource["kind"];
   let flush: PcmSource["flush"];
   try {
-    await context.audioWorklet.addModule(WORKLET_URL);
+    if (!worklets) throw new Error("No audio worklets.");
     const worklet = new AudioWorkletNode(context, "pcm-capture", {
       numberOfInputs: 1,
       numberOfOutputs: 1,
@@ -165,10 +197,43 @@ export function captureAppendHeaders(
   };
 }
 
+let options: DictationOptions | undefined;
+let told: Promise<unknown> = Promise.resolve();
+
+/**
+ * Tells the native side how dictations work: when the app starts, and at each
+ * change. A recording that begins meanwhile waits for it, so that a dictation
+ * the user wants no record of never gets one.
+ */
+export function sendDictationOptions(
+  next: DictationOptions,
+  call: typeof nativeProviderCall = nativeProviderCall,
+): Promise<unknown> {
+  options = next;
+  told = told
+    .catch(() => undefined)
+    .then(() => call("set_dictation_options", { options: next }));
+  // Whoever begins a recording hears about a failure.
+  void told.catch(() => undefined);
+  return told;
+}
+
+/** What was told last has arrived. After a failure it is told once more. */
+export async function dictationOptionsArrived(
+  call: typeof nativeProviderCall = nativeProviderCall,
+): Promise<void> {
+  try {
+    await told;
+  } catch {
+    if (options) await sendDictationOptions(options, call);
+  }
+}
+
 /** The desktop app's recorder commands. */
 export const nativeLiveCapture: LiveCaptureTransport = {
-  begin: (settings: LiveCaptureSettings) =>
-    nativeProviderCall<string>("capture_begin", {
+  begin: async (settings: LiveCaptureSettings) => {
+    await dictationOptionsArrived();
+    return nativeProviderCall<string>("capture_begin", {
       language: settings.language,
       modelPath: settings.modelPath?.trim() || undefined,
       provider: settings.provider,
@@ -176,7 +241,8 @@ export const nativeLiveCapture: LiveCaptureTransport = {
       quality: settings.quality,
       dictation: settings.dictation,
       intoApp: settings.intoApp,
-    }),
+    });
+  },
   append: (captureId, pcm, format) =>
     nativeProviderCall<number>(
       "capture_append",
@@ -200,7 +266,7 @@ export const nativeLiveCapture: LiveCaptureTransport = {
 export type LiveRecording = {
   captureId: string;
   /** Stops the microphone feed and resolves with the whole transcript. */
-  finish: () => Promise<DesktopWhisperResult & { durationMs: number }>;
+  finish: () => Promise<LiveCaptureResult & { durationMs: number }>;
   /** Stops and throws the recording away. */
   cancel: () => Promise<void>;
 };
@@ -209,14 +275,53 @@ export type LiveRecording = {
 const FIRST_AUDIO_MS = 1500;
 /** How long the last frames may take to arrive when a recording ends. */
 const FLUSH_MS = 100;
+/** A voice falls this far below its loudest between and after words. */
+const QUIET_PART = 0.06;
+/** Below this, about -54 dB, nothing is a voice. */
+const QUIET_LEVEL = 0.002;
+/** Two blocks, 128 ms: longer than the gap before a final "t" or "k". */
+const QUIET_BLOCKS = 2;
+
+/**
+ * Tells whether somebody is still speaking, from the loudness of the blocks.
+ * The key is often let go during the last syllable.
+ */
+export class LastWord {
+  private loudest = 0;
+  private quietBlocks = QUIET_BLOCKS;
+  private wake = () => {};
+
+  hear(level: number) {
+    this.loudest = Math.max(level, this.loudest * 0.995);
+    const quiet = level < Math.max(QUIET_LEVEL, this.loudest * QUIET_PART);
+    this.quietBlocks = quiet ? this.quietBlocks + 1 : 0;
+    if (this.isOver) this.wake();
+  }
+
+  get isOver(): boolean {
+    return this.quietBlocks >= QUIET_BLOCKS;
+  }
+
+  /** Resolves at once when nobody speaks, and after `longestMs` at the latest. */
+  async over(longestMs: number): Promise<void> {
+    if (this.isOver || longestMs <= 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await new Promise<void>((resolve) => {
+      this.wake = resolve;
+      timer = setTimeout(resolve, longestMs);
+    });
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Records a microphone stream through the native recorder: no length limit
  * short of four hours, and text arrives while the user is still speaking.
- * Resolves with `undefined` when the recorder or the audio capture cannot
- * start, or when no audio arrives (a webview may refuse to run audio
- * processing for a recording started without a click), so the caller can
- * fall back to the short-recording path. The stream itself stays the
+ * Resolves with `undefined` when the audio capture cannot start, or when no
+ * audio arrives (a webview may refuse to run audio processing for a recording
+ * started without a click), so the caller can fall back to the
+ * short-recording path. When the recorder itself refuses, no other path would
+ * work either: it rejects with the reason. The stream itself stays the
  * caller's to stop.
  *
  * The recorder and the microphone feed start together, so that the first
@@ -233,16 +338,20 @@ export async function recordLive(
   let recorder: LiveCaptureSession | undefined;
   /** What was said before the recorder was ready. */
   const early: Parameters<LiveCaptureSession["push"]>[] = [];
+  const lastWord = new LastWord();
+  const told: LiveCaptureHandlers = {
+    ...handlers,
+    onLevel: (level) => {
+      lastWord.hear(level);
+      handlers.onLevel?.(level);
+    },
+  };
   let heard = () => {};
   const firstAudio = new Promise<boolean>((resolve) => {
     heard = () => resolve(true);
   });
   const [started, opened] = await Promise.allSettled([
-    LiveCaptureSession.start(
-      transport,
-      { ...settings, dictation: true },
-      handlers,
-    ),
+    LiveCaptureSession.start(transport, { ...settings, dictation: true }, told),
     open(
       stream,
       (block, sampleRate, channels) => {
@@ -258,6 +367,7 @@ export async function recordLive(
       await opened.value.close().catch(() => undefined);
     if (started.status === "fulfilled")
       await started.value.cancel().catch(() => undefined);
+    if (started.status === "rejected") throw started.reason;
     return undefined;
   }
   const session = started.value;
@@ -280,6 +390,7 @@ export async function recordLive(
   return {
     captureId: session.captureId,
     finish: async () => {
+      await lastWord.over(settings.tailMs ?? 0);
       if (source.flush)
         await Promise.race([
           source.flush().catch(() => undefined),

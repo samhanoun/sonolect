@@ -66,6 +66,8 @@ export type BubbleState = {
   cancelKey?: string;
   /** It is about a selection that is rewritten, not about a dictation. */
   rewrite?: boolean;
+  /** `detail` says that something is wrong. This helps, if anything does. */
+  notice?: { action?: string };
   /**
    * The interface language. The bubble is a window of its own, with its own
    * i18n store, so the main window tells it which language to speak.
@@ -79,7 +81,13 @@ export type BubbleState = {
 };
 
 export type BubbleAction =
-  "toggle" | "finish" | "cancel" | "open-app" | "forget-words";
+  | "toggle"
+  | "finish"
+  | "cancel"
+  | "open-app"
+  | "forget-words"
+  /** Does what the notice offers. */
+  | "notice";
 
 const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "toggle",
@@ -87,6 +95,7 @@ const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "cancel",
   "forget-words",
   "open-app",
+  "notice",
 ];
 
 export function isBubbleAction(value: unknown): value is BubbleAction {
@@ -255,8 +264,8 @@ export function shouldShowBubble(
  * How long a finished state stays before idle. An error takes longer to read,
  * and a learned word can be taken back.
  */
-export function lingerMsFor(phase: BubblePhase): number {
-  return phase === "error" || phase === "learned" ? 7000 : 2200;
+export function lingerMsFor(phase: BubblePhase, notice = false): number {
+  return notice || phase === "error" || phase === "learned" ? 7000 : 2200;
 }
 
 /** A transcription shorter than this shows no timer: it would only flash. */
@@ -267,11 +276,17 @@ export const BUBBLE_IDLE_SIZE = { width: 132, height: 40 } as const;
 export const BUBBLE_ACTIVE_SIZE = { width: 300, height: 92 } as const;
 /** Room for three lines under the pill. */
 export const BUBBLE_ERROR_SIZE = { width: 300, height: 124 } as const;
+/** And for the button that helps. */
+export const BUBBLE_NOTICE_SIZE = { width: 300, height: 156 } as const;
 
-export function bubbleSizeFor(phase: BubblePhase): {
+export function bubbleSizeFor(
+  phase: BubblePhase,
+  notice = false,
+): {
   width: number;
   height: number;
 } {
+  if (notice) return BUBBLE_NOTICE_SIZE;
   if (phase === "idle") return BUBBLE_IDLE_SIZE;
   return phase === "error" ? BUBBLE_ERROR_SIZE : BUBBLE_ACTIVE_SIZE;
 }

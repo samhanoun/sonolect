@@ -64,7 +64,10 @@ test.describe("microphone choice", () => {
 
     await page.reload();
     await nav(page, "Settings").click();
-    await expect(page.getByLabel("Record with")).toHaveValue(deviceId!);
+    // Known by its name: a browser may give it another identifier by now.
+    await expect(
+      page.getByLabel("Record with").locator("option:checked"),
+    ).toHaveText(/Fake Audio Input 1/);
   });
 
   test("says so when the chosen microphone is not connected", async ({
