@@ -42,7 +42,11 @@ async function openWith(page: Page, saved: Record<string, string>) {
       chosen: "Example card",
       problem: null,
     },
+    update: { state: "ready", version: "0.2.0", notes: "Faster start." },
   });
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
+  );
   await page.addInitScript((saved) => {
     for (const [name, value] of Object.entries(saved))
       window.localStorage.setItem(`sonolect.${name}`, value);
@@ -90,6 +94,9 @@ async function* states(page: Page) {
     .fill("bubble");
   yield "search in the settings";
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Look for updates now" }).click();
+  await page.getByText("What is new", { exact: true }).click();
+  yield "an update";
   await page.getByRole("button", { name: "See all shortcuts" }).click();
   await expect(page.locator(".studio-keys-sheet")).toBeVisible();
   yield "list of shortcuts";

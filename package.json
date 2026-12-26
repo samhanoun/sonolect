@@ -10,7 +10,7 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
-    "test:release-readiness": "node --test scripts/release-readiness.test.mjs",
+    "test:release-readiness": "node --test scripts/release-readiness.test.mjs scripts/update-manifest.test.mjs",
     "test:audit-gate": "node --test scripts/audit-gate.test.mjs",
     "test:design-context": "node --test scripts/design-context.test.mjs",
     "release:dry-run": "pnpm test:release-readiness",

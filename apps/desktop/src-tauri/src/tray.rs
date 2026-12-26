@@ -354,15 +354,18 @@ fn show<R: Runtime>(app: &AppHandle<R>, view: TrayView) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Ends Sonolect for good, instead of hiding its window.
+pub fn quit<R: Runtime>(app: &AppHandle<R>) {
+    QUITTING.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
 fn chosen<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
         OPEN => {
             let _ = crate::bubble::show_main(app);
         }
-        QUIT => {
-            QUITTING.store(true, Ordering::SeqCst);
-            app.exit(0);
-        }
+        QUIT => quit(app),
         _ => {
             // A click ticks or unticks the item by itself; what is chosen is
             // what the page says next.

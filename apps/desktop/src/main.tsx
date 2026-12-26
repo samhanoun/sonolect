@@ -18,6 +18,7 @@ import { followAppearance } from "./appearance";
 import { startDictationSounds } from "./dictationSounds";
 import { startQuietMedia } from "./mediaWhileDictating";
 import { restoreBubbleSharing, startTrayBridge } from "./trayBridge";
+import { startUpdates } from "./updates";
 import { useSyncLifecycle } from "./sync/useSync";
 import { watchProblems } from "./watchProblems";
 import "./tailwind.css";
@@ -194,6 +195,7 @@ function App() {
       startTrayBridge(),
       startDictationSounds(),
       startQuietMedia(),
+      startUpdates(),
     ];
     return () => stops.forEach((stop) => stop());
   }, []);
