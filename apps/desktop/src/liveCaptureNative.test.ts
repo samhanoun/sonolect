@@ -690,6 +690,18 @@ describe("reading the microphone", () => {
     });
   });
 
+  it("reads with the script processor where audio worklets are unknown", async () => {
+    await withFakeAudio(async () => {
+      class OlderContext extends FakeContext {
+        override readonly audioWorklet = undefined as never;
+      }
+      globalThis.AudioContext = OlderContext as never;
+      const source = await openPcmSource(microphoneStream(1), () => {});
+      assert.equal(source.kind, "processor");
+      await source.close();
+    });
+  });
+
   it("says the rate and channels of a high-quality piece, and nothing for speech", () => {
     assert.deepEqual(captureAppendHeaders("17-1"), {
       "x-sonolect-capture": "17-1",

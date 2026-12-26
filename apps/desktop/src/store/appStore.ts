@@ -499,6 +499,17 @@ const microphoneWish = (
   quietVoice: isDictation(source) && useDictationSettings.getState().quietVoice,
 });
 
+/** Without a local model, the server of the app may take short recordings. */
+function recordsOnServer(): boolean {
+  const { privacyLevel, whisperConfig } = useDesktopStore.getState();
+  return (
+    privacyLevel === "cloud" &&
+    useProviderStore.getState().preferences.stt.provider === "local" &&
+    Boolean(API_URL) &&
+    localModelReady(whisperConfig.modelPath) === false
+  );
+}
+
 function letEarGo(ear: Promise<Ear> | undefined) {
   void ear?.then((open) => open.release()).catch(() => undefined);
 }
@@ -1136,7 +1147,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     } else if (!get().queuedCapture) {
       queuedPlace = rememberPlace();
       queuedAt = Date.now();
-      if (isTauriRuntime()) {
+      if (isTauriRuntime() && !recordsOnServer()) {
         queuedEar = microphoneKeeper.take(
           microphoneWish(source, captureQuality(loadCaptureFormat())),
         );
@@ -1160,7 +1171,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   },
   finishQueuedCapture: () => {
     if (!get().queuedCapture || queuedStoppedAt !== undefined) return;
-    if (Date.now() - queuedAt < SHORTEST_CAPTURE_MS) {
+    // Without a microphone that listens already, nothing was recorded either.
+    if (!queuedEar || Date.now() - queuedAt < SHORTEST_CAPTURE_MS) {
       get().queueCapture(undefined);
       return;
     }
@@ -1325,13 +1337,10 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     const online =
       onlineChoice.provider !== "local" &&
       captureSettings.processingMode === "cloud";
-    // Without a local model, the server of the app may take short recordings.
-    const onServer =
-      !online &&
-      captureSettings.processingMode === "cloud" &&
-      Boolean(API_URL) &&
-      localModelReady(captureSettings.modelPath) === false;
-    const early = earlyEar;
+    const native = isTauriRuntime() && !recordsOnServer();
+    // The other way opens the microphone by itself.
+    const early = native ? earlyEar : undefined;
+    if (!native) letEarGo(earlyEar);
     earlyEar = undefined;
     openingEar = early;
     permissionCancelled = false;
@@ -1354,7 +1363,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     // preview records what MediaRecorder gives.
     const liveFormat = isTauriRuntime() ? loadCaptureFormat() : "wav";
     const quality = captureQuality(liveFormat);
-    const native = isTauriRuntime() && !onServer;
     let ear: Ear | undefined;
     try {
       if (native) {

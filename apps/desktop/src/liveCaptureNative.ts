@@ -61,10 +61,13 @@ export async function prepareContext(
 ): Promise<PreparedContext | undefined> {
   if (typeof AudioContext === "undefined") return undefined;
   const context = createContext(quality === "high" ? 48000 : 16000);
-  const worklets = await context.audioWorklet.addModule(WORKLET_URL).then(
-    () => true,
-    () => false,
-  );
+  let worklets = true;
+  try {
+    // Older webviews do not even have `audioWorklet`.
+    await context.audioWorklet.addModule(WORKLET_URL);
+  } catch {
+    worklets = false;
+  }
   return {
     context,
     worklets,
