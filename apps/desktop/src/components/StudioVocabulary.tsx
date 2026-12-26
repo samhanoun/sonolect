@@ -1,17 +1,32 @@
-import { useState } from "react";
-import { CornerDownLeft, Pencil, Search, Trash2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { CornerDownLeft, X } from "lucide-react";
 import { useT, type LocaleKeys } from "../i18n";
 import { useDesktopStore } from "../store/appStore";
 import {
   changeDictationSettings,
   useDictationSettings,
 } from "../dictationSettings";
+import {
+  SNIPPET_VARIABLES,
+  fillSnippet,
+  unknownVariables,
+  type SnippetVariable,
+} from "../snippetVariables";
+import {
+  mergeSnippets,
+  mergeWords,
+  putBack,
+  readSnippets,
+  readWords,
+  snippetsAsJson,
+  wordsAsCsv,
+  type SnippetRow,
+  type WordRow,
+} from "../vocabularyFile";
+import type { DictionaryEntry, Snippet } from "../wisprWorkflow";
+import { StudioEntryList } from "./StudioEntryList";
 import { StudioOption } from "./StudioOption";
-
-/** From this many entries on, the list can be searched. */
-const SEARCH_FROM = 8;
-
-type Entry = { id: string; first: string; second: string };
+import { useVocabularyFile, type FileOf } from "./StudioVocabularyFile";
 
 /** What can be said in a dictation, and what it does. */
 const SPOKEN_COMMANDS: [phrase: LocaleKeys, effect: LocaleKeys][] = [
@@ -25,11 +40,78 @@ export function StudioVocabulary({ snippets = false }: { snippets?: boolean }) {
   return snippets ? <Snippets /> : <Dictionary />;
 }
 
+/**
+ * Deletes and imports that can be taken back: what the list was before stays
+ * until the next one.
+ */
+function useUndoable<Item extends { id: string }>(
+  list: Item[],
+  setList: (list: Item[]) => void,
+  saidAs: (item: Item) => string,
+) {
+  const t = useT();
+  const [done, setDone] = useState<{ what: string; before: Item[] }>();
+  const change = (next: Item[], what: string) => {
+    setDone({ what, before: list });
+    setList(next);
+  };
+  const notice = done && (
+    <p role="status" className="studio-notice studio-undoable">
+      {done.what}
+      <button
+        type="button"
+        className="studio-button secondary"
+        onClick={() => {
+          setList(putBack(list, done.before, saidAs));
+          setDone(undefined);
+        }}
+      >
+        {t("studio.common.undo")}
+      </button>
+    </p>
+  );
+  const remove = (ids: string[]) =>
+    change(
+      list.filter(({ id }) => !ids.includes(id)),
+      t.count("studio.vocab.deleted", ids.length),
+    );
+  const imported = (next: Item[], count: number) =>
+    change(next, t.count("studio.vocab.imported", count));
+  return { notice, remove, imported, forget: () => setDone(undefined) };
+}
+
+const WORDS_FILE: FileOf<WordRow, DictionaryEntry> = {
+  filename: "sonolect-dictionary.csv",
+  mimeType: "text/csv;charset=utf-8",
+  accept: ".csv,.tsv,.txt,.json",
+  write: wordsAsCsv,
+  read: readWords,
+  merge: mergeWords,
+  line: ({ spoken, replacement }) =>
+    spoken === replacement ? replacement : `${spoken} → ${replacement}`,
+};
+
+const SNIPPETS_FILE: FileOf<SnippetRow, Snippet> = {
+  filename: "sonolect-snippets.json",
+  mimeType: "application/json;charset=utf-8",
+  accept: ".json,.csv,.tsv",
+  write: snippetsAsJson,
+  read: readSnippets,
+  merge: mergeSnippets,
+  line: ({ trigger, body }) => `${trigger} → ${body}`,
+};
+
 function Dictionary() {
   const t = useT();
   const entries = useDesktopStore((state) => state.dictionaryEntries);
   const save = useDesktopStore((state) => state.addDictionaryEntry);
-  const remove = useDesktopStore((state) => state.removeDictionaryEntry);
+  const setEntries = useDesktopStore((state) => state.setDictionaryEntries);
+  const { notice, remove, imported, forget } = useUndoable(
+    entries,
+    setEntries,
+    ({ spoken }) => spoken,
+  );
+  const { tools, card } = useVocabularyFile(WORDS_FILE, entries, imported);
   const [editing, setEditing] = useState<string>();
   const [word, setWord] = useState("");
   const [heard, setHeard] = useState("");
@@ -50,7 +132,12 @@ function Dictionary() {
           onSubmit={(event) => {
             event.preventDefault();
             if (!word.trim()) return;
-            save(heard, word, editing);
+            // "sono lect, sonnet lect" are two ways to hear one word.
+            const ways = heard.split(/[,;]/).filter((way) => way.trim());
+            (ways.length ? ways : [""]).forEach((way, index) =>
+              save(way, word, index ? undefined : editing),
+            );
+            forget();
             reset();
           }}
         >
@@ -79,8 +166,11 @@ function Dictionary() {
         </form>
         <p className="studio-form-hint">{t("studio.dictionary.hint")}</p>
       </section>
-      <EntryList
+      {card}
+      {notice}
+      <StudioEntryList
         title={t("studio.dictionary.listTitle")}
+        tools={tools}
         entries={entries.map((entry) => ({
           id: entry.id,
           first: entry.replacement,
@@ -88,7 +178,16 @@ function Dictionary() {
             entry.spoken === entry.replacement
               ? ""
               : t("studio.dictionary.heardAs", { spoken: entry.spoken }),
+          starred: entry.starred,
         }))}
+        onStar={(id) => {
+          forget();
+          setEntries(
+            entries.map((entry) =>
+              entry.id === id ? { ...entry, starred: !entry.starred } : entry,
+            ),
+          );
+        }}
         onEdit={(id) => {
           const entry = entries.find((item) => item.id === id);
           if (!entry) return;
@@ -96,9 +195,9 @@ function Dictionary() {
           setWord(entry.replacement);
           setHeard(entry.spoken === entry.replacement ? "" : entry.spoken);
         }}
-        onRemove={(id) => {
-          remove(id);
-          if (id === editing) reset();
+        onRemove={(ids) => {
+          remove(ids);
+          if (editing && ids.includes(editing)) reset();
         }}
       />
     </div>
@@ -109,15 +208,37 @@ function Snippets() {
   const t = useT();
   const snippets = useDesktopStore((state) => state.snippets);
   const save = useDesktopStore((state) => state.addSnippet);
-  const remove = useDesktopStore((state) => state.removeSnippet);
+  const setSnippets = useDesktopStore((state) => state.setSnippets);
+  const { notice, remove, imported, forget } = useUndoable(
+    snippets,
+    setSnippets,
+    ({ trigger }) => trigger,
+  );
+  const { tools, card } = useVocabularyFile(SNIPPETS_FILE, snippets, imported);
+  const { name, email } = useDictationSettings();
   const [editing, setEditing] = useState<string>();
   const [trigger, setTrigger] = useState("");
   const [body, setBody] = useState("");
+  const text = useRef<HTMLTextAreaElement>(null);
   const ready = Boolean(trigger.trim() && body.trim());
   const reset = () => {
     setEditing(undefined);
     setTrigger("");
     setBody("");
+  };
+  const values = { now: new Date(), language: t.locale, name, email };
+  const unknown = unknownVariables(body);
+  const filled = fillSnippet(body, values);
+  const insert = (variable: string) => {
+    const field = text.current;
+    const written = `{{${variable}}}`;
+    const start = field?.selectionStart ?? body.length;
+    const end = field?.selectionEnd ?? body.length;
+    setBody(body.slice(0, start) + written + body.slice(end));
+    field?.focus();
+    requestAnimationFrame(() =>
+      field?.setSelectionRange(start + written.length, start + written.length),
+    );
   };
   return (
     <div className="studio-page">
@@ -132,6 +253,7 @@ function Snippets() {
             event.preventDefault();
             if (!ready) return;
             save(trigger, body, editing);
+            forget();
             reset();
           }}
         >
@@ -146,6 +268,7 @@ function Snippets() {
           <label>
             {t("studio.snippets.bodyLabel")}
             <textarea
+              ref={text}
               rows={3}
               value={body}
               onChange={(event) => setBody(event.target.value)}
@@ -159,10 +282,41 @@ function Snippets() {
             onCancel={reset}
           />
         </form>
+        <div
+          className="studio-variables"
+          role="group"
+          aria-label={t("studio.snippets.variables")}
+        >
+          <span className="studio-count">{t("studio.snippets.variables")}</span>
+          {SNIPPET_VARIABLES.map((variable) => (
+            <button
+              key={variable}
+              type="button"
+              className="studio-chip"
+              title={fillSnippet(`{{${variable}}}`, values)}
+              onClick={() => insert(variable)}
+            >
+              {t(VARIABLE_NAMES[variable])}
+            </button>
+          ))}
+        </div>
+        {filled !== body && (
+          <p className="studio-form-hint" role="status">
+            {t("studio.snippets.preview", { text: filled })}
+          </p>
+        )}
+        {unknown.length > 0 && (
+          <p className="studio-form-hint" role="alert">
+            {t("studio.snippets.unknown", { names: unknown.join(", ") })}
+          </p>
+        )}
         <p className="studio-form-hint">{t("studio.snippets.hint")}</p>
       </section>
-      <EntryList
+      {card}
+      {notice}
+      <StudioEntryList
         title={t("studio.snippets.listTitle")}
+        tools={tools}
         entries={snippets.map((snippet) => ({
           id: snippet.id,
           first: snippet.trigger,
@@ -175,15 +329,53 @@ function Snippets() {
           setTrigger(snippet.trigger);
           setBody(snippet.body);
         }}
-        onRemove={(id) => {
-          remove(id);
-          if (id === editing) reset();
+        onRemove={(ids) => {
+          remove(ids);
+          if (editing && ids.includes(editing)) reset();
         }}
       />
+      <section className="studio-card" aria-labelledby="snippets-about-you">
+        <h3 id="snippets-about-you">{t("studio.snippets.you")}</h3>
+        <p className="studio-muted">{t("studio.snippets.you.hint")}</p>
+        <div className="studio-form-grid studio-form-grid-two">
+          <label>
+            {t("studio.snippets.you.name")}
+            <input
+              value={name}
+              autoComplete="name"
+              onChange={(event) =>
+                changeDictationSettings({ name: event.target.value })
+              }
+            />
+          </label>
+          <label>
+            {t("studio.snippets.you.email")}
+            <input
+              type="email"
+              value={email}
+              autoComplete="email"
+              onChange={(event) =>
+                changeDictationSettings({ email: event.target.value })
+              }
+            />
+          </label>
+        </div>
+      </section>
       <SpokenCommands />
     </div>
   );
 }
+
+const VARIABLE_NAMES: Record<SnippetVariable, LocaleKeys> = {
+  date: "studio.snippets.variable.date",
+  "date:long": "studio.snippets.variable.dateLong",
+  "date:iso": "studio.snippets.variable.dateIso",
+  time: "studio.snippets.variable.time",
+  weekday: "studio.snippets.variable.weekday",
+  name: "studio.snippets.variable.name",
+  first_name: "studio.snippets.variable.firstName",
+  email: "studio.snippets.variable.email",
+};
 
 function SpokenCommands() {
   const t = useT();
@@ -254,82 +446,5 @@ function FormButtons({
         </button>
       ) : null}
     </div>
-  );
-}
-
-function EntryList({
-  title,
-  entries,
-  onEdit,
-  onRemove,
-}: {
-  title: string;
-  entries: Entry[];
-  onEdit: (id: string) => void;
-  onRemove: (id: string) => void;
-}) {
-  const t = useT();
-  const [query, setQuery] = useState("");
-  const wanted = query.trim().toLocaleLowerCase();
-  const shown = wanted
-    ? entries.filter((entry) =>
-        `${entry.first}\n${entry.second}`.toLocaleLowerCase().includes(wanted),
-      )
-    : entries;
-  return (
-    <>
-      <div className="studio-section-heading">
-        <h2>{title}</h2>
-        <span className="studio-muted">
-          {t.count("studio.vocab.count", entries.length)}
-        </span>
-      </div>
-      {entries.length ? (
-        <section className="studio-card">
-          {entries.length >= SEARCH_FROM ? (
-            <label className="studio-vocabulary-search">
-              <Search size={14} aria-hidden="true" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label={t("studio.vocab.search")}
-                placeholder={t("studio.vocab.search")}
-              />
-            </label>
-          ) : null}
-          {/* The newest first: it is the one just added. */}
-          {[...shown].reverse().map((entry) => (
-            <div className="studio-vocabulary-row" key={entry.id}>
-              <strong>{entry.first}</strong>
-              <p>{entry.second}</p>
-              <button
-                className="studio-icon-button"
-                aria-label={t("studio.vocab.editLabel", { name: entry.first })}
-                onClick={() => onEdit(entry.id)}
-              >
-                <Pencil size={14} />
-              </button>
-              <button
-                className="studio-icon-button"
-                aria-label={t("studio.vocab.deleteLabel", {
-                  name: entry.first,
-                })}
-                onClick={() => onRemove(entry.id)}
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          ))}
-          {shown.length ? null : (
-            <p className="studio-muted">{t("studio.vocab.noMatch")}</p>
-          )}
-        </section>
-      ) : (
-        <div className="studio-empty compact">
-          <p>{t("studio.vocab.empty")}</p>
-        </div>
-      )}
-    </>
   );
 }

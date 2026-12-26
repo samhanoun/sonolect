@@ -74,6 +74,7 @@ import {
   exportTranscript,
   type TranscriptExportFormat,
 } from "../transcriptExport";
+import { saveTextFile } from "../saveTextFile";
 import {
   RETENTION_DAY_CHOICES,
   applyCaptureRetention,
@@ -645,14 +646,7 @@ export function StudioTranscribe({
       segments: state.transcriptSegments,
       title: t("studio.transcribe.exportTitle"),
     });
-    const url = URL.createObjectURL(
-      new Blob([file.content], { type: file.mimeType }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `sonolect-${file.filename}`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveTextFile(`sonolect-${file.filename}`, file.content, file.mimeType);
   };
   return (
     <div className="studio-page">

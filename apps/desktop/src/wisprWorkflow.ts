@@ -7,12 +7,15 @@ import {
   wholeWord,
   type SpokenText,
 } from "./dictationText";
+import { fillSnippet, type SnippetValues } from "./snippetVariables";
 
 export type DictionaryEntry = {
   id: string;
   /** What is heard. The same as `replacement` for a word to know. */
   spoken: string;
   replacement: string;
+  /** The speech engine is told of these first. */
+  starred?: boolean;
 };
 
 export type Snippet = {
@@ -105,6 +108,7 @@ export function normalizeDictionaryEntry(
     id: entry.id?.trim() || createId("dict"),
     spoken,
     replacement,
+    ...(entry.starred === true ? { starred: true } : {}),
   };
 }
 
@@ -213,6 +217,8 @@ export type PolishOptions = {
   spokenEnter?: boolean;
   /** Whether a space follows, so that the next dictation does not touch it. */
   spaceAfter?: boolean;
+  /** What the variables of a snippet stand for. */
+  values?: SnippetValues;
 };
 
 /**
@@ -303,7 +309,11 @@ function tidy(text: string, options: PolishOptions): string {
       return sentences.join(" ");
     })
     .join("");
-  return releaseSnippets(polished, bodies);
+  const { values } = options;
+  return releaseSnippets(
+    polished,
+    values ? bodies.map((body) => fillSnippet(body, values)) : bodies,
+  );
 }
 
 export function onboardingProgress(checklist: OnboardingChecklist): number {

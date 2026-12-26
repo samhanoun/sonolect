@@ -299,7 +299,7 @@ describe("a dictation from the key press to the paste", () => {
       );
       state().resetVoiceCapture();
     }
-    state().snippets.forEach(({ id }) => state().removeSnippet(id));
+    state().setSnippets([]);
     useDictationSettings.setState({ spokenEnter: false });
   });
 
