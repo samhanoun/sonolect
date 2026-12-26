@@ -104,14 +104,17 @@ function saveSegments(
 
 /** Gives a voice of the others its name. The user's own side keeps its. */
 export async function nameVoice(from: string, to: string): Promise<void> {
-  const { captureId } = useCall.getState();
+  const { captureId, segments: onPage } = useCall.getState();
   const name = to.trim();
   if (!name || name === from || !shown(captureId)) return;
+  // What it said, as the page shows it now: a name given just before this one
+  // may be saved first, and the voice is not called `from` any more then.
+  const said = onPage.map(
+    ({ track, speaker }) => track === "others" && speaker === from,
+  );
   await saveSegments(captureId, (segments) =>
-    segments.map((segment) =>
-      segment.track === "others" && segment.speaker === from
-        ? assignSpeakerLabel(segment, name)
-        : segment,
+    segments.map((segment, at) =>
+      said[at] ? assignSpeakerLabel(segment, name) : segment,
     ),
   );
 }

@@ -66,6 +66,8 @@ export const en = {
   "studio.library.retryStart": "Transcribe",
   "studio.library.retryNote":
     "This happens on this computer. The text you have now is kept.",
+  "studio.library.retryNoLanguage":
+    "This model finds the language out by itself.",
   "studio.library.retryOnlineNote":
     "The recording is sent to your speech service. The text you have now is kept.",
   "studio.library.tookOver":
@@ -132,6 +134,12 @@ export const en = {
   "studio.insights.others": "Others",
   "studio.insights.noApps": "The apps you dictate into will be listed here.",
   "studio.insights.noLanguages": "No language is known for this period.",
+  "studio.insights.languageUnknown.one":
+    "For {count} more dictation, the language is not known.",
+  "studio.insights.languageUnknown.other":
+    "For {count} more dictations, the language is not known.",
+  "studio.insights.languageUntold":
+    "The speech model in use does not say which language it heard.",
   "studio.insights.appUnknown.one":
     "For {count} more dictation, the app is not known.",
   "studio.insights.appUnknown.other":
@@ -647,12 +655,15 @@ export const en = {
   "studio.dictionary.title": "Your words, spelled right",
   "studio.dictionary.subtitle":
     "Names, places and terms the speech engine should listen for, and how to write them.",
+  "studio.dictionary.only": "Names, places and terms, and how to write them.",
   "studio.dictionary.spokenLabel": "Often heard as (optional)",
   "studio.dictionary.spokenPlaceholder": "What appears instead",
   "studio.dictionary.replacementLabel": "Word or name",
   "studio.dictionary.replacementPlaceholder": "As it should be written",
   "studio.dictionary.hint":
     "The word alone is usually enough. If something else still appears in its place, edit the entry and add it.",
+  "studio.dictionary.noListening":
+    "The speech model in use cannot be told which words to expect. Add what appears instead of your word: Sonolect then replaces it in your dictations. In recordings and files, “{clean}” on the page “{page}” does it.",
   "studio.dictionary.heardAs": "also when it hears {forms}",
   "studio.dictionary.form": "“{form}”",
   "studio.dictionary.removeForm": "Remove “{form}”",
@@ -696,19 +707,30 @@ export const en = {
   "studio.settings.title": "Make yourself at home",
   "studio.settings.subtitle":
     "Local models, language, and privacy in one place.",
-  "studio.settings.whisperTitle": "Local Whisper",
-  "studio.settings.whisperMeta": "Multilingual quantized models",
+  "studio.settings.whisperTitle": "Speech model",
+  "studio.settings.whisperMeta":
+    "Whisper by OpenAI and Parakeet by NVIDIA, on this computer",
   "studio.settings.whisperPresetLabel": "Model preset",
   "studio.settings.whisperPresetBase": "Fast: Base Q8_0 (82 MB)",
   "studio.settings.whisperPresetSmall":
     "Balanced: Small Q8_0 · FR / EN / AR (264 MB)",
   "studio.settings.whisperPresetTurbo":
     "Accurate: Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
+  "studio.settings.parakeetPreset": "Fast and accurate: Parakeet v3 (416 MB)",
   "studio.settings.whisperUseInstalled": "Use this model",
   "studio.settings.whisperSwitched": "Local speech model updated.",
   "studio.settings.modelInUse": "Local model in use: {model}",
   "studio.settings.modelSlow":
-    "On the processor, this model takes several seconds for each phrase. Base answers in about one second.",
+    "On the processor, this model takes several seconds for each phrase. “{model}” answers in less than a second.",
+  "studio.speechModels.parakeetLimits":
+    "It finds the language out by itself: none can be set. It cannot be told which words to expect, and it often writes French numbers in words. Your dictionary and the setting “{digits}” correct that afterwards: in dictations by themselves, in recordings and files with “{clean}”.",
+  "studio.speechModels.parakeetCredit":
+    "Made by NVIDIA, licence CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converted and reduced in size by ggml-org.",
+  "studio.speechModels.unheard": "It does not hear: {languages}.",
+  "studio.speechModels.unheardInUse":
+    "The speech model in use does not hear: {languages}. Another model does.",
+  "studio.speechModels.findsLanguage":
+    "The speech model in use finds the language out by itself. What you choose here only counts for what is done with the text afterwards.",
   "studio.settings.graphicsLabel": "Transcribe with",
   "studio.settings.graphicsProcessor": "The processor only",
   "studio.settings.graphicsPreparing":
@@ -743,9 +765,9 @@ export const en = {
   "studio.modelDownload.confirmRemove":
     "Remove the model “{model}” from this computer? This frees {size}. You can download it again at any time.",
   "studio.modelDownload.removed": "The model “{model}” was removed.",
-  "studio.modelDownload.ownKind": "Whisper model",
+  "studio.modelDownload.ownKind": "Speech model",
   "studio.modelDownload.ownHint":
-    "A Whisper model file (.bin) that is on this computer already.",
+    "A model file of Whisper or Parakeet for whisper.cpp (.bin) that is on this computer already.",
   "studio.settings.interfaceLanguage": "Interface language",
   "studio.settings.dictationLanguage": "Dictation language",
   "studio.settings.languageAuto": "Auto-detect",
@@ -778,7 +800,7 @@ export const en = {
   "studio.settings.bubbleTextLine": "One line",
   "studio.settings.bubbleTextPanel": "Three lines",
   "studio.settings.bubbleTextHint":
-    "When a graphics card runs the speech model, words appear about a second after you say them. Otherwise, they appear at each pause.",
+    "With a graphics card, or with the model “{model}”, words appear about a second after you say them. Otherwise, they appear at each pause.",
   "studio.settings.storageHint":
     "Recordings can run up to four hours and are saved on this device for as long as you choose above. API keys use Windows Credential Manager.",
   "studio.settings.previewNotice":
@@ -884,7 +906,7 @@ export const en = {
   "studio.models.model": "Model",
   "studio.models.modelFor": "{task} model",
   "studio.models.localHint":
-    "Your installed Whisper model runs on this computer.",
+    "Your installed speech model runs on this computer.",
   "studio.models.localTtsHint":
     "Your operating system's built-in voice synthesizer runs offline on this computer.",
   "studio.models.choose": "Choose a compatible model",
@@ -914,7 +936,7 @@ export const en = {
     "Browser preview. Local speech runs in the Sonolect desktop app. Saving API keys for online models works only in the Windows app for now.",
   "studio.models.localTitle": "Prefer to keep it local?",
   "studio.models.localBody":
-    "Whisper runs on your computer. No API key. No account. No audio uploads.",
+    "The speech model runs on your computer. No API key. No account. No audio uploads.",
   "studio.models.manageLocal": "Manage local model",
   "studio.models.workflowTitle": "Set up your voice workflow",
   "studio.models.workflowBody": "Each task can use a different model.",
@@ -952,6 +974,8 @@ export const en = {
     "The connection to this server is not encrypted: others in your network could listen to your recordings, and read its key if it has one.",
   "studio.speechModel.takesOver":
     "If it does not answer, your local model takes over and Sonolect tells you.",
+  "studio.speechModel.cannotTakeOver":
+    "If it does not answer, your local model cannot take over, as it does not hear: {languages}.",
   "studio.speechModel.nobodyTakesOver":
     "There is no local model yet. With one, dictation goes on when this service does not answer.",
   "studio.speechModel.test": "Test",
@@ -962,7 +986,7 @@ export const en = {
   "studio.speechModel.services": "For speech to text only",
   "studio.speechModel.services.hint":
     "Save a key here, then choose the service under Speech to text.",
-  "provider.name.local": "Local Whisper",
+  "provider.name.local": "On this computer",
   "provider.name.localTts": "Local system voice",
   "provider.name.server": "Your own server",
   "provider.previewOnly":
@@ -987,7 +1011,7 @@ export const en = {
 
   // Capture and transcription status
   "voice.localOnly": "Local only: cloud processing is disabled.",
-  "voice.localWhisper": "Transcribed on this device with local Whisper.",
+  "voice.localWhisper": "Transcribed on this device.",
   "voice.onlineModel": "Transcribed with your selected online model.",
   "voice.sentForTranscription": "Recording sent to Sonolect for transcription.",
   "voice.cloudPolish": "Cloud STT + Gemini polish.",
@@ -1045,6 +1069,8 @@ export const en = {
   "notice.noModel": "There is no speech model yet. Download one, then dictate.",
   "notice.noOnlineModel":
     "No online speech model is chosen. Choose one, or dictate on this computer.",
+  "notice.otherLanguage":
+    "The speech model in use does not hear the language you chose. Choose another model, or another language.",
   "notice.micBlocked":
     "Sonolect may not use the microphone. Allow it in the privacy settings of the system.",
   "notice.micMissing":
@@ -1280,6 +1306,8 @@ export const en = {
   "studio.capture.languages": "The languages I speak",
   "studio.capture.languages.effect":
     "When the language is on Auto, Sonolect only chooses among these. The menu of the tray icon shows only these.",
+  "studio.capture.languages.noHints":
+    "The speech model in use finds the language out by itself. This list decides what the menu of the tray icon shows and which speech models suit you. When the language is on Auto, no dictation starts with a model that hears none of these.",
   "studio.capture.languages.any": "None chosen: any language is recognized.",
   "studio.capture.languages.single":
     "With a single language, dictation is faster: there is nothing to find out.",
@@ -1359,7 +1387,13 @@ export const en = {
   "native.downloadStopped": "The download was stopped.",
   "native.recordingFirst": "Finish your recording first.",
   "native.modelNotDeleted": "The model could not be deleted.",
-  "native.notWhisper": "This file is not a Whisper model (GGML, .bin).",
+  "native.notWhisper":
+    "This file is not a model of Whisper or Parakeet for whisper.cpp (.bin).",
+  "native.modelIncomplete": "This file is damaged or not complete.",
+  "native.modelDamaged":
+    "This speech model is damaged. Delete it and download it again.",
+  "native.otherLanguage":
+    "This speech model does not hear the chosen language. Choose another model in Settings.",
   "native.discoveryInterrupted": "Model discovery was interrupted.",
   "native.downloadFailed": "Model download failed: {reason}",
   "native.modelTooLarge": "Model exceeded its expected size.",
@@ -1390,13 +1424,13 @@ export const en = {
   "native.emptyAudio": "The provider returned empty audio.",
   "native.noTranscriptField": "The provider returned no transcript field.",
   "native.notWhisperModel":
-    "The selected file is not a Whisper model (.bin in GGML format).",
+    "The selected file is not a speech model that Sonolect knows.",
   "native.unknownProvider": "Unknown model provider.",
   "native.unsupportedRate": "Unsupported PCM sample rate.",
   "native.engineUnavailable": "Speech engine unavailable",
   "native.engineNotRunning": "The speech engine is not running.",
   "native.engineStopped": "The speech engine stopped: {reason}.",
-  "native.modelPathRequired": "Provide a Whisper model path",
+  "native.modelPathRequired": "Provide the path of a speech model",
   "native.keyRejected":
     "The provider rejected this API key or model permission.",
   "native.needsCredits": "The provider account needs credits.",
@@ -1617,6 +1651,7 @@ export const en = {
   "studio.vocab.star": "Put {name} first",
   "studio.vocab.star.effect":
     "The speech engine is told of starred words first.",
+  "studio.vocab.star.order": "Starred words are at the top of the list.",
   "studio.vocab.more": "Show more ({count} left)",
   "studio.vocab.deleted.one": "{count} entry deleted.",
   "studio.vocab.deleted.other": "{count} entries deleted.",
@@ -2543,7 +2578,7 @@ export const en = {
   "studio.words.shortcuts":
     "hotkey, keys, keyboard, mouse button, push to talk",
   "studio.words.model":
-    "speech recognition, transcription, accuracy, speed, download",
+    "speech recognition, transcription, accuracy, speed, download, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics": "graphics card, GPU, processor, CPU, speed",
   "studio.words.cleanup":
     "AI, rewrite, correct, grammar, hesitations, filler words",
@@ -2614,6 +2649,8 @@ export const en = {
     "Sonolect finds out by itself which of these you are speaking.",
   "studio.firstRun.language.none":
     "None chosen: Sonolect recognizes any language. It makes fewer mistakes when it knows yours.",
+  "studio.firstRun.language.next":
+    "In the next step, Sonolect suggests a speech model that hears the languages you speak.",
   "studio.firstRun.model.name": "Speech model",
   "studio.firstRun.model.title": "Choose a speech model",
   "studio.firstRun.model.text":
@@ -2624,6 +2661,9 @@ export const en = {
   "studio.firstRun.model.small": "Balanced",
   "studio.firstRun.model.smallHint":
     "More accurate, and still fine without a graphics card.",
+  "studio.firstRun.model.parakeet": "Fast and accurate",
+  "studio.firstRun.model.parakeetHint":
+    "The best choice without a graphics card. Hears 25 European languages.",
   "studio.firstRun.model.large": "Accurate",
   "studio.firstRun.model.largeHint":
     "The best text. Quick with a graphics card, slow without one.",
@@ -2632,6 +2672,8 @@ export const en = {
   "studio.firstRun.model.whyMac": "A Mac runs the most accurate model quickly.",
   "studio.firstRun.model.whyCard":
     "Your graphics card ({card}) runs the most accurate model quickly.",
+  "studio.firstRun.model.whyParakeet":
+    "Speech is recognized on the processor here. The model “{model}” is made for that.",
   "studio.firstRun.model.whySmall":
     "Sonolect found no graphics card it can use. The balanced model suits your processor.",
   "studio.firstRun.model.whyBase":

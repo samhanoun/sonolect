@@ -69,6 +69,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.retryStart": "Transcrire",
   "studio.library.retryNote":
     "Tout se passe sur cet ordinateur. Le texte actuel est conservé.",
+  "studio.library.retryNoLanguage": "Ce modèle détermine lui-même la langue.",
   "studio.library.retryOnlineNote":
     "L’enregistrement est envoyé à votre service vocal. Le texte actuel est conservé.",
   "studio.library.tookOver":
@@ -136,6 +137,12 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.insights.others": "Autres",
   "studio.insights.noApps": "Les applications où vous dictez apparaîtront ici.",
   "studio.insights.noLanguages": "Aucune langue connue pour cette période.",
+  "studio.insights.languageUnknown.one":
+    "Pour {count} autre dictée, la langue n’est pas connue.",
+  "studio.insights.languageUnknown.other":
+    "Pour {count} autres dictées, la langue n’est pas connue.",
+  "studio.insights.languageUntold":
+    "Le modèle vocal utilisé ne dit pas quelle langue il a reconnue.",
   "studio.insights.appUnknown.one":
     "Pour {count} autre dictée, l’application n’est pas connue.",
   "studio.insights.appUnknown.other":
@@ -671,12 +678,16 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dictionary.title": "Vos mots, bien orthographiés",
   "studio.dictionary.subtitle":
     "Les noms, les lieux et les termes que la reconnaissance vocale doit guetter, et leur orthographe.",
+  "studio.dictionary.only":
+    "Les noms, les lieux et les termes, et leur orthographe.",
   "studio.dictionary.spokenLabel": "Souvent entendu comme (facultatif)",
   "studio.dictionary.spokenPlaceholder": "Ce qui apparaît à la place",
   "studio.dictionary.replacementLabel": "Mot ou nom",
   "studio.dictionary.replacementPlaceholder": "Comme il doit s'écrire",
   "studio.dictionary.hint":
     "Le mot seul suffit le plus souvent. Si autre chose apparaît encore à sa place, modifiez l'entrée et ajoutez-le.",
+  "studio.dictionary.noListening":
+    "On ne peut pas dire au modèle vocal utilisé quels mots attendre. Ajoutez ce qui apparaît à la place de votre mot\u00a0: Sonolect le remplacera dans vos dictées. Dans les enregistrements et les fichiers, c’est «\u00a0{clean}\u00a0», sur la page «\u00a0{page}\u00a0», qui le fait.",
   "studio.dictionary.heardAs": "aussi quand {forms} est entendu",
   "studio.dictionary.form": "«\u00a0{form}\u00a0»",
   "studio.dictionary.removeForm": "Retirer «\u00a0{form}\u00a0»",
@@ -720,19 +731,31 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.title": "Faites comme chez vous",
   "studio.settings.subtitle":
     "Modèles locaux, langue et confidentialité au même endroit.",
-  "studio.settings.whisperTitle": "Whisper local",
-  "studio.settings.whisperMeta": "Modèles multilingues quantifiés",
+  "studio.settings.whisperTitle": "Modèle vocal",
+  "studio.settings.whisperMeta":
+    "Whisper d’OpenAI et Parakeet de NVIDIA, sur cet ordinateur",
   "studio.settings.whisperPresetLabel": "Modèle recommandé",
   "studio.settings.whisperPresetBase": "Rapide\u00a0: Base Q8_0 (82 Mo)",
   "studio.settings.whisperPresetSmall":
     "Équilibré\u00a0: Small Q8_0 · FR / EN / AR (264 Mo)",
   "studio.settings.whisperPresetTurbo":
     "Précis\u00a0: Large v3 Turbo Q5_0 · FR / EN / AR (574 Mo)",
+  "studio.settings.parakeetPreset":
+    "Rapide et précis\u00a0: Parakeet v3 (416\u00a0Mo)",
   "studio.settings.whisperUseInstalled": "Utiliser ce modèle",
   "studio.settings.whisperSwitched": "Modèle vocal local mis à jour.",
   "studio.settings.modelInUse": "Modèle local utilisé\u00a0: {model}",
   "studio.settings.modelSlow":
-    "Sur le processeur, ce modèle prend plusieurs secondes pour chaque phrase. Base répond en une seconde environ.",
+    "Sur le processeur, ce modèle prend plusieurs secondes pour chaque phrase. «\u00a0{model}\u00a0» répond en moins d’une seconde.",
+  "studio.speechModels.parakeetLimits":
+    "Il détermine lui-même la langue\u00a0: on ne peut pas la choisir. On ne peut pas lui dire quels mots attendre, et il écrit souvent les nombres français en lettres. Votre dictionnaire et le réglage «\u00a0{digits}\u00a0» corrigent cela ensuite\u00a0: tout seuls dans les dictées, avec «\u00a0{clean}\u00a0» dans les enregistrements et les fichiers.",
+  "studio.speechModels.parakeetCredit":
+    "Créé par NVIDIA, licence CC BY 4.0 (creativecommons.org/licenses/by/4.0). Converti et réduit par ggml-org.",
+  "studio.speechModels.unheard": "Il ne reconnaît pas\u00a0: {languages}.",
+  "studio.speechModels.unheardInUse":
+    "Le modèle vocal utilisé ne reconnaît pas\u00a0: {languages}. Un autre modèle le peut.",
+  "studio.speechModels.findsLanguage":
+    "Le modèle vocal utilisé détermine lui-même la langue. Votre choix ne compte ici que pour le traitement du texte ensuite.",
   "studio.settings.graphicsLabel": "Transcrire avec",
   "studio.settings.graphicsProcessor": "Le processeur seulement",
   "studio.settings.graphicsPreparing":
@@ -767,9 +790,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.modelDownload.confirmRemove":
     "Supprimer le modèle « {model} » de cet ordinateur ? Cela libère {size}. Vous pourrez le télécharger à nouveau à tout moment.",
   "studio.modelDownload.removed": "Le modèle « {model} » est supprimé.",
-  "studio.modelDownload.ownKind": "Modèle Whisper",
+  "studio.modelDownload.ownKind": "Modèle vocal",
   "studio.modelDownload.ownHint":
-    "Un fichier de modèle Whisper (.bin) déjà présent sur cet ordinateur.",
+    "Un fichier de modèle Whisper ou Parakeet pour whisper.cpp (.bin) déjà présent sur cet ordinateur.",
   "studio.settings.interfaceLanguage": "Langue de l'interface",
   "studio.settings.dictationLanguage": "Langue de dictée",
   "studio.settings.languageAuto": "Détection automatique",
@@ -802,7 +825,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.bubbleTextLine": "Une ligne",
   "studio.settings.bubbleTextPanel": "Trois lignes",
   "studio.settings.bubbleTextHint":
-    "Quand une carte graphique fait tourner le modèle vocal, les mots s’affichent environ une seconde après. Sinon, ils s’affichent à chaque pause.",
+    "Avec une carte graphique, ou avec le modèle «\u00a0{model}\u00a0», les mots s’affichent environ une seconde après. Sinon, ils s’affichent à chaque pause.",
   "studio.settings.storageHint":
     "Les enregistrements peuvent durer jusqu'à quatre heures et sont conservés sur cet appareil pendant la durée choisie ci-dessus. Les clés API utilisent le Gestionnaire d'identification Windows.",
   "studio.settings.previewNotice":
@@ -920,7 +943,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.models.model": "Modèle",
   "studio.models.modelFor": "Modèle\u00a0: {task}",
   "studio.models.localHint":
-    "Votre modèle Whisper installé fonctionne sur cet ordinateur.",
+    "Votre modèle vocal installé fonctionne sur cet ordinateur.",
   "studio.models.localTtsHint":
     "La synthèse vocale intégrée à votre système fonctionne hors ligne sur cet ordinateur.",
   "studio.models.choose": "Choisir un modèle",
@@ -951,7 +974,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Aperçu dans le navigateur. La reconnaissance locale fonctionne dans l'application de bureau Sonolect. L'enregistrement des clés API pour les modèles en ligne ne fonctionne pour l'instant que dans l'application Windows.",
   "studio.models.localTitle": "Vous préférez rester en local\u202f?",
   "studio.models.localBody":
-    "Whisper fonctionne sur votre ordinateur. Sans clé API. Sans compte. Sans envoi d'audio.",
+    "Le modèle vocal fonctionne sur votre ordinateur. Sans clé API. Sans compte. Sans envoi d’audio.",
   "studio.models.manageLocal": "Gérer le modèle local",
   "studio.models.workflowTitle": "Configurez votre flux vocal",
   "studio.models.workflowBody":
@@ -990,6 +1013,8 @@ export const fr: Record<LocaleKeys, string> = {
     "La connexion à ce serveur n’est pas chiffrée\u00a0: d’autres personnes de votre réseau pourraient écouter vos enregistrements, et lire sa clé s’il en a une.",
   "studio.speechModel.takesOver":
     "S’il ne répond pas, votre modèle local prend le relais et Sonolect vous le dit.",
+  "studio.speechModel.cannotTakeOver":
+    "S’il ne répond pas, votre modèle local ne peut pas prendre le relais, car il ne reconnaît pas\u00a0: {languages}.",
   "studio.speechModel.nobodyTakesOver":
     "Il n’y a pas encore de modèle local. Avec lui, la dictée continue quand ce service ne répond pas.",
   "studio.speechModel.test": "Tester",
@@ -1000,7 +1025,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.speechModel.services": "Uniquement pour la reconnaissance vocale",
   "studio.speechModel.services.hint":
     "Enregistrez une clé ici, puis choisissez le service sous Reconnaissance vocale.",
-  "provider.name.local": "Whisper local",
+  "provider.name.local": "Sur cet ordinateur",
   "provider.name.localTts": "Voix système locale",
   "provider.name.server": "Votre propre serveur",
   "provider.previewOnly":
@@ -1028,7 +1053,7 @@ export const fr: Record<LocaleKeys, string> = {
   // Capture and transcription status
   "voice.localOnly":
     "Local uniquement\u00a0: le traitement cloud est désactivé.",
-  "voice.localWhisper": "Transcrit sur cet appareil avec Whisper local.",
+  "voice.localWhisper": "Transcrit sur cet appareil.",
   "voice.onlineModel": "Transcrit avec le modèle en ligne sélectionné.",
   "voice.sentForTranscription":
     "Enregistrement envoyé à Sonolect pour transcription.",
@@ -1091,6 +1116,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Il manque un modèle vocal. Téléchargez-en un, puis dictez.",
   "notice.noOnlineModel":
     "Aucun modèle vocal en ligne n’est choisi. Choisissez-en un, ou dictez sur cet ordinateur.",
+  "notice.otherLanguage":
+    "Le modèle vocal utilisé ne reconnaît pas la langue choisie. Choisissez un autre modèle, ou une autre langue.",
   "notice.micBlocked":
     "Sonolect n’a pas accès au micro. Autorisez-le dans les réglages de confidentialité du système.",
   "notice.micMissing":
@@ -1340,6 +1367,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.capture.languages": "Les langues que je parle",
   "studio.capture.languages.effect":
     "Quand la langue est sur « Auto », Sonolect choisit seulement parmi celles-ci. Le menu de l’icône dans la zone de notification ne montre qu’elles.",
+  "studio.capture.languages.noHints":
+    "Le modèle vocal utilisé détermine lui-même la langue. Cette liste décide de ce que montre le menu de l’icône dans la zone de notification et des modèles vocaux qui vous conviennent. Quand la langue est sur «\u00a0Auto\u00a0», aucune dictée ne démarre avec un modèle qui n’en reconnaît aucune.",
   "studio.capture.languages.any":
     "Aucune choisie : toutes les langues sont reconnues.",
   "studio.capture.languages.single":
@@ -1433,7 +1462,13 @@ export const fr: Record<LocaleKeys, string> = {
   "native.downloadStopped": "Le téléchargement a été arrêté.",
   "native.recordingFirst": "Terminez d’abord votre enregistrement.",
   "native.modelNotDeleted": "Le modèle n’a pas pu être supprimé.",
-  "native.notWhisper": "Ce fichier n’est pas un modèle Whisper (GGML, .bin).",
+  "native.notWhisper":
+    "Ce fichier n’est pas un modèle Whisper ou Parakeet pour whisper.cpp (.bin).",
+  "native.modelIncomplete": "Ce fichier est endommagé ou incomplet.",
+  "native.modelDamaged":
+    "Ce modèle vocal est endommagé. Supprimez-le, puis téléchargez-le à nouveau.",
+  "native.otherLanguage":
+    "Ce modèle vocal ne reconnaît pas la langue choisie. Choisissez un autre modèle dans les réglages.",
   "native.discoveryInterrupted": "La recherche de modèles a été interrompue.",
   "native.downloadFailed":
     "Le téléchargement du modèle a échoué\u00a0: {reason}",
@@ -1470,14 +1505,14 @@ export const fr: Record<LocaleKeys, string> = {
   "native.noTranscriptField":
     "Le fournisseur n'a renvoyé aucune transcription.",
   "native.notWhisperModel":
-    "Le fichier sélectionné n'est pas un modèle Whisper (.bin au format GGML).",
+    "Le fichier sélectionné n’est pas un modèle vocal que Sonolect connaît.",
   "native.unknownProvider": "Fournisseur de modèles inconnu.",
   "native.unsupportedRate":
     "Fréquence d'échantillonnage PCM non prise en charge.",
   "native.engineUnavailable": "Moteur vocal indisponible",
   "native.engineNotRunning": "Le moteur vocal n’est pas en marche.",
   "native.engineStopped": "Le moteur vocal s’est arrêté\u00a0: {reason}.",
-  "native.modelPathRequired": "Indiquez le chemin d'un modèle Whisper",
+  "native.modelPathRequired": "Indiquez le chemin d’un modèle vocal",
   "native.keyRejected":
     "Le fournisseur a refusé cette clé API ou l'accès à ce modèle.",
   "native.needsCredits": "Le compte du fournisseur n'a plus de crédits.",
@@ -1729,6 +1764,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.vocab.star": "Mettre {name} en premier",
   "studio.vocab.star.effect":
     "Le moteur vocal tient compte en premier des mots marqués d’une étoile.",
+  "studio.vocab.star.order":
+    "Les mots marqués d’une étoile sont en tête de la liste.",
   "studio.vocab.more": "Afficher la suite ({count} restantes)",
   "studio.vocab.deleted.one": "{count} entrée supprimée.",
   "studio.vocab.deleted.other": "{count} entrées supprimées.",
@@ -2696,7 +2733,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.words.shortcuts":
     "touches, clavier, bouton de la souris, combinaison, maintenir",
   "studio.words.model":
-    "reconnaissance vocale, transcription, précision, vitesse, téléchargement",
+    "reconnaissance vocale, transcription, précision, vitesse, téléchargement, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics": "carte graphique, GPU, processeur, CPU, vitesse",
   "studio.words.cleanup":
     "IA, réécrire, corriger, nettoyage, grammaire, hésitations, tics de langage",
@@ -2773,6 +2810,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Sonolect trouve tout seul laquelle de ces langues vous parlez.",
   "studio.firstRun.language.none":
     "Aucune choisie\u00a0: Sonolect reconnaît toutes les langues. Il se trompe moins quand il connaît les vôtres.",
+  "studio.firstRun.language.next":
+    "À l’étape suivante, Sonolect vous propose un modèle vocal qui reconnaît les langues que vous parlez.",
   "studio.firstRun.model.name": "Modèle vocal",
   "studio.firstRun.model.title": "Choisissez un modèle vocal",
   "studio.firstRun.model.text":
@@ -2783,6 +2822,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.firstRun.model.small": "Équilibré",
   "studio.firstRun.model.smallHint":
     "Plus précis, et convient encore sans carte graphique.",
+  "studio.firstRun.model.parakeet": "Rapide et précis",
+  "studio.firstRun.model.parakeetHint":
+    "Le meilleur choix sans carte graphique. Reconnaît 25 langues européennes.",
   "studio.firstRun.model.large": "Précis",
   "studio.firstRun.model.largeHint":
     "Le meilleur texte. Rapide avec une carte graphique, lent sans elle.",
@@ -2793,6 +2835,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Un Mac fait tourner rapidement le modèle le plus précis.",
   "studio.firstRun.model.whyCard":
     "Votre carte graphique ({card}) fait tourner rapidement le modèle le plus précis.",
+  "studio.firstRun.model.whyParakeet":
+    "Ici, la parole est reconnue par le processeur. Le modèle «\u00a0{model}\u00a0» est fait pour cela.",
   "studio.firstRun.model.whySmall":
     "Sonolect n’a pas trouvé de carte graphique utilisable. Le modèle équilibré convient à votre processeur.",
   "studio.firstRun.model.whyBase":

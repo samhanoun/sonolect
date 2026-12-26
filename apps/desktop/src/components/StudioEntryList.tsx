@@ -24,6 +24,7 @@ export function StudioEntryList({
   onEdit,
   onRemove,
   onStar,
+  starEffect,
 }: {
   title: string;
   /** In the order they were added. */
@@ -33,6 +34,8 @@ export function StudioEntryList({
   onEdit: (id: string) => void;
   onRemove: (ids: string[]) => void;
   onStar?: (id: string) => void;
+  /** What a star does: not every speech model is told of the words. */
+  starEffect?: string;
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
@@ -166,7 +169,7 @@ export function StudioEntryList({
                     className="studio-icon-button studio-star"
                     aria-pressed={entry.starred === true}
                     aria-label={t("studio.vocab.star", { name: entry.first })}
-                    title={t("studio.vocab.star.effect")}
+                    title={starEffect}
                     onClick={() => onStar(entry.id)}
                   >
                     <Star size={14} />

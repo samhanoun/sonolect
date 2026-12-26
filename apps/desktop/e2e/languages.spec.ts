@@ -138,6 +138,44 @@ for (const locale of LAUNCH_LOCALES) {
         }
       });
 
+    test("what the fast and accurate model cannot do fits a small window", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 900, height: 760 });
+      await openIn(page, locale, "100", {
+        models: ["parakeet-tdt-0.6b-v3-q4_k"],
+      });
+      const fits = async (where: string) => {
+        expect.soft(await tooWide(page), where).toEqual([]);
+        expect.soft(await cutOff(page), where).toEqual([]);
+      };
+      const name = text("studio.firstRun.model.parakeet");
+      for (const language of ["fr", "ja"]) {
+        await pageButton(page, 1).click();
+        await page
+          .locator('select:has(option[value="ja"])')
+          .last()
+          .selectOption(language);
+        for (const position of [1, 7, PAGES - 1]) {
+          await pageButton(page, position).click();
+          await fits(`page ${position + 1}`);
+        }
+      }
+      await expect(
+        page.locator(".studio-speech-models strong", { hasText: name }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: text("studio.firstRun.open") })
+        .click();
+      await page.locator(".studio-first ol button").nth(1).click();
+      await expect(page.getByRole("radio", { name })).toBeChecked();
+      // They have the window for themselves.
+      const wider = await page
+        .locator(".studio-first")
+        .evaluate((all) => all.scrollWidth - all.clientWidth);
+      expect(wider).toBeLessThanOrEqual(1);
+    });
+
     test("every state of a call fits a small window", async ({ page }) => {
       await page.setViewportSize({ width: 900, height: 760 });
       await openIn(page, locale, "100", {

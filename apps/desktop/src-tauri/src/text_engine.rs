@@ -368,7 +368,8 @@ fn ollama_models(base: &reqwest::Url) -> Result<Vec<TextModel>, String> {
 
 /// The models of the server on this computer if it is Ollama, whatever the
 /// user takes it for: it may run some of them elsewhere. `None` when it is
-/// another one, which only has models of its own.
+/// another one, which only has models of its own. A list that breaks off says
+/// nothing about that, and is an error.
 fn if_ollama(base: &reqwest::Url) -> Result<Option<Vec<TextModel>>, String> {
     let sent = client(true)?
         .get(at(base, "/api/tags"))
@@ -377,10 +378,17 @@ fn if_ollama(base: &reqwest::Url) -> Result<Option<Vec<TextModel>>, String> {
     if matches!(&sent, Ok(response) if matches!(response.status().as_u16(), 404 | 405)) {
         return Ok(None);
     }
-    let listed = serde_json::from_reader(answered(sent)?.take(LONGEST_ANSWER));
-    Ok(listed
-        .ok()
-        .and_then(|listed| parse_ollama_models(&listed, &Value::Null).ok()))
+    let mut listed = vec![];
+    answered(sent)?
+        .take(LONGEST_ANSWER)
+        .read_to_end(&mut listed)
+        .map_err(|_| BAD_ANSWER)?;
+    match serde_json::from_slice(&listed) {
+        Ok(listed) => Ok(parse_ollama_models(&listed, &Value::Null).ok()),
+        Err(error) if error.is_eof() && !listed.trim_ascii().is_empty() => Err(BAD_ANSWER.into()),
+        // A page for people, or nothing.
+        Err(_) => Ok(None),
+    }
 }
 
 /// Whether the model itself runs on this computer. Asked before each text:
@@ -471,16 +479,22 @@ fn parse_server_models(listed: &Value, here: bool) -> Result<Vec<TextModel>, Str
 }
 
 /// Says which of the models of a server on this computer run elsewhere, as
-/// those of an Ollama can.
+/// those of an Ollama can: all of them while that is not known.
 fn mark_online(mut models: Vec<TextModel>, base: &reqwest::Url) -> Vec<TextModel> {
-    let known = match on_this_computer(base).then(|| if_ollama(base)) {
-        Some(Ok(Some(known))) => known,
-        _ => return models,
+    if !on_this_computer(base) {
+        return models;
+    }
+    let known = match if_ollama(base) {
+        Ok(None) => return models,
+        Ok(known) => known,
+        Err(_) => None,
     };
     for model in &mut models {
-        model.online |= known
-            .iter()
-            .any(|one| one.online && same_model(&one.id, &model.id));
+        model.online |= known.as_ref().is_none_or(|known| {
+            known
+                .iter()
+                .any(|one| one.online && same_model(&one.id, &model.id))
+        });
     }
     models
 }
@@ -1035,6 +1049,28 @@ mod tests {
         assert!(ask_as(Source::Server, "gone:1b", false)
             .unwrap_err()
             .contains("installed"));
+        // A list that breaks off does not make it another server.
+        let half = &TAGS[..TAGS.find("hidden").unwrap()];
+        let address = server(vec![
+            ("/api/tags", vec![half], 0),
+            ("/v1/chat/completions", vec!["data: [DONE]\n"], 0),
+        ]);
+        let base = base_of(Source::Server, &address).unwrap();
+        for model in ["hidden:1b", "small:2b"] {
+            assert_eq!(
+                stays_here(Source::Server, model, &base).unwrap_err(),
+                BAD_ANSWER
+            );
+        }
+        let listed = parse_server_models(&json!({"data":[{"id":"hidden:1b"}]}), true).unwrap();
+        assert!(mark_online(listed, &base)[0].online);
+        // One that is not Ollama answers with a page, with nothing, or in its
+        // own words.
+        for other in ["<html>", "", "{\"error\":\"Unexpected endpoint\"}"] {
+            let address = server(vec![("/api/tags", vec![other], 0)]);
+            let base = base_of(Source::Server, &address).unwrap();
+            assert_eq!(stays_here(Source::Server, "any", &base), Ok(true));
+        }
         for source in [Source::OpenRouter, Source::OpenCode] {
             let request = request(source, "");
             let refused = ask(

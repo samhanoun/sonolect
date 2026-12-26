@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Cpu, Globe, LockKeyhole, Play, RefreshCw } from "lucide-react";
 import { useT, type LocaleKeys, type Translator } from "../i18n";
-import { localModelReady, lookForLocalModel } from "../preflight";
+import { hearsNothingOf, unheard } from "../localModel";
+import { localModel, lookForLocalModel } from "../preflight";
 import {
   nativeProviderCall,
   providerName,
@@ -13,6 +14,7 @@ import {
   useProviderStore,
   type ProviderId,
 } from "../providerSettings";
+import { useDictationSettings } from "../dictationSettings";
 import {
   SPEECH_MODELS,
   SPEECH_SERVICES,
@@ -26,6 +28,7 @@ import { isTauriRuntime } from "../desktopNative";
 import { useServerStatus } from "../useServerStatus";
 import { ProviderKeyDetails } from "./ProviderKey";
 import { ServerAddress } from "./ServerAddress";
+import { languageList } from "./StudioModelHints";
 
 const OTHER = "\u0000other";
 
@@ -266,16 +269,23 @@ function WhereItGoes({
   const t = useT();
   const setActiveView = useDesktopStore((state) => state.setActiveView);
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const [local, setLocal] = useState(() => localModelReady(modelPath));
+  const [local, setLocal] = useState(() => localModel(modelPath));
   useEffect(() => {
     let current = true;
     void lookForLocalModel(modelPath).then(() => {
-      if (current) setLocal(localModelReady(modelPath));
+      if (current) setLocal(localModel(modelPath));
     });
     return () => {
       current = false;
     };
   }, [modelPath]);
+  const sttLanguage = useDesktopStore((state) => state.sttLanguage);
+  const mine = useDictationSettings((state) => state.languages);
+  // What the local model would have to hear, and does not.
+  const missed =
+    local?.ready && hearsNothingOf(local, sttLanguage, mine)
+      ? unheard(local, sttLanguage === "auto" ? mine : [sttLanguage])
+      : [];
   const Icon = here ? Cpu : usable ? Globe : LockKeyhole;
   const goes: LocaleKeys = here
     ? "studio.speechModel.staysHere"
@@ -297,18 +307,26 @@ function WhereItGoes({
         {unencrypted && usable && <p>{t("studio.speechModel.unencrypted")}</p>}
         {usable && local !== undefined && (
           <p>
-            {t(
-              local
-                ? "studio.speechModel.takesOver"
-                : "studio.speechModel.nobodyTakesOver",
-            )}{" "}
-            {!local && (
+            {missed.length
+              ? t("studio.speechModel.cannotTakeOver", {
+                  languages: languageList(missed, t),
+                })
+              : t(
+                  local.ready
+                    ? "studio.speechModel.takesOver"
+                    : "studio.speechModel.nobodyTakesOver",
+                )}{" "}
+            {(missed.length > 0 || !local.ready) && (
               <button
                 type="button"
                 className="studio-link"
                 onClick={() => setActiveView("settings")}
               >
-                {t("notice.action.getModel")}
+                {t(
+                  missed.length
+                    ? "notice.action.chooseOnlineModel"
+                    : "notice.action.getModel",
+                )}
               </button>
             )}
           </p>

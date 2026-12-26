@@ -51,16 +51,20 @@ import { nativeProviderCall, providerName } from "./providerSettings";
 import { askIn } from "./questionField";
 import { useScratchpad } from "./scratchpad";
 import { askForSetting } from "./settingsPage";
+import { isOnThisComputer } from "./speechServices";
 import { pasteKeys, shortcutKeyNames } from "./shortcuts";
 import { useDesktopStore } from "./store/appStore";
 import {
   cancelTextTask,
   chatRunner,
   isOnlineSource,
+  runsHere,
   textEngineStatus,
   textModelFrom,
   textRunner,
   warmTextModel,
+  type EngineStatus,
+  type TextModelChoice,
 } from "./textEngine";
 
 /** Often enough to read along, and no more. */
@@ -104,18 +108,31 @@ async function modelNow(): Promise<AssistantModel> {
       },
       ask: textRunner(choice, cloudAllowed),
     };
-  // Ollama too has models that run elsewhere: it is asked each time. Without
-  // an answer the model counts as one on another computer.
+  // Asked each time. Without an answer, and for a model that is not there, it
+  // counts as one on another computer.
   const status = await textEngineStatus(choice).catch(() => undefined);
-  const model = status?.models.find(({ id }) => id === choice.model);
-  const from: AnswerFrom =
-    status && model && !model.online
-      ? { place: "here", name: "" }
-      : {
-          place: "server",
-          name: hostOf(choice.address || status?.address || "Ollama"),
-        };
-  return { from, chat: chatRunner(choice, cloudAllowed) };
+  return {
+    from: placeOf(status, choice),
+    chat: chatRunner(choice, cloudAllowed),
+  };
+}
+
+function placeOf(
+  status: EngineStatus | undefined,
+  { address, model }: TextModelChoice,
+): AnswerFrom {
+  if (status && runsHere(status, model)) return { place: "here", name: "" };
+  // An Ollama on this computer hands the question on to its own servers.
+  if (
+    status &&
+    isOnThisComputer(status.address) &&
+    status.models.some(({ id, online }) => id === model && online)
+  )
+    return { place: "online", name: "Ollama" };
+  return {
+    place: "server",
+    name: hostOf(address || status?.address || "Ollama"),
+  };
 }
 
 async function add(addition: Addition): Promise<void> {

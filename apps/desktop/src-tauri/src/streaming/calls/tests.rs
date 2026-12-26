@@ -1012,3 +1012,34 @@ fn the_sound_of_a_call_deleted_meanwhile_does_not_come_back() {
     assert!(!sides::put_in_place(folder, "17-1", &temp).unwrap());
     assert!(!folder.join("17-1.wav").exists());
 }
+
+/// A call of two recordings, first the others and then the user, with the real
+/// engine. `LAB_MODEL` is a model, `LAB_OTHERS` and `LAB_CLIP` are WAV files of
+/// 16 kHz, and `SONOLECT_GRAPHICS_CARD` a card.
+#[test]
+#[ignore = "needs a model and two recordings"]
+fn a_call_with_the_real_engine() {
+    let var = |name: &str| std::env::var(name).unwrap();
+    let sound = |name: &str| -> Vec<i16> {
+        let file = hound::WavReader::open(var(name)).unwrap();
+        file.into_samples().map(Result::unwrap).collect()
+    };
+    let (others, user) = (sound("LAB_OTHERS"), sound("LAB_CLIP"));
+    let folder = tempfile::tempdir().unwrap();
+    let write = |side: &str, sound: &[i16]| {
+        let path = folder.path().join(format!("9-1.{side}.wav"));
+        fs::write(path, wav_bytes(sound)).unwrap();
+    };
+    write("you", &[vec![0; others.len()], user.clone()].concat());
+    write("others", &[others, vec![0; user.len()]].concat());
+    let model = PathBuf::from(var("LAB_MODEL"));
+    let hears = || ear(local_transcriber(None, model.clone(), false));
+    let outcome =
+        sides::transcribe_saved_sides(folder.path(), "9-1", hears(), hears(), &names()).unwrap();
+    for segment in &outcome.segments {
+        let who = segment.speaker.as_deref().unwrap_or("nobody");
+        let (from, to) = (segment.start_ms, segment.end_ms);
+        println!("{from:6} to {to:6} {who:6} {}", segment.text);
+    }
+    assert_eq!(turns(&outcome), ["Others", "You"]);
+}

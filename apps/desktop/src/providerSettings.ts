@@ -48,7 +48,7 @@ export const PROVIDER_NAMES = {
   groq: "Groq",
   deepgram: "Deepgram",
   server: "Your own server",
-  local: "Local Whisper",
+  local: "On this computer",
 };
 /** The brands keep their names; the user's own server has one per language. */
 export const providerName = (provider: ProviderId) =>

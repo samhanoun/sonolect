@@ -662,7 +662,13 @@ pub fn call_begin(
     };
     let (your_ear, your_help) = listener(Side::You, &names.you)?;
     let (their_ear, their_help) = listener(Side::Others, &names.others)?;
-    let mut record = call_record(&id, now.as_millis() as u64, language.clone(), &names);
+    let told = language_told(
+        &app,
+        language.clone(),
+        model_path.clone(),
+        provider.as_deref(),
+    );
+    let mut record = call_record(&id, now.as_millis() as u64, told, &names);
     let hold = compact_audio::hold(&id);
     let sides = TwoSides::begin(
         &directory, &id, your_ear, their_ear, joined, longest, &stopped,

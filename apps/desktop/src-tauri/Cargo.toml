@@ -11,7 +11,10 @@ tauri-plugin-global-shortcut = "2"
 # Updates: only ones signed with the key of Sonolect are installed. With the
 # TLS that is here already.
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "system-proxy", "zip"] }
-whisper-rs = { version = "=0.16.0", default-features = false }
+# Speech recognition. "raw-api" also gives the functions of whisper.cpp that
+# whisper-rs has no words for: Parakeet, and the list of graphics cards. The
+# whisper.cpp in it is ours, see [patch.crates-io] below.
+whisper-rs = { version = "=0.16.0", default-features = false, features = ["raw-api"] }
 # Physical cores, to choose how many threads whisper.cpp gets.
 num_cpus = "1.17"
 hound = "3.5"
@@ -121,7 +124,7 @@ keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
 default = []
 # Speech on the graphics card (Windows). Needs the Vulkan SDK to build, so the
 # release turns it on and a development build does without. See docs/release.md.
-vulkan = ["whisper-rs/vulkan", "whisper-rs/raw-api"]
+vulkan = ["whisper-rs/vulkan"]
 
 # The natural voices multiply matrices all along: without this, a development
 # build takes twenty times as long as the sentence it says. With it, about as
@@ -146,3 +149,8 @@ tempfile = "3"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+
+# whisper.cpp 1.9.6 in place of the 1.8.3 that whisper-rs-sys comes with: the
+# first one with Parakeet. See whisper-rs-sys/README.md.
+[patch.crates-io]
+whisper-rs-sys = { path = "whisper-rs-sys" }

@@ -31,6 +31,7 @@ import { StudioEntryList } from "./StudioEntryList";
 import { StudioOption } from "./StudioOption";
 import { useVocabularyFile, type FileOf } from "./StudioVocabularyFile";
 import { StudioWordForms, allForms } from "./StudioWordForms";
+import { useModelThatHears } from "./useSpeechModel";
 
 /** What can be said in a dictation, and what it does. */
 const SPOKEN_COMMANDS: [phrase: LocaleKeys, effect: LocaleKeys][] = [
@@ -159,6 +160,8 @@ function Dictionary() {
     ({ spoken }) => spoken,
   );
   const { tools, card } = useVocabularyFile(WORDS_FILE, entries, imported);
+  // Some speech models take no words to expect.
+  const listens = useModelThatHears()?.takesHints !== false;
   const [editing, setEditing] = useState<string>();
   const [word, setWord] = useState("");
   /** The ways it is heard, and the one that is being typed. */
@@ -174,7 +177,9 @@ function Dictionary() {
     <div className="studio-page">
       <Heading
         title={t("studio.dictionary.title")}
-        subtitle={t("studio.dictionary.subtitle")}
+        subtitle={t(
+          listens ? "studio.dictionary.subtitle" : "studio.dictionary.only",
+        )}
       />
       <section className="studio-card">
         <form
@@ -215,7 +220,14 @@ function Dictionary() {
             onCancel={reset}
           />
         </form>
-        <p className="studio-form-hint">{t("studio.dictionary.hint")}</p>
+        <p className="studio-form-hint">
+          {listens
+            ? t("studio.dictionary.hint")
+            : t("studio.dictionary.noListening", {
+                clean: t("studio.transcribe.cleanLocal"),
+                page: t("studio.nav.transcribe"),
+              })}
+        </p>
         <p className="studio-form-hint">{t("studio.dictionary.files")}</p>
       </section>
       {card}
@@ -229,6 +241,9 @@ function Dictionary() {
           second: heardAs(entry, t),
           starred: entry.starred,
         }))}
+        starEffect={t(
+          listens ? "studio.vocab.star.effect" : "studio.vocab.star.order",
+        )}
         onStar={(id) => {
           forget();
           setEntries(

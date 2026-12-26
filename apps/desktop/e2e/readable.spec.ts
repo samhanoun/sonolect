@@ -10,6 +10,7 @@ import { faintThings } from "./support/contrast";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
 const PAGES = 12;
+const PARAKEET = "parakeet-tdt-0.6b-v3-q4_k";
 
 const recordings: MockCapture[] = [
   {
@@ -41,7 +42,11 @@ const recordings: MockCapture[] = [
 ];
 
 /** The settings as a user left them, for the page and what runs before it. */
-async function openWith(page: Page, saved: Record<string, string>) {
+async function openWith(
+  page: Page,
+  saved: Record<string, string>,
+  more: Parameters<typeof installMockTauri>[2] = {},
+) {
   await installMockTauri(page, recordings, {
     textModels: [{ id: "llama3.2" }],
     graphicsCards: {
@@ -51,6 +56,7 @@ async function openWith(page: Page, saved: Record<string, string>) {
     },
     update: { state: "ready", version: "0.2.0", notes: "Faster start." },
     calendar: { used: workFile, text: calendarOf("Plan of the week", "Lunch") },
+    ...more,
   });
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
@@ -248,6 +254,31 @@ for (const theme of ["dark", "light"])
       );
       expect.soft(await faintThings(answers), state).toEqual([]);
     }
+  });
+
+for (const theme of ["dark", "light"])
+  test(`what Parakeet cannot do is easy to read in the ${theme} theme`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const alone = { models: [PARAKEET], graphicsCards: undefined };
+    // In use, for a language it hears and for one that it does not.
+    await openWith(page, { theme, sttLanguage: "ja" }, alone);
+    for (const position of [1, 7, PAGES - 1]) {
+      await pageButton(page, position).click();
+      await page.waitForTimeout(250);
+      expect.soft(await faintThings(page), `page ${position + 1}`).toEqual([]);
+    }
+    await page
+      .getByRole("combobox", { name: "Dictation language" })
+      .selectOption("fr");
+    for (const position of [1, 7, PAGES - 1]) {
+      await pageButton(page, position).click();
+      await page.waitForTimeout(250);
+      expect.soft(await faintThings(page), `page ${position + 1}`).toEqual([]);
+    }
+    for await (const step of firstSteps(page))
+      expect.soft(await faintThings(page), step).toEqual([]);
   });
 
 test("the first steps fit a small window with large texts", async ({

@@ -4,6 +4,8 @@ build/
 coverage/
 target/
 apps/desktop/src-tauri/gen/
+# Code of others, kept as they published it: whisper.cpp
+apps/desktop/src-tauri/whisper-rs-sys/whisper.cpp/
 pnpm-lock.yaml
 # Test fixtures use deliberately fake keys.
 *.smoke.ts

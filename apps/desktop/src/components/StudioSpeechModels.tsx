@@ -3,6 +3,7 @@ import { Download, FolderOpen, Pause, Play, Trash2 } from "lucide-react";
 import { formatSize } from "../captureStorage";
 import { isTauriRuntime } from "../desktopNative";
 import { useT, type Translator } from "../i18n";
+import { unheard } from "../localModel";
 import {
   MODEL_IDS,
   MODEL_TEXTS,
@@ -15,6 +16,8 @@ import {
   useModelInstall,
   type ModelId,
 } from "../modelInstall";
+import { languageList } from "./StudioModelHints";
+import { useLanguagesInUse } from "./useSpeechModel";
 import "../styles/models.css";
 
 /** To the nearest megabyte: nobody needs more to decide. */
@@ -141,10 +144,34 @@ export function ModelDownload({
   );
 }
 
-/** The models there are: what each is good for, and what can be done with it. */
-export function SpeechModelList() {
+/** What a model cannot do, and who made it, where that has to be said. */
+export function ModelLimits({ id }: { id: ModelId }) {
   const t = useT();
-  const { models, status } = useModelInstall();
+  const { limits, credit } = MODEL_TEXTS[id];
+  return (
+    <>
+      {limits && (
+        <small>
+          {t(limits, {
+            digits: t("studio.rules.digits"),
+            clean: t("studio.transcribe.cleanLocal"),
+          })}
+        </small>
+      )}
+      {credit && <small className="studio-model-credit">{t(credit)}</small>}
+    </>
+  );
+}
+
+/** The models there are: what each is good for, and what can be done with it. */
+export function SpeechModelList({
+  recommended,
+}: {
+  recommended: ModelId | undefined;
+}) {
+  const t = useT();
+  const spoken = useLanguagesInUse();
+  const { models, status, installing } = useModelInstall();
   const [message, setMessage] = useState("");
   const list = useRef<HTMLUListElement>(null);
   const remove = async (id: ModelId, name: string, bytes: number) => {
@@ -177,11 +204,19 @@ export function SpeechModelList() {
           const active = Boolean(
             model?.installed && status?.ready && status.path === model.path,
           );
+          // One that does not hear the user is not offered.
+          const others = unheard(model ?? {}, spoken);
+          const begun = installing === id || (model?.partialBytes ?? 0) > 0;
           return (
             <li key={id} data-model={id} className={active ? "in-use" : ""}>
               <div>
                 <strong>
                   {t(name)}
+                  {recommended === id && (
+                    <span className="studio-tag green">
+                      {t("studio.firstRun.model.best")}
+                    </span>
+                  )}
                   {active && (
                     <span className="studio-tag green">
                       {t("studio.palette.now")}
@@ -189,6 +224,14 @@ export function SpeechModelList() {
                   )}
                 </strong>
                 <small>{t(hint)}</small>
+                <ModelLimits id={id} />
+                {others.length > 0 && !active && (
+                  <small className="studio-model-unheard">
+                    {t("studio.speechModels.unheard", {
+                      languages: languageList(others, t),
+                    })}
+                  </small>
+                )}
                 <small className="studio-model-file">
                   {file}
                   {model && ` · ${sizeOf(model.sizeBytes, t.locale)}`}
@@ -196,7 +239,7 @@ export function SpeechModelList() {
               </div>
               {model?.installed ? (
                 <div className="studio-editor-actions">
-                  {!active && (
+                  {!active && others.length === 0 && (
                     <button
                       type="button"
                       className="studio-button secondary"
@@ -222,7 +265,9 @@ export function SpeechModelList() {
                   </button>
                 </div>
               ) : (
-                <ModelDownload id={id} secondary={Boolean(status?.ready)} />
+                (begun || others.length === 0) && (
+                  <ModelDownload id={id} secondary={Boolean(status?.ready)} />
+                )
               )}
             </li>
           );

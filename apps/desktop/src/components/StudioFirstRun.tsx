@@ -19,7 +19,6 @@ import {
   keepFirstRun,
   languagesToBegin,
   openFirstSteps,
-  recommendedModel,
   stepDone,
   stepFrom,
   useFirstRun,
@@ -27,9 +26,11 @@ import {
 } from "../firstRun";
 import { LAUNCH_LOCALES, LOCALE_NAMES, useT, type LocaleKeys } from "../i18n";
 import { MOST_LANGUAGES } from "../liveCapture";
+import { unheard } from "../localModel";
 import {
   MODEL_IDS,
   MODEL_TEXTS,
+  PARAKEET,
   lookForModels,
   selectModel,
   useModelInstall,
@@ -48,13 +49,24 @@ import { STT_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore } from "../store/appStore";
 import { useGraphicsCards } from "./StudioGraphicsCard";
 import { MicrophoneChoice } from "./StudioMicrophone";
+import { UnheardNotice } from "./StudioModelHints";
 import {
   useKeysText,
   useRecordedKeys,
   useShortcutName,
 } from "./StudioShortcuts";
-import { ModelDownload, OwnModelFile, sizeOf } from "./StudioSpeechModels";
+import {
+  ModelDownload,
+  ModelLimits,
+  OwnModelFile,
+  sizeOf,
+} from "./StudioSpeechModels";
 import { useMicrophoneTest } from "./useMicrophoneTest";
+import {
+  useLanguagesInUse,
+  useModelThatHears,
+  useRecommendedModel,
+} from "./useSpeechModel";
 import "../styles/capture.css";
 import "../styles/firstrun.css";
 
@@ -109,6 +121,7 @@ function LanguageStep({
   const locale = useDesktopStore((state) => state.locale);
   const full = languages.length >= MOST_LANGUAGES;
   const single = STT_LANGUAGES.find(({ code }) => code === languages[0]);
+  const model = useModelThatHears();
   return (
     <>
       <fieldset>
@@ -151,13 +164,18 @@ function LanguageStep({
           )}
         </div>
         <p className="studio-muted" id="first-languages" role="status">
-          {languages.length > 1
-            ? t("studio.firstRun.language.several")
-            : single
-              ? t("studio.firstRun.language.single", {
-                  language: single.nativeName,
-                })
-              : t("studio.firstRun.language.none")}
+          {!model
+            ? // What is done with them depends on the one that is chosen next.
+              t("studio.firstRun.language.next")
+            : !model.takesHints
+              ? t("studio.speechModels.findsLanguage")
+              : languages.length > 1
+                ? t("studio.firstRun.language.several")
+                : single
+                  ? t("studio.firstRun.language.single", {
+                      language: single.nativeName,
+                    })
+                  : t("studio.firstRun.language.none")}
         </p>
       </fieldset>
     </>
@@ -170,29 +188,30 @@ function ModelStep() {
   const t = useT();
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
   const { models, status, installing, error } = useModelInstall();
-  const { cards, message, inUse } = useGraphicsCards(modelPath);
+  const graphics = useGraphicsCards(modelPath);
+  const { cards, inUse } = graphics;
   const [picked, setPicked] = useState<ModelId>();
-  // Asked while the graphics cards are looked at: it takes a moment.
-  const known = cards !== undefined || message !== "";
-  const best = known
-    ? recommendedModel({
-        mac: isMacPlatform(),
-        card: inUse,
-        threads: navigator.hardwareConcurrency || 4,
-      })
-    : undefined;
+  const best = useRecommendedModel(graphics);
+  const spoken = useLanguagesInUse();
   const ready = Boolean(status?.ready);
   const used = models.find(({ path }) => ready && path === status?.path)?.id;
   const selected =
     picked ?? MODEL_IDS.find((id) => id === (installing ?? used)) ?? best;
   const model = models.find(({ id }) => id === selected);
+  // One that does not hear the user is only there when it is here already.
+  const offered = MODEL_IDS.filter((id) => {
+    const one = models.find((one) => one.id === id);
+    return !one || id === selected || !unheard(one, spoken).length;
+  });
   const reason: LocaleKeys = isMacPlatform()
     ? "studio.firstRun.model.whyMac"
     : inUse
       ? "studio.firstRun.model.whyCard"
-      : best === "small-q8_0"
-        ? "studio.firstRun.model.whySmall"
-        : "studio.firstRun.model.whyBase";
+      : best === PARAKEET
+        ? "studio.firstRun.model.whyParakeet"
+        : best === "small-q8_0"
+          ? "studio.firstRun.model.whySmall"
+          : "studio.firstRun.model.whyBase";
 
   return (
     <>
@@ -201,7 +220,7 @@ function ModelStep() {
           {t("studio.firstRun.model.name")}
         </legend>
         <div className="studio-first-models">
-          {MODEL_IDS.map((id) => {
+          {offered.map((id) => {
             const { name, hint } = MODEL_TEXTS[id];
             const size = models.find((one) => one.id === id)?.sizeBytes;
             return (
@@ -226,6 +245,7 @@ function ModelStep() {
                   )}
                 </strong>
                 <small>{t(hint)}</small>
+                {selected === id && <ModelLimits id={id} />}
                 {size !== undefined && (
                   <small className="studio-first-size">
                     {sizeOf(size, t.locale)}
@@ -238,9 +258,13 @@ function ModelStep() {
       </fieldset>
       <p className="studio-muted">
         {best
-          ? t(reason, { card: cards?.chosen ?? "" })
+          ? t(reason, {
+              card: cards?.chosen ?? "",
+              model: best ? t(MODEL_TEXTS[best].name) : "",
+            })
           : t("studio.firstRun.model.looking")}
       </p>
+      <UnheardNotice languages={spoken} choose={false} />
       <div className="studio-first-action">
         {selected && model?.installed && !installing
           ? model.id !== used && (

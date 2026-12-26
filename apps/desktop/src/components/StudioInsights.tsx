@@ -22,6 +22,7 @@ import {
 } from "../insights";
 import { timeSpan } from "../lib/format";
 import { useDesktopStore } from "../store/appStore";
+import { useModelThatHears } from "./useSpeechModel";
 
 const PERIOD_NAMES: Record<InsightPeriod, LocaleKeys> = {
   7: "studio.insights.period7",
@@ -296,10 +297,12 @@ export function StudioInsights({ captures }: { captures: SavedCapture[] }) {
   const spans = groupDays(insights.days);
   const bestDay = busiest(insights.days.map(({ words }) => words));
   const bestHour = busiest(insights.hours);
-  const known = insights.apps.reduce(
-    (total, { dictations }) => total + dictations,
-    0,
-  );
+  const counting = (shares: Share[]) =>
+    shares.reduce((total, { dictations }) => total + dictations, 0);
+  const known = counting(insights.apps);
+  const withLanguage = counting(insights.languages);
+  const withoutLanguage = insights.dictations - withLanguage;
+  const model = useModelThatHears();
 
   return (
     <div className="studio-page">
@@ -406,6 +409,16 @@ export function StudioInsights({ captures }: { captures: SavedCapture[] }) {
                 name: languageName(share.name, t.locale, share.name),
               }))}
               empty={t("studio.insights.noLanguages")}
+              note={[
+                withLanguage > 0 &&
+                  withoutLanguage > 0 &&
+                  t.count("studio.insights.languageUnknown", withoutLanguage),
+                withoutLanguage > 0 &&
+                  model?.takesHints === false &&
+                  t("studio.insights.languageUntold"),
+              ]
+                .filter(Boolean)
+                .join(" ")}
             />
             <Columns
               title={t("studio.insights.byWeekday")}

@@ -1,0 +1,29 @@
+1. A decoder is asked for one word at a time. To look for a better order of its
+steps each time takes longer than that order saves. Measured on an RTX 4070
+with the engine of the app, for a phrase: Whisper base 60 instead of 50 ms,
+large v3 turbo 121 instead of 115 ms, Parakeet 52 instead of 44 ms.
+
+2. Without any card it supports, the Vulkan part takes the first one all the
+same. Loading a model there then ends the app.
+
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -4272,8 +4272,7 @@
+         const char* GGML_VK_ALLOW_SYSMEM_FALLBACK = getenv("GGML_VK_ALLOW_SYSMEM_FALLBACK");
+         device->allow_sysmem_fallback = GGML_VK_ALLOW_SYSMEM_FALLBACK != nullptr;
+ 
+-        const char* GGML_VK_DISABLE_GRAPH_OPTIMIZE = getenv("GGML_VK_DISABLE_GRAPH_OPTIMIZE");
+-        device->disable_graph_optimize = GGML_VK_DISABLE_GRAPH_OPTIMIZE != nullptr;
++        device->disable_graph_optimize = getenv("GGML_VK_GRAPH_OPTIMIZE") == nullptr;
+ 
+         bool fp16_storage = false;
+         bool fp16_compute = false;
+@@ -5692,7 +5691,7 @@
+         // If only CPU devices are available, return without devices.
+         if (vk_instance.device_indices.empty()) {
+             for (size_t i = 0; i < devices.size(); i++) {
+-                if (devices[i].getProperties().deviceType != vk::PhysicalDeviceType::eCpu) {
++                if (devices[i].getProperties().deviceType != vk::PhysicalDeviceType::eCpu && ggml_vk_device_is_supported(devices[i])) {
+                     vk_instance.device_indices.push_back(i);
+                     break;
+                 }

@@ -203,7 +203,9 @@ impl Chunker {
         if self.pending.len() < MIN_CHUNK {
             return None;
         }
-        let levels = frame_levels(&self.pending);
+        // No further, however much came in one go: a chunk is never longer.
+        let next = &self.pending[..self.pending.len().min(MAX_CHUNK)];
+        let levels = frame_levels(next);
         let loudest = levels.iter().copied().fold(0.0, f32::max);
         if loudest < self.silence {
             // Only silence so far: hand it over so a long pause never piles up.
@@ -279,6 +281,23 @@ impl Pieces {
             held => held.replace(chunk),
         }
     }
+}
+
+/// Sound for an engine that takes no more than `most` samples in one go: all
+/// of it, or its pieces, each with the time where it starts.
+pub fn at_most(most: usize, samples: &[f32]) -> Vec<(u64, Vec<f32>)> {
+    const { assert!(JOINED_CHUNK <= MAX_CHUNK) };
+    debug_assert!(most >= MAX_CHUNK);
+    if samples.len() <= most {
+        return vec![(0, samples.to_vec())];
+    }
+    let whole: Vec<i16> = samples.iter().map(|s| (s * 32768.0) as i16).collect();
+    let mut pieces = Pieces::new(QUIET_SILENCE_RMS);
+    let mut found = pieces.push(&whole);
+    found.extend(pieces.finish());
+    let in_ms = |sample: u64| sample * 1000 / SAMPLE_RATE;
+    let with_time = |piece: Chunk| (in_ms(piece.start_sample), as_floats(&piece.samples));
+    found.into_iter().map(with_time).collect()
 }
 
 /// A 16 kHz mono 16-bit WAV file of the given samples.
@@ -1528,7 +1547,8 @@ fn transcriber(
     )?;
     let here = super::local_engine::resolve_model(app, model_path)
         .or_else(|_| super::local_engine::resolve_model(app, None))
-        .ok();
+        .ok()
+        .filter(|model| can_take_over(model, language.as_deref(), &options().languages));
     // A file is sent at once: there is no time to find out before.
     let unreachable = if dictation {
         let (app, here) = (app.clone(), here.clone());
@@ -1549,6 +1569,35 @@ fn transcriber(
     ))
 }
 
+/// Whether a local model is of any help when a service does not answer: it has
+/// to hear the language that was chosen, or one of those the user speaks. If it
+/// does not, the user is better told what is wrong with the service.
+fn can_take_over(model: &Path, language: Option<&str>, languages: &[String]) -> bool {
+    let hears = |code: &str| super::local_engine::hears(model, Some(code));
+    match language {
+        Some(language) => hears(language),
+        None => languages.is_empty() || languages.iter().any(|code| hears(code)),
+    }
+}
+
+/// The language to put down for a recording that begins: the chosen one, if
+/// what hears it is told. A local model that takes none may hear another.
+fn language_told(
+    app: &tauri::AppHandle,
+    language: Option<String>,
+    model_path: Option<String>,
+    provider: Option<&str>,
+) -> Option<String> {
+    let model = (!is_online(provider))
+        .then(|| super::local_engine::resolve_model(app, model_path).ok())
+        .flatten();
+    told_to(model.as_deref(), language)
+}
+
+fn told_to(model: Option<&Path>, language: Option<String>) -> Option<String> {
+    language.filter(|_| model.is_none_or(super::model_file::takes_hints))
+}
+
 /// Transcribes with a local model that was checked. In a `dictation`, a word
 /// or two are taken to be in the language of the one before.
 fn local_transcriber(
@@ -1562,11 +1611,11 @@ fn local_transcriber(
         ..
     } = options();
     let quiet = quiet_voice && dictation;
-    let mut spoken = SpokenLanguage::expect(
-        language,
-        &languages,
-        dictation.then(recent_language).flatten(),
-    );
+    // An engine that finds the language out by itself never says which one it
+    // was, so a guess would never be put right.
+    let guesses = dictation && super::model_file::takes_hints(&model_path);
+    let recent = guesses.then(recent_language).flatten();
+    let mut spoken = SpokenLanguage::expect(language, &languages, recent);
     Box::new(move |samples: &[i16]| {
         let mut audio = as_floats(samples);
         if quiet {
@@ -1849,6 +1898,12 @@ pub fn capture_begin(
     let model_for_words = shows_words
         .then(|| super::local_engine::resolve_model(&app, model_path.clone()).ok())
         .flatten();
+    let told = language_told(
+        &app,
+        language.clone(),
+        model_path.clone(),
+        provider.as_deref(),
+    );
     let (transcribe, took_over) = transcriber(
         &app,
         language.clone(),
@@ -1862,17 +1917,11 @@ pub fn capture_begin(
         .map_err(|e| e.to_string())?;
     let id = format!("{}-{}", now.as_nanos(), std::process::id());
     let directory = local_history::directory(&app)?;
-    let mut record = begun(
-        &id,
-        now.as_millis() as u64,
-        language,
-        file.as_deref(),
-        into_app,
-    );
+    let mut record = begun(&id, now.as_millis() as u64, told, file.as_deref(), into_app);
     let hold = compact_audio::hold(&id);
     let show = model_for_words.map(|model| {
         local_previewer(
-            record.language.clone(),
+            language.clone(),
             model,
             source == Source::Dictation,
             preview_sink(&app, &id),
@@ -2246,6 +2295,12 @@ pub fn retranscribe(
     // Audio whose record could not be read gets a new one. A note that the
     // user deletes while this runs stays deleted.
     let had_record = local_history::read_record(&directory, id).is_some();
+    let told = language_told(
+        app,
+        language.clone(),
+        model_path.clone(),
+        provider.as_deref(),
+    );
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
     let (outcome, took_over) = if calls::has_sides(&directory, id) {
@@ -2272,7 +2327,7 @@ pub fn retranscribe(
             (!had_record).then(|| local_history::Capture {
                 id: id.to_owned(),
                 created_at_ms: modified_ms(&wav),
-                language,
+                language: told,
                 ..Default::default()
             })
         },
@@ -2853,6 +2908,30 @@ mod tests {
     }
 
     #[test]
+    fn a_model_that_takes_no_language_is_told_none_and_helps_only_where_it_hears() {
+        use super::super::model_file::{tests::looks_like, Kind};
+        let folder = tempfile::tempdir().unwrap();
+        let whisper = looks_like(Kind::Whisper, folder.path().join("whisper.bin"));
+        let parakeet = looks_like(Kind::Parakeet, folder.path().join("parakeet.bin"));
+        // What was chosen is no more than a guess there.
+        let put_down = |model| told_to(model, Some("fr".into()));
+        assert_eq!(put_down(Some(whisper.as_path())), Some("fr".into()));
+        assert_eq!(put_down(None), Some("fr".into()), "a service is told");
+        assert_eq!(put_down(Some(parakeet.as_path())), None);
+
+        let helps = |language, languages: &[&str]| {
+            let languages: Vec<String> = languages.iter().map(|&code| code.into()).collect();
+            assert!(can_take_over(&whisper, language, &languages));
+            can_take_over(&parakeet, language, &languages)
+        };
+        assert!(helps(None, &[]) && helps(Some("fr"), &["ja"]) && helps(None, &["ja", "fr"]));
+        // The service then says what is wrong with it.
+        assert!(
+            !helps(Some("ja"), &["fr"]) && !helps(None, &["ja"]) && !helps(None, &["ja", "ko"])
+        );
+    }
+
+    #[test]
     fn only_the_languages_the_user_speaks_are_expected() {
         let codes = |codes: &[&str]| codes.iter().map(|c| (*c).to_owned()).collect::<Vec<_>>();
         assert_eq!(
@@ -3071,6 +3150,35 @@ mod tests {
             end += piece.samples.len() as u64;
         }
         assert_eq!(end, audio.len() as u64);
+    }
+
+    #[test]
+    fn no_piece_is_longer_than_the_engine_takes_in_one_go() {
+        const MOST: usize = 30 * 16_000;
+        // Nobody pauses for 70 seconds. Then a pause comes after 40.
+        let mut late = speech(40.0);
+        late.extend(silence(0.5));
+        late.extend(speech(20.0));
+        for audio in [speech(70.0), late] {
+            let mut end = 0;
+            for (start_ms, piece) in at_most(MOST, &as_floats(&audio)) {
+                assert!(piece.len() <= MOST, "{} s", piece.len() / 16_000);
+                assert_eq!(start_ms, end as u64 / 16);
+                end += piece.len();
+            }
+            assert_eq!(end, audio.len());
+
+            // It is cut as if it had come little by little.
+            let mut little = Pieces::new(QUIET_SILENCE_RMS);
+            let mut found: Vec<_> = audio.chunks(1_600).flat_map(|it| little.push(it)).collect();
+            found.extend(little.finish());
+            let starts: Vec<_> = found.iter().map(|piece| piece.start_sample / 16).collect();
+            let at_once: Vec<_> = at_most(MOST, &as_floats(&audio))
+                .into_iter()
+                .map(|(start_ms, _)| start_ms)
+                .collect();
+            assert_eq!(starts, at_once);
+        }
     }
 
     #[test]

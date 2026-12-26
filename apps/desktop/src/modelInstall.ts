@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { useDictationSettings } from "./dictationSettings";
+import { spokenLanguages, unheard } from "./localModel";
 import type { LocaleKeys } from "./locales/en";
 import { lookForLocalModel } from "./preflight";
 import { nativeProviderCall } from "./providerSettings";
@@ -17,6 +19,8 @@ export type SpeechModel = {
   /** What a stopped download has left. The next one goes on from there. */
   partialBytes: number;
   installed: boolean;
+  /** The languages it hears; null for all of them. */
+  languages?: readonly string[] | null;
 };
 
 export type ModelStatus = { ready: boolean; path: string };
@@ -24,15 +28,28 @@ export type ModelStatus = { ready: boolean; path: string };
 export const MODEL_IDS = [
   "base-q8_0",
   "small-q8_0",
+  "parakeet-tdt-0.6b-v3-q4_k",
   "large-v3-turbo-q5_0",
 ] as const;
 export type ModelId = (typeof MODEL_IDS)[number];
 
+/** The one made for computers without a graphics card. */
+export const PARAKEET: ModelId = "parakeet-tdt-0.6b-v3-q4_k";
+/** The one that hears best, and is slow without a graphics card. */
+export const LARGEST: ModelId = "large-v3-turbo-q5_0";
+
+type ModelText = {
+  name: LocaleKeys;
+  hint: LocaleKeys;
+  file: string;
+  /** What it cannot do, said before it is downloaded. */
+  limits?: LocaleKeys;
+  /** Its maker and licence, where the licence asks for them. */
+  credit?: LocaleKeys;
+};
+
 /** What a model is called, whom it suits, and its name among experts. */
-export const MODEL_TEXTS: Record<
-  ModelId,
-  { name: LocaleKeys; hint: LocaleKeys; file: string }
-> = {
+export const MODEL_TEXTS: Record<ModelId, ModelText> = {
   "base-q8_0": {
     name: "studio.firstRun.model.base",
     hint: "studio.firstRun.model.baseHint",
@@ -42,6 +59,13 @@ export const MODEL_TEXTS: Record<
     name: "studio.firstRun.model.small",
     hint: "studio.firstRun.model.smallHint",
     file: "Whisper Small",
+  },
+  [PARAKEET]: {
+    name: "studio.firstRun.model.parakeet",
+    hint: "studio.firstRun.model.parakeetHint",
+    file: "Parakeet TDT 0.6B v3",
+    limits: "studio.speechModels.parakeetLimits",
+    credit: "studio.speechModels.parakeetCredit",
   },
   "large-v3-turbo-q5_0": {
     name: "studio.firstRun.model.large",
@@ -232,6 +256,13 @@ export async function discardPart(id: string): Promise<void> {
   await listModels();
 }
 
+/** All languages that the user speaks to Sonolect, as far as it was told. */
+export const languagesInUse = (): string[] =>
+  spokenLanguages(
+    useDesktopStore.getState().sttLanguage,
+    useDictationSettings.getState().languages,
+  );
+
 /**
  * Deletes a model from this computer. If it was in use, another one that is
  * there takes its place. False if it could not be deleted.
@@ -250,7 +281,9 @@ export async function removeModel(id: string): Promise<boolean> {
     await listModels();
     return true;
   }
-  const next = models.find((one) => one.installed && one.id !== id);
+  const others = models.filter((one) => one.installed && one.id !== id);
+  const spoken = languagesInUse();
+  const next = others.find((one) => !unheard(one, spoken).length) ?? others[0];
   if (next) selectModel(next.id, next.path);
   else {
     const { whisperConfig, setWhisperConfig } = useDesktopStore.getState();

@@ -113,14 +113,17 @@ of them at once. "Clean up locally" in the Studio follows the same rules.
 
 An entry is a word alone, or a word and what is heard in its place.
 
-- The spellings are given to the speech engine as the text that came before
-  (`set_expected_words`), only for audio with a voice in it.
+- The spellings are given to Whisper as the text that came before
+  (`set_expected_words`), only for audio with a voice in it. Parakeet takes no
+  words to expect: there, only what follows applies.
 - A word that still comes back split or with a letter wrong is corrected:
   one letter from 8 letters up, two from 11 up. Shorter names must match.
 - Everyday words that are also names or abbreviations ("us", "will") are left
   alone, unless the entry says what is heard.
-- The engine has room for about 600 characters of spellings: the starred words
-  go first, then the newest.
+- Whisper has room for about 600 characters of spellings: the starred words go
+  first, then the newest.
+- A dictation is corrected by itself. The text of a recording, a file or a call
+  is corrected by "Clean up locally".
 
 **Import** reads a CSV file (one column: a word; two: what is heard, what to
 write), a plain list, "heard -> written" lines, and JSON from Sonolect, Wispr
