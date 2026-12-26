@@ -1190,4 +1190,42 @@ export const fr: Record<LocaleKeys, string> = {
     "Pour les extraits qui contiennent votre nom ou votre e-mail. Gardé sur cet appareil.",
   "studio.snippets.you.name": "Votre nom",
   "studio.snippets.you.email": "Votre e-mail",
+  "studio.rules.title": "Style d’écriture",
+  "studio.rules.hint":
+    "Comment vos paroles sont écrites. Cela se fait sur votre ordinateur, avant toute correction par l’IA.",
+  "studio.rules.written": "Soigné",
+  "studio.rules.written.effect": "Majuscules, points, sans «\u00a0euh\u00a0».",
+  "studio.rules.chat": "Message",
+  "studio.rules.chat.effect": "Pas de point après une phrase seule.",
+  "studio.rules.small": "Minuscules",
+  "studio.rules.small.effect":
+    "Décontracté\u00a0: ni majuscules, ni point final.",
+  "studio.rules.asSaid": "Tel quel",
+  "studio.rules.asSaid.effect": "Chaque mot reste, même «\u00a0euh\u00a0».",
+  "studio.rules.example":
+    "Euh, le le rapport est prêt. Virgule, appelle-moi dans vingt-cinq minutes.",
+  "studio.rules.said": "Ce que vous dites",
+  "studio.rules.result": "Ce qui est écrit",
+  "studio.rules.more": "Régler chaque règle",
+  "studio.rules.capitals": "Mettre une majuscule en début de phrase",
+  "studio.rules.capitals.effect":
+    "Les noms de votre dictionnaire gardent toujours la leur.",
+  "studio.rules.fillers": "Retirer les «\u00a0euh\u00a0» et les mots répétés",
+  "studio.rules.fillers.effect":
+    "«\u00a0Le le rapport\u00a0» devient «\u00a0le rapport\u00a0». «\u00a0Très très\u00a0» reste.",
+  "studio.rules.punctuation": "Écrire la ponctuation dictée",
+  "studio.rules.punctuation.effect":
+    "Faites une pause, dites «\u00a0point d’interrogation\u00a0» ou «\u00a0virgule\u00a0», et continuez. «\u00a0Ouvrez les guillemets … fermez les guillemets\u00a0» marche sans pause.",
+  "studio.rules.lists": "Écrire des listes",
+  "studio.rules.lists.effect":
+    "Dites «\u00a0numéro un …, numéro deux …\u00a0», ou «\u00a0nouvelle puce\u00a0» avant chaque élément.",
+  "studio.rules.digits": "Écrire les nombres en chiffres",
+  "studio.rules.digits.effect":
+    "À partir de 10, en français et en anglais\u00a0: «\u00a0vingt-cinq pour cent\u00a0» devient «\u00a025 %\u00a0».",
+  "studio.rules.finalStop": "Point à la fin",
+  "studio.rules.finalStop.always": "Toujours",
+  "studio.rules.finalStop.several": "Seulement après plusieurs phrases",
+  "studio.rules.finalStop.never": "Jamais",
+  "studio.rules.moreFillers": "Retirer aussi",
+  "studio.rules.moreFillers.placeholder": "en gros, du coup",
 };

@@ -38,6 +38,24 @@ send a message or run a command. It is pressed only if the window that got the
 text is still in front. In a terminal, a line break at the end is left out,
 because it could run the command: that is what "press enter" is for.
 
+## Writing style
+
+Settings, Writing style: how a dictation is written down, before any AI
+clean-up (`src/textRules.ts`, `src/spokenNumbers.ts`). The card shows the result
+on a sentence that can be changed.
+
+| Rule                 | What it does                                                                                                                                                   | At first |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Capitals             | Sentences start with one. Without: small letters, except names in the dictionary, "I", "NASA" and German nouns                                                 | on       |
+| Fillers              | "um" and "euh", words said twice by accident ("the the", "je je"), and the user's own list. "Very very" stays                                                  | on       |
+| Punctuation          | "comma", "question mark" and others, said between two pauses, in English, French, Spanish and German. "Open quote … close quote" and parentheses need no pause | on       |
+| Lists                | "Number one …, number two …" in order, or "bullet point" twice or more                                                                                         | on       |
+| Digits               | Numbers from 10 up, and any before "percent", in English and French                                                                                            | off      |
+| Full stop at the end | Always, only after several sentences, or never                                                                                                                 | always   |
+
+The four ready-made styles (Written, Chat, Small letters, As I said it) set all
+of them at once. "Clean up locally" in the Studio follows the same rules.
+
 ## Dictionary
 
 An entry is a word alone, or a word and what is heard in its place.

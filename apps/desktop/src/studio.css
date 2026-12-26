@@ -984,6 +984,79 @@ body {
   margin: 0;
   padding-left: 36px;
 }
+.studio-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+.studio-shell .studio-choice {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  margin: 0;
+  padding: 13px 15px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 10px;
+  background: var(--n-raised);
+  font-size: 13px;
+  cursor: pointer;
+}
+.studio-choice:hover {
+  background: var(--n-hover);
+}
+.studio-choice:has(input:checked) {
+  border-color: var(--n-accent);
+  background: var(--n-accent-soft);
+}
+.studio-choice:has(input:focus-visible) {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.studio-shell .studio-choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.studio-choice strong {
+  color: var(--n-text);
+  font-weight: 500;
+}
+.studio-choice small {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-tryout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 18px;
+  font-size: 12px;
+}
+.studio-shell .studio-tryout label {
+  margin: 0;
+}
+.studio-tryout textarea {
+  resize: vertical;
+}
+.studio-tryout > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  color: var(--n-text-2);
+}
+.studio-tryout output {
+  margin-top: 6px;
+  padding: 11px 13px;
+  border-left: 2px solid var(--n-accent);
+  background: var(--n-raised);
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
 .studio-vocabulary-tools {
   display: flex;
   flex-wrap: wrap;
@@ -1383,7 +1456,8 @@ button.studio-chip:hover {
   .studio-voice-visual {
     display: none;
   }
-  .studio-form-grid {
+  .studio-form-grid,
+  .studio-tryout {
     grid-template-columns: 1fr;
   }
   .studio-topbar > div:first-child {

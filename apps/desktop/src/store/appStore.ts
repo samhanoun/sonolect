@@ -560,7 +560,7 @@ export async function completeCapture(
     (api.segments ?? []).map((segment) => segment.text).join(" ");
   const { dictionaryEntries, snippets, sttLanguage } =
     useDesktopStore.getState();
-  const { spokenEnter, spaceAfter } = useDictationSettings.getState();
+  const { spokenEnter, spaceAfter, rules } = useDictationSettings.getState();
   const outcome = await deliverDictation(
     composeDictation(spoken, {
       dictionary: dictionaryEntries,
@@ -569,6 +569,7 @@ export async function completeCapture(
       spokenEnter,
       spaceAfter,
       values: snippetValues(api.language ?? sttLanguage),
+      rules,
     }),
   );
   // Not when the next recording has started meanwhile: that one would show
@@ -654,6 +655,7 @@ function polishedForState(
     snippets: state.snippets,
     language: state.sttLanguage,
     values: snippetValues(state.sttLanguage),
+    rules: useDictationSettings.getState().rules,
   });
 }
 

@@ -216,7 +216,7 @@ export function releaseSnippets(text: string, bodies: readonly string[]) {
 }
 
 /** Letters and digits only, without case or accents. */
-function fold(value: string): string {
+export function foldWord(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[^\p{L}\p{N}]/gu, "")
@@ -274,6 +274,8 @@ const EVERYDAY = new Set(
   ).split(" "),
 );
 
+export const isEveryday = (word: string) => EVERYDAY.has(word.toLowerCase());
+
 /** Whether the accents heard are those of `written`, or were left out. */
 function accentsFit(heard: string, written: string): boolean {
   const marks = (value: string) =>
@@ -297,7 +299,7 @@ export function applyKnownWords(
     .filter((entry) => entry.spoken === entry.replacement)
     .map((entry) => ({
       written: entry.replacement,
-      folded: fold(entry.replacement),
+      folded: foldWord(entry.replacement),
     }))
     // One letter is no name, unless symbols make it one: "C++", "C#".
     .filter(
@@ -340,13 +342,13 @@ export function applyKnownWords(
       ).every((gap) => /^[ '’.-]$/.test(gap));
       if (!together) continue;
       const said = text.slice(first.start, last.end);
-      const heard = fold(said);
+      const heard = foldWord(said);
       const match =
         spelled.get(heard)?.find(
           (entry) =>
             accentsFit(said, entry.written) &&
             // "C++" is no everyday word, though "c" is.
-            !(EVERYDAY.has(said.toLowerCase()) && fits(entry.written)),
+            !(isEveryday(said) && fits(entry.written)),
         ) ??
         alike
           .get(heard[0] ?? "")
