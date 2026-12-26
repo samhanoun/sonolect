@@ -10,12 +10,18 @@ describe("the dictation settings", () => {
     for (const raw of [null, "", "{", "null", "3", '{"spokenEnter":"yes"}'])
       assert.deepEqual(parseDictationSettings(raw), DEFAULT_DICTATION_SETTINGS);
     assert.equal(DEFAULT_DICTATION_SETTINGS.spokenEnter, false);
+    assert.equal(DEFAULT_DICTATION_SETTINGS.spaceAfter, true);
   });
 
   it("keep what was chosen", () => {
     assert.equal(
       parseDictationSettings('{"spokenEnter":true}').spokenEnter,
       true,
+    );
+    // A damaged one does not take the other along.
+    assert.deepEqual(
+      parseDictationSettings('{"spokenEnter":3,"spaceAfter":false}'),
+      { ...DEFAULT_DICTATION_SETTINGS, spaceAfter: false },
     );
   });
 });

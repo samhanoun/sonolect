@@ -1000,7 +1000,7 @@ body {
 .studio-spoken dd {
   margin: 0;
 }
-.studio-shell .studio-spoken-enter {
+.studio-shell .studio-option {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
@@ -1008,15 +1008,15 @@ body {
   margin: 18px 0 0;
   font-size: 13px;
 }
-.studio-shell .studio-spoken-enter input {
+.studio-shell .studio-option input {
   width: auto;
   margin: 3px 0 0;
 }
-.studio-spoken-enter span {
+.studio-option span {
   display: grid;
   gap: 2px;
 }
-.studio-spoken-enter strong {
+.studio-option strong {
   font-weight: 500;
 }
 .studio-shell .studio-spoken > p {
@@ -1275,7 +1275,8 @@ body {
     left: calc(50% + 70px);
   }
 }
-.studio-grid + .studio-card {
+.studio-grid + .studio-card,
+.studio-card + .studio-card {
   margin-top: 20px;
 }
 .studio-inline-status {

@@ -1,6 +1,6 @@
 /** How dictation behaves, as the user set it. */
 import { create } from "zustand";
-import { SETTINGS_KEYS } from "./persistence";
+import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 
 export type DictationSettings = {
   /**
@@ -8,10 +8,13 @@ export type DictationSettings = {
    * is asked for: an Enter can send a message or run a command.
    */
   spokenEnter: boolean;
+  /** Whether a dictation ends with a space, for the next one to follow. */
+  spaceAfter: boolean;
 };
 
 export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   spokenEnter: false,
+  spaceAfter: true,
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */
@@ -28,29 +31,17 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
     typeof saved[name] === "boolean"
       ? saved[name]
       : DEFAULT_DICTATION_SETTINGS[name];
-  return { spokenEnter: flag("spokenEnter") };
+  return { spokenEnter: flag("spokenEnter"), spaceAfter: flag("spaceAfter") };
 }
 
-function load(): DictationSettings {
-  try {
-    return parseDictationSettings(
-      localStorage.getItem(SETTINGS_KEYS.dictation),
-    );
-  } catch {
-    return DEFAULT_DICTATION_SETTINGS;
-  }
-}
-
-export const useDictationSettings = create<DictationSettings>(load);
+export const useDictationSettings = create<DictationSettings>(() =>
+  parseDictationSettings(loadSettings(SETTINGS_KEYS.dictation)),
+);
 
 export function changeDictationSettings(change: Partial<DictationSettings>) {
   useDictationSettings.setState(change);
-  try {
-    localStorage.setItem(
-      SETTINGS_KEYS.dictation,
-      JSON.stringify(useDictationSettings.getState()),
-    );
-  } catch {
-    // Storage is full or blocked: the setting holds until the app closes.
-  }
+  saveSettings(
+    SETTINGS_KEYS.dictation,
+    JSON.stringify(useDictationSettings.getState()),
+  );
 }

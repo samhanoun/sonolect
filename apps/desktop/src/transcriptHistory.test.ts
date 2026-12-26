@@ -77,7 +77,7 @@ describe("transcript history helpers", () => {
 });
 
 describe("transcript history API client", () => {
-  it("keeps offline fallback when no API URL is configured", async () => {
+  it("is empty when no API URL is configured", async () => {
     const history = await fetchTranscriptHistory({
       apiUrl: "",
       fetchImpl: async () => {
@@ -86,7 +86,7 @@ describe("transcript history API client", () => {
     });
 
     assert.equal(history.source, "offline");
-    assert.equal(history.items.length, 3);
+    assert.deepEqual(history.items, []);
   });
 
   it("fetches and normalizes transcript list from the local API", async () => {

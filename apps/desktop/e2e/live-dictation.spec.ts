@@ -99,9 +99,17 @@ test.describe("dictation with the app's recorder", () => {
       )
       .toBe(1);
     const pasted = await nativeCalls(page, "insert_text_into_active_app");
+    // With a space at its end, for the next dictation to follow.
     expect((pasted[0]!.args as { text: string }).text).toMatch(
-      /^Part 1\. Part 2\./,
+      /^Part 1\. Part 2\..* $/,
     );
+
+    // It is in the Library, and not in the text open in the Studio.
+    await page
+      .getByRole("navigation", { name: "Workspace" })
+      .getByRole("button", { name: "Transcribe" })
+      .click();
+    await expect(page.getByLabel("Transcript editor")).toHaveValue("");
   });
 
   test("a double click on Stop does not cancel the dictation", async ({

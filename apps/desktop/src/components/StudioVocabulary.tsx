@@ -6,6 +6,7 @@ import {
   changeDictationSettings,
   useDictationSettings,
 } from "../dictationSettings";
+import { StudioOption } from "./StudioOption";
 
 /** From this many entries on, the list can be searched. */
 const SEARCH_FROM = 8;
@@ -202,19 +203,12 @@ function SpokenCommands() {
           </div>
         ))}
       </dl>
-      <label className="studio-spoken-enter">
-        <input
-          type="checkbox"
-          checked={spokenEnter}
-          onChange={(event) =>
-            changeDictationSettings({ spokenEnter: event.target.checked })
-          }
-        />
-        <span>
-          <strong>{t("studio.spoken.pressEnter")}</strong>
-          <small>{t("studio.spoken.pressEnter.effect")}</small>
-        </span>
-      </label>
+      <StudioOption
+        title={t("studio.spoken.pressEnter")}
+        effect={t("studio.spoken.pressEnter.effect")}
+        checked={spokenEnter}
+        onChange={(spokenEnter) => changeDictationSettings({ spokenEnter })}
+      />
     </section>
   );
 }

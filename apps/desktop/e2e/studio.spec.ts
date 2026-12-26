@@ -195,6 +195,32 @@ test.describe("Sonolect studio", () => {
     ).toBeVisible();
   });
 
+  test("a new transcript starts empty, and undo brings the last one back", async ({
+    page,
+  }) => {
+    await nav(page, "Transcribe").click();
+    const editor = page.getByLabel("Transcript editor");
+    const startNew = page.getByRole("button", { name: "New", exact: true });
+    await expect(startNew).toBeDisabled();
+    await editor.fill("A letter.");
+    await startNew.click();
+    await expect(editor).toHaveValue("");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(editor).toHaveValue("A letter.");
+  });
+
+  test("the space after a dictation can be switched off", async ({ page }) => {
+    await nav(page, "Settings").click();
+    const space = page.getByRole("checkbox", {
+      name: /Add a space after each dictation/,
+    });
+    await expect(space).toBeChecked();
+    await space.uncheck();
+    await page.reload();
+    await nav(page, "Settings").click();
+    await expect(space).not.toBeChecked();
+  });
+
   test("the spoken Enter is off until it is switched on", async ({ page }) => {
     await nav(page, "Snippets").click();
     const spokenEnter = page.getByRole("checkbox", { name: /Press enter/ });

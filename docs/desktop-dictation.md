@@ -11,6 +11,14 @@ it runs on the computer, without a language model.
 3. `insert_text_into_active_app` (`src-tauri/src/insertion.rs`) pastes the
    text, and presses Enter when the dictation asked for it.
 
+A dictation is saved in the Library and does not touch the text open in the
+Studio. Only one that could not be saved is added there, so that it is not
+lost.
+
+It ends with a space, so that the next one does not touch it (Settings,
+Dictation). Not after a line break, "press enter", a snippet said alone, or
+Chinese and Japanese text.
+
 ## Spoken commands
 
 They count only between two pauses, which the engine writes as punctuation:
@@ -26,9 +34,9 @@ They count only between two pauses, which the engine writes as punctuation:
 Spanish and German have the main ones too (`COMMAND_PHRASES`).
 
 "Press enter" is off until it is switched on in Snippets, because an Enter can
-send a message or run a command. It is pressed only if the window that got the text is still in front. In a
-terminal, a line break at the end is left out, because it could run the
-command: that is what "press enter" is for.
+send a message or run a command. It is pressed only if the window that got the
+text is still in front. In a terminal, a line break at the end is left out,
+because it could run the command: that is what "press enter" is for.
 
 ## Dictionary
 

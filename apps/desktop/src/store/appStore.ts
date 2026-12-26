@@ -8,7 +8,6 @@ import {
 import {
   fetchTranscriptDetail,
   fetchTranscriptHistory,
-  offlineTranscriptHistory,
   type TranscriptHistoryRow,
 } from "../transcriptHistory";
 import { resolveDesktopAuthConfig } from "../localDevAuth";
@@ -70,7 +69,6 @@ import {
   type TranscriptUndoSnapshot,
 } from "../transcriptUndo";
 import {
-  buildInsertionPlan,
   composeDictation,
   normalizeDictionaryEntry,
   normalizeSnippet,
@@ -173,7 +171,6 @@ export type DesktopState = {
   canUndoTranscript: boolean;
   canRedoTranscript: boolean;
   draftRestored: boolean;
-  transforming: boolean;
   toasts: Toast[];
   transcriptHistory: TranscriptSession[];
   transcriptHistorySource: "api" | "offline";
@@ -191,7 +188,6 @@ export type DesktopState = {
    * one recording at a time, so a new one waits until the file is done.
    */
   importingAudio: boolean;
-  insertionStatus: string | undefined;
   dictionaryEntries: DictionaryEntry[];
   snippets: Snippet[];
   onboardingChecklist: OnboardingChecklist;
@@ -237,10 +233,10 @@ export type DesktopState = {
   loadTranscriptHistory: () => Promise<void>;
   selectTranscriptSession: (sessionId: string) => Promise<void>;
   setActiveSession: (sessionId: string, transcript: string) => void;
+  /** Starts an empty transcript. Undo brings the last one back. */
   clearActiveSession: () => void;
   setTranscript: (value: string) => void;
   applyPolishedPreview: () => void;
-  insertPolishedDictation: () => Promise<void>;
   /** Adds an entry, or changes the one with this `id`. */
   addDictionaryEntry: (
     spoken: string,
@@ -302,13 +298,11 @@ export type DesktopState = {
   /** The saved recording `id` now has this version (after a save, say). */
   setOpenedVersion: (id: string, hlc: CaptureVersion | null) => void;
   addToast: (message: string) => void;
-  transformTranscript: () => void;
 };
 
 export const API_URL = import.meta.env?.VITE_SONOLECT_API_URL?.trim();
 const AUTH_CONFIG = resolveDesktopAuthConfig();
 const API_TOKEN = AUTH_CONFIG.token;
-const sessions: TranscriptSession[] = [];
 
 let activeRecorder: MediaRecorder | undefined;
 /** The desktop app's recorder, when it is the one recording. */
@@ -349,6 +343,8 @@ let stallNotice: string | undefined;
 let discardCapture = false;
 /** Bumped when a capture is cancelled mid-transcription so its result is dropped. */
 let captureGeneration = 0;
+/** How many recordings were started, to tell one from the next. */
+let capturesStarted = 0;
 /** The app's own recording that was stopped last. */
 let finishingCapture: string | undefined;
 let meterContext: AudioContext | undefined;
@@ -479,9 +475,11 @@ async function deliverDictation({
 }
 
 /**
- * Puts a finished capture into the transcript and, for a bubble or hotkey
- * dictation, pastes its polished text into the app in front. Exported for
- * its tests.
+ * Puts a finished recording into the transcript, or pastes the polished text
+ * of a bubble or hotkey dictation into the app in front. A dictation is in the
+ * Library then, and leaves the text open in the Studio alone; only one that
+ * could not be saved goes there, so that it is not lost. Exported for its
+ * tests.
  */
 export async function completeCapture(
   api: TranscriptJobResult,
@@ -495,6 +493,9 @@ export async function completeCapture(
     completedAt,
     api,
   };
+  const started = capturesStarted;
+  const { dictationSource } = useDesktopStore.getState();
+  const apart = dictationSource !== "app" && Boolean(api.captureId);
   // Sent to a transcription job: no text yet, only the message saying so.
   const pending = api.status === "submitted";
   useDesktopStore.setState((state) => {
@@ -507,7 +508,7 @@ export async function completeCapture(
       voiceError:
         api.status === "offline" || pending ? api.message : stallNotice,
     };
-    if (pending) return nextBaseState;
+    if (pending || apart) return nextBaseState;
     const savedSegments = api.captureId
       ? segmentsFromCapture({
           id: api.captureId,
@@ -541,7 +542,6 @@ export async function completeCapture(
       ...withUndoSnapshot(state, next),
     };
   });
-  const { dictationSource } = useDesktopStore.getState();
   if (dictationSource === "app" || api.status === "offline") return;
   if (pending) {
     // Nothing to paste: the bubble says why instead.
@@ -558,23 +558,20 @@ export async function completeCapture(
     (api.segments ?? []).map((segment) => segment.text).join(" ");
   const { dictionaryEntries, snippets, sttLanguage } =
     useDesktopStore.getState();
+  const { spokenEnter, spaceAfter } = useDictationSettings.getState();
   const outcome = await deliverDictation(
     composeDictation(spoken, {
       dictionary: dictionaryEntries,
       snippets,
       language: api.language ?? sttLanguage,
-      spokenEnter: useDictationSettings.getState().spokenEnter,
+      spokenEnter,
+      spaceAfter,
     }),
   );
-  useDesktopStore.setState({
-    dictationOutcome: outcome,
-    insertionStatus:
-      outcome.kind === "inserted"
-        ? getT()("bubble.status.inserted")
-        : outcome.kind === "copied"
-          ? outcome.reason
-          : undefined,
-  });
+  // Not when the next recording has started meanwhile: that one would show
+  // what became of this one.
+  if (started === capturesStarted)
+    useDesktopStore.setState({ dictationOutcome: outcome });
 }
 
 const preferredAudioMimeTypes = [
@@ -700,17 +697,17 @@ const defaultOnboardingChecklist: OnboardingChecklist = {
   privacyChoice: false,
 };
 
+/** Reads a saved list. An entry that is damaged does not take others along. */
 function loadJsonArray<T>(
   key: string,
   normalize: (value: Partial<T>) => T | null,
-  maxItems = 100,
 ): T[] {
   const raw = loadSettings(key);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.slice(0, maxItems).flatMap((item) => {
+    if (!Array.isArray(parsed)) throw new Error("Not a list.");
+    return parsed.flatMap((item) => {
       if (!item || typeof item !== "object") return [];
       try {
         const normalized = normalize(item as Partial<T>);
@@ -720,6 +717,8 @@ function loadJsonArray<T>(
       }
     });
   } catch {
+    // The next entry overwrites it: what is left of it is kept aside.
+    saveSettings(`${key}.damaged`, raw);
     return [];
   }
 }
@@ -816,7 +815,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   canUndoTranscript: false,
   canRedoTranscript: false,
   draftRestored: Boolean(restoredDraft),
-  transcriptHistory: sessions,
+  transcriptHistory: [],
   transcriptHistorySource: "offline",
   transcriptHistoryLoading: false,
   transcriptHistoryError: undefined,
@@ -824,14 +823,12 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   voiceError: undefined,
   liveTranscript: "",
   importingAudio: false,
-  insertionStatus: undefined,
   dictionaryEntries: loadJsonArray<DictionaryEntry>(
     SETTINGS_KEYS.dictionaryEntries,
     normalizeDictionaryEntry,
   ),
   snippets: loadJsonArray<Snippet>(SETTINGS_KEYS.snippets, normalizeSnippet),
   onboardingChecklist: loadOnboardingChecklist(),
-  transforming: false,
   toasts: [],
   locale: initialLocale(),
   setLocale: (locale) => {
@@ -930,6 +927,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       return;
     }
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
+    capturesStarted += 1;
     set({
       dictationSource: source,
       dictationOutcome: undefined,
@@ -1402,7 +1400,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       }));
     } catch (error) {
       set({
-        transcriptHistory: sessions,
+        transcriptHistory: [],
         transcriptHistorySource: "offline",
         transcriptHistoryLoading: false,
         transcriptHistoryError:
@@ -1475,21 +1473,16 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     });
   },
   clearActiveSession: () => {
-    const next = {
-      transcript: "",
-      transcriptSegments: [],
-      selectedSegmentIds: [],
-      openedVersion: null,
-    };
-    transcriptUndoStack.reset(next);
     clearTranscriptDraft();
-    set({
+    set((state) => ({
       activeSessionId: null,
-      ...next,
-      ...undoFlags(),
-      insertionStatus: undefined,
+      ...withUndoSnapshot(
+        state,
+        { transcript: "", transcriptSegments: [], selectedSegmentIds: [] },
+        null,
+      ),
       draftRestored: false,
-    });
+    }));
   },
   setTranscript: (value) =>
     set((state) => ({
@@ -1507,47 +1500,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         syncTranscriptText(polished, state.transcriptSegments),
       );
     }),
-  insertPolishedDictation: async () => {
-    const { transcript, addToast } = get();
-    const clipboardAvailable = Boolean(navigator.clipboard?.writeText);
-    const plan = buildInsertionPlan(
-      polishedForState(get()) || transcript,
-      clipboardAvailable,
-      isTauriRuntime(),
-    );
-    if (plan.method === "native-insert") {
-      const result = await insertTextIntoActiveApp(plan.text);
-      if (result.ok) {
-        set({ insertionStatus: result.status });
-        addToast("toast.insertionReady");
-        return;
-      }
-      set({ insertionStatus: result.status });
-      if (!clipboardAvailable) return;
-    }
-    if (
-      clipboardAvailable &&
-      (plan.method === "clipboard-fallback" || isTauriRuntime())
-    ) {
-      try {
-        await navigator.clipboard.writeText(plan.text);
-        set({
-          insertionStatus:
-            plan.method === "native-insert"
-              ? "Direct insertion failed; copied polished dictation to clipboard instead."
-              : plan.status,
-        });
-        addToast("toast.insertionReady");
-      } catch {
-        set({
-          insertionStatus:
-            "Clipboard copy was blocked. Select the polished text and copy it manually.",
-        });
-      }
-      return;
-    }
-    set({ insertionStatus: plan.status });
-  },
   addDictionaryEntry: (spoken, replacement, id) => {
     const entry = normalizeDictionaryEntry({
       spoken,
@@ -1809,32 +1761,5 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     setTimeout(() => {
       set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
     }, 6000);
-  },
-  transformTranscript: () => {
-    const { transforming, transcript, addToast } = get();
-    if (transforming || !transcript.trim()) return;
-    set({ transforming: true });
-    const cleaned = transcript
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-    const sentences = cleaned
-      .split(/(?<=[.!?])\s+/)
-      .map((s) => s.charAt(0).toUpperCase() + s.slice(1));
-    const paragraphs: string[] = [];
-    for (let i = 0; i < sentences.length; i += 3) {
-      paragraphs.push(sentences.slice(i, i + 3).join(" "));
-    }
-    const firstWords = cleaned.split(/\s+/).slice(0, 6).join(" ");
-    const title = `# ${firstWords}${firstWords.length < cleaned.length ? "…" : ""}`;
-    const transformed = `${title}\n\n${paragraphs.join("\n\n")}`;
-    set((state) => {
-      const next = syncTranscriptText(transformed, state.transcriptSegments);
-      return {
-        ...withUndoSnapshot(state, next),
-        transforming: false,
-      };
-    });
-    addToast("toast.transformComplete");
   },
 }));
