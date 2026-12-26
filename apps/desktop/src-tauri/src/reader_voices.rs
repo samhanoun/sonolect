@@ -459,10 +459,16 @@ struct Job {
     answer: Answer,
 }
 
+/// A job, and how often everything had been stopped when it came.
+struct Asked {
+    job: Job,
+    stops: u64,
+}
+
 #[derive(Default)]
 struct Waiting {
-    listening: VecDeque<Job>,
-    file: VecDeque<Job>,
+    listening: VecDeque<Asked>,
+    file: VecDeque<Asked>,
     /// To do with no voice in the memory, before anything else.
     alone: Vec<Box<dyn FnOnce() + Send>>,
 }
@@ -475,15 +481,16 @@ struct Desk {
     /// The generations before this one are cancelled. It outlives a reload of
     /// the page.
     first_wanted: AtomicU64,
-    /// One past the last generation that asked for something.
-    next_generation: AtomicU64,
+    /// How often everything was stopped. The generations cannot tell: a sample
+    /// of a voice has a higher one than any reading.
+    stops: AtomicU64,
     file_cancelled: AtomicBool,
     /// Held while an audio file is made: one at a time.
     exporting: Mutex<()>,
 }
 
 enum Next {
-    Job(Job),
+    Job(Asked),
     Alone(Box<dyn FnOnce() + Send>),
     Idle,
 }
@@ -501,27 +508,31 @@ impl Desk {
         desk
     }
 
-    fn is_cancelled(&self, wanted: For) -> bool {
-        match wanted {
-            For::Listening(generation) => generation < self.first_wanted.load(SeqCst),
-            For::File => self.file_cancelled.load(SeqCst),
+    fn is_cancelled(&self, Asked { job, stops }: &Asked) -> bool {
+        match job.wanted {
+            For::Listening(generation) => {
+                generation < self.first_wanted.load(SeqCst) || *stops < self.stops.load(SeqCst)
+            }
+            For::File => self.is_file_cancelled(),
         }
+    }
+
+    fn is_file_cancelled(&self) -> bool {
+        self.file_cancelled.load(SeqCst)
     }
 
     fn add(&self, job: Job) {
         let mut waiting = lock(&self.waiting);
-        if let For::Listening(generation) = job.wanted {
-            self.next_generation
-                .fetch_max(generation.saturating_add(1), SeqCst);
-        }
         // Seen under the lock: a cancel that comes now finds the job here.
-        if self.is_cancelled(job.wanted) {
+        let stops = self.stops.load(SeqCst);
+        let asked = Asked { job, stops };
+        if self.is_cancelled(&asked) {
             drop(waiting);
-            return (job.answer)(Err(CANCELLED.into()));
+            return (asked.job.answer)(Err(CANCELLED.into()));
         }
-        match job.wanted {
-            For::Listening(_) => waiting.listening.push_back(job),
-            For::File => waiting.file.push_back(job),
+        match asked.job.wanted {
+            For::Listening(_) => waiting.listening.push_back(asked),
+            For::File => waiting.file.push_back(asked),
         }
         self.changed.notify_all();
     }
@@ -537,13 +548,13 @@ impl Desk {
         for jobs in [listening, file] {
             let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(jobs)
                 .into_iter()
-                .partition(|job| self.is_cancelled(job.wanted));
+                .partition(|asked| self.is_cancelled(asked));
             jobs.extend(kept);
             dropped.extend(gone);
         }
         drop(waiting);
-        for job in dropped {
-            (job.answer)(Err(CANCELLED.into()));
+        for asked in dropped {
+            (asked.job.answer)(Err(CANCELLED.into()));
         }
     }
 
@@ -561,8 +572,7 @@ impl Desk {
     /// Cancels every reading asked for so far and the export, and waits until
     /// the unfinished file is gone. No export begins while the guard is held.
     fn stop_all(&self) -> MutexGuard<'_, ()> {
-        let next = self.next_generation.load(SeqCst);
-        self.first_wanted.fetch_max(next, SeqCst);
+        self.stops.fetch_add(1, SeqCst);
         loop {
             // Each time anew: an export that only begins now takes an earlier
             // cancel back.
@@ -593,8 +603,8 @@ impl Desk {
                 return Next::Alone(work);
             }
             let job = waiting.listening.pop_front();
-            if let Some(job) = job.or_else(|| waiting.file.pop_front()) {
-                return Next::Job(job);
+            if let Some(asked) = job.or_else(|| waiting.file.pop_front()) {
+                return Next::Job(asked);
             }
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
             waiting = match left {
@@ -615,9 +625,10 @@ impl Desk {
         let mut is_loaded = false;
         loop {
             match self.next(is_loaded.then_some(idle)) {
-                Next::Job(job) => {
+                Next::Job(asked) => {
                     is_loaded = true;
-                    let stopped = || self.is_cancelled(job.wanted);
+                    let stopped = || self.is_cancelled(&asked);
+                    let job = &asked.job;
                     let spoken = catch_unwind(AssertUnwindSafe(|| {
                         if stopped() {
                             return Err(Failure::Cancelled);
@@ -630,7 +641,7 @@ impl Desk {
                         // The next job starts afresh.
                         engine.unload();
                     }
-                    (job.answer)(spoken.map_err(|failure| match failure {
+                    (asked.job.answer)(spoken.map_err(|failure| match failure {
                         Failure::Cancelled => CANCELLED.into(),
                         Failure::Unusable => NOT_SAID.into(),
                         Failure::Broken(message) => message,
@@ -1002,7 +1013,7 @@ fn export(
     let path =
         publish(&passing.0, downloads, title).map_err(|error| format!("{NOT_SAVED} ({error})"))?;
     // The cancel may have come while the file was moved.
-    if desk.is_cancelled(For::File) {
+    if desk.is_file_cancelled() {
         let _ = fs::remove_file(path);
         return Err(EXPORT_CANCELLED.into());
     }
@@ -1068,7 +1079,7 @@ fn record(
     tell(tally.progress(total, total));
     file.finish()?;
     // The last piece may have been read when the cancel came.
-    if desk.is_cancelled(For::File) {
+    if desk.is_file_cancelled() {
         return Err(EXPORT_CANCELLED.into());
     }
     tally.verdict()
@@ -1165,7 +1176,7 @@ fn read_aloud(desk: &Desk, voice: &str, sentences: Vec<String>) -> Result<Speech
         }),
     });
     match receiver.recv().unwrap_or_else(|_| Err(STOPPED.into())) {
-        Err(_) if desk.is_cancelled(For::File) => Err(EXPORT_CANCELLED.into()),
+        Err(_) if desk.is_file_cancelled() => Err(EXPORT_CANCELLED.into()),
         spoken => spoken,
     }
 }
@@ -1925,6 +1936,17 @@ mod tests {
         drop(guard);
         assert!(again().is_ok());
         assert!(answer(&ask(&desk, "any", &["New."], For::Listening(8))).is_ok());
+    }
+
+    #[test]
+    fn everything_can_be_heard_again_after_a_purge() {
+        let desk = fake_desk(&FakeVoice::default(), LONG);
+        // The samples of the voices have the highest generation of the page.
+        let sample = For::Listening(u32::MAX.into());
+        assert!(answer(&ask(&desk, "any", &["A sample."], sample)).is_ok());
+        drop(desk.stop_all());
+        assert!(answer(&ask(&desk, "any", &["A book."], For::Listening(9))).is_ok());
+        assert!(answer(&ask(&desk, "any", &["A sample."], sample)).is_ok());
     }
 
     #[test]

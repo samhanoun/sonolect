@@ -265,19 +265,34 @@ describe("a Word document that is not as expected", () => {
 
   it("cannot make its words grow with entities", async () => {
     const source = `<!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><w:document ${NAMES}><w:body>${p(run("&b;"))}</w:body></w:document>`;
-    // A real parser would put the words in: it must not get the file at all.
+    let given = "";
     const parsers = {
       ...testParsers,
-      parseXml: () => assert.fail("The file was parsed."),
+      parseXml: (text: string) => {
+        given = text;
+        return testParsers.parseXml(text);
+      },
     };
-    await assert.rejects(
-      readDocx(
-        new ZipFile(makeZip({ "word/document.xml": source })),
-        parsers,
-        never,
+    await readDocx(
+      new ZipFile(makeZip({ "word/document.xml": source })),
+      parsers,
+      never,
+    ).catch(() => undefined);
+    // A real parser would put the words in: it must not be told of them.
+    assert.doesNotMatch(given, /ENTITY|aaaa/);
+    assert.match(given, /&b;/);
+  });
+
+  it("reads a long note without its empty lines, wherever it is named", async () => {
+    const { blocks } = await read({
+      body: p(run("Mot") + '<w:r><w:footnoteReference w:id="1"/></w:r>').repeat(
+        3,
       ),
-      failsWith("damaged"),
-    );
+      footnotes: `<w:footnote w:id="1">${p("").repeat(500)}${p(run("La note."))}${p("").repeat(500)}${p(run("Sa suite."))}</w:footnote>`,
+    });
+    // The empty lines would be gone through again for each link.
+    const once = ["Mot", "^ La note.\nSa suite."];
+    assert.deepEqual(outline({ blocks }), [...once, ...once, ...once]);
   });
 
   it("is refused unread when its tags would freeze the window", async () => {

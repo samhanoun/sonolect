@@ -27,15 +27,25 @@ export async function runInSlices<T>(
   steps: Steps<T>,
   signal: AbortSignal,
 ): Promise<T> {
-  let started = performance.now();
+  const pause = pauses(signal);
   for (;;) {
-    stopIfCancelled(signal);
     const step = steps.next();
     if (step.done) return step.value;
-    if (performance.now() - started < SLICE_MS) continue;
+    await pause();
+  }
+}
+
+/** For a loop of short steps: pauses when the last pause is too long ago. */
+export function pauses(signal: AbortSignal): () => Promise<void> | void {
+  let started = performance.now();
+  const breatheNow = async () => {
     await breathe();
     started = performance.now();
-  }
+  };
+  return () => {
+    stopIfCancelled(signal);
+    if (performance.now() - started >= SLICE_MS) return breatheNow();
+  };
 }
 
 /**

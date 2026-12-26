@@ -14,13 +14,14 @@ import {
   descendants,
   parseChapter,
   parseXmlFile,
+  shortText,
   textOf,
   visitMarkup,
   type MarkupElement,
   type MarkupParsers,
 } from "./markup";
 import type { ReadDocument } from "./metadata";
-import { runInSlices, type ImportProgress, type Steps } from "./steps";
+import { pauses, runInSlices, type ImportProgress, type Steps } from "./steps";
 import type { ZipFile } from "./zip";
 
 type Resource = { path: string; type: string; properties: string };
@@ -62,7 +63,9 @@ export async function readEpub(
   const places = new Places(entries.map((entry) => entry.target));
   const list = new BlockList();
   let skipped = 0;
+  const pause = pauses(signal);
   for (const [at, part] of book.spine.entries()) {
+    await pause();
     onProgress({ stage: "reading", done: at, total: book.spine.length });
     const bytes = await readPart(zip, part.path, signal);
     const chapter = bytes && parseChapter(bytes, parsers);
@@ -106,6 +109,9 @@ async function readPart(
   }
 }
 
+/** A book has one table of contents, or an old and a new one. */
+const MOST_CONTENTS = 4;
+
 function readPackage(root: MarkupElement, folder: string): Package {
   const metadata = childElement(root, "metadata");
   // Old files put the names one level deeper.
@@ -124,13 +130,14 @@ function readPackage(root: MarkupElement, folder: string): Package {
     });
   }
   const old = resources.get(attribute(spine, "toc") ?? "");
-  const contents = [
+  const contents = new Set([
     ...[...resources.values()].filter(({ properties }) =>
       /(?:^|\s)nav(?:\s|$)/.test(properties),
     ),
     ...(old ? [old] : []),
     ...[...resources.values()].filter(({ type }) => /dtbncx/.test(type)),
-  ];
+  ]);
+  const listed = new Set<string>();
   return {
     title: textOf(childElement(names, "title")),
     author: names
@@ -138,11 +145,14 @@ function readPackage(root: MarkupElement, folder: string): Package {
       : "",
     language: textOf(childElement(names, "language")),
     resources,
-    contents,
+    contents: [...contents].slice(0, MOST_CONTENTS),
     spine: [...childElements(spine, "itemref")].flatMap((reference) => {
       const item = resources.get(attribute(reference, "idref") ?? "");
       // The table of contents is a list of links; pictures have no text.
-      if (!item || contents.includes(item) || !isMarkup(item)) return [];
+      if (!item || contents.has(item) || !isMarkup(item)) return [];
+      // Each file has one place in a book.
+      if (listed.has(item.path)) return [];
+      listed.add(item.path);
       return [
         { path: item.path, aside: attribute(reference, "linear") === "no" },
       ];
@@ -385,8 +395,8 @@ function isNoteLink(element: MarkupElement): boolean {
   if (element.localName !== "a" && element.localName !== "sup") return false;
   const link = element.localName === "a" ? element : childElement(element, "a");
   if (!link || !attribute(link, "href")?.includes("#")) return false;
-  const text = textOf(element);
-  if (!NOTE_NUMBER.test(text)) return false;
+  const text = shortText(element);
+  if (!text || !NOTE_NUMBER.test(text)) return false;
   // A plain "3" can be a link to chapter 3 in a sentence.
   return (
     element.localName === "sup" ||

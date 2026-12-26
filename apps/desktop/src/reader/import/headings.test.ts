@@ -199,4 +199,13 @@ describe("chapters from the table of contents of a file", () => {
     const many = Array.from({ length: 500 }, (_, at) => leaf(String(at)));
     assert.equal(outlineEntries([item("I", many)]).length, 1);
   });
+
+  it("have a limit: the page shows them all", () => {
+    const blocks = Array.from({ length: 5_000 }, (_, at) =>
+      heading(`Partie ${at}, la mer`),
+    );
+    assert.equal(chaptersFrom(blocks, "Un livre").length, 2_000);
+    const found = blocks.map(({ text }, block) => ({ title: text, block }));
+    assert.equal(placeChapters(blocks, found).length, 2_000);
+  });
 });

@@ -35,6 +35,12 @@ describe("cleaning a paragraph", () => {
     assert.equal(cleanText("می\u200cخواهم"), "می\u200cخواهم");
   });
 
+  it("leaves the signs that are a whole phrase as they are", () => {
+    // Eighteen letters each: a page of them would be a book.
+    assert.equal(cleanText("محمد \ufdfa"), "محمد \ufdfa");
+    assert.equal(cleanText("\ufdfb"), "\ufdfb");
+  });
+
   it("keeps the no-break spaces of French and drops the others", () => {
     assert.equal(
       cleanText("  «\u00a0Oui\u202f!\u00a0»  \t dit-il \n  puis  "),

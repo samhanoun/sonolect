@@ -20,9 +20,12 @@ const LINE_END = /\r\n?|[\u000b\u000c\u2028\u2029]/g;
 /** The end of a sentence, or of what comes before a quotation. */
 export const SENTENCE_END = /[.!?…:؟۔][»”’"')\]\s]*$/u;
 
-/** Joined letters (U+FB01) and the Arabic letter shapes some PDFs store. */
+/**
+ * Joined letters (U+FB01) and the Arabic letter shapes some PDFs store. Not
+ * U+FDFA and U+FDFB: each is a whole phrase in one sign.
+ */
 const LETTER_SHAPES =
-  /[\ufb00-\ufb06\ufb50-\ufd3d\ufd50-\ufdff\ufe70-\ufefc]+/g;
+  /[\ufb00-\ufb06\ufb50-\ufd3d\ufd50-\ufdf9\ufdfc-\ufdff\ufe70-\ufefc]+/g;
 
 /**
  * One paragraph, as it is shown and read aloud. Line breaks stay; no-break
@@ -57,6 +60,7 @@ export class BlockList {
 
   /** A text with blank lines gives several blocks, one without letters none. */
   add(block: Block) {
+    if (block.text.length > MAX_CHARACTERS) throw new ImportError("tooLarge");
     for (const part of block.text
       .replace(LINE_END, "\n")
       .split(/\n[^\S\n]*\n/)) {

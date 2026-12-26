@@ -26,7 +26,8 @@ export function ChapterRail({
     const row = box?.children[here] as HTMLElement | undefined;
     if (!box || !row) return;
     // By hand: `scrollIntoView` would also move what is around the list.
-    const above = row.offsetTop - box.offsetTop - box.scrollTop;
+    // The list is positioned: its rows count from its own top.
+    const above = row.offsetTop - box.scrollTop;
     if (above < 0 || above + row.offsetHeight > box.clientHeight)
       box.scrollTop += above - box.clientHeight / 3;
   }, [here, open]);

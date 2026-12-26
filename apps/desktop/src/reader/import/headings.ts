@@ -129,6 +129,9 @@ export function shorten(text: string, most: number): string {
   return words || firstCharacters(line, most);
 }
 
+/** All of them are in the page. What follows belongs to the last one. */
+const MOST_CHAPTERS = 2_000;
+
 /**
  * The chapters of a document that only has headings: the highest level that
  * gives at least two, with the levels above it.
@@ -146,9 +149,11 @@ export function chaptersFrom(
     [1, 2, 3].find(
       (level) => headings.filter((one) => one.level <= level).length >= 2,
     ) ?? 3;
+  const wholeTitle = titleKey(documentTitle.slice(0, 1_000));
   const chapters: Chapter[] = [];
   for (const heading of headings) {
     if (heading.level > deepest) continue;
+    if (chapters.length >= MOST_CHAPTERS) break;
     const before = chapters.at(-1);
     const follows = before?.block === heading.block - 1;
     if (before && follows && NUMBER_ONLY.test(before.title)) {
@@ -163,7 +168,7 @@ export function chaptersFrom(
       before &&
       follows &&
       chapters.length === 1 &&
-      titleKey(before.title) === titleKey(documentTitle)
+      titleKey(before.title) === wholeTitle
     )
       chapters.pop();
     chapters.push({ title: shorten(heading.title, 160), block: heading.block });
@@ -188,7 +193,7 @@ export function placeChapters(
     chapters.push({ title, block: chapter.block });
   }
   for (const chapter of chapters) markHeadings(blocks, chapter);
-  return chapters;
+  return chapters.slice(0, MOST_CHAPTERS);
 }
 
 /** The chapter's title may take several lines: its number, then its name. */

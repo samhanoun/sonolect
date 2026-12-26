@@ -113,7 +113,11 @@ function readNotes(
     // The line drawn above the notes is kept among them.
     const type = attribute(note, "type");
     if (type && type !== "normal") continue;
-    const text = [...childElements(note, "p")].map(paragraphText).join("\n");
+    // Each link to the note goes through its text again.
+    const text = [...childElements(note, "p")]
+      .map(paragraphText)
+      .filter((line) => line !== "")
+      .join("\n");
     notes.push([`${kind} ${attribute(note, "id") ?? ""}`, text]);
   }
   return notes;

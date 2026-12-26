@@ -53,6 +53,7 @@ import { StudioTransforms } from "./StudioTransforms";
 import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
 import { MiniPlayer } from "./reader/MiniPlayer";
+import { useReaderStore } from "../reader/readerStore";
 import "../studio.css";
 import "../studio-night.css";
 import "../studio-day.css";
@@ -250,6 +251,8 @@ function RecordingDock() {
 function FirstRunShell() {
   const practising = useFirstRun((state) => state.step === "practice");
   const source = useDesktopStore((state) => state.dictationSource);
+  // It has no player to stop a book with, and the practice would record it.
+  useEffect(() => useReaderStore.getState().pause(), []);
   return (
     <div className="studio-shell">
       <StudioFirstRun />

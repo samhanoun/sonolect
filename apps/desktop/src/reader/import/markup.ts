@@ -1,5 +1,6 @@
 import { ImportError } from "./errors";
 import { MAX_TAGS } from "./limits";
+import { tidyHtml } from "./looseHtml";
 import type { Steps } from "./steps";
 import { decodeText } from "./text";
 
@@ -85,14 +86,47 @@ function checkTags(text: string) {
   if (tags + attributes / 3 > MAX_TAGS) throw new ImportError("tooLarge");
 }
 
+/** What the file says before its first element, up to that "[". */
+const DECLARED = /^[^[]{0,2000}<!DOCTYPE[^[>]{0,1000}\[/i;
+
+/**
+ * The text of a file, ready to be parsed. What a file declares goes: entities
+ * can expand for ever, and attributes come with every tag without being
+ * counted. A short entity is only another way to write a character.
+ */
+function markupOf(bytes: Uint8Array): string {
+  // Its encoding is the one of the file, no longer the one of this text.
+  const text = decodeMarkup(bytes).replace(/^\ufeff?\s*<\?xml[^>]*\?>/i, "");
+  checkTags(text);
+  const start = DECLARED.exec(text)?.[0].length;
+  if (!start) return text;
+  const end = /\]\s*>/g;
+  end.lastIndex = start;
+  const close = end.exec(text);
+  if (!close) return text;
+  const characters = new Map<string, string>();
+  for (const [, name = "", , value = ""] of text
+    .slice(start, close.index)
+    .matchAll(/<!ENTITY\s+([\w.-]+)\s+(["'])([^"'<%]{1,12})\2\s*>/g))
+    if (!/&(?!#)/.test(value)) characters.set(name, value);
+  const rest = text.slice(close.index + 1);
+  return (
+    text.slice(0, start - 1) +
+    (characters.size > 0
+      ? rest.replace(
+          /&([\w.-]{1,100});/g,
+          (written, name: string) => characters.get(name) ?? written,
+        )
+      : rest)
+  );
+}
+
 /** The XML of a file, or null when it is not well-formed. */
 function parseSafely(
   text: string,
   parsers: MarkupParsers,
 ): MarkupElement | null {
-  checkTags(text);
-  // Neither format needs entities or attributes of its own. The first can
-  // expand for ever, the second come with every tag without being counted.
+  // One that is declared in a way of its own.
   return /<!(?:ENTITY|ATTLIST)/i.test(text) ? null : parsers.parseXml(text);
 }
 
@@ -101,47 +135,21 @@ export function parseXmlFile(
   bytes: Uint8Array,
   parsers: MarkupParsers,
 ): MarkupElement {
-  const root = parseSafely(withoutDeclaration(decodeMarkup(bytes)), parsers);
+  const root = parseSafely(markupOf(bytes), parsers);
   if (!root) throw new ImportError("damaged");
   return root;
 }
 
-const EMPTY_TAG = /<([a-z][a-z0-9]*)(\s[^<>]*)?\/>/gi;
-const NO_CONTENT =
-  /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
-
-/**
- * HTML opens these again in every paragraph until they are closed: a few
- * hundred that never are make millions of elements out of a small chapter.
- * They only change how the text looks, so they are read as `<span>`.
- */
-const LOOKS =
-  /<(\/?)(?:b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)(?=[\s/>])/gi;
-
 /**
  * A chapter of a book. It should be XML; when it is not quite, it is read as
- * HTML, where `<title/>` would open a title that swallows the whole chapter.
+ * HTML.
  */
 export function parseChapter(
   bytes: Uint8Array,
   parsers: MarkupParsers,
 ): MarkupElement | null {
-  const text = withoutDeclaration(decodeMarkup(bytes));
-  return (
-    parseSafely(text, parsers) ??
-    parsers.parseHtml(
-      text
-        .replace(EMPTY_TAG, (tag, name: string, rest: string | undefined) =>
-          NO_CONTENT.test(name) ? tag : `<${name}${rest ?? ""}></${name}>`,
-        )
-        .replace(LOOKS, "<$1span"),
-    )
-  );
-}
-
-/** Its encoding is the one of the file, no longer the one of this text. */
-function withoutDeclaration(text: string): string {
-  return text.replace(/^\ufeff?\s*<\?xml[^>]*\?>/i, "");
+  const text = markupOf(bytes);
+  return parseSafely(text, parsers) ?? parsers.parseHtml(tidyHtml(text));
 }
 
 /** An attribute by its name, with or without a prefix ("type", "epub:type"). */
@@ -211,6 +219,23 @@ export function* visitMarkup(
     // The root's own neighbours are not part of the document.
     node = open.length > 0 ? (node?.nextSibling ?? null) : null;
   }
+}
+
+/** The text of an element, on one line, when there is only very little. */
+export function shortText(element: MarkupElement): string | undefined {
+  let text = "";
+  const open: (MarkupNode | null)[] = [element.firstChild];
+  for (let nodes = 0; open.length > 0;) {
+    const node = open.pop();
+    if (!node) continue;
+    nodes += 1;
+    open.push(node.nextSibling);
+    if (isElement(node)) open.push(node.firstChild);
+    else if (node.nodeType === TEXT || node.nodeType === CDATA)
+      text += node.nodeValue ?? "";
+    if (nodes > 50 || text.length > 200) return undefined;
+  }
+  return text.replace(/\s+/g, " ").trim();
 }
 
 /** All the text of an element, on one line. */

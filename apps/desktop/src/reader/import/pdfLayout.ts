@@ -287,7 +287,8 @@ function findGutter(
   const right = Math.max(...segments.map((one) => one.end));
   const width = right - left;
   if (width < size * 20) return undefined;
-  const step = Math.max(1, size / 4);
+  // A page can say that it is a kilometre wide.
+  const step = Math.max(1, size / 4, width / 2_000);
   let best: (Gutter & { rows: number; until: number }) | undefined;
   for (let x = left + width * 0.2; x < left + width * 0.8; x += step) {
     const found = columnsAt(x, size, rows, left, right);

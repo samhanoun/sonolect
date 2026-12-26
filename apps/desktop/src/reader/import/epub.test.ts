@@ -273,24 +273,34 @@ describe("an EPUB that is not as expected", () => {
     );
   });
 
-  it("adds no attributes of its own to every tag", async () => {
+  it("declares entities and attributes that no parser is told of", async () => {
+    const declared = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "x.dtd" [
+      <!ATTLIST p a CDATA "x">
+      <!ENTITY oe "\u0153"> <!ENTITY many "&oe;&oe;">
+    ]>`;
+    const seen: string[] = [];
     const found = await readEpub(
       epub({
         chapters: {
-          "un.xhtml": `<!DOCTYPE html [<!ATTLIST p a CDATA "x">]>${page("<p>Texte.</p>")}`,
+          "un.xhtml": page("<h1>Un</h1><p>Ma s&oe;ur.</p>").replace(
+            "<!DOCTYPE html>",
+            declared,
+          ),
         },
       }),
       {
-        ...testParsers,
-        parseXml: (text) =>
-          text.includes("ATTLIST")
-            ? assert.fail("The chapter was parsed as XML.")
-            : testParsers.parseXml(text),
+        parseXml: (text) => {
+          seen.push(text);
+          return testParsers.parseXml(text);
+        },
+        parseHtml: () => assert.fail("The chapter was read as HTML."),
       },
       never,
       () => undefined,
     );
-    assert.equal(found.blocks.at(-1)?.text, "Texte.");
+    assert.doesNotMatch(seen.join(), /ATTLIST|ENTITY|\]\s*>/);
+    // Neither the end of the declaration nor the title of the file is read.
+    assert.deepEqual(outline(found), ["# Un", "Ma s\u0153ur."]);
   });
 
   it("does not open what is bold again in every paragraph", async () => {
@@ -314,7 +324,7 @@ describe("an EPUB that is not as expected", () => {
     );
     assert.doesNotMatch(html, /<\/?[bi][\s/>]/i);
     // The words stay whole, and what only starts the same is left alone.
-    assert.match(html, /m<span>o<\/span>t<br>et<body2>/);
+    assert.match(html, /<p>Un mot<br>et<body2><\/body2>/);
     assert.equal(found.blocks.at(-1)?.text, "Fin");
   });
 
@@ -383,5 +393,63 @@ describe("an EPUB that is not as expected", () => {
       files: { "un.xhtml": page("<p>À la racine.</p>") },
     });
     assert.deepEqual(outline(found), ["Un.", "À la racine."]);
+  });
+
+  it("reads a file once, however often its order names it", async () => {
+    const found = await read({
+      chapters: {
+        "un.xhtml": page("<p>Un.</p>"),
+        "deux.xhtml": page("<p>Deux.</p>"),
+      },
+      spine:
+        '<itemref idref="c0"/>'.repeat(50_000) +
+        '<itemref idref="c1"/><itemref idref="c0"/>',
+    });
+    assert.deepEqual(outline(found), ["Un.", "Deux."]);
+  });
+
+  it("has thousands of tables of contents, of which few are read", async () => {
+    const tables = Array.from({ length: 3_000 }, (_, at) => `nav${at}.xhtml`);
+    const contents = page(
+      '<nav epub:type="toc"><ol><li><a href="un.xhtml">Le début</a></li></ol></nav>',
+    );
+    let read = 0;
+    const found = await readEpub(
+      epub({
+        chapters: { "un.xhtml": page("<p>Un.</p>") },
+        items: tables
+          .map(
+            (name, at) =>
+              `<item id="n${at}" href="${name}" media-type="application/xhtml+xml" properties="nav"/>`,
+          )
+          .join(""),
+        files: Object.fromEntries(
+          tables.map((name) => [`OEBPS/${name}`, contents]),
+        ),
+      }),
+      {
+        ...testParsers,
+        parseXml: (text) => {
+          if (text.includes("<nav ")) read += 1;
+          return testParsers.parseXml(text);
+        },
+      },
+      never,
+      () => undefined,
+    );
+    assert.deepEqual(found.chapters, [{ title: "Le début", block: 0 }]);
+    assert.ok(read <= 4, `${read} were read`);
+  });
+
+  it("has links inside links without end", async () => {
+    const depth = 2_000;
+    const found = await read({
+      chapters: {
+        "un.xhtml": page(
+          `<p>${'<a href="#n">'.repeat(depth)}Un mot.${"</a>".repeat(depth)} <a href="#n">[1]</a></p>`,
+        ),
+      },
+    });
+    assert.deepEqual(outline(found), ["Un mot."]);
   });
 });

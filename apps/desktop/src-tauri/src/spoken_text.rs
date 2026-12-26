@@ -967,9 +967,18 @@ fn money(text: &str, language: Language) -> String {
     // around it, as in "50 €-100", or between a price and a higher one, as in
     // "$50 - $100". In "$80 - 1 bed" and "$12 - $8 for children" it is a pause.
     let is_sum = text.contains('=');
-    let value = |figures: &str| figures.replace(',', ".").parse().unwrap_or(0.0_f64);
-    let dash = |written: &str, first: &str, last: &str| {
-        if !written.ends_with(' ') || value(first) < value(last) {
+    let value = |figures: &str, scale: &str| {
+        let times = match scale.trim().to_lowercase().as_str() {
+            "" => 1.0,
+            "k" => 1e3,
+            "m" | "million" | "millions" => 1e6,
+            "trillion" | "trillions" => 1e12,
+            _ => 1e9,
+        };
+        figures.replace(',', ".").parse().unwrap_or(0.0_f64) * times
+    };
+    let dash = |written: &str, first: f64, last: f64| {
+        if !written.ends_with(' ') || first < last {
             "–"
         } else if is_sum {
             " − "
@@ -977,16 +986,26 @@ fn money(text: &str, language: Language) -> String {
             ", "
         }
     };
-    let text = pattern!(r"([€$£¥] ?)(\d+(?:[.,]\d+)?)(-| [-–—] )([€$£¥] ?)(\d+(?:[.,]\d+)?)")
-        .replace_all(&text, |found: &Captures| {
-            let dash = dash(&found[3], &found[2], &found[5]);
-            format!("{}{}{dash}{}{}", &found[1], &found[2], &found[4], &found[5])
-        });
-    let text = pattern!(r"(\d+(?:[.,]\d+)?)( ?[€$£¥])(-| [-–—] )(\d+(?:[.,]\d+)?)( ?[€$£¥])")
-        .replace_all(&text, |found: &Captures| {
-            let dash = dash(&found[3], &found[1], &found[4]);
-            format!("{}{}{dash}{}{}", &found[1], &found[2], &found[4], &found[5])
-        });
+    let text = pattern!(
+        r"(?i)([€$£¥] ?)(\d+(?:[.,]\d+)?)( ?(?:k|m|bn|b|millions?|milliards?|billions?|trillions?)\b)?([-–]| [-–—] )([€$£¥] ?)(\d+(?:[.,]\d+)?)( ?(?:k|m|bn|b|millions?|milliards?|billions?|trillions?)\b)?"
+    )
+    .replace_all(&text, |found: &Captures| {
+        let scale = |at: usize| found.get(at).map_or("", |scale| scale.as_str());
+        let (first, last) = (scale(3), scale(7));
+        // In "$5-$10 million", both are millions.
+        let shared = if first.is_empty() { last } else { first };
+        let dash = dash(&found[4], value(&found[2], shared), value(&found[6], last));
+        let first = if dash == "–" { shared } else { first };
+        format!("{}{}{first}{dash}{}{}{last}", &found[1], &found[2], &found[5], &found[6])
+    });
+    let text = pattern!(
+        r"(\d+(?:[.,]\d+)?)( ?(?:[kKM]|Mds?|bn)?)( ?[€$£¥])([-–]| [-–—] )(\d+(?:[.,]\d+)?)( ?(?:[kKM]|Mds?|bn)?)( ?[€$£¥])"
+    )
+    .replace_all(&text, |found: &Captures| {
+        let dash = dash(&found[4], value(&found[1], &found[2]), value(&found[5], &found[6]));
+        let (first, last) = (&found[1], &found[5]);
+        format!("{first}{}{}{dash}{last}{}{}", &found[2], &found[3], &found[6], &found[7])
+    });
     let text = pattern!(r"(\d ?[€$£¥])-(\d)").replace_all(&text, "$1–$2");
     let text =
         pattern!(r"([€$£¥] ?\d+(?:[.,]\d+)?|\d ?[€$£¥]) [-–—] (\d)").replace_all(&text, "$1, $2");
@@ -1275,7 +1294,7 @@ fn is_no_unit(before: &str, figures: &str, sign: &str, after: &str) -> bool {
     // "1450 W" is a power, unless the text says that it is a year.
     let is_a_year = figures.len() == 4
         && (1000..=2100).contains(&number(figures))
-        && pattern!(r"(?:^|\PL)(?i:in|en|since|depuis|dès|by|of|january|february|march|april|may|june|july|august|september|october|november|december|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) $")
+        && pattern!(r"(?:^|\PL)(?i:in|en|since|depuis|dès|by|(?:spring|summer|autumn|fall|winter|class|year) of|january|february|march|april|may|june|july|august|september|october|november|december|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) $")
             .is_match(before);
     // A quote that closes, as in "'5 km', he said", has no letter after it.
     pattern!(r"^'\pL").is_match(after)
@@ -1433,6 +1452,52 @@ fn english_fraction(above: u64, below: u64, after_a_number: bool) -> Option<Stri
     })
 }
 
+/// Whether a dash between two numbers takes one from the other: "5 - 3 = 2" and
+/// "x = 5 - 3", but not "aged 18-65 (n = 240)" or "Range = $50-$100".
+fn is_minus(before: &str, dash: &str, after: &str) -> bool {
+    if dash.contains('−') {
+        return true;
+    }
+    // Numbers, each with a unit or a currency, and the signs between them.
+    let first_of_a_sum = pattern!(
+        r"^\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*(?: ?[-–−+×x*/÷] ?\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*)*\s*=\s*(?:[-–−(]*\d|\?|\pL\b)"
+    );
+    let end_of_a_sum = pattern!(
+        r"=\s*\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*(?: ?[-–−+×x*/÷] ?\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*)*$"
+    );
+    let is_tight = !dash.contains(' ');
+    first_of_a_sum.is_match(after)
+        || end_of_a_sum.is_match(before) && !(is_tight && ends(before) < starts(after))
+}
+
+/// "1914 - 1918" is a range, but "She died in 1945 - 12 years after him" and
+/// "in 1945 – 50 million people" have a pause after the year.
+fn is_range(before: &str, dash: &str, after: &str) -> bool {
+    let year = pattern!(r"(?:^|\D)(1\d{3}|20\d\d)$").captures(before);
+    let (Some(year), true) = (year, dash.contains(' ')) else {
+        return true;
+    };
+    let (year, last) = (number(&year[1]), starts(after) as u64);
+    let is_short = pattern!(r"^\d\d(?:$|[^\pL\d ]| *$| \PL)").is_match(after);
+    last > year || is_short && last > year % 100
+}
+
+/// The number a text ends with, before the name of a unit.
+fn ends(text: &str) -> f64 {
+    let found = pattern!(r"(\d+(?:[.,]\d+)?)(?: \pL+)*$").captures(text);
+    found.map_or(0.0, |found| {
+        found[1].replace(',', ".").parse().unwrap_or(0.0)
+    })
+}
+
+/// The number a text starts with.
+fn starts(text: &str) -> f64 {
+    let found = pattern!(r"^\d+(?:[.,]\d+)?").find(text);
+    found.map_or(0.0, |found| {
+        found.as_str().replace(',', ".").parse().unwrap_or(0.0)
+    })
+}
+
 /// Signs that have a meaning only next to a number.
 fn between_numbers(text: &str, language: Language) -> String {
     // The number of an item in a list.
@@ -1449,23 +1514,28 @@ fn between_numbers(text: &str, language: Language) -> String {
     });
     let codes = pattern!(r"\b\d+(?:-\d+){2,}\b");
     let text = codes.replace_all(&text, |found: &Captures| found[0].replace('-', ", "));
-    // In "5 pounds–10 pounds", the name of the money came between.
-    let text = if text.contains('=') {
-        let last = text.rfind('=').unwrap_or_default();
-        pattern!(r"(\pL)–(\d)|(\d) ?[-–−] ?(\d)").replace_all(&text, |found: &Captures| {
-            // "Range = $50-$100" is no sum.
-            let is_range = found.get(1).is_some_and(|name| name.start() > last);
-            let word = match is_range {
-                true => language.pick("à", "to"),
-                false => language.pick("moins", "minus"),
-            };
-            let part = |at: usize| found.get(at).map_or("", |part| part.as_str());
-            format!("{}{} {word} {}{}", part(1), part(3), part(2), part(4))
-        })
-    } else {
-        pattern!(r"(\pL)–(\d)|(\d) ?[-–—] ?(\d)")
-            .replace_all(&text, language.pick("$1$3 à $2$4", "$1$3 to $2$4"))
-    };
+    // In "5 pounds–10 pounds", the name of the money came between. Twice: in
+    // "10 - 3 - 2", the "3" belongs to both.
+    let mut text = text.into_owned();
+    for _ in 0..2 {
+        text = pattern!(r"(\pL)–(\d)|(\d)( ?[-–—−] ?)(\d)")
+            .replace_all(&text, |found: &Captures| {
+                let part = |at: usize| found.get(at).map_or("", |part| part.as_str());
+                let (first, last) = (part(1).to_owned() + part(3), part(2).to_owned() + part(5));
+                let dash = found.get(4).map_or("–", |dash| dash.as_str());
+                let before = &text[..text_before(&text, found).len() + first.len()];
+                let after = &text[text.len() - rest_after(&text, found, 0).len() - last.len()..];
+                let word = if is_minus(before, dash, after) {
+                    language.pick(" moins ", " minus ")
+                } else if is_range(before, dash, after) {
+                    language.pick(" à ", " to ")
+                } else {
+                    ", "
+                };
+                format!("{first}{word}{last}")
+            })
+            .into_owned();
+    }
     let text = pattern!(r"(^|[\s(\[:=/])[-–−](\d)")
         .replace_all(&text, language.pick("${1}moins $2", "${1}minus $2"));
     let text = pattern!(r"(\d) ?[x×] ?(\d)")
@@ -1730,7 +1800,7 @@ fn with_the_rest(said: String, rest: u64, words: fn(u64) -> String) -> String {
 /// "nineteen eighty-four", "twenty twenty-six". "1500 people" is said this
 /// way too, but not "$1,500", "1500 m" or "1500.5".
 fn english_years(text: &str) -> String {
-    let years = pattern!(r"\b(\d{4})(?: ?[-–—] ?(\d{4}|\d{2}))?\b");
+    let years = pattern!(r"\b(\d{4})(?:( ?[-–—] ?)(\d{4}|\d{2}))?\b");
     years
         .replace_all(text, |found: &Captures| {
             let (before, after) = (text_before(text, found), rest_after(text, found, 0));
@@ -1744,11 +1814,14 @@ fn english_years(text: &str) -> String {
             let part_of_a_number = pattern!(r"(?:[$€£¥] ?|\d[.,:/–-])$").is_match(before)
                 || pattern!(r"^(?:[.,:/-]\d| ?[%‰€$£¥°])").is_match(after);
             let first = english_year(&found[1]).filter(|_| !counted && !part_of_a_number);
-            match (first, found.get(2)) {
+            match (first, found.get(3)) {
                 (None, _) => found[0].to_string(),
                 (Some(first), None) => first,
                 (Some(first), Some(last)) => {
-                    let last = last.as_str();
+                    let (last, rest) = (last.as_str(), &text[last.start()..]);
+                    if !is_range(&found[1], &found[2], rest) {
+                        return format!("{first}, {last}");
+                    }
                     let last = english_year(last).unwrap_or_else(|| in_words(last, English));
                     format!("{first} to {last}")
                 }
@@ -1776,15 +1849,25 @@ fn english_decades(text: &str) -> String {
     let after_a_word = pattern!(
         r"\b(\d{2})(\d0)'?s\b|'(\d0)s\b|\b((?i:the|early|late|mid|low|lower|high|upper|roaring|dirty|swinging|his|her|their|my|your|our|in its)[ -])(\d0)'?s\b( (?:timer|timeout|delay|break|pause|limit|countdown|interval|window)s?\b)?"
     );
-    let text = after_a_word.replace_all(text, |found: &Captures| {
-        let (start, rest) = (text_before(text, found), rest_after(text, found, 0));
+    let hundreds = pattern!(r"\b(10{2}|1,?0{3}|10,?0{3}|100,?0{3})'?s of\b");
+    let text = hundreds.replace_all(text, |found: &Captures| {
+        let many = match found[1].replace(',', "").len() {
+            3 => "hundreds",
+            4 => "thousands",
+            5 => "tens of thousands",
+            _ => "hundreds of thousands",
+        };
+        format!("{many} of")
+    });
+    let text = after_a_word.replace_all(&text, |found: &Captures| {
         let is_ones = found.get(4).is_some_and(|word| {
             pattern!(r"^(?i:his|her|their|my|your|our)").is_match(word.as_str())
         });
         // "In his 30s" and "her 30s were hard", but "his 20s lead".
-        let is_an_age = pattern!(r"(?i)\b(?:in|into|to|through|during|since|from|until|of|spent|hit|reached|entered|left|enjoyed) $").is_match(start)
-            || pattern!(r"^(?:$|[.,;:!?)]| (?:and|or|but|were|was|when|he|she|they|as|with)\b)").is_match(rest);
-        if found.get(6).is_some() || is_ones && !is_an_age {
+        let is_a_time = found.get(5).is_some_and(|years| &years.as_str()[..1] < "2")
+            || pattern!(r"^[ -](?:are (?:up|over)|(?:lead|gap|advantage|penalty|plank|hold|rest|sprint|set|round|run|lap|dash|wait|ad|advert|spot|commercial|clip|video|demo|nap|trailer|teaser|pitch|speech|sample|recording|loop|exposure|head start|warm-?up|cool-?down|time)s?\b)")
+                .is_match(rest_after(&text, found, 0));
+        if found.get(6).is_some() || is_ones && is_a_time {
             return found[0].to_string();
         }
         let before = found.get(4).map_or("", |before| before.as_str());
@@ -2938,6 +3021,81 @@ mod tests {
     }
 
     #[test]
+    fn a_dash_is_a_range_a_sum_or_a_pause() {
+        check(
+            English,
+            &[
+                (
+                    "Adults aged 18-65 (n = 240) were included.",
+                    "Adults aged eighteen to sixty-five (n equals two hundred forty) were included.",
+                ),
+                (
+                    "The rate was 10-20% (p = 0.03).",
+                    "The rate was ten to twenty percent (p equals zero point zero three).",
+                ),
+                ("5 - 3 = 2", "Five minus three equals two."),
+                ("10 - 3 - 2 = 5", "Ten minus three minus two equals five."),
+                ("x = 5 - 3", "X equals five minus three."),
+                ("BMI = 18-25", "BMI equals eighteen to twenty-five."),
+                (
+                    "The company is worth $5-$10 million.",
+                    "The company is worth five million dollars to ten million dollars.",
+                ),
+                (
+                    "It would cost $2–$3 billion.",
+                    "It would cost two billion dollars to three billion dollars.",
+                ),
+                (
+                    "Salaries range from $50-$100k.",
+                    "Salaries range from fifty thousand dollars to one hundred thousand dollars.",
+                ),
+                (
+                    "The deal is worth $5 million-$10 million.",
+                    "The deal is worth five million dollars to ten million dollars.",
+                ),
+                (
+                    "She died in 1945 — 12 years after him.",
+                    "She died in nineteen forty-five, twelve years after him.",
+                ),
+                (
+                    "The war ended in 1945 – 50 million people had died.",
+                    "The war ended in nineteen forty-five, fifty million people had died.",
+                ),
+                (
+                    "From 1914 - 1918 he was away.",
+                    "From nineteen fourteen to nineteen eighteen he was away.",
+                ),
+                (
+                    "It has a power of 1500 W. Do not cover it.",
+                    "It has a power of one thousand five hundred watts. Do not cover it.",
+                ),
+                (
+                    "In the summer of 1998 W. Smith left.",
+                    "In the summer of nineteen ninety-eight W. Smith left.",
+                ),
+            ],
+        );
+        check(
+            French,
+            &[
+                (
+                    "Les patients de 18-65 ans (n = 240) ont été inclus.",
+                    "Les patients de dix-huit à soixante-cinq ans, n égale deux cent quarante, ont été inclus.",
+                ),
+                (
+                    "Il est mort en 1945 — 3 ans après la guerre.",
+                    "Il est mort en mille neuf cent quarante-cinq, trois ans après la guerre.",
+                ),
+                (
+                    "De 1914 - 1918, il fut absent.",
+                    "De mille neuf cent quatorze à mille neuf cent dix-huit, il fut absent.",
+                ),
+                ("50 € - 30 € = 20 €", "Cinquante euros moins trente euros égale vingt euros."),
+            ],
+        );
+    }
+
+    #[test]
     fn ages_and_decades_are_no_seconds() {
         check(
             English,
@@ -2970,6 +3128,24 @@ mod tests {
                 ),
                 ("Set its 30s timer.", "Set its thirty seconds timer."),
                 ("My 30s timer rang.", "My thirty seconds timer rang."),
+                (
+                    "Your 20s are the best years of your life.",
+                    "Your twenties are the best years of your life.",
+                ),
+                ("My 20s taught me a lot.", "My twenties taught me a lot."),
+                (
+                    "Throughout his 20s Kafka worked.",
+                    "Throughout his twenties Kafka worked.",
+                ),
+                ("Your 30s are up.", "Your thirty seconds are up."),
+                (
+                    "There were 100s of people.",
+                    "There were hundreds of people.",
+                ),
+                (
+                    "It cost 1,000s of dollars.",
+                    "It cost thousands of dollars.",
+                ),
                 ("Hold your 30s plank.", "Hold your thirty seconds plank."),
                 (
                     "With his 20s lead he could rest.",

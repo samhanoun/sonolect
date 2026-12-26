@@ -687,6 +687,26 @@ test.describe("reading a document", () => {
     await expect(text(page).locator('[data-block="32"]')).toBeInViewport();
   });
 
+  test("the list of the chapters keeps the one being read in sight", async ({
+    page,
+  }) => {
+    await openBook(page, makeBook("one", "The Lane", 600, 5));
+    const list = page.getByRole("navigation", { name: "Chapters" });
+    const box = (await list.getByRole("list").boundingBox())!;
+    const bar = page.getByRole("slider", { name: "Place in the document" });
+    await bar.focus();
+    await page.keyboard.press("PageUp");
+    for (const key of ["PageUp", "PageUp", "End", "Home"]) {
+      await page.keyboard.press(key);
+      const row = list.locator('[aria-current="location"]');
+      await expect(row).toBeInViewport({ ratio: 1 });
+      const { y, height } = (await row.boundingBox())!;
+      // Whole, and not only its edge at the top or the bottom of the list.
+      expect(y).toBeGreaterThanOrEqual(box.y - 1);
+      expect(y + height).toBeLessThanOrEqual(box.y + box.height + 1);
+    }
+  });
+
   test("speed, sleep timer, text size and following are kept or run out", async ({
     page,
   }) => {
@@ -1218,6 +1238,21 @@ test.describe("the small player", () => {
       await expect(dock).toBeVisible();
       expect(await boxesOverlap(player(page), dock)).toBe(false);
     });
+
+  test("the first steps, which have none, pause the reading", async ({
+    page,
+  }) => {
+    await openBook(page, makeBook("one", "The Lane"), { sentenceMs: 5_000 });
+    await button(page, "Play").click();
+    await expect(player(page)).toContainText("Playing");
+    await nav(page, "Settings").click();
+    await page
+      .getByRole("button", { name: "Go through the first steps" })
+      .click();
+    await page.getByRole("button", { name: "Finish later" }).click();
+    const mini = page.getByRole("region", { name: "Reading" });
+    await expect(mini).toContainText("Paused");
+  });
 
   test("pauses, comes back to the book, and stops", async ({ page }) => {
     await openBook(page, makeBook("one", "The Lane"), { sentenceMs: 5_000 });
