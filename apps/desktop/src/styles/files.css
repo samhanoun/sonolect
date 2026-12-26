@@ -1,0 +1,162 @@
+.studio-files {
+  margin-bottom: 20px;
+  border: 1px dashed var(--n-line-strong);
+  border-radius: 14px;
+  background: var(--n-surface);
+}
+.studio-files-bar {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px 14px 18px;
+  color: var(--n-accent);
+}
+.studio-shell .studio-files-bar p {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+.studio-files-bar strong {
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-files small {
+  color: var(--n-text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.studio-files > .studio-notice {
+  margin: 0 18px 14px;
+}
+.studio-files-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 18px;
+  border-top: 1px solid var(--n-line);
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-shell .studio-files ul {
+  max-height: 340px;
+  margin: 0;
+  padding: 0 10px 10px;
+  overflow-y: auto;
+  list-style: none;
+}
+.studio-file {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 8px;
+  border-radius: 10px;
+}
+.studio-file + .studio-file {
+  border-top: 1px solid var(--n-line);
+}
+.studio-file.working {
+  background: var(--n-raised);
+}
+.studio-file > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--n-text-3);
+}
+.studio-file.working > svg {
+  color: var(--n-accent);
+  animation: studio-file-turn 1.1s linear infinite;
+}
+.studio-file.done > svg {
+  color: var(--n-accent);
+}
+.studio-file.failed > svg,
+.studio-file.failed small {
+  color: var(--n-danger);
+}
+.studio-file > .studio-link {
+  align-self: center;
+}
+.studio-file > div {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.studio-file strong {
+  overflow: hidden;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-file progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--n-line-strong);
+  accent-color: var(--n-accent);
+  appearance: none;
+}
+.studio-file progress::-webkit-progress-bar {
+  border-radius: 4px;
+  background: var(--n-line-strong);
+}
+.studio-file progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--n-accent);
+  transition: inline-size 0.4s;
+}
+.studio-shell .studio-file p {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--n-text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-drop-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(8 11 8 / 82%);
+}
+.studio-drop-cover > div {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  border: 2px dashed var(--n-accent);
+  border-radius: 20px;
+  color: var(--n-accent);
+  text-align: center;
+}
+.studio-drop-cover strong {
+  color: var(--n-text);
+  font-size: 20px;
+  font-weight: 500;
+}
+.studio-shell .studio-drop-cover p {
+  margin: 0;
+  color: var(--n-text-2);
+}
+@keyframes studio-file-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-file.working > svg {
+    animation: none;
+  }
+}

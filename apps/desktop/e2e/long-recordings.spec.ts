@@ -3,71 +3,46 @@ import {
   emitNativeEvent,
   installMockTauri,
   nativeCalls,
+  releaseNative,
 } from "./support/mockTauri";
 
 function nav(page: Page, name: string) {
   return page.getByRole("navigation").getByRole("button", { name }).first();
 }
 
-/** A 16 kHz mono WAV file holding a quiet tone of the given length. */
-function toneWav(seconds: number) {
-  const samples = seconds * 16000;
-  const bytes = Buffer.alloc(44 + samples * 2);
-  bytes.write("RIFF", 0);
-  bytes.writeUInt32LE(36 + samples * 2, 4);
-  bytes.write("WAVEfmt ", 8);
-  bytes.writeUInt32LE(16, 16);
-  bytes.writeUInt16LE(1, 20);
-  bytes.writeUInt16LE(1, 22);
-  bytes.writeUInt32LE(16000, 24);
-  bytes.writeUInt32LE(32000, 28);
-  bytes.writeUInt16LE(2, 32);
-  bytes.writeUInt16LE(16, 34);
-  bytes.write("data", 36);
-  bytes.writeUInt32LE(samples * 2, 40);
-  for (let index = 0; index < samples; index++)
-    bytes.writeInt16LE(
-      Math.round(3000 * Math.sin((index * 2 * Math.PI * 220) / 16000)),
-      44 + index * 2,
-    );
-  return bytes;
-}
+const file = (id: string, name: string) => ({ id, name, sizeBytes: 5_000_000 });
+const queue = (page: Page) =>
+  page.getByRole("region", { name: "Files to transcribe" });
+const rows = (page: Page) => queue(page).getByRole("listitem");
+const editor = (page: Page) => page.getByLabel("Transcript editor");
+const drop = (page: Page, names: string[], others = 0) =>
+  emitNativeEvent(page, "audio-files-dropped", {
+    files: names.map((name, index) => file(`dropped-${index}`, name)),
+    others,
+  });
 
-test.describe("long recordings", () => {
-  test("an audio file longer than three minutes is transcribed in pieces", async ({
+test.describe("audio and video files", () => {
+  test("a file that is picked opens in the editor when it is done", async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await installMockTauri(page, []);
+    await installMockTauri(page, [], {
+      pickedFiles: [file("file-1", "meeting.mp4")],
+      fileSeconds: 240,
+    });
     await page.goto("/");
     await nav(page, "Transcribe").click();
+    await queue(page).getByRole("button", { name: "Choose files" }).click();
 
-    // Four minutes: over the old three-minute limit.
-    await page.locator('input[type="file"]').setInputFiles({
-      name: "meeting.wav",
-      mimeType: "audio/wav",
-      buffer: toneWav(240),
+    await expect(rows(page)).toContainText("4:00 · saved in the library");
+    const asked = await nativeCalls(page, "audio_file_transcribe");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.args).toMatchObject({
+      id: "file-1",
+      wishes: { language: "auto" },
     });
-    await expect(page.getByText("Audio transcribed and saved.")).toBeVisible({
-      timeout: 20_000,
-    });
-
-    // One recording, sent half a second at a time, nothing lost.
-    expect(await nativeCalls(page, "transcribe_audio")).toEqual([]);
-    const begin = await nativeCalls(page, "capture_begin");
-    expect(begin).toHaveLength(1);
-    expect(begin[0]!.args).toMatchObject({ language: "auto" });
-    const pieces = (await nativeCalls(page, "capture_append")).map(
-      (call) => (call.args as { bytes: number }).bytes,
-    );
-    expect(pieces.length).toBe(480);
-    expect(Math.max(...pieces)).toBe(16000);
-    expect(pieces.reduce((total, bytes) => total + bytes, 0)).toBe(240 * 32000);
-    expect(await nativeCalls(page, "capture_finish")).toHaveLength(1);
-
-    // The transcript opens with its timings and audio links.
-    await expect(page.getByLabel("Transcript editor")).toHaveValue(
+    await expect(editor(page)).toHaveValue(
       /^Part 1\.\n\nPart 2\.[\s\S]*Part 80\.$/,
     );
     await page.getByRole("button", { name: "Segments", exact: true }).click();
@@ -81,48 +56,108 @@ test.describe("long recordings", () => {
 
     await nav(page, "Library").click();
     await expect(page.getByText(/Part 79\. Part 80\./)).toBeVisible();
+    await expect(page.getByText("meeting", { exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
-  test("a dictation waits while a file is being transcribed", async ({
+  test("several files are dropped anywhere, and done one after the other", async ({
     page,
   }) => {
-    await installMockTauri(page, []);
+    await installMockTauri(page, [], { hold: ["audio_file_transcribe"] });
     await page.goto("/");
-    await nav(page, "Transcribe").click();
-    await page.locator('input[type="file"]').setInputFiles({
-      name: "lecture.wav",
-      mimeType: "audio/wav",
-      buffer: toneWav(600),
-    });
-    // The bubble asks for a dictation while the recorder has the file.
-    await emitNativeEvent(page, "sonolect://bubble/action", "toggle");
-    await expect(page.locator(".studio-recording-dock")).toContainText(
-      "An audio file is being transcribed. Record again once it has finished.",
-    );
-    // The file is not disturbed: one recording, finished whole.
-    await expect(page.getByText("Audio transcribed and saved.")).toBeVisible({
-      timeout: 30_000,
-    });
-    expect(await nativeCalls(page, "capture_begin")).toHaveLength(1);
-    expect(await nativeCalls(page, "capture_cancel")).toEqual([]);
-    await expect(page.getByLabel("Transcript editor")).toHaveValue(
-      /Part 200\.$/,
-    );
+    await emitNativeEvent(page, "audio-files-over", true);
+    await expect(page.getByText("Drop to transcribe")).toBeVisible();
+    await emitNativeEvent(page, "audio-files-over", false);
+    await expect(page.getByText("Drop to transcribe")).toBeHidden();
+
+    await drop(page, ["one.mp3", "broken.avi", "three.wav"]);
+    // The list opens by itself.
+    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page).nth(0)).toContainText("0:03 of 0:09");
+    await expect(rows(page).nth(0)).toContainText("Part 1.");
+    await expect(rows(page).nth(1)).toContainText("waiting");
+    expect(await nativeCalls(page, "audio_file_transcribe")).toHaveLength(1);
+
+    await releaseNative(page, "audio_file_transcribe");
+    await expect(rows(page).nth(1)).toContainText("This file cannot be read.");
+    await expect(rows(page).nth(2)).toContainText("0:03 of 0:09");
+    await releaseNative(page, "audio_file_transcribe");
+    await expect(queue(page).getByRole("status")).toHaveText("3 of 3 finished");
+
+    // Of several, none opens by itself.
+    await expect(editor(page)).toHaveValue("");
+    await page
+      .getByRole("button", { name: "Open the text of one.mp3" })
+      .click();
+    await expect(editor(page)).toHaveValue(/^Part 1\.[\s\S]*Part 3\.$/);
+
+    await page.getByRole("button", { name: "Try broken.avi again" }).click();
+    await expect(rows(page).nth(1)).toContainText("This file cannot be read.");
+    await page.getByRole("button", { name: "Clear finished" }).click();
+    await expect(rows(page)).toHaveCount(0);
   });
 
-  test("a file cannot be imported while recording", async ({ page }) => {
+  test("a dictation goes on beside a file", async ({ page }) => {
+    await installMockTauri(page, [], { hold: ["audio_file_transcribe"] });
+    await page.goto("/");
+    await drop(page, ["lecture.mp3"]);
+    await expect(rows(page)).toContainText("0:03 of 0:09");
+
+    await page.getByRole("button", { name: "Record to add text" }).click();
+    const dock = page.locator(".studio-recording-dock");
+    await expect(dock).toContainText("Listening…");
+    // The file is done while the recording runs: it does not take its place.
+    await releaseNative(page, "audio_file_transcribe");
+    await expect(rows(page)).toContainText("saved in the library");
+    await expect(dock).toContainText("Listening…");
+    await expect(editor(page)).toHaveValue("");
+    await page.getByRole("button", { name: "Stop recording" }).click();
+    expect(await nativeCalls(page, "capture_begin")).toHaveLength(1);
+    expect(await nativeCalls(page, "capture_cancel")).toEqual([]);
+  });
+
+  test("a file that is taken off the list is stopped, and leaves nothing", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { hold: ["audio_file_transcribe"] });
+    await page.goto("/");
+    await drop(page, ["lecture.mp3", "next.mp3"]);
+    await page
+      .getByRole("button", { name: "Stop transcribing lecture.mp3" })
+      .click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText("next.mp3");
+    await expect(rows(page)).toContainText("0:03 of 0:09");
+    expect((await nativeCalls(page, "audio_file_cancel"))[0]!.args).toEqual({
+      id: "dropped-0",
+    });
+    await releaseNative(page, "audio_file_transcribe");
+    await expect(rows(page)).toContainText("saved in the library");
+    await nav(page, "Library").click();
+    await expect(page.getByText("next", { exact: true })).toBeVisible();
+    await expect(page.getByText("lecture", { exact: true })).toBeHidden();
+  });
+
+  test("the list goes on while another page is open", async ({ page }) => {
+    await installMockTauri(page, [], { hold: ["audio_file_transcribe"] });
+    await page.goto("/");
+    await drop(page, ["first.wav"]);
+    await expect(rows(page)).toContainText("0:03 of 0:09");
+    await nav(page, "Overview").click();
+    await releaseNative(page, "audio_file_transcribe");
+    await nav(page, "Transcribe").click();
+    await expect(rows(page)).toContainText("saved in the library");
+    await expect(editor(page)).toHaveValue(/^Part 1\./);
+  });
+
+  test("other files are refused in words", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
     await nav(page, "Transcribe").click();
-    const importButton = page.getByRole("button", { name: "Import audio" });
-    await expect(importButton).toBeEnabled();
-    await page.getByRole("button", { name: "Record to add text" }).click();
-    await expect(page.locator(".studio-recording-dock")).toContainText(
-      "Listening…",
-    );
-    await expect(importButton).toBeDisabled();
-    await page.getByRole("button", { name: "Stop recording" }).click();
-    await expect(importButton).toBeEnabled();
+    await drop(page, [], 1);
+    await expect(
+      page.getByText("Only audio and video files can be transcribed."),
+    ).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
   });
 });

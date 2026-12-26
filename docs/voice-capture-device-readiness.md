@@ -102,3 +102,7 @@ Steps:
    - Start in one window, go to another, stop: the text lands in the first one. The same with the first one minimised. With it closed, the bubble says so and Ctrl+V pastes the text.
    - Dictate with the desktop in front, and into a window run as administrator: the bubble says why nothing was pasted, and Ctrl+V works.
    - Press Win+V: no dictation is listed.
+8. Audio and video files:
+   - Drop three files on the window from the file manager, on any page: the window says where to drop them, and the Transcribe page opens with the list. Drop a PDF: it is refused in words.
+   - While a long file is transcribed, dictate into another app: the text arrives as fast as without the file, and the file goes on afterwards.
+   - A video of an hour or more, and a file on a USB stick that is pulled out meanwhile: the list says what went wrong, and `Try again` works once it is back.

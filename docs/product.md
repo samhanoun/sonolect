@@ -44,7 +44,8 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 
 - Embedded Whisper-based STT engine — runs entirely on-device
 - Automatic language detection with manual override
-- Streaming partial results during recording: on desktop the text heard so far appears while you are still speaking, and long audio files are imported the same way, piece by piece
+- Streaming partial results during recording: on desktop the text heard so far appears while you are still speaking
+- Audio and video files on desktop: several at once, dropped anywhere on the window or picked on the Transcribe page, up to four hours each (MP3, M4A, WAV, FLAC, OGG, Opus, MP4, MOV, MKV, WebM and others). They are transcribed one after the other, each with its progress, and saved to the library under their names. A dictation goes first: the file waits while somebody speaks. The file is read where it is (`src-tauri/src/file_import.rs`, `audio_file.rs`), and nothing is written next to it
 
 ### Transcript Editing
 

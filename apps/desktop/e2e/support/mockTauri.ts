@@ -29,7 +29,8 @@ export type HeldCommand =
   | "download_speaker_model"
   | "detect_speakers"
   | "capture_finish"
-  | "transcribe_audio";
+  | "transcribe_audio"
+  | "audio_file_transcribe";
 
 /** A request the page sends to the sync server, answered by the test. */
 export type MockSyncRequest = {
@@ -62,6 +63,9 @@ export type MockGraphicsCards = {
   chosen: string | null;
   problem: "failed" | "noRoom" | "stopped" | "restart" | null;
 };
+
+/** An audio or video file on the user's computer. */
+export type MockFile = { id: string; name: string; sizeBytes: number };
 
 export type MockTauriCall = { command: string; args: unknown };
 
@@ -124,6 +128,11 @@ const toneOpus = readFileSync(
  * until `releaseNative` lets it finish; a held detection also ends when it
  * is cancelled.
  *
+ * `audio_files_pick` answers with `pickedFiles`. A file is transcribed as a
+ * recording of its own, beside a live one: `fileSeconds` of it, one part
+ * every three seconds, saved under its name. One called "broken" cannot be
+ * read. `hold` stops it after its first part.
+ *
  * The dictation shortcuts register with the global-shortcut plugin as they
  * do in the app; `pressShortcut` fires them.
  */
@@ -155,6 +164,10 @@ export async function installMockTauri(
     graphicsCards?: MockGraphicsCards;
     /** These cards cannot run the model once they are chosen. */
     failingCards?: string[];
+    /** The files the user picks in the system's dialog. */
+    pickedFiles?: MockFile[];
+    /** How long each audio file is, in seconds. */
+    fileSeconds?: number;
     /** These commands stop halfway until `releaseNative` lets them finish. */
     hold?: HeldCommand[];
   } = {},
@@ -178,6 +191,8 @@ export async function installMockTauri(
       speakerTurns,
       graphicsCards,
       failingCards,
+      pickedFiles,
+      fileSeconds,
       hold,
     }) => {
       window.localStorage.clear();
@@ -241,6 +256,9 @@ export async function installMockTauri(
       let live:
         | { id: string; bytes: number; segments: Segment[]; high: boolean }
         | undefined;
+      /** The audio files the page knows of. */
+      const fileNames = new Map(pickedFiles.map(({ id, name }) => [id, name]));
+      const cancelledFiles = new Set<string>();
       /** The dictation shortcuts, by accelerator, as the app registered them. */
       const shortcuts = new Map<string, { channel: number; next: number }>();
       const BYTES_PER_PART = 3 * 32000;
@@ -292,7 +310,12 @@ export async function installMockTauri(
           capture.segments = [];
           capture.hlc = hlc;
         },
-        __sonolectE2eEmit: emit,
+        __sonolectE2eEmit: (event: string, payload: unknown) => {
+          if (event === "audio-files-dropped")
+            for (const { id, name } of (payload as { files: MockFile[] }).files)
+              fileNames.set(id, name);
+          emit(event, payload);
+        },
         __sonolectE2eWaiting: (command: string) => waiting.has(command),
         __sonolectE2eRelease: release,
         __sonolectE2eListening: (event: string) =>
@@ -426,6 +449,55 @@ export async function installMockTauri(
               case "capture_cancel":
                 live = undefined;
                 return null;
+              case "audio_files_pick":
+                return pickedFiles;
+              case "audio_files_forget":
+                return null;
+              case "audio_file_cancel":
+                cancelledFiles.add(args.id as string);
+                release("audio_file_transcribe");
+                return null;
+              case "audio_file_transcribe": {
+                const id = args.id as string;
+                const name = fileNames.get(id) ?? "";
+                if (name.startsWith("broken"))
+                  throw "This file cannot be read.";
+                const captureId = `1700000000003-${nextId++}`;
+                const durationMs = fileSeconds * 1000;
+                emit("audio-file-started", { id, captureId, durationMs });
+                const segments: Segment[] = [];
+                for (let part = 0; part * 3 < fileSeconds; part++) {
+                  const segment = {
+                    startMs: part * 3000,
+                    endMs: Math.min((part + 1) * 3000, durationMs),
+                    text: `Part ${part + 1}.`,
+                  };
+                  segments.push(segment);
+                  emit("capture-partial", { captureId, segments: [segment] });
+                  if (part === 0) await halfway(command);
+                  if (cancelledFiles.has(id))
+                    throw "The transcription was cancelled.";
+                }
+                const text = segments.map((segment) => segment.text).join(" ");
+                library.unshift({
+                  id: captureId,
+                  createdAtMs: Date.now(),
+                  durationMs,
+                  title: name.replace(/\.[^.]*$/, ""),
+                  transcript: text,
+                  error: null,
+                  language: "en",
+                  segments,
+                });
+                return {
+                  text,
+                  segments,
+                  language: "en",
+                  captureId,
+                  durationMs,
+                  cut: false,
+                };
+              }
               case "check_system_audio_available":
                 return systemAudio;
               case "start_system_audio_capture":
@@ -795,6 +867,8 @@ export async function installMockTauri(
       holdWavReads: options.holdWavReads ?? false,
       speakerModel: options.speakerModel ?? true,
       speakerTurns: options.speakerTurns ?? {},
+      pickedFiles: options.pickedFiles ?? [],
+      fileSeconds: options.fileSeconds ?? 9,
       hold: options.hold ?? [],
     },
   );
