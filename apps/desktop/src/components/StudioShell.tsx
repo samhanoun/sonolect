@@ -14,6 +14,7 @@ import {
   Volume2,
   Quote,
   X,
+  WandSparkles,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useDesktopStore, type ViewId } from "../store/appStore";
@@ -39,10 +40,12 @@ import {
   useSavedCaptures,
 } from "./StudioWorkbench";
 import { StudioSpeech } from "./StudioSpeech";
+import { StudioTransforms } from "./StudioTransforms";
 import { StudioVocabulary } from "./StudioVocabulary";
 import "../studio.css";
 import "../studio-night.css";
 import "../styles/paste.css";
+import "../styles/textai.css";
 
 type NavigationGroup = "workspace" | "personalize";
 const navigation: {
@@ -85,6 +88,12 @@ const navigation: {
     id: "snippets",
     label: "studio.nav.snippets",
     Icon: Quote,
+    group: "personalize",
+  },
+  {
+    id: "transforms",
+    label: "nav.transforms",
+    Icon: WandSparkles,
     group: "personalize",
   },
   {
@@ -336,6 +345,7 @@ export default function StudioShell() {
     ),
     dictionary: <StudioVocabulary />,
     snippets: <StudioVocabulary snippets />,
+    transforms: <StudioTransforms />,
     models: <StudioModels />,
     settings: <StudioSettings onLibraryChanged={refresh} />,
     onboarding: <StudioSettings onLibraryChanged={refresh} />,

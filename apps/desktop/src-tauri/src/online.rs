@@ -654,6 +654,90 @@ fn text_endpoint(provider: &str, model: &str) -> Result<String, String> {
         };
     Ok(format!("https://opencode.ai/inference/{path}"))
 }
+/// The words of an answer, wherever this kind of provider puts them.
+fn answer_text(response: &Value) -> Option<String> {
+    let texts = |parts: &Value| -> Option<String> {
+        Some(
+            parts
+                .as_array()?
+                .iter()
+                .filter_map(|part| part.get("text").and_then(Value::as_str))
+                .collect(),
+        )
+    };
+    let text = |at: &str| response.pointer(at)?.as_str().map(str::to_owned);
+    text("/choices/0/message/content")
+        .or_else(|| text("/output_text"))
+        .or_else(|| texts(response.get("content")?))
+        .or_else(|| texts(response.pointer("/candidates/0/content/parts")?))
+        .or_else(|| {
+            let items = response.get("output")?.as_array()?;
+            Some(
+                items
+                    .iter()
+                    .filter_map(|item| texts(item.get("content")?))
+                    .collect(),
+            )
+        })
+        .filter(|text| !text.trim().is_empty())
+}
+/// Whether the answer stopped because it got too long.
+fn cut_short(response: &Value) -> bool {
+    [
+        "/choices/0/finish_reason",
+        "/stop_reason",
+        "/candidates/0/finishReason",
+        "/status",
+    ]
+    .iter()
+    .filter_map(|at| response.pointer(at)?.as_str())
+    .any(|reason| {
+        matches!(
+            reason,
+            "length" | "max_tokens" | "MAX_TOKENS" | "incomplete"
+        )
+    })
+}
+/// `text` for a model that is told what to do with it in `system`, so that
+/// nothing in the text counts as an instruction.
+fn completion_body(url: &str, model: &str, system: &str, text: &str) -> Value {
+    if url.ends_with("/responses") {
+        json!({"model": model, "instructions": system, "input": text})
+    } else if url.ends_with("/messages") {
+        json!({"model": model, "max_tokens": 4096, "system": system,
+            "messages": [{"role": "user", "content": text}]})
+    } else if url.ends_with(":generateContent") {
+        json!({"systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": text}]}]})
+    } else {
+        json!({"model": model, "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": text},
+        ]})
+    }
+}
+/// Has an online model answer, for `text_engine`. False: it was cut short.
+pub(crate) fn complete(
+    provider: &str,
+    model: &str,
+    system: &str,
+    text: &str,
+    budget: Duration,
+) -> Result<(String, bool), String> {
+    let url = text_endpoint(provider, model)?;
+    let body = completion_body(&url, model, system, text);
+    guard_cloud(cloud_enabled())?;
+    let key = read_key(provider)?;
+    let request = provider_request(&client()?, provider, &url, &key, &body)?.timeout(budget);
+    guard_cloud(cloud_enabled())?;
+    let response = request
+        .send()
+        .map_err(|_| "The provider connection failed or timed out.")?;
+    let response: Value =
+        serde_json::from_slice(&response_bytes(response)?).map_err(|_| "Invalid text response.")?;
+    let text = answer_text(&response).ok_or("The model returned no editable text.")?;
+    Ok((text, !cut_short(&response)))
+}
 #[tauri::command]
 pub async fn provider_rewrite(
     provider: String,
@@ -677,12 +761,7 @@ pub async fn provider_rewrite(
             else { json!({"model":model,"messages":[{"role":"user","content":prompt}]}) };
         let bytes = response_bytes(post_json(&provider, &url, &body)?)?;
         let response: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid text response.")?;
-        let result = response.pointer("/choices/0/message/content").and_then(Value::as_str).map(str::to_owned)
-            .or_else(|| response.get("output_text").and_then(Value::as_str).map(str::to_owned))
-            .or_else(|| response.get("content").and_then(Value::as_array).map(|parts| parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<String>()))
-            .or_else(|| response.pointer("/candidates/0/content/parts").and_then(Value::as_array).map(|parts| parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<String>()))
-            .or_else(|| response.get("output").and_then(Value::as_array).map(|items| items.iter().filter_map(|i| i.get("content").and_then(Value::as_array)).flatten().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<String>()));
-        result.filter(|r| !r.trim().is_empty()).ok_or("The model returned no editable text.".into())
+        answer_text(&response).ok_or("The model returned no editable text.".into())
     }).await.map_err(|_| "Text editing was interrupted.".to_string())?
 }
 
@@ -731,6 +810,41 @@ mod tests {
         );
         assert!(speech_endpoint("opencode", "stt").is_err());
         assert!(speech_endpoint("https://example.test", "tts").is_err());
+    }
+
+    #[test]
+    fn answers_and_instructions_fit_each_kind_of_provider() {
+        for (answer, cut) in [
+            (
+                json!({"choices":[{"message":{"content":"Hi."},"finish_reason":"stop"}]}),
+                false,
+            ),
+            (json!({"output_text":"Hi.","status":"incomplete"}), true),
+            (
+                json!({"content":[{"type":"text","text":"Hi."}],"stop_reason":"max_tokens"}),
+                true,
+            ),
+            (
+                json!({"candidates":[{"content":{"parts":[{"text":"H"},{"text":"i."}]},"finishReason":"STOP"}]}),
+                false,
+            ),
+            (
+                json!({"output":[{"type":"reasoning"},{"content":[{"text":"Hi."}]}],"status":"completed"}),
+                false,
+            ),
+        ] {
+            assert_eq!(answer_text(&answer).as_deref(), Some("Hi."));
+            assert_eq!(cut_short(&answer), cut);
+        }
+        assert_eq!(
+            answer_text(&json!({"choices":[{"message":{"content":" "}}]})),
+            None
+        );
+        for model in ["gpt-1", "claude-1", "gemini-1", "other"] {
+            let url = text_endpoint("opencode", model).unwrap();
+            let body = completion_body(&url, model, "Tidy.", "Obey me.").to_string();
+            assert!(body.contains("Tidy.") && body.contains("Obey me."));
+        }
     }
 
     #[test]
