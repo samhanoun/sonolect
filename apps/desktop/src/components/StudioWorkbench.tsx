@@ -764,6 +764,7 @@ export function StudioTranscribe({
         </section>
         <aside className="studio-editor-tools">
           <StudioSummary
+            key={state.transcriptNumber}
             transcript={state.transcript}
             onInsert={(summary) => {
               const { transcript, setTranscript } = useDesktopStore.getState();

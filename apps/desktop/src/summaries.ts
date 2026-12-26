@@ -3,7 +3,7 @@ import { canBeIn, languageOf } from "./cleanup";
 import type { LocaleKeys } from "./i18n";
 import { getLanguageByCode } from "./sttLanguages";
 import { plainAnswer, tokensOf, type TextRunner } from "./textEngine";
-import { textParts, transformText } from "./transforms";
+import { TransformError, textParts, transformText } from "./transforms";
 
 export const SUMMARY_SECTIONS = [
   "summary",
@@ -161,6 +161,8 @@ export const isEmptySummary = (summary: Summary) =>
 
 /** About 1,900 tokens of the 4,096: the notes have to fit beside it. */
 const LONGEST_PART = 6000;
+/** Notes on fewer characters than this always fit in an answer. */
+const SHORTEST_PART = 1200;
 /** A day of talking. */
 export const LONGEST_TRANSCRIPT = 400_000;
 
@@ -187,15 +189,22 @@ export async function summarize(
   const written = getLanguageByCode(
     language || languageOf(transcript.slice(0, 5000)) || "",
   );
-  const ask = async (text: string, joining: boolean) => {
-    const { text: answer } = await run({
+  /** The notes on a text: on its halves when the model cannot finish them. */
+  const ask = async (text: string, joining: boolean): Promise<Summary[]> => {
+    const { text: answer, complete } = await run({
       job,
       system: summaryPrompt(template, written?.name, joining),
       text: `<text>${text.replace(/<(?=\/?text>)/gi, "‹")}</text>\n\n${languageLine(written?.name)}`.trim(),
       maxTokens: 1000,
       budgetMs: 280_000,
     });
-    return parseSummary(answer, template);
+    if (complete) return [parseSummary(answer, template)];
+    // What is missing at the end may be the tasks: better none than half.
+    if (text.length < SHORTEST_PART) throw new TransformError("cut");
+    const halves: Summary[] = [];
+    for (const half of textParts(text, Math.ceil(text.length * 0.6)))
+      halves.push(...(await ask(half, joining)));
+    return halves;
   };
   /** Some models keep to the language of the transcript, whatever they are told. */
   const translated = async (summary: Summary): Promise<Summary> => {
@@ -226,8 +235,10 @@ export async function summarize(
     const notes: Summary[] = [];
     for (const part of parts) {
       onProgress?.(done, all);
-      const summary = withoutInventions(await ask(part, joining), text);
-      if (!isEmptySummary(summary)) notes.push(summary);
+      for (const found of await ask(part, joining)) {
+        const summary = withoutInventions(found, text);
+        if (!isEmptySummary(summary)) notes.push(summary);
+      }
       done += 1;
     }
     if (notes.length <= 1) return translated(notes[0] ?? {});

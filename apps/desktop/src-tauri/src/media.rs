@@ -57,7 +57,7 @@ mod quiet {
     use serde::{Deserialize, Serialize};
     use std::collections::HashSet;
     use std::path::PathBuf;
-    use std::sync::mpsc::{channel, Receiver, Sender};
+    use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
     use std::sync::OnceLock;
     use std::time::{Duration, Instant};
     use tauri::Manager;
@@ -67,6 +67,9 @@ mod quiet {
     /// A player says "paused" for a moment after it was told to go on. A
     /// dictation that follows at once must pause it again all the same.
     const JUST_RESUMED: Duration = Duration::from_secs(3);
+    /// How often Sonolect looks whether an app that was closed while it was
+    /// muted is there again.
+    const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
     /// An app's sound in the volume mixer. `instance` is this very one, `app`
     /// is the same after the app was started again, and so is its muting.
@@ -158,16 +161,23 @@ mod quiet {
                 }
                 self.resumed = Some((now, paused));
             }
+            self.unmute();
+        }
+
+        fn unmute(&mut self) {
             if self.muted.is_empty() {
                 return;
             }
             // Windows keeps an app muted that was closed meanwhile. It is
             // given back when it is there again, once for each app.
+            let before = self.muted.len();
             let mut waiting = HashSet::new();
             let sound = &self.sound;
             self.muted
                 .retain(|muted| !sound.unmute(muted) && waiting.insert(muted.app.clone()));
-            self.save_note();
+            if self.muted.len() != before {
+                self.save_note();
+            }
         }
 
         fn after_crash(&mut self, note: PathBuf, now: Instant) {
@@ -200,16 +210,31 @@ mod quiet {
 
     static WORKER: OnceLock<Sender<Job>> = OnceLock::new();
 
-    /// One thread does it all, in the order it was asked for.
-    fn work(jobs: Receiver<Job>) {
-        let mut quiet = Quiet::new(WindowsSound::new());
-        while let Ok(job) = jobs.recv() {
+    /// One thread does it all, in the order it was asked for. Between two
+    /// dictations it looks for the apps it still has to give back.
+    fn work<S: Sound>(jobs: &Receiver<Job>, quiet: &mut Quiet<S>, look_again: Duration) {
+        let mut dictating = false;
+        loop {
+            let job = if dictating || quiet.muted.is_empty() {
+                jobs.recv().map_err(RecvTimeoutError::from)
+            } else {
+                jobs.recv_timeout(look_again)
+            };
             let now = Instant::now();
             match job {
-                Job::Begin(how) => quiet.begin(how, now),
-                Job::Restore => quiet.restore(now),
-                Job::AfterCrash(note) => quiet.after_crash(note, now),
-                Job::End(done) => {
+                Err(RecvTimeoutError::Timeout) => quiet.unmute(),
+                Err(RecvTimeoutError::Disconnected) => return,
+                Ok(Job::Begin(how)) => {
+                    dictating = true;
+                    quiet.begin(how, now);
+                }
+                Ok(Job::Restore) => {
+                    dictating = false;
+                    quiet.restore(now);
+                }
+                Ok(Job::AfterCrash(note)) => quiet.after_crash(note, now),
+                Ok(Job::End(done)) => {
+                    dictating = false;
                     quiet.restore(now);
                     let _ = done.send(());
                 }
@@ -220,7 +245,9 @@ mod quiet {
     fn ask(job: Job) {
         let worker = WORKER.get_or_init(|| {
             let (jobs, queue) = channel();
-            std::thread::spawn(move || work(queue));
+            std::thread::spawn(move || {
+                work(&queue, &mut Quiet::new(WindowsSound::new()), LOOK_AGAIN);
+            });
             jobs
         });
         let _ = worker.send(job);
@@ -255,7 +282,7 @@ mod quiet {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use std::cell::RefCell;
+        use std::cell::{Cell, RefCell};
 
         /// A computer with a few apps on it and no sound at all.
         #[derive(Default)]
@@ -263,6 +290,8 @@ mod quiet {
             playing: RefCell<Vec<String>>,
             /// What makes a sound, and whether it is muted.
             apps: RefCell<Vec<(AppSound, bool)>>,
+            /// How often the apps are looked for before they are there.
+            away: Cell<u32>,
         }
 
         fn app(name: &str, instance: u32) -> AppSound {
@@ -319,6 +348,10 @@ mod quiet {
                 self.set(|app| app == sound, true);
             }
             fn unmute(&self, sound: &AppSound) -> bool {
+                if self.away.get() > 0 {
+                    self.away.set(self.away.get() - 1);
+                    return false;
+                }
                 self.set(|app| app == sound, false) || self.set(|app| app.app == sound.app, false)
             }
         }
@@ -384,6 +417,31 @@ mod quiet {
             quiet.restore(now);
             assert_eq!(quiet.sound.muted(), [false]);
             assert!(quiet.muted.is_empty());
+        }
+
+        #[test]
+        fn an_app_that_comes_back_is_heard_without_another_dictation() {
+            let muted_after = |jobs: Vec<Job>| {
+                let mut quiet = Quiet::new(Pretend::with(&[(app("music", 1), false)]));
+                quiet.sound.away.set(2);
+                let (asks, queue) = channel();
+                for job in jobs {
+                    asks.send(job).unwrap();
+                }
+                let open = std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(300));
+                    drop(asks);
+                });
+                work(&queue, &mut quiet, Duration::from_millis(5));
+                open.join().unwrap();
+                quiet.sound.muted()
+            };
+            assert_eq!(
+                muted_after(vec![Job::Begin(How::Mute), Job::Restore]),
+                [false]
+            );
+            // Not in the middle of one.
+            assert_eq!(muted_after(vec![Job::Begin(How::Mute)]), [true]);
         }
 
         #[test]
@@ -468,11 +526,11 @@ mod windows_sound {
         }
 
         fn pause(&self, player: &Player) -> bool {
+            // One that does not answer in time may still pause, and has to be
+            // told to go on afterwards. To one that did not, that is nothing.
             player
                 .TryPauseAsync()
-                .ok()
-                .and_then(|asked| answer(|done| asked.when(done)))
-                .unwrap_or(false)
+                .is_ok_and(|asked| answer(|done| asked.when(done)) != Some(false))
         }
 
         fn resume(&self, player: &Player) {

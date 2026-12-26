@@ -424,12 +424,31 @@ function finish(
     : written;
 }
 
+const TAKEN_BACK =
+  "wait|sorry|i mean|actually|rather|correction|scratch|or rather|pardon|plutôt|enfin|je veux dire|en fait|attends|perdón|mejor dicho|digo|ich meine|besser gesagt|quatsch";
+/** What a correction starts with: "at 5, no, at 6". */
+const PLACES = "at|on|in|by|make|let['’]?s|à|au|aux|en|dans|a|al|um|am|im|\\d+";
+const DAYS =
+  "(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|lunes|martes|miércoles|jueves|viernes|sábado|domingo|mañana|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|morgen";
+/**
+ * "No" where it takes something back: before another such word ("no wait"),
+ * between two commas or two days, or between a comma, a number or a full stop
+ * and the new time or place. Anywhere else it says no.
+ */
+const NO_TAKES_BACK = [
+  `(?:no|non|nein)(?=[\\s,]+(?:${TAKEN_BACK})(?![\\p{L}\\p{M}]))`,
+  "(?<=[,;…–—]\\s*)(?:no|non|nein)(?=\\s*[,…–—])",
+  `(?<=(?:${DAYS})[,.]?\\s+)(?:no|non|nein)(?=,?\\s+(?:${DAYS})(?![\\p{L}\\p{M}]))`,
+  `(?<=[,;.…–—]\\s*|\\d\\s*|\\d\\s*[ap]\\.?m\\.?\\s+)(?:no|non|nein)(?=,?\\s+(?:${PLACES})(?![\\p{L}\\p{M}]))`,
+].join("|");
+const word = (pattern: string) =>
+  new RegExp(`(?<![\\p{L}\\p{M}])(?:${pattern})(?![\\p{L}\\p{M}])`, "giu");
+const NO_AS_CORRECTION = word(NO_TAKES_BACK);
 /** Words that take something back: what they replace may be gone. */
-const CORRECTIONS =
-  /(?<![\p{L}\p{M}])(?:no|wait|sorry|i mean|actually|rather|correction|scratch|or rather|non|pardon|plutôt|enfin|je veux dire|en fait|attends|perdón|mejor dicho|digo|nein|ich meine|besser gesagt|quatsch)(?![\p{L}\p{M}])/giu;
+const CORRECTIONS = word(`${NO_TAKES_BACK}|${TAKEN_BACK}`);
 
 const NEGATIONS =
-  /(?<![\p{L}\p{M}])(?:not|cannot|never|nothing|nobody|none|without|no(?=\s\p{L})|pas|jamais|rien|aucune?|sans|ni|nunca|nada|nadie|sin|ning[uú]na?|nicht|kein\p{L}*|nie|niemals|nichts|ohne|niet|geen|nooit)(?![\p{L}\p{M}])|n['’]t(?![\p{L}])|(?<!\p{L})(?:ca|wo|do|does|did|is|are|was|were|have|has|had|could|should|would)nt(?!\p{L})/giu;
+  /(?<![\p{L}\p{M}])(?:not|cannot|never|nothing|nobody|none|without|no(?!\.?\s?\d)|pas|jamais|rien|aucune?|sans|ni|non(?!-)|nunca|nada|nadie|sin|ning[uú]na?|não|nicht|nein|kein\p{L}*|nie|niemals|nichts|ohne|niet|geen|nooit)(?![\p{L}\p{M}])|n['’]t(?![\p{L}])|(?<!\p{L})(?:ca|wo|do|does|did|is|are|was|were|have|has|had|could|should|would)nt(?!\p{L})/giu;
 
 /** A sentence that asks, also when the engine put no question mark. */
 const ASKS =
@@ -492,9 +511,24 @@ const linksOf = (text: string) =>
 const missing = (wanted: readonly string[], there: readonly string[]) =>
   wanted.filter((one) => !there.includes(one));
 
+/** "Don't", "dont" and "do not" are the same words. */
+const spelledOut = (text: string) =>
+  text
+    .replace(/(?<!\p{L})cannot(?!\p{L})/giu, "can not")
+    .replace(
+      /(?<!\p{L})(ca|wo|do|does|did|is|are|was|were|have|has|had|could|should|would)n['’]?t(?!\p{L})/giu,
+      (_, verb: string) =>
+        `${{ ca: "can", wo: "will" }[verb.toLowerCase()] ?? verb} not`,
+    )
+    .replace(
+      /(?<=\p{L})['’](m|re|ll|ve)(?!\p{L})/giu,
+      (_, end: string) =>
+        ` ${{ m: "am", re: "are", ll: "will" }[end.toLowerCase()] ?? "have"}`,
+    );
+
 /** The words that say something. The short ones hold the others together. */
 const contentOf = (text: string) =>
-  wordsOf(text)
+  wordsOf(spelledOut(text))
     .flatMap((word) => word.split(/['’-]/))
     .map(foldWord)
     .filter((word) => word.length > 3 || /\d/.test(word));
@@ -593,7 +627,8 @@ export function cleanupFault(
   const negations = count(input, NEGATIONS);
   const negationsLeft = count(output, NEGATIONS);
   if (negationsLeft > negations) return "negation";
-  if (negations - negationsLeft > corrections + repeatedNegations(input))
+  const lost = negations - negationsLeft - repeatedNegations(input);
+  if (lost > corrections || (lost > 0 && turnedAround(input, output)))
     return "negation";
 
   if (
@@ -615,13 +650,20 @@ export function cleanupFault(
     return "invented";
   // Small words too: a text that is made to sound like somebody else's keeps
   // the long ones. One is always fine: "ne", which French leaves out.
-  const heard = new Set([...(input.toLowerCase().match(/\p{L}+/gu) ?? [])]);
+  const heard = new Set([
+    ...(spelledOut(input)
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? []),
+  ]);
+  // "It's" is "it is".
+  if (heard.has("s")) heard.add("is");
+  if (heard.has("is")) heard.add("s");
   // "que on" is written "qu'on".
   for (const word of [...heard])
     if (/^\p{L}{1,2}e$/u.test(word)) heard.add(word.slice(0, -1));
-  const small = wordsOf(output).flatMap((word) => {
+  const small = wordsOf(spelledOut(output)).flatMap((word) => {
     const parts = word.split(/['’-]/);
-    // "wont" is written "won't".
+    // "lets" is written "let's".
     return heard.has(parts.join(""))
       ? []
       : parts.filter(
@@ -644,6 +686,45 @@ function repeatedNegations(text: string): number {
     "$1",
   );
   return count(text, NEGATIONS) - count(once, NEGATIONS);
+}
+
+/**
+ * Whether something the speaker negated is now said without its "not", or an
+ * answer without its "no". A negation that was taken back is gone together
+ * with what it was about.
+ */
+function turnedAround(input: string, output: string): boolean {
+  const clausesOf = (text: string) => text.split(/[.,;:!?…\n]+/);
+  const everyday = new Set(Object.values(COMMON_WORDS).join(" ").split(" "));
+  const aboutWhat = (text: string) =>
+    wordsOf(text.replace(NEGATIONS, " ").replace(CORRECTIONS, " ")).filter(
+      (one) => one.length > 2 && !everyday.has(one),
+    );
+  const written = clausesOf(output).map((clause) => ({
+    negated: count(clause, NEGATIONS) > 0,
+    words: aboutWhat(clause),
+  }));
+  const affirmed = (one: string) => {
+    const there = written.filter(({ words }) =>
+      words.some((other) => related(foldWord(one), foldWord(other))),
+    );
+    return there.length > 0 && there.every(({ negated }) => !negated);
+  };
+  let answers = 0;
+  for (const clause of clausesOf(input.replace(NO_AS_CORRECTION, ",")))
+    for (const negation of clause.matchAll(NEGATIONS)) {
+      const after = clause.slice(negation.index + negation[0].length);
+      const words = [
+        ...aboutWhat(clause.slice(0, negation.index)).slice(-2),
+        ...aboutWhat(after).slice(0, 3),
+      ];
+      if (!words.length) answers += 1;
+      else if (words.every(affirmed)) return true;
+    }
+  return (
+    answers >
+    written.filter(({ negated, words }) => negated && !words.length).length
+  );
 }
 
 /** Whether `word` stands in `text` with a capital, not at the start of a sentence. */

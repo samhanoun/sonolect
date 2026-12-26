@@ -30,8 +30,8 @@ const TEMPLATE_NAMES: Record<SummaryTemplate, LocaleKeys> = {
 const JOB = "summary";
 
 /**
- * Sums up one transcript. Give it the id of the transcript as `key`: another
- * one starts anew. `onInsert` puts the summary in the transcript.
+ * Sums up one transcript. Give it the number of the transcript as `key`:
+ * another one starts anew. `onInsert` puts the summary in the transcript.
  */
 export function StudioSummary({
   transcript,

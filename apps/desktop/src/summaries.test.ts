@@ -9,6 +9,7 @@ import {
   type SummaryOptions,
 } from "./summaries";
 import type { TextTask } from "./textEngine";
+import { TransformError } from "./transforms";
 
 const TALK =
   "We looked at the plan for the harbour. We decided to open on the 14th. " +
@@ -51,6 +52,27 @@ test("the answer is read section by section", async () => {
     tasks: ["Ada writes to the printers before Friday"],
     questions: ["Who pays?"],
   });
+});
+
+test("notes that were cut off are made again from smaller parts", async () => {
+  const long = `${TALK} `.repeat(20).trim();
+  const asked: TextTask[] = [];
+  const run = (most: number) => async (task: TextTask) => {
+    asked.push(task);
+    const complete = task.text.length < most;
+    return { text: complete ? NOTES : NOTES.slice(0, 40), complete, ms: 1 };
+  };
+  const options = { template: "meeting", language: "", job: "test" } as const;
+  const found = await summarize(long, { ...options, run: run(long.length) });
+  assert.deepEqual(found.tasks, ["Ada writes to the printers before Friday"]);
+  assert.deepEqual(found.questions, ["Who pays?"]);
+  assert.ok(asked.length > 2);
+  // Never half a summary that looks like a whole one.
+  await assert.rejects(
+    summarize(long, { ...options, run: run(0) }),
+    (error: unknown) =>
+      error instanceof TransformError && error.fault === "cut",
+  );
 });
 
 test("sections with nothing in them are left out", () => {

@@ -169,6 +169,8 @@ export type DesktopState = {
   activeView: ViewId;
   privacyLevel: PrivacyLevel;
   activeSessionId: string | null;
+  /** Counts the transcripts put in the editor: what belongs to one ends there. */
+  transcriptNumber: number;
   transcript: string;
   transcriptSegments: TranscriptSegment[];
   /**
@@ -916,6 +918,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   privacyLevel:
     (loadSettings(SETTINGS_KEYS.privacyLevel) as PrivacyLevel) || "local",
   activeSessionId: restoredDraft?.activeSessionId ?? null,
+  transcriptNumber: 0,
   transcript: initialTranscriptSnapshot.transcript,
   transcriptSegments: initialTranscriptSnapshot.transcriptSegments,
   openedVersion: restoredVersion,
@@ -1567,6 +1570,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       };
       transcriptUndoStack.reset(next);
       set({
+        transcriptNumber: get().transcriptNumber + 1,
         activeSessionId: fallback.id,
         ...next,
         ...undoFlags(),
@@ -1587,6 +1591,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         };
         transcriptUndoStack.reset(next);
         set((state) => ({
+          transcriptNumber:
+            state.transcriptNumber +
+            (state.activeSessionId === detail.id ? 0 : 1),
           activeSessionId: detail.id,
           ...next,
           ...undoFlags(),
@@ -1612,6 +1619,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     };
     transcriptUndoStack.reset(next);
     set({
+      transcriptNumber: get().transcriptNumber + 1,
       activeSessionId: sessionId,
       ...next,
       ...undoFlags(),
@@ -1621,6 +1629,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   clearActiveSession: () => {
     clearTranscriptDraft();
     set((state) => ({
+      transcriptNumber: state.transcriptNumber + 1,
       activeSessionId: null,
       ...withUndoSnapshot(
         state,
@@ -1888,6 +1897,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             ? null
             : { id: capture.id, hlc: capture.hlc },
         ),
+        transcriptNumber: state.transcriptNumber + 1,
         activeSessionId: null,
       };
     }),
