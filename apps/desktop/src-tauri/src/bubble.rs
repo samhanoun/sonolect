@@ -243,11 +243,14 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<Edge, Stri
     let size = (width.clamp(40.0, 480.0), height.clamp(24.0, 240.0));
     let before = std::mem::replace(&mut bubble().size, size);
     let visible = window.is_visible().unwrap_or(false);
-    let edge = if DRAGGED.load(Ordering::SeqCst) {
-        // It is placed when it is let go.
+    let resized = || {
         window
             .set_size(tauri::LogicalSize::new(size.0, size.1))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())
+    };
+    let edge = if DRAGGED.load(Ordering::SeqCst) {
+        // It is placed when it is let go.
+        resized()?;
         edge_now()
     } else {
         // In the middle of a dictation, it stays on its screen.
@@ -264,7 +267,11 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<Edge, Stri
                 Frame::of(&window)?.put(spot)?;
                 shown_on(place.edge)
             }
-            None => edge_now(),
+            // At least all of it can be seen.
+            None => {
+                resized()?;
+                edge_now()
+            }
         }
     };
     if !visible {
