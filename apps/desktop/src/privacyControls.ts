@@ -3,9 +3,10 @@
  * recordings and a one-click "Delete all my data".
  *
  * Recordings live in the native capture folder, so deletion happens in Rust
- * (`purge_local_captures`). Preferences, the dictionary, snippets and drafts
- * live in localStorage under the `sonolect.` prefix. Provider API keys live in
- * the operating system's credential store.
+ * (`purge_local_captures`), and so do the reader's documents, in a folder of
+ * their own (`reader_purge_books`). Preferences, the dictionary, snippets and
+ * drafts live in localStorage under the `sonolect.` prefix. Provider API keys
+ * live in the operating system's credential store.
  */
 
 import { getT, type LocaleKeys } from "./i18n";
@@ -103,10 +104,34 @@ export type DeleteAllResult = {
   problems: string[];
 };
 
+/** What still works with the user's data, and stops before it is deleted. */
+const workers = new Set<() => void>();
+
+/**
+ * Asks to be told before "Delete all my data" deletes anything, to stop what
+ * could bring some of it back. Returns the way out.
+ */
+export function beforeDeletingAll(stop: () => void): () => void {
+  workers.add(stop);
+  return () => void workers.delete(stop);
+}
+
+function stopWorkers() {
+  for (const stop of workers)
+    try {
+      stop();
+    } catch {
+      // The native side stops its own work all the same, and the rest has to
+      // be deleted whatever happens here.
+    }
+}
+
 /**
  * Deletes everything Sonolect keeps about the user on this device: recordings
- * and transcripts, saved API keys, the access of AI tools, the dictionary, snippets, drafts,
- * preferences and the log. Downloaded speech models are not personal data and are kept.
+ * and transcripts, the reader's documents, saved API keys, the access of AI
+ * tools, the dictionary, snippets, drafts, preferences and the log. Downloaded
+ * speech models and reading voices are not personal data and are kept.
+ * What `beforeDeletingAll` was given runs first.
  * In a build with sync, `forgetSync` forgets the sync key and the sync state
  * first, so that nothing syncs to or from this device again.
  */
@@ -116,6 +141,7 @@ export async function deleteAllLocalData(
   options: { forgetSync?: () => Promise<void> } = {},
 ): Promise<DeleteAllResult> {
   const problems: string[] = [];
+  stopWorkers();
   if (options.forgetSync) {
     try {
       await options.forgetSync();
@@ -138,6 +164,12 @@ export async function deleteAllLocalData(
         reason: error instanceof Error ? error.message : String(error),
       }),
     );
+  }
+  try {
+    await call("reader_purge_books");
+  } catch (error) {
+    // The native sentence itself says that it is about the documents.
+    problems.push(error instanceof Error ? error.message : String(error));
   }
   for (const provider of KEY_OWNERS) {
     try {

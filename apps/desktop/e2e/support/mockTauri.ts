@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import type { Book, ReaderVoice } from "../../src/reader/types";
 
 export type MockCapture = {
   id: string;
@@ -56,6 +57,10 @@ export type HeldCommand =
   | "capture_finish"
   | "transcribe_audio"
   | "audio_file_transcribe"
+  | "reader_save_book"
+  | "reader_speak"
+  | "reader_download_voice"
+  | "reader_export"
   | "update_look";
 
 /** A request the page sends to the sync server, answered by the test. */
@@ -90,6 +95,18 @@ export type MockGraphicsCards = {
   problem: "failed" | "noRoom" | "stopped" | "restart" | null;
 };
 
+/** What the reader finds on this computer: its voices and its documents. */
+export type MockReader = {
+  /** One French and one English system voice by default. */
+  voices?: ReaderVoice[];
+  /** The documents already in the library, last opened first. */
+  books?: Book[];
+  /** How long a voice takes to say a sentence, whatever its length. */
+  sentenceMs?: number;
+  /** The voice fails on the sentences that hold this text. */
+  failOn?: string;
+};
+
 /** An audio or video file on the user's computer. */
 export type MockFile = { id: string; name: string; sizeBytes: number };
 
@@ -115,6 +132,16 @@ export type MockSpeakerTurn = {
   endMs: number;
   speaker: number;
 };
+
+/** A voice of the operating system, for the reader. */
+export const systemVoice = (name: string, language: string): ReaderVoice => ({
+  id: `system:${name}`,
+  name,
+  language,
+  engine: "system",
+  installed: true,
+  downloadBytes: 0,
+});
 
 const toneWav = readFileSync(
   new URL("../fixtures/tone.wav", import.meta.url),
@@ -168,6 +195,10 @@ const toneOpus = readFileSync(
  * until `releaseNative` lets it finish; a held detection also ends when it
  * is cancelled.
  *
+ * The reader keeps the documents it is given, and its voices say each sentence
+ * as `sentenceMs` of silence. A download of a voice and an export report half
+ * of their progress, then can be held; both end when they are cancelled.
+ *
  * `audio_files_pick` answers with `pickedFiles`. A file is transcribed as a
  * recording of its own, beside a live one: `fileSeconds` of it, one part
  * every three seconds, saved under its name. One called "broken" cannot be
@@ -219,6 +250,8 @@ export async function installMockTauri(
     fileSeconds?: number;
     /** These commands stop halfway until `releaseNative` lets them finish. */
     hold?: HeldCommand[];
+    /** The voices and documents of the reader (see above). */
+    reader?: MockReader;
     /** The text models on this computer. None by default. */
     textModels?: MockTextModel[];
     /** What the text model answers. */
@@ -258,6 +291,7 @@ export async function installMockTauri(
       pickedFiles,
       fileSeconds,
       hold,
+      reader,
       textModels,
       textAnswer,
       selection,
@@ -393,6 +427,180 @@ export async function installMockTauri(
         waiting.get(command)?.();
         waiting.delete(command);
       };
+      // The reader (reader_books.rs and reader_voices.rs).
+      const readerCancelled = { speech: 0, download: false, export: false };
+      /** A silent WAV: 8 kHz, one byte for each sample. */
+      const silence = (ms: number) => {
+        const size = ms * 8;
+        const wav = new Uint8Array(44 + size).fill(128);
+        const view = new DataView(wav.buffer);
+        const tag = (at: number, text: string) =>
+          wav.set(new TextEncoder().encode(text), at);
+        tag(0, "RIFF");
+        view.setUint32(4, 36 + size, true);
+        tag(8, "WAVEfmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, 8_000, true);
+        view.setUint32(28, 8_000, true);
+        view.setUint16(32, 1, true);
+        view.setUint16(34, 8, true);
+        tag(36, "data");
+        view.setUint32(40, size, true);
+        return wav;
+      };
+      const spoken = (count: number, isUnsaid: boolean) => {
+        const { sentenceMs } = reader;
+        const header = new TextEncoder().encode(
+          JSON.stringify({
+            durationMs: count * sentenceMs,
+            sentences: Array.from({ length: count }, (_, index) => ({
+              startMs: index * sentenceMs,
+              endMs: (index + 1) * sentenceMs,
+            })),
+            isUnsaid,
+          }),
+        );
+        const wav = silence(count * sentenceMs);
+        const answer = new Uint8Array(4 + header.length + wav.length);
+        new DataView(answer.buffer).setUint32(0, header.length, true);
+        answer.set(header, 4);
+        answer.set(wav, 4 + header.length);
+        return answer.buffer;
+      };
+      const readerCommand = async (
+        command: string,
+        args: Record<string, unknown>,
+      ): Promise<unknown> => {
+        const { voices, books } = reader;
+        const book = books.find(({ id }) => id === args.id);
+        switch (command) {
+          case "reader_voices":
+            return structuredClone(voices);
+          case "reader_speak": {
+            const sentences = args.sentences as string[];
+            await halfway(command);
+            if ((args.generation as number) <= readerCancelled.speech)
+              throw "Reading was cancelled.";
+            if ([...sentences.join("")].length > 12_000)
+              throw "This text is too long to be read at once.";
+            if (
+              reader.failOn &&
+              sentences.some((sentence) => sentence.includes(reader.failOn))
+            )
+              throw "Local speech produced empty audio.";
+            // Only the one other alphabet the tests need.
+            const { language = "" } =
+              voices.find(({ id }) => id === args.voice) ?? {};
+            const isUnsaid =
+              /^[^\p{Script=Latin}]*\p{Script=Cyrillic}[^\p{Script=Latin}]*$/u.test(
+                sentences.join(" "),
+              ) && !/^(?:ru|uk)\b/.test(language);
+            return spoken(sentences.length, isUnsaid);
+          }
+          case "reader_cancel_speech":
+            readerCancelled.speech = args.generation as number;
+            release("reader_speak");
+            return null;
+          case "reader_download_voice": {
+            const voice = voices.find(({ id }) => id === args.voice)!;
+            const totalBytes = voice.downloadBytes;
+            const progress = (doneBytes: number) =>
+              emit("reader-voice-progress", {
+                voice: voice.id,
+                doneBytes,
+                totalBytes,
+              });
+            readerCancelled.download = false;
+            progress(totalBytes / 2);
+            await halfway(command);
+            if (readerCancelled.download)
+              throw "The voice download was cancelled.";
+            progress(totalBytes);
+            Object.assign(voice, { installed: true, downloadBytes: 0 });
+            return null;
+          }
+          case "reader_cancel_voice_download":
+            readerCancelled.download = true;
+            release("reader_download_voice");
+            return null;
+          case "reader_remove_voices":
+            for (const voice of voices)
+              if (voice.engine === "natural")
+                Object.assign(voice, {
+                  installed: false,
+                  downloadBytes: 227_000_000,
+                });
+            return null;
+          case "reader_list_books":
+            return books.map(
+              ({ blocks: _, chapterList: __, warnings: ___, ...summary }) =>
+                structuredClone(summary),
+            );
+          case "reader_save_book": {
+            await halfway(command);
+            const { blocks, chapterList, warnings, ...given } =
+              args.book as Book;
+            const summary = {
+              ...given,
+              id: `book-${nextId++}`,
+              charactersRead: 0,
+              chapters: chapterList.length,
+              createdAtMs: Date.now(),
+              openedAtMs: Date.now(),
+              position: { block: 0, offset: 0 },
+            };
+            books.unshift({ ...summary, blocks, chapterList, warnings });
+            return summary;
+          }
+          case "reader_open_book":
+            if (!book) throw "This document is no longer in your library.";
+            books.splice(books.indexOf(book), 1);
+            books.unshift(book);
+            return structuredClone(book);
+          case "reader_save_position":
+            if (book)
+              Object.assign(book, {
+                position: args.position,
+                charactersRead: args.charactersRead,
+              });
+            return null;
+          case "reader_rename_book":
+            if (book) book.title = (args.title as string).trim();
+            return null;
+          case "reader_set_language":
+            if (book) book.language = args.language as string | null;
+            return null;
+          case "reader_delete_book":
+            if (book) books.splice(books.indexOf(book), 1);
+            return null;
+          case "reader_purge_books":
+            // What is read or exported comes from these documents.
+            readerCancelled.export = true;
+            release("reader_export");
+            books.length = 0;
+            return null;
+          case "reader_export": {
+            const total = (args.pieces as string[][]).length;
+            readerCancelled.export = false;
+            emit("reader-export-progress", {
+              done: total / 2,
+              total,
+              skipped: 0,
+            });
+            await halfway(command);
+            if (readerCancelled.export) throw "The export was cancelled.";
+            return `C:\\Downloads\\${args.title as string}.ogg`;
+          }
+          case "reader_cancel_export":
+            readerCancelled.export = true;
+            release("reader_export");
+            return null;
+          default:
+            return null;
+        }
+      };
       Object.assign(window, {
         __sonolectE2eNativeCalls: calls,
         __sonolectE2eReleaseReads: () => {
@@ -416,6 +624,9 @@ export async function installMockTauri(
               fileNames.set(id, name);
           emit(event, payload);
         },
+        // The user adds one in the settings of the system.
+        __sonolectE2eAddVoice: (voice: ReaderVoice) =>
+          void reader.voices.push(voice),
         __sonolectE2eWaiting: (command: string) => waiting.has(command),
         __sonolectE2eRelease: release,
         __sonolectE2eListening: (event: string) =>
@@ -494,6 +705,8 @@ export async function installMockTauri(
               };
             }
             calls.push({ command, args });
+            if (command.startsWith("reader_"))
+              return readerCommand(command, args);
             switch (command) {
               case "plugin:event|listen": {
                 const id = nextId++;
@@ -1141,6 +1354,16 @@ export async function installMockTauri(
       pickedFiles: options.pickedFiles ?? [],
       fileSeconds: options.fileSeconds ?? 9,
       hold: options.hold ?? [],
+      reader: {
+        voices: [
+          systemVoice("Hortense", "fr-FR"),
+          systemVoice("Zira", "en-US"),
+        ],
+        books: [],
+        sentenceMs: 1_200,
+        failOn: "",
+        ...options.reader,
+      },
       textModels: options.textModels ?? [],
       textAnswer: options.textAnswer ?? "",
       selection: options.selection ?? "",

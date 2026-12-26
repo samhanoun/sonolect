@@ -32,6 +32,17 @@ kodama = "=0.3.0"
 # High-quality recordings: device rates to 48 kHz for Opus and to 16 kHz for the speech engine.
 rubato = { version = "=5.1.1", default-features = false, features = ["fft_resampler"] }
 audioadapter-buffers = "=5.2.0"
+# Natural voices of the reader: Pocket TTS in pure Rust on the processor. Only
+# "hf" is on, for the tokenizer: the crate downloads nothing, the app does.
+# "xn" holds the tensors the voice files are read into, and its thread pool.
+ptts = { version = "=0.10.2", default-features = false, features = ["hf"] }
+xn = { version = "=0.2.16", default-features = false }
+# Only to turn off a cache of `xn` that would keep 256 MB for good.
+xn-gemm = { version = "=0.20.2", default-features = false }
+# What a voice says for a number, a date or an abbreviation: composed letters,
+# then rules. Both crates were already in the tree, through tauri.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+regex = "1"
 # Audio and video files of any length, read from disk piece by piece.
 symphonia = { version = "0.6.1", default-features = false, features = [
     "mp3", "aac", "isomp4", "flac", "wav", "pcm", "adpcm", "ogg", "vorbis", "mkv", "alac", "aiff", "caf",
@@ -70,18 +81,25 @@ windows-sys = { version = "0.101", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 # COM, which windows-sys leaves raw: the text around the cursor (UI Automation),
-# pausing what plays (WinRT) and muting other apps (Core Audio).
+# pausing what plays (WinRT), muting other apps (Core Audio) and the voices of
+# the reader (WinRT and SAPI).
 windows = { version = "0.62.2", features = [
     "Foundation_Collections",
     "Media_Control",
+    "Media_Core",
+    "Media_SpeechSynthesis",
+    "Storage_Streams",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Media_Audio",
+    "Win32_Media_Speech",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Ole",
     "Win32_System_Variant",
     "Win32_UI_Accessibility",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -100,6 +118,24 @@ default = []
 # Speech on the graphics card (Windows). Needs the Vulkan SDK to build, so the
 # release turns it on and a development build does without. See docs/release.md.
 vulkan = ["whisper-rs/vulkan", "whisper-rs/raw-api"]
+
+# The natural voices multiply matrices all along: without this, a development
+# build takes twenty times as long as the sentence it says. With it, about as
+# long as the sentence; the release, a fifth of it.
+[profile.dev.package.ptts]
+opt-level = 3
+
+[profile.dev.package.xn]
+opt-level = 3
+
+[profile.dev.package.xn-gemm]
+opt-level = 3
+
+[profile.dev.package.xn-gemm-common]
+opt-level = 3
+
+[profile.dev.package.xn-gemm-f32]
+opt-level = 3
 
 [dev-dependencies]
 tempfile = "3"

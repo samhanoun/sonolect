@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const FRENCH_PAGES: Array<[string, RegExp]> = [
   ["Vue d'ensemble", /Faites de la place à vos idées/],
   ["Transcrire", /Trouvez votre rythme/],
-  ["Synthèse vocale", /Donnez une voix à vos écrits/],
+  ["Synthèse vocale", /Écoutez tout ce que vous lisez/],
   ["Bibliothèque", /Votre bibliothèque vocale/],
   ["Dictionnaire", /Vos mots, bien orthographiés/],
   ["Extraits", /Dites-en moins, écrivez-en plus/],

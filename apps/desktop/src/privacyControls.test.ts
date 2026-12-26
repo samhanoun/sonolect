@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert";
 import {
   CAPTURE_RETENTION_KEY,
   applyCaptureRetention,
+  beforeDeletingAll,
   countExpiredCaptures,
   deleteAllLocalData,
   loadCaptureRetentionDays,
@@ -102,6 +103,7 @@ describe("delete all my data", () => {
     assert.deepEqual([...storage.data.keys()], ["other-app.setting"]);
     assert.deepEqual(calls, [
       { command: "purge_local_captures", args: { olderThanDays: null } },
+      { command: "reader_purge_books" },
       ...["openrouter", "opencode", "openai", "groq", "deepgram", "server"].map(
         (provider) => ({ command: "delete_provider_key", args: { provider } }),
       ),
@@ -126,6 +128,56 @@ describe("delete all my data", () => {
     assert.equal(storage.data.size, 0);
   });
 
+  it("deletes the rest when the reader's documents cannot be deleted, and says so", async () => {
+    const storage = memoryStorage({ "sonolect.reader.v1": "{}" });
+    const problem =
+      "Some documents of your library could not be deleted. (permission denied)";
+    const { call, calls } = recordingCalls({
+      purge_local_captures: 2,
+      reader_purge_books: new Error(problem),
+    });
+
+    const result = await deleteAllLocalData(call, storage);
+
+    assert.equal(result.recordingsRemoved, 2);
+    assert.deepEqual(result.problems, [problem]);
+    // What comes after the documents is deleted all the same.
+    assert.equal(calls.at(-1)?.command, "bubble_put");
+    assert.ok(
+      calls.some(({ command }) => command === "delete_provider_key"),
+      "the keys are deleted",
+    );
+    assert.equal(storage.data.size, 0);
+  });
+
+  it("first stops what still works with the documents", async () => {
+    const order: string[] = [];
+    const { call } = recordingCalls();
+    const leave = [
+      beforeDeletingAll(() => {
+        order.push("reader stops");
+        throw new Error("already gone");
+      }),
+      beforeDeletingAll(() => void order.push("another stops")),
+    ];
+    const deleteAll = () =>
+      deleteAllLocalData(
+        async <T>(command: string, args?: Record<string, unknown>) => {
+          order.push(command);
+          return call<T>(command, args);
+        },
+        memoryStorage(),
+      );
+    const { problems } = await deleteAll();
+    assert.deepEqual(problems, [], "the native side stops it all the same");
+    assert.deepEqual(order.slice(0, 2), ["reader stops", "another stops"]);
+    assert.ok(order.includes("reader_purge_books"));
+    for (const stop of leave) stop();
+    order.length = 0;
+    await deleteAll();
+    assert.equal(order[0], "purge_local_captures");
+  });
+
   it("forgets the sync key and state first, in a build with sync", async () => {
     const storage = memoryStorage({ "sonolect.sync.newerSchema": "1" });
     const order: string[] = [];
@@ -148,6 +200,7 @@ describe("delete all my data", () => {
       [...new Set(calls.map(({ command }) => command))],
       [
         "purge_local_captures",
+        "reader_purge_books",
         "delete_provider_key",
         "forget_ai_tools",
         "diagnostics_clear",

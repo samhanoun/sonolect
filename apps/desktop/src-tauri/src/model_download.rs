@@ -9,12 +9,21 @@
 //! checked against its pin when it is downloaded; when it is loaded,
 //! `local_engine` only checks its size and GGML magic number before
 //! whisper.cpp opens the file.
+//!
+//! There are two ways to download. `download_verified` starts again from
+//! nothing after any failure. `download_resumable` can be cancelled at any
+//! moment, and goes on where it stopped after a lost connection.
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, RecvTimeoutError},
+        Mutex,
+    },
+    time::Duration,
 };
 use tauri::Emitter;
 
@@ -140,6 +149,300 @@ fn save_verified(
     result
 }
 
+/// A file for `download_resumable`. The address can be put together while the
+/// app runs, for models of many files.
+pub struct PinnedFile {
+    pub url: String,
+    pub sha256: &'static str,
+    pub size: u64,
+}
+
+impl From<&PinnedModel> for PinnedFile {
+    fn from(model: &PinnedModel) -> Self {
+        Self {
+            url: model.url.into(),
+            sha256: model.sha256,
+            size: model.size,
+        }
+    }
+}
+
+impl PinnedFile {
+    /// Whether `bytes` are the whole file, unchanged.
+    pub fn matches(&self, bytes: &[u8]) -> bool {
+        bytes.len() as u64 == self.size && hex(&Sha256::digest(bytes)) == self.sha256
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum DownloadError {
+    /// `cancel` was set. Each caller has its own words for it.
+    Cancelled,
+    Failed(String),
+}
+
+impl From<String> for DownloadError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+impl From<&str> for DownloadError {
+    fn from(message: &str) -> Self {
+        Self::Failed(message.into())
+    }
+}
+
+const NO_CONNECTION: &str =
+    "The download server cannot be reached. Check your internet connection and try again.";
+const INTERRUPTED: &str = "The download was interrupted. Try again: it goes on where it stopped.";
+const DISK_FULL: &str = "There is not enough free space on the disk for this download.";
+const BAD_CHECKSUM: &str = "Model checksum failed. Please retry the download.";
+
+/// Without an answer or new data for this long, the connection is lost. There
+/// is no limit on the whole download: a slow line is no failure.
+const NO_DATA: Duration = Duration::from_secs(30);
+/// How often `cancel` is looked at while nothing arrives.
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
+
+/// Downloads `file` to `dest` until `cancel` is set, telling `progress` how
+/// many bytes are there. What came before a lost connection is kept in the
+/// `.part` file and is not asked for again, also when the server refuses for a
+/// while; a cancelled download leaves nothing. `dest` only ever appears whole
+/// and checked.
+pub fn download_resumable(
+    file: &PinnedFile,
+    dest: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), DownloadError> {
+    let _downloading = Downloading::start(dest)?;
+    fs::create_dir_all(dest.parent().ok_or("Invalid model directory")?).map_err(disk_error)?;
+    let client = reqwest::blocking::Client::builder()
+        .https_only(true)
+        .connect_timeout(NO_DATA)
+        // For each operation, not for the whole answer.
+        .timeout(NO_DATA)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = file.url.clone();
+    let open = move |start| open_at(&client, &url, start);
+    save_resumable(open, file, dest, cancel, progress)
+}
+
+/// Asks for a file from the byte `start` on. Returns where the answer really
+/// starts: a server may ignore the wish and send everything.
+fn open_at(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    start: u64,
+) -> Result<(u64, reqwest::blocking::Response), String> {
+    use reqwest::{header, StatusCode};
+    let ask = |start: u64| {
+        let request = match start {
+            0 => client.get(url),
+            start => client
+                .get(url)
+                .header(header::RANGE, format!("bytes={start}-")),
+        };
+        request.send().map_err(|error| {
+            if error.is_connect() || error.is_timeout() || error.is_request() {
+                NO_CONNECTION.to_string()
+            } else {
+                format!("Model download failed: {}", error.without_url())
+            }
+        })
+    };
+    let begins_at = |response: &reqwest::blocking::Response| {
+        let range = response.headers().get(header::CONTENT_RANGE)?;
+        let from = range.to_str().ok()?.strip_prefix("bytes ")?;
+        from.split('-').next()?.parse::<u64>().ok()
+    };
+    let response = ask(start)?;
+    match response.status() {
+        StatusCode::PARTIAL_CONTENT if begins_at(&response) == Some(start) => {
+            return Ok((start, response));
+        }
+        StatusCode::RANGE_NOT_SATISFIABLE | StatusCode::PARTIAL_CONTENT if start > 0 => {}
+        StatusCode::OK => return Ok((0, response)),
+        status => return Err(format!("Model download failed: {status}")),
+    }
+    // No use of what is there: without this, every next try would end here too.
+    let response = ask(0)?;
+    match response.status() {
+        StatusCode::OK => Ok((0, response)),
+        status => Err(format!("Model download failed: {status}")),
+    }
+}
+
+/// What the thread that reads from the network says.
+enum Arrived {
+    /// The answer begins at this byte of the file.
+    From(u64),
+    Bytes(Vec<u8>),
+    Failed(String),
+    End,
+}
+
+/// Reads on a thread of its own: a connection that hangs must not delay a
+/// cancel. The thread ends at its next message once nobody listens.
+fn arrivals<S: Read>(
+    open: impl FnOnce(u64) -> Result<(u64, S), String> + Send + 'static,
+    start: u64,
+) -> mpsc::Receiver<Arrived> {
+    let (sender, receiver) = mpsc::sync_channel(16);
+    std::thread::spawn(move || {
+        let mut source = match open(start) {
+            Ok((from, source)) => {
+                if sender.send(Arrived::From(from)).is_err() {
+                    return;
+                }
+                source
+            }
+            Err(message) => {
+                let _ = sender.send(Arrived::Failed(message));
+                return;
+            }
+        };
+        loop {
+            let mut buffer = vec![0u8; 65536];
+            let arrived = match source.read(&mut buffer) {
+                Ok(0) => Arrived::End,
+                Ok(count) => {
+                    buffer.truncate(count);
+                    Arrived::Bytes(buffer)
+                }
+                Err(_) => Arrived::Failed(INTERRUPTED.into()),
+            };
+            let last = !matches!(arrived, Arrived::Bytes(_));
+            if sender.send(arrived).is_err() || last {
+                return;
+            }
+        }
+    });
+    receiver
+}
+
+/// Why the `.part` file is not the whole file yet.
+enum Unfinished {
+    /// The connection or the server: what came so far is good.
+    Interrupted(String),
+    /// Its content, the disk or a cancel: the next download starts afresh.
+    Lost(DownloadError),
+}
+
+impl<T: Into<DownloadError>> From<T> for Unfinished {
+    fn from(error: T) -> Self {
+        Self::Lost(error.into())
+    }
+}
+
+fn save_resumable<S: Read>(
+    open: impl FnOnce(u64) -> Result<(u64, S), String> + Send + 'static,
+    file: &PinnedFile,
+    dest: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), DownloadError> {
+    let partial = partial_path(dest);
+    let result = receive(open, file, &partial, cancel, progress)
+        .and_then(|()| fs::rename(&partial, dest).map_err(|error| disk_error(error).into()));
+    result.map_err(|unfinished| match unfinished {
+        Unfinished::Interrupted(message) => message.into(),
+        Unfinished::Lost(error) => {
+            let _ = fs::remove_file(&partial);
+            error
+        }
+    })
+}
+
+/// Completes the `.part` file and checks it.
+fn receive<S: Read>(
+    open: impl FnOnce(u64) -> Result<(u64, S), String> + Send + 'static,
+    file: &PinnedFile,
+    partial: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), Unfinished> {
+    let (mut output, mut hash, mut done) = already_there(partial, file).map_err(disk_error)?;
+    progress(done);
+    let arrivals = arrivals(open, done);
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(DownloadError::Cancelled.into());
+        }
+        match arrivals.recv_timeout(CANCEL_CHECK) {
+            Ok(Arrived::From(from)) if from != done => {
+                output
+                    .set_len(0)
+                    .and_then(|()| output.rewind())
+                    .map_err(disk_error)?;
+                hash = Sha256::new();
+                done = 0;
+            }
+            Ok(Arrived::From(_)) | Err(RecvTimeoutError::Timeout) => {}
+            Ok(Arrived::Bytes(bytes)) => {
+                done += bytes.len() as u64;
+                if done > file.size {
+                    return Err("Model exceeded its expected size.".into());
+                }
+                hash.update(&bytes);
+                output.write_all(&bytes).map_err(disk_error)?;
+                progress(done);
+            }
+            Ok(Arrived::Failed(message)) => return Err(Unfinished::Interrupted(message)),
+            Ok(Arrived::End) => break,
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(Unfinished::Interrupted(INTERRUPTED.into()));
+            }
+        }
+    }
+    output.sync_all().map_err(disk_error)?;
+    if done < file.size {
+        return Err(Unfinished::Interrupted(INTERRUPTED.into()));
+    }
+    if hex(&hash.finalize()) != file.sha256 {
+        return Err(BAD_CHECKSUM.into());
+    }
+    Ok(())
+}
+
+/// The `.part` file, open at its end, with the hash and the size of what an
+/// earlier download left in it. One that is as long as the file or longer has
+/// failed its check: it is emptied.
+fn already_there(partial: &Path, file: &PinnedFile) -> io::Result<(fs::File, Sha256, u64)> {
+    let mut output = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(partial)?;
+    let mut hash = Sha256::new();
+    let mut done = output.metadata()?.len();
+    if done >= file.size {
+        output.set_len(0)?;
+        done = 0;
+    }
+    let mut buffer = vec![0u8; 1 << 20];
+    let mut left = done;
+    while left > 0 {
+        let count = output.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hash.update(&buffer[..count]);
+        left -= count as u64;
+    }
+    Ok((output, hash, done))
+}
+
+fn disk_error(error: io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => DISK_FULL.into(),
+        _ => error.to_string(),
+    }
+}
+
 /// Why a model on disk cannot be used.
 #[derive(Debug, PartialEq)]
 pub enum Unusable {
@@ -259,5 +562,305 @@ mod tests {
         drop(first);
         assert!(Downloading::start(&dest).is_ok());
         drop(other);
+    }
+
+    /// Gives `data` in small reads, then fails or ends.
+    struct Source {
+        data: Cursor<Vec<u8>>,
+        fails_at_the_end: bool,
+    }
+
+    impl Read for Source {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let longest = buffer.len().min(10_000);
+            match self.data.read(&mut buffer[..longest])? {
+                0 if self.fails_at_the_end => Err(io::ErrorKind::ConnectionReset.into()),
+                count => Ok(count),
+            }
+        }
+    }
+
+    fn whole(data: &[u8]) -> Source {
+        Source {
+            data: Cursor::new(data.to_vec()),
+            fails_at_the_end: false,
+        }
+    }
+
+    fn broken_after(data: &[u8], count: usize) -> Source {
+        Source {
+            data: Cursor::new(data[..count].to_vec()),
+            fails_at_the_end: true,
+        }
+    }
+
+    fn save(
+        open: impl FnOnce(u64) -> Result<(u64, Source), String> + Send + 'static,
+        file: &PinnedFile,
+        dest: &Path,
+    ) -> Result<(), DownloadError> {
+        save_resumable(open, file, dest, &AtomicBool::new(false), &mut |_| {})
+    }
+
+    fn failed(message: &str) -> Result<(), DownloadError> {
+        Err(DownloadError::Failed(message.into()))
+    }
+
+    #[test]
+    fn a_lost_connection_is_taken_up_where_it_stopped() {
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        let data = model_bytes();
+        let file = PinnedFile::from(&pin(&data));
+
+        let first = broken_after(&data, 1_234_567);
+        assert_eq!(save(|_| Ok((0, first)), &file, &dest), failed(INTERRUPTED));
+        assert!(!dest.exists());
+
+        // No connection at all: nothing is lost.
+        let offline = save(|_| Err(NO_CONNECTION.into()), &file, &dest);
+        assert_eq!(offline, failed(NO_CONNECTION));
+
+        let rest = whole(&data[1_234_567..]);
+        let mut seen = vec![];
+        save_resumable(
+            move |start| {
+                assert_eq!(start, 1_234_567);
+                Ok((start, rest))
+            },
+            &file,
+            &dest,
+            &AtomicBool::new(false),
+            &mut |done| seen.push(done),
+        )
+        .unwrap();
+        assert_eq!(seen.first(), Some(&1_234_567));
+        assert_eq!(seen.last(), Some(&file.size));
+        assert_eq!(fs::read(&dest).unwrap(), data);
+        assert!(!partial_path(&dest).exists());
+    }
+
+    #[test]
+    fn a_refusal_of_the_server_loses_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        let data = model_bytes();
+        let file = PinnedFile::from(&pin(&data));
+        fs::write(partial_path(&dest), &data[..500_000]).unwrap();
+        for status in ["503 Service Unavailable", "429 Too Many Requests"] {
+            let refusal = format!("Model download failed: {status}");
+            let message = refusal.clone();
+            assert_eq!(save(|_| Err(message), &file, &dest), failed(&refusal));
+            let kept = fs::metadata(partial_path(&dest)).map(|part| part.len());
+            assert_eq!(kept.ok(), Some(500_000), "{status}");
+        }
+        let rest = whole(&data[500_000..]);
+        save(move |start| Ok((start, rest)), &file, &dest).unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), data);
+    }
+
+    #[test]
+    fn a_server_that_sends_everything_again_is_understood() {
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        let data = model_bytes();
+        let file = PinnedFile::from(&pin(&data));
+        fs::write(partial_path(&dest), &data[..500_000]).unwrap();
+        let everything = whole(&data);
+        save(|_| Ok((0, everything)), &file, &dest).unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), data);
+    }
+
+    #[test]
+    fn a_damaged_part_is_thrown_away_and_the_next_download_is_clean() {
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        let data = model_bytes();
+        let file = PinnedFile::from(&pin(&data));
+        fs::write(partial_path(&dest), vec![7u8; 1_000]).unwrap();
+        let rest = whole(&data[1_000..]);
+        assert_eq!(
+            save(move |start| Ok((start, rest)), &file, &dest),
+            failed(BAD_CHECKSUM)
+        );
+        assert!(!dest.exists() && !partial_path(&dest).exists());
+
+        // A `.part` file longer than the model is no beginning of it.
+        fs::write(partial_path(&dest), vec![7u8; data.len() + 1]).unwrap();
+        let everything = whole(&data);
+        save(
+            move |start| {
+                assert_eq!(start, 0);
+                Ok((0, everything))
+            },
+            &file,
+            &dest,
+        )
+        .unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), data);
+    }
+
+    #[test]
+    fn a_file_too_short_or_too_long_is_never_installed() {
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        let data = model_bytes();
+        let file = PinnedFile::from(&pin(&data));
+        let short = whole(&data[..1_000]);
+        assert_eq!(save(|_| Ok((0, short)), &file, &dest), failed(INTERRUPTED));
+        fs::remove_file(partial_path(&dest)).unwrap();
+        let mut longer = data.clone();
+        longer.extend([0; 10]);
+        let long = whole(&longer);
+        assert_eq!(
+            save(|_| Ok((0, long)), &file, &dest),
+            failed("Model exceeded its expected size.")
+        );
+        assert!(!dest.exists() && !partial_path(&dest).exists());
+    }
+
+    #[test]
+    fn a_cancel_is_heard_while_the_server_says_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let dest = folder.path().join("model.bin");
+        let data = model_bytes();
+        let file = PinnedFile::from(&pin(&data));
+        let cancel = AtomicBool::new(false);
+        let start = std::time::Instant::now();
+        let result = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(150));
+                cancel.store(true, Ordering::SeqCst);
+            });
+            save_resumable(
+                |_| -> Result<(u64, Source), String> {
+                    std::thread::sleep(Duration::from_secs(20));
+                    Err("too late".into())
+                },
+                &file,
+                &dest,
+                &cancel,
+                &mut |_| {},
+            )
+        });
+        assert_eq!(result, Err(DownloadError::Cancelled));
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert!(!dest.exists() && !partial_path(&dest).exists());
+    }
+
+    #[test]
+    fn a_full_disk_has_its_own_words() {
+        assert_eq!(disk_error(io::ErrorKind::StorageFull.into()), DISK_FULL);
+        assert_ne!(
+            disk_error(io::ErrorKind::PermissionDenied.into()),
+            DISK_FULL
+        );
+    }
+
+    #[test]
+    fn a_file_is_recognized_by_its_size_and_hash() {
+        // `echo "hello" | sha256sum`
+        let file = PinnedFile {
+            url: String::new(),
+            sha256: "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+            size: 6,
+        };
+        assert!(file.matches(b"hello\n"));
+        assert!(!file.matches(b"hellO\n"));
+        assert!(!file.matches(b"hello"));
+    }
+
+    /// A server for one file, on this computer. `ranges` says whether it can
+    /// send a part of it.
+    fn serve(data: Vec<u8>, ranges: bool, answers: usize) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().take(answers) {
+                let mut stream = stream.unwrap();
+                let mut request = vec![0u8; 8192];
+                let count = stream.read(&mut request).unwrap();
+                let request = String::from_utf8_lossy(&request[..count]).to_lowercase();
+                let start = request
+                    .split("range: bytes=")
+                    .nth(1)
+                    .and_then(|range| range.split('-').next()?.parse::<usize>().ok())
+                    .filter(|_| ranges);
+                let (head, body) = match start {
+                    Some(start) if start >= data.len() => {
+                        ("416 Range Not Satisfiable".to_string(), &data[..0])
+                    }
+                    Some(start) => {
+                        let (last, all) = (data.len() - 1, data.len());
+                        let range = format!("Content-Range: bytes {start}-{last}/{all}");
+                        (format!("206 Partial Content\r\n{range}"), &data[start..])
+                    }
+                    None => ("200 OK".to_string(), &data[..]),
+                };
+                let size = body.len();
+                let head = format!(
+                    "HTTP/1.1 {head}\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body);
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn a_part_of_a_file_is_asked_for_and_checked() {
+        let client = reqwest::blocking::Client::new();
+        let read = |url: &str, start: u64| {
+            let (from, mut response) = open_at(&client, url, start).unwrap();
+            let mut bytes = vec![];
+            response.read_to_end(&mut bytes).unwrap();
+            (from, bytes)
+        };
+        let data = b"0123456789".to_vec();
+        let url = serve(data.clone(), true, 4);
+        assert_eq!(read(&url, 0), (0, data.clone()));
+        assert_eq!(read(&url, 4), (4, b"456789".to_vec()));
+        // Past the end, the whole file is asked for instead.
+        assert_eq!(read(&url, 10), (0, data.clone()));
+        let url = serve(data.clone(), false, 1);
+        assert_eq!(read(&url, 4), (0, data));
+    }
+
+    #[test]
+    fn a_wrong_part_is_given_up_for_the_whole_file() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model", listener.local_addr().unwrap());
+        let answers = [
+            "206 Partial Content\r\nContent-Range: bytes 2-9/10\r\nContent-Length: 8",
+            "200 OK\r\nContent-Length: 10",
+        ];
+        std::thread::spawn(move || {
+            for (stream, answer) in listener.incoming().zip(answers) {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0u8; 8192]);
+                let head = format!("HTTP/1.1 {answer}\r\nConnection: close\r\n\r\n");
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(b"0123456789");
+            }
+        });
+        let client = reqwest::blocking::Client::new();
+        let (from, mut response) = open_at(&client, &url, 4).unwrap();
+        let mut bytes = vec![];
+        response.read_to_end(&mut bytes).unwrap();
+        assert_eq!((from, &bytes[..]), (0, &b"0123456789"[..]));
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_is_said_plainly() {
+        let client = reqwest::blocking::Client::new();
+        // A port that was just free, and that nobody listens to any more.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let error = open_at(&client, &format!("http://127.0.0.1:{port}/model"), 0).unwrap_err();
+        assert_eq!(error, NO_CONNECTION);
     }
 }

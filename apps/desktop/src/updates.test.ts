@@ -53,11 +53,13 @@ describe("updates", () => {
   });
 
   it("never restarts in the middle of something", () => {
-    assert.equal(canRestart(false, []), true);
-    assert.equal(canRestart(false, [{ state: "done" }]), true);
-    assert.equal(canRestart(true, []), false);
-    assert.equal(canRestart(false, [{ state: "working" }]), false);
-    assert.equal(canRestart(false, [{ state: "waiting" }]), false);
+    assert.equal(canRestart(false, [], false), true);
+    assert.equal(canRestart(false, [{ state: "done" }], false), true);
+    assert.equal(canRestart(true, [], false), false);
+    assert.equal(canRestart(false, [{ state: "working" }], false), false);
+    assert.equal(canRestart(false, [{ state: "waiting" }], false), false);
+    // A book that is being saved as audio.
+    assert.equal(canRestart(false, [], true), false);
   });
 
   it("names the version of the app, and gives the page no way around it", () => {

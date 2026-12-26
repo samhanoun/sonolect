@@ -10,6 +10,7 @@ import { dictationIsBusy } from "./dictationBusy";
 import { useFileQueue, type QueuedFile } from "./fileQueue";
 import { loadSettings, saveSettings } from "./persistence";
 import { nativeProviderCall } from "./providerSettings";
+import { useReaderStore } from "./reader/readerStore";
 import { askForSetting } from "./settingsPage";
 import { useDesktopStore } from "./store/appStore";
 
@@ -78,8 +79,10 @@ export const asksAboutUpdates = (
 export const canRestart = (
   dictating: boolean,
   files: readonly Pick<QueuedFile, "state">[],
+  savingAudio: boolean,
 ): boolean =>
   !dictating &&
+  !savingAudio &&
   !files.some(({ state }) => state === "waiting" || state === "working");
 
 export const useUpdates = create<Updates>(() => ({
@@ -135,6 +138,7 @@ export const mayRestartNow = (): boolean =>
   canRestart(
     dictationIsBusy(useDesktopStore.getState()),
     useFileQueue.getState().files,
+    useReaderStore.getState().exporting !== null,
   );
 
 /** Ends Sonolect, which comes back as the new version. */

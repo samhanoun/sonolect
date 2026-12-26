@@ -55,12 +55,15 @@ import { StudioTransforms } from "./StudioTransforms";
 import { SidebarVersion } from "./StudioUpdates";
 import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
+import { MiniPlayer } from "./reader/MiniPlayer";
+import { useReaderStore } from "../reader/readerStore";
 import "../studio.css";
 import "../studio-night.css";
 import "../studio-day.css";
 import "../styles/paste.css";
 import "../styles/library.css";
 import "../styles/textai.css";
+import "../styles/reader.css";
 
 type NavigationGroup = "workspace" | "personalize";
 const navigation: {
@@ -256,6 +259,8 @@ function RecordingDock() {
 function FirstRunShell() {
   const practising = useFirstRun((state) => state.step === "practice");
   const source = useDesktopStore((state) => state.dictationSource);
+  // It has no player to stop a book with, and the practice would record it.
+  useEffect(() => useReaderStore.getState().pause(), []);
   return (
     <div className="studio-shell">
       <StudioFirstRun />
@@ -462,6 +467,7 @@ export default function StudioShell() {
         {pages[activeView] || pages.home}
       </main>
       <RecordingDock />
+      <MiniPlayer />
       <FileDropCover />
       <StudioNotices />
       <StudioPalette pages={navigation} captures={captures} />

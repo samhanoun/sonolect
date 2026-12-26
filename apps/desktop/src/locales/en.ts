@@ -541,43 +541,286 @@ export const en = {
 
   // Studio text to speech
   "studio.speech.eyebrow": "Words worth hearing",
-  "studio.speech.title": "Give your writing a voice",
+  "studio.speech.title": "Listen to anything you read",
   "studio.speech.subtitle":
-    "Pick a model, find a voice, and listen before you share.",
-  "studio.speech.question": "What would you like to hear?",
-  "studio.speech.inputLabel": "Text to speak",
-  "studio.speech.placeholder":
-    "Paste a script, a message, or a passage you want to listen to…",
-  "studio.speech.characters": "{count} / {max} characters",
-  "studio.speech.generate": "Generate speech",
-  "studio.speech.generating": "Generating speech…",
+    "Open a book or a document, or paste a text, and follow along while a voice reads it.",
   "studio.speech.download": "Download {format}",
-  "studio.speech.localNotice":
-    "Local only is selected. Switch the processing control to Cloud enabled before generating online speech.",
-  "studio.speech.modelVoice": "Model & voice",
-  "studio.speech.format": "Audio format",
-  "studio.speech.wavOption": "WAV (uncompressed)",
-  "studio.speech.pcmOption": "PCM → playable WAV",
-  "studio.speech.sampleRate": "PCM sample rate",
-  "studio.speech.sampleRateHint":
-    "16-bit mono. Match the selected model's output rate.",
-  "studio.speech.formatHint":
-    "Gemini and HeyGen speech models require PCM (or WAV for Gemini). Other models may require MP3.",
-  "studio.speech.voice": "Voice",
-  "studio.speech.voiceDefault": "Provider default, if supported",
-  "studio.speech.voicePlaceholder":
-    "Voice ID, or leave blank for a provider default",
-  "studio.speech.voiceHint":
-    "Available voices depend on the model. If a model has no default, enter one of its supported voice IDs.",
-  "studio.speech.localCallout":
-    "Local system voices work offline with no API key. OpenRouter uses your account when Cloud enabled is selected.",
-  "studio.speech.localVoiceDefault": "System default voice",
-  "studio.speech.speed": "Speaking speed",
-  "studio.speech.localOfflineHint":
-    "Uses the speech synthesizer built into your operating system. Nothing leaves this device.",
-  "studio.speech.localVoicesUnavailable":
-    "Could not list system voices: {reason}",
-  "studio.speech.switchToLocal": "Use local system voice",
+  // The reader: library
+  "studio.reader.documents": "Your documents",
+  "studio.reader.libraryLoading": "Loading your documents…",
+  "studio.reader.emptyTitle": "Open a book or a document",
+  "studio.reader.emptyBody":
+    "Text, Word, PDF or EPUB, up to a whole book. Your place is kept for the next time.",
+  "studio.reader.chooseFile": "Choose a file",
+  "studio.reader.pasteText": "Paste text",
+  "studio.reader.localNote":
+    "With a local voice, your text stays on this computer.",
+  "studio.reader.start": "Start",
+  "studio.reader.continue": "Continue",
+  "studio.reader.again": "Listen again",
+  "studio.reader.opening": "Opening…",
+  "studio.reader.readingNow": "Reading now",
+  "studio.reader.percentRead": "{percent} read",
+  "studio.reader.rename": "Rename {title}",
+  "studio.reader.renameShort": "Rename",
+  "studio.reader.newTitle": "New title",
+  "studio.reader.save": "Save",
+  "studio.reader.delete": "Delete {title}",
+  "studio.reader.deleteShort": "Delete",
+  "studio.reader.confirmDelete":
+    'Remove "{title}" from your documents? Your original file is not touched.',
+  "studio.reader.cancel": "Cancel",
+  "studio.reader.close": "Close",
+  "studio.reader.dismiss": "Dismiss this message",
+  "studio.reader.tryAgain": "Try again",
+  "studio.reader.format.paste": "Pasted",
+  "studio.reader.format.text": "Text",
+  "studio.reader.format.markdown": "Markdown",
+  "studio.reader.format.docx": "Word",
+  "studio.reader.format.pdf": "PDF",
+  "studio.reader.format.epub": "EPUB",
+  // The reader: import
+  "studio.reader.import.reading": "Reading the document…",
+  "studio.reader.import.cleaning": "Finding chapters and paragraphs…",
+  "studio.reader.import.saving": "Adding it to your documents…",
+  "studio.reader.pastedText": "Pasted text",
+  "studio.reader.pasteTitle": "Paste text",
+  "studio.reader.pasteLabel": "Text to read",
+  "studio.reader.pastePlaceholder":
+    "Paste an article, a letter or several chapters…",
+  "studio.reader.pasteName": "Title (optional)",
+  "studio.reader.characters.one": "{count} character",
+  "studio.reader.characters.other": "{count} characters",
+  "studio.reader.addText": "Open for reading",
+  "studio.reader.adding": "Adding…",
+  "studio.reader.passwordTitle": "This file has a password",
+  "studio.reader.password": "Password",
+  "studio.reader.openFile": "Open the file",
+  "studio.reader.warning.pages.one":
+    "{count} page has no text and is not read.",
+  "studio.reader.warning.pages.other":
+    "{count} pages have no text and are not read.",
+  "studio.reader.warning.parts.one":
+    "{count} part of this document could not be read.",
+  "studio.reader.warning.parts.other":
+    "{count} parts of this document could not be read.",
+  // The reader: document
+  "studio.reader.library": "Documents",
+  "studio.reader.backToLibrary": "Back to your documents",
+  "studio.reader.text": "Text of the document",
+  "studio.reader.enterHint": "Press Enter to read from here.",
+  "studio.reader.notRead": "This note is not read aloud.",
+  "studio.reader.chapters": "Chapters",
+  "studio.reader.untitledChapter": "Untitled",
+  "studio.reader.chapterRead": "Read",
+  "studio.reader.chapterOf": "Chapter {number} of {total}",
+  "studio.reader.page": "Page {page}",
+  "studio.reader.backToVoice": "Back to the voice",
+  "studio.reader.readFromHere": "Read from here",
+  "studio.reader.display": "Text and keyboard",
+  "studio.reader.textSize": "Text size",
+  "studio.reader.smallerText": "Smaller text",
+  "studio.reader.largerText": "Larger text",
+  "studio.reader.follow": "Scroll with the voice",
+  "studio.reader.keys": "Keyboard",
+  "studio.reader.key.space": "Space",
+  "studio.reader.key.arrows": "← →",
+  "studio.reader.key.shiftArrows": "Shift + ← →",
+  "studio.reader.key.controlArrows": "Ctrl + ← →",
+  "studio.reader.key.controlUpDown": "Ctrl + ↑ ↓",
+  "studio.reader.key.enter": "Enter",
+  "studio.reader.key.angles": "< >",
+  "studio.reader.key.r": "R",
+  "studio.reader.keyDoes.toggle": "Play or pause",
+  "studio.reader.keyDoes.sentence": "Previous or next sentence",
+  "studio.reader.keyDoes.paragraph": "Previous or next paragraph",
+  "studio.reader.keyDoes.chapter": "Previous or next chapter",
+  "studio.reader.keyDoes.move": "Go through the paragraphs",
+  "studio.reader.keyDoes.readHere": "Read from this paragraph",
+  "studio.reader.keyDoes.speed": "Slower or faster",
+  "studio.reader.keyDoes.back": "Back to the voice",
+  // The reader: player
+  "studio.reader.player": "Reading",
+  "studio.reader.play": "Play",
+  "studio.reader.pause": "Pause",
+  "studio.reader.previousSentence": "Previous sentence",
+  "studio.reader.nextSentence": "Next sentence",
+  "studio.reader.previousParagraph": "Previous paragraph",
+  "studio.reader.nextParagraph": "Next paragraph",
+  "studio.reader.progress": "Place in the document",
+  "studio.reader.state.ready": "Ready",
+  "studio.reader.state.preparing": "Preparing the voice…",
+  "studio.reader.state.playing": "Playing",
+  "studio.reader.state.paused": "Paused",
+  "studio.reader.state.waiting":
+    "Catching up… The voice will continue in a moment.",
+  "studio.reader.state.ended": "Finished",
+  "studio.reader.state.error": "Stopped",
+  "studio.reader.endReached": "You reached the end.",
+  "studio.reader.sentenceFailed":
+    "This sentence could not be read. Your place is saved.",
+  "studio.reader.skip": "Skip it",
+  "studio.reader.timeLeft.hours": "{hours} h {minutes} min left",
+  "studio.reader.timeLeft.minutes.one": "{count} min left",
+  "studio.reader.timeLeft.minutes.other": "{count} min left",
+  "studio.reader.timeLeft.soon": "Less than a minute left",
+  "studio.reader.speed": "Speed",
+  "studio.reader.speedButton": "Speed and volume, {speed}",
+  "studio.reader.slower": "Slower",
+  "studio.reader.faster": "Faster",
+  "studio.reader.volume": "Volume",
+  "studio.reader.sleep.title": "Sleep timer",
+  "studio.reader.sleep.minutes": "In {minutes} min",
+  "studio.reader.sleep.chapter": "At the end of the chapter",
+  "studio.reader.sleep.off": "Turn the timer off",
+  "studio.reader.sleep.in.one": "Stops in {count} min",
+  "studio.reader.sleep.in.other": "Stops in {count} min",
+  "studio.reader.openReader": "Open {title}",
+  "studio.reader.closeReader": "Stop and close",
+  "studio.reader.exportFormat": "audio",
+  "studio.reader.exportHint":
+    "Saves the whole document as an audio file in Downloads",
+  "studio.reader.exporting": "Saving the audio: {percent}",
+  "studio.reader.exported": "Audio saved in Downloads",
+  "studio.reader.exportedWithout.one":
+    "Audio saved in Downloads. The voice could not say {count} sentence: it is a silence.",
+  "studio.reader.exportedWithout.other":
+    "Audio saved in Downloads. The voice could not say {count} sentences: they are silences.",
+  // The reader: voices
+  "studio.reader.voices": "Voices",
+  "studio.reader.voiceButton": "Voice: {name}",
+  "studio.reader.noVoice": "No voice",
+  "studio.reader.voicesLoading": "Looking for the voices of this computer…",
+  "studio.reader.voicesNone": "This computer has no reading voice.",
+  "studio.reader.engine.natural": "Natural",
+  "studio.reader.engine.system": "System",
+  "studio.reader.engine.online": "Online",
+  "studio.reader.otherLanguage": "Other",
+  "studio.reader.documentLanguage": "Language of this document",
+  "studio.reader.languageUnknown": "Not known",
+  "studio.reader.listen": "Listen",
+  "studio.reader.stop": "Stop",
+  "studio.reader.sample": "Listen to a sample of {name}",
+  "studio.reader.stopSample": "Stop the sample of {name}",
+  "studio.reader.use": "Use",
+  "studio.reader.useVoice": "Use {name}",
+  "studio.reader.inUse": "In use",
+  "studio.reader.download": "Download",
+  "studio.reader.toDownload": "{size} to download",
+  "studio.reader.downloadVoice": "Download {name}, {size}",
+  "studio.reader.downloadThisVoice": "Download voice",
+  "studio.reader.downloading": "Downloading voice: {done} of {total}",
+  "studio.reader.voiceNotInstalled":
+    "No voice is ready for this document. Download one once ({size}), then listen offline.",
+  "studio.reader.voiceMissing": "No voice is ready for this document.",
+  "studio.reader.voiceLanguageNone":
+    "No {language} voice is installed on this computer.",
+  "studio.reader.voiceInstead": "Until then, the voice {name} reads it.",
+  "studio.reader.addVoice": "Add one in the speech options of your system.",
+  "studio.reader.addVoiceWindows":
+    "To add one, open the Windows Settings, then Time & language > Speech > Manage voices > Add voices.",
+  "studio.reader.otherVoice": "Choose another voice",
+  "studio.reader.removeVoices": "Remove natural voices",
+  "studio.reader.confirmRemoveVoices":
+    "Remove every natural voice from this computer? The voices of your system stay.",
+  "studio.reader.voiceCredit":
+    "Natural voices: Kyutai Pocket TTS, CC BY 4.0 (creativecommons.org/licenses/by/4.0). The voice Alba is by Alba MacKenna, CC BY 4.0. They run on this computer.",
+  // In our words, the uses the model card forbids (docs/release.md).
+  "studio.reader.voiceRules":
+    "Natural voices may not be used for anything unlawful, harmful or deceptive: to imitate or clone the voice of a person without their clear and lawful consent, to spread false information, fake news or scam calls, to pass generated sound off as a recording of real people or events, or to make content that is defamatory, abusive, harassing, discriminatory or hateful or that invades someone's privacy (huggingface.co/kyutai/pocket-tts).",
+  "studio.reader.onlineVoices": "Online voices",
+  "studio.reader.onlineWarning":
+    "With an online voice, the text it reads leaves this device: it is sent to OpenRouter.",
+  "studio.reader.onlineNote": "Online voice: the text leaves this device.",
+  "studio.reader.chooseOnlineModel": "Choose an online model",
+  "studio.reader.onlineVoiceName": "Name of the voice, as the model gives it",
+  // The reader: what can go wrong
+  "reader.problem.empty":
+    "This document has no text to read. Choose another one.",
+  "reader.problem.tooLarge":
+    "This document is too large. Split it into smaller files, or paste the part you want to hear.",
+  "reader.problem.unsupported":
+    "This kind of file cannot be read. Choose a text, Word, PDF or EPUB file.",
+  "reader.problem.legacyWord":
+    "Old Word files (.doc) are not supported. Save the document as .docx and try again.",
+  "reader.problem.damaged":
+    "This file is damaged or incomplete. Get another copy of it, then try again.",
+  "reader.problem.passwordNeeded":
+    "This file is protected by a password. Enter it to open the file.",
+  "reader.problem.passwordWrong": "This is not the right password. Try again.",
+  "reader.problem.scannedPdf":
+    "This PDF contains images, not text, so it cannot be read aloud yet. Choose a version with text.",
+  "reader.problem.protected":
+    "This file is protected and cannot be opened here. Choose a copy without protection.",
+  "reader.problem.pdfUnavailable":
+    "PDF files cannot be opened on this system. Paste the text instead.",
+  "reader.problem.cancelled":
+    "The import was cancelled. Choose the file again to start over.",
+  "reader.problem.noVoice":
+    "No voice on this computer speaks the language of this document. Choose another one, or add a voice to your system.",
+  "reader.problem.badSpeech": "The voice sent a sound that cannot be read.",
+  "reader.problem.sound": "The sound of this sentence could not be played.",
+  "reader.problem.exportVoice":
+    "An online voice cannot be exported. Choose a voice of this computer.",
+  // What the reader's native side says (see nativeMessages.ts)
+  "native.readerTooLong": "This document is longer than 20 million characters.",
+  "native.readerTooManyBlocks":
+    "This document has more than 500,000 paragraphs.",
+  "native.readerLibraryFull":
+    "Your library already has 500 documents: delete one before you add another.",
+  "native.readerTitle": "Choose a title of 1 to 300 characters.",
+  "native.readerNoText": "This document has no text to read.",
+  "native.readerLanguage": "Choose a valid language.",
+  "native.readerInvalid":
+    "This document could not be saved because its content is not valid.",
+  "native.readerPosition": "This position is not in the document.",
+  "native.readerGone": "This document is no longer in your library.",
+  "native.readerDamaged":
+    "This document is damaged and cannot be opened: import it again.",
+  "native.readerNotSaved": "This document could not be saved.",
+  "native.readerNotOpened": "This document could not be opened.",
+  "native.readerNotListed": "Your documents could not be listed.",
+  "native.readerNotDeleted": "This document could not be deleted.",
+  "native.readerNotPurged":
+    "Some documents of your library could not be deleted.",
+  "native.readerVoiceGone":
+    "This system voice is no longer installed. Choose another voice.",
+  "native.readerCancelled": "Reading was cancelled.",
+  "native.readerDownloadCancelled": "The voice download was cancelled.",
+  "native.readerExportCancelled": "The export was cancelled.",
+  "native.readerDownloadRunning": "A voice download is already running.",
+  "native.readerExportRunning": "An export is already running.",
+  "native.readerVoiceUnknown":
+    "This voice does not exist. Choose another voice.",
+  "native.readerNotSaid":
+    "This voice could not read a sentence. Try again or choose another voice.",
+  "native.readerVoiceLanguage":
+    "This voice cannot read this language. Choose another voice.",
+  "native.readerVoicesNotOffered": "The natural voices are not available yet.",
+  "native.readerVoiceStopped": "The voice stopped working. Try again.",
+  "native.readerTextTooLong": "This text is too long to be read at once.",
+  "native.readerNothing": "There is nothing to read in this text.",
+  "native.readerVoicesNotRemoved":
+    "The downloaded voices could not be deleted.",
+  "native.readerAudioNotSaved":
+    "The audio file could not be saved in the Downloads folder.",
+  "native.readerVoiceNotInstalled":
+    "This voice is not installed. Download it first.",
+  "native.readerVoiceDamaged":
+    "This voice could not be loaded. Remove the downloaded voices and download them again.",
+  "native.readerDownloadOffline":
+    "The download server cannot be reached. Check your internet connection and try again.",
+  "native.readerDownloadInterrupted":
+    "The download was interrupted. Try again: it goes on where it stopped.",
+  "native.readerVoiceFolder": "Invalid model directory",
+  "native.readerDiskFull":
+    "There is not enough free space on the disk for this download.",
+  "native.readerSystemVoiceStart":
+    "Local speech failed to start ({label}): {detail}",
+  "native.readerSystemVoiceTimeout": "Local speech timed out ({label}).",
+  "native.readerSystemVoiceError": "Local speech failed ({label}): {detail}",
+  "native.readerSystemVoiceFailed": "Local speech failed ({label}).",
+  "native.readerSystemVoiceSound": "Failed to read TTS output: {detail}",
 
   // Studio library
   "studio.library.eyebrow": "A place for every thought",
@@ -732,9 +975,9 @@ export const en = {
   "studio.privacy.deleteAll": "Delete all my data",
   "studio.privacy.deleting": "Deleting…",
   "studio.privacy.deleteAllHint":
-    "Deletes recordings, transcripts, your dictionary and snippets, saved API keys and settings. Downloaded speech models are kept.",
+    "Deletes recordings, transcripts, your dictionary and snippets, the documents you listen to, saved API keys and settings. Downloaded speech models and reading voices are kept.",
   "studio.privacy.confirmDeleteAll":
-    "Delete all your recordings, transcripts, dictionary, snippets, saved API keys and settings from this device? This cannot be undone.",
+    "Delete all your recordings, transcripts, dictionary, snippets, documents to listen to, saved API keys and settings from this device? This cannot be undone.",
   "studio.privacy.partialFailure": "Some data could not be deleted: {problems}",
   "studio.privacy.keptForever": "Recordings are kept until you delete them.",
   "studio.privacy.savedPreview": "Saved. It applies in the desktop app.",
@@ -1704,7 +1947,7 @@ export const en = {
   "studio.updates.ready.hint":
     "It is installed when you quit Sonolect, or now with a short restart.",
   "studio.updates.ready.busy":
-    "Sonolect can restart once your recording or your files are done.",
+    "Sonolect can restart once your recording, your files or your audiobook are done.",
   "studio.updates.notes": "What is new",
   "studio.updates.restart": "Restart and update",
   "studio.updates.waits": "Update to {version}",

@@ -1,0 +1,917 @@
+/*
+ * The reader: the library, the document and its voice. Loaded after
+ * studio-night.css, and made of its colours only.
+ */
+
+/* The dock stands above the bar of the reader or above the small player. */
+.studio-recording-dock {
+  bottom: calc(22px + var(--reader-bar, 0px) + var(--reader-mini, 0px));
+}
+.studio-main {
+  /* The small player hides nothing at the end of a page. */
+  padding-bottom: var(--reader-mini, 0px);
+}
+
+.reader-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.reader-figures {
+  font: 400 12px var(--n-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--n-text-2);
+}
+.studio-shell .reader-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--n-text-2);
+}
+.studio-shell .reader-note.warn {
+  color: var(--n-warn);
+}
+
+/* Controls */
+.reader-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--n-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.reader-button.round {
+  padding: 0;
+  border-radius: 50%;
+}
+.reader-button:hover:not(:disabled),
+.reader-button[aria-expanded="true"] {
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+.reader-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--n-primary);
+  box-shadow: inset 0 0 0 1px var(--n-primary-line);
+  color: var(--n-primary-ink);
+}
+.reader-play.small {
+  width: 36px;
+  height: 36px;
+}
+.reader-play:hover {
+  background: var(--n-primary-hover);
+}
+.studio-shell input[type="range"] {
+  accent-color: var(--n-accent);
+}
+
+/* Panels beside a button */
+.reader-flyout {
+  position: relative;
+  flex: none;
+}
+.reader-flyout-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 12;
+  width: 250px;
+  max-height: min(calc(70vh / var(--n-zoom)), 520px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 12px;
+  background: var(--n-raised);
+  color: var(--n-text);
+  box-shadow: var(--n-shadow);
+  font-size: 12px;
+}
+.reader-flyout.below .reader-flyout-panel {
+  top: calc(100% + 8px);
+  bottom: auto;
+  width: 330px;
+}
+.studio-shell .reader-flyout-panel label {
+  display: block;
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+.studio-shell .reader-flyout-panel input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.reader-flyout-panel > p + *,
+.reader-flyout-panel > dl {
+  margin-top: 8px;
+}
+.reader-flyout-panel > * + p {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--n-line);
+}
+.reader-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.reader-stepper output {
+  font-size: 17px;
+  color: var(--n-text);
+}
+.reader-chips {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+.reader-chips button {
+  flex: 1;
+  min-height: 28px;
+  padding: 0;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--n-text-2);
+  font: 400 11px var(--n-mono);
+}
+.reader-chips button[aria-pressed="true"] {
+  border-color: var(--n-accent);
+  background: var(--n-accent-soft);
+  color: var(--n-text);
+}
+.reader-menu {
+  display: grid;
+  gap: 2px;
+}
+.reader-menu p {
+  padding: 0 10px 6px;
+  color: var(--n-text-2);
+}
+.reader-menu button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--n-text);
+  text-align: left;
+}
+.reader-menu button:hover {
+  background: var(--n-hover);
+}
+.studio-shell .reader-flyout-panel label.reader-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.studio-shell .reader-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--n-accent);
+}
+.reader-keys {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+.reader-keys > div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: center;
+}
+.reader-keys dd {
+  margin: 0;
+  color: var(--n-text-2);
+}
+.studio-shell .reader-keys kbd {
+  color: var(--n-text);
+}
+
+/* Notices */
+.reader-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 10px;
+  background: var(--n-raised);
+  font-size: 13px;
+}
+.reader-notice.bad {
+  border-color: var(--n-danger);
+}
+.reader-notice > p {
+  flex: 1 1 260px;
+  overflow-wrap: anywhere;
+}
+.reader-notice .studio-icon-button {
+  padding: 6px;
+}
+.reader-progress {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 10px;
+}
+.reader-progress > span {
+  flex: none;
+  max-width: 60%;
+}
+.reader-progress .studio-progress {
+  flex: 1;
+  min-width: 40px;
+  margin: 0;
+}
+
+/* Library */
+.reader-library-heading > div,
+.reader-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.reader-library .studio-empty h2 {
+  color: var(--n-text);
+  font-size: 19px;
+}
+.reader-library .studio-empty p {
+  font-size: 13px;
+}
+.reader-books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Cards under each other have a margin in studio.css. */
+.reader-books > .reader-book.studio-card {
+  margin-top: 0;
+}
+.reader-book {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+}
+.reader-book-title {
+  flex: 1;
+}
+.studio-shell .reader-book h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.reader-book-title p {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--n-text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-book-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.reader-book-facts > :last-child {
+  margin-left: auto;
+}
+.reader-book .studio-tag:not(.green),
+.reader-dialog .studio-tag:not(.green, .amber) {
+  color: var(--n-text-2);
+}
+.reader-book .studio-progress {
+  height: 6px;
+  margin: 0;
+}
+.reader-book-actions {
+  display: flex;
+  gap: 8px;
+}
+.reader-book-actions .studio-button {
+  flex: 1;
+  justify-content: center;
+}
+.reader-rename {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+}
+.studio-shell .reader-rename input {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.reader-import {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.reader-import > div {
+  flex: 1;
+  min-width: 0;
+}
+.reader-import strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-import p {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.reader-import .studio-progress {
+  margin-top: 8px;
+}
+.studio-shell .reader-private {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* Dialogs */
+.reader-dialog {
+  width: min(560px, calc(100vw / var(--n-zoom) - 40px));
+  max-height: min(700px, calc(100vh / var(--n-zoom) - 40px));
+  padding: 0;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 16px;
+  background: var(--n-surface);
+  color: var(--n-text);
+  box-shadow: var(--n-shadow-high);
+}
+.reader-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.reader-dialog::backdrop {
+  background: var(--n-backdrop);
+}
+.reader-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--n-line);
+}
+.reader-dialog h2 {
+  font-size: 17px;
+}
+.reader-dialog-body {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  overflow: auto;
+  padding: 20px;
+}
+.reader-dialog .reader-notice {
+  margin: 0;
+}
+.studio-shell label.reader-field {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+}
+.studio-shell .reader-field input,
+.studio-shell .reader-field textarea {
+  font-weight: 400;
+}
+.studio-shell .reader-field textarea {
+  resize: vertical;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.reader-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.reader-dialog details {
+  border-top: 1px solid var(--n-line);
+  padding-top: 12px;
+}
+.reader-dialog summary {
+  display: flex;
+  justify-content: space-between;
+  min-height: 26px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+.reader-dialog summary:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 2px;
+}
+.reader-voices {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.reader-voices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+.reader-voices li.in-use {
+  background: var(--n-accent-soft);
+}
+.reader-voices li > div:first-child {
+  display: flex;
+  flex: 1 1 200px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-width: 0;
+}
+.reader-voices strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.reader-voices small {
+  color: var(--n-text-2);
+}
+.reader-voices .studio-button {
+  padding: 7px 11px;
+  font-size: 12px;
+}
+.reader-online {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 14px;
+  border-top: 1px solid var(--n-line);
+}
+.reader-online .reader-field,
+.reader-online .reader-voices {
+  width: 100%;
+}
+.reader-dialog > footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 20px;
+  border-top: 1px solid var(--n-line);
+}
+.reader-credits {
+  display: grid;
+  gap: 6px;
+  color: var(--n-text-2);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* The document */
+.reader-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* Under the top bar: the text scrolls inside, the controls stay. */
+  height: calc(100vh / var(--n-zoom) - 64px);
+}
+.reader-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--n-line);
+}
+.reader-title {
+  flex: 1;
+  min-width: 0;
+}
+.studio-shell .reader-title h1 {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.reader-title p {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.reader-title > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-export {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reader-export p {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.reader-export progress {
+  width: 90px;
+  accent-color: var(--n-accent);
+}
+.reader-notices:not(:empty) {
+  max-height: 40%;
+  overflow: auto;
+  padding: 12px 20px 0;
+}
+.reader-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.reader-chapters-button {
+  display: none;
+}
+.reader-chapters {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 230px;
+  border-right: 1px solid var(--n-line);
+}
+.studio-shell .reader-chapters h2 {
+  padding: 16px 18px 8px;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.reader-chapters ol {
+  position: relative;
+  flex: 1;
+  margin: 0;
+  padding: 0 8px 12px;
+  overflow: auto;
+  list-style: none;
+}
+.reader-chapters li {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 36px;
+}
+.reader-chapters button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+}
+.reader-chapters button:focus-visible {
+  outline-offset: -2px;
+}
+.reader-chapters button:hover {
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+.reader-chapters button.here {
+  background: var(--n-raised);
+  box-shadow: inset 3px 0 0 var(--n-accent);
+  color: var(--n-text);
+}
+.reader-chapters button > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reader-chapters svg {
+  flex: none;
+}
+
+.reader-text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.reader-scroller {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 28px 28px calc(45vh / var(--n-zoom));
+  line-height: 1.75;
+}
+.reader-scroller:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -3px;
+}
+.reader-column {
+  max-width: 68ch;
+  margin: 0 auto;
+}
+/* What stands for the blocks that are not there is nothing to hold on to. */
+.reader-space {
+  overflow-anchor: none;
+}
+.reader-block {
+  /* Padding and not margin: it counts in the measured height. */
+  padding-bottom: 0.9em;
+}
+.studio-shell .reader-block > * {
+  margin: 0;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.reader-block > :focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 5px;
+}
+.studio-shell .reader-block h2 {
+  font-size: 1.6em;
+  line-height: 1.4;
+}
+.studio-shell .reader-block h3 {
+  display: block;
+  font-size: 1.35em;
+  line-height: 1.45;
+}
+.studio-shell .reader-block h4 {
+  font-size: 1.15em;
+  font-weight: 500;
+}
+.studio-shell .reader-block .reader-aside {
+  color: var(--n-text-2);
+  padding-left: 1em;
+  border-left: 2px solid var(--n-line-strong);
+  font-size: 0.85em;
+}
+.reader-block [data-start] {
+  border-radius: 3px;
+  cursor: pointer;
+}
+.reader-block [data-start]:hover {
+  background: var(--n-hover);
+}
+.reader-block .reader-spoken,
+.reader-block .reader-spoken:hover {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background: var(--n-accent-line);
+  /* A line as well as a tint: not everyone sees the tint. */
+  box-shadow: inset 0 -2px 0 var(--n-accent);
+}
+.reader-pill {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+.reader-pill button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: var(--n-accent);
+  color: var(--n-accent-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: var(--n-shadow);
+}
+.reader-pill button.quiet {
+  border-color: var(--n-line-strong);
+  background: var(--n-raised);
+  color: var(--n-text);
+}
+
+/* The player */
+.reader-bar {
+  position: relative;
+  z-index: 6;
+  padding: 6px 20px 12px;
+  border-top: 1px solid var(--n-line-strong);
+  background: var(--n-surface);
+}
+.reader-seek {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.studio-shell .reader-seek input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.reader-seek .reader-figures {
+  min-width: 4ch;
+  text-align: right;
+}
+.reader-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+.reader-status {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.reader-status > div {
+  min-width: 0;
+}
+.reader-status strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.reader-status small {
+  display: block;
+  color: var(--n-text-2);
+  font-size: 11px;
+}
+.reader-transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reader-options {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.reader-voice-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reader-meter {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  width: 20px;
+  height: 20px;
+}
+.reader-meter i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--n-signal);
+  transform: scaleY(0.35);
+}
+.reader-meter.live i {
+  background: var(--n-accent);
+  animation: studio-signal 900ms var(--n-ease) infinite alternate;
+}
+.reader-meter.live i:nth-child(even) {
+  animation-delay: 240ms;
+}
+
+/* On the other pages */
+.reader-mini {
+  position: fixed;
+  bottom: 14px;
+  left: calc(50% + 100px);
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(440px, calc(100vw / var(--n-zoom) - 260px));
+  padding: 9px 11px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 14px;
+  background: var(--n-raised);
+  box-shadow: var(--n-shadow);
+  transform: translateX(-50%);
+}
+.reader-mini-title {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--n-text);
+  text-align: left;
+}
+.reader-mini-title > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-mini-title strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.reader-mini-title small {
+  color: var(--n-text-2);
+  font-size: 11px;
+}
+.reader-mini-title .reader-figures {
+  font-size: 11px;
+}
+.reader-mini .studio-icon-button {
+  padding: 8px;
+}
+
+@container studio (max-width: 1150px) {
+  .reader-chapters-button {
+    display: inline-flex;
+  }
+  .reader-chapters {
+    display: none;
+  }
+  .reader-chapters.open {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 4;
+    display: flex;
+    width: min(300px, 80%);
+    background: var(--n-surface);
+    box-shadow: var(--n-shadow);
+  }
+}
+@container studio (max-width: 1000px) {
+  .reader-voice-name,
+  .reader-export .reader-button span,
+  .reader-sleep-left {
+    display: none;
+  }
+  /* On a line of its own: the title keeps its place. */
+  .reader-header {
+    flex-wrap: wrap;
+  }
+  .reader-title {
+    flex-basis: 160px;
+  }
+  .reader-export:has(progress, p:not(:empty)) {
+    flex-basis: 100%;
+    order: 1;
+    justify-content: flex-end;
+  }
+  .reader-mini {
+    left: calc(50% + 95px);
+    width: min(440px, calc(100vw / var(--n-zoom) - 230px));
+  }
+}
+@container studio (max-width: 760px) {
+  .reader-controls {
+    grid-template-columns: 1fr auto;
+  }
+  .reader-status {
+    grid-column: 1 / -1;
+  }
+}
+@container studio (max-height: 620px) {
+  .reader-status small {
+    display: none;
+  }
+  .reader-scroller {
+    padding-top: 16px;
+  }
+}
