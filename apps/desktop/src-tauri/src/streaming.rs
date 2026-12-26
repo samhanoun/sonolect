@@ -1424,6 +1424,15 @@ pub(super) fn begun(
             .map(|dictated| ("dictated".to_owned(), dictated.into()))
             .into_iter()
             .collect(),
+        local: local_history::Local {
+            kind: match (file, into_app) {
+                (Some(_), _) => Some("file".into()),
+                (None, Some(true)) => Some("dictation".into()),
+                (None, Some(false)) => Some("recording".into()),
+                (None, None) => None,
+            },
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -1721,6 +1730,8 @@ pub fn retranscribe(
     id: &str,
     model_path: Option<String>,
     language: Option<String>,
+    provider: Option<String>,
+    model: Option<String>,
 ) -> Result<WhisperResult, String> {
     let directory = local_history::directory(app)?;
     let _hold = compact_audio::hold(id);
@@ -1729,7 +1740,7 @@ pub fn retranscribe(
     let had_record = local_history::read_record(&directory, id).is_some();
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
-    let transcribe = transcriber(app, language.clone(), model_path, None, None, false)?;
+    let transcribe = transcriber(app, language.clone(), model_path, provider, model, false)?;
     let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
     // Read again now: a change that came through sync while this ran stays.
     local_history::change_record(

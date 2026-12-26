@@ -60,7 +60,8 @@ describe("the sync interface", () => {
     assert.match(main, /useSyncLifecycle\(\)/);
     const workbench = await source("../components/StudioWorkbench.tsx");
     assert.match(workbench, /<StudioSync \/>/);
-    assert.match(workbench, /item\.hasAudio !== false &&/);
+    const library = await source("../components/StudioLibrary.tsx");
+    assert.match(library, /capture\.hasAudio !== false/);
     assert.match(workbench, /forgetSync: \(\) => sync\.forgetLocal\(\)/);
     assert.match(workbench, /deleteServerCopy: true/);
     const segments = await source("../components/StudioSegments.tsx");

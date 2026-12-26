@@ -137,3 +137,9 @@ Steps:
     - Close the lid during a dictation and right after one: the first ends there and is pasted, and the next one works.
     - Whisper with `I whisper or speak very softly` on: the words are there. In a silent room with it on, nothing is made up.
     - Set `What stays of a dictation` to `Nothing`: the Library shows none of it.
+15. The library, Notes and Insights:
+    - Dictate into an app, then open the Library: it shows what was said and what was pasted, and the name of the app. `Copy` and `Paste again` work, and neither shows up in the clipboard history of Windows.
+    - Put the cursor in a note and dictate with the shortcut, then with the button of the page: the text goes in at the cursor, and Ctrl+Z takes it out.
+    - Type in a note and quit Sonolect right away: the last letters are there at the next start.
+    - Transcribe a recording again with another model, then put the old text back.
+    - Delete two recordings and press `Undo`; delete them again and quit within ten seconds: they are gone at the next start.

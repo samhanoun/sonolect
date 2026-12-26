@@ -58,6 +58,7 @@ import {
 import { checkBeforehand, localModelReady } from "../preflight";
 import {
   captureQuality,
+  keepDictationResult,
   loadCaptureFormat,
   savedCaptureMetadata,
   type CaptureFormat,
@@ -98,7 +99,7 @@ import {
 } from "../wisprWorkflow";
 import type { SnippetValues } from "../snippetVariables";
 import type { SpokenText } from "../dictationText";
-import { pasteDictation, rememberTarget } from "../pasteTarget";
+import { lastApp, pasteDictation, rememberTarget } from "../pasteTarget";
 import { cursorAt, readCursorText, type DictationPlace } from "../appText";
 import { useDictationSettings } from "../dictationSettings";
 import {
@@ -133,6 +134,7 @@ import {
 } from "../liveCaptureNative";
 import { localizeNativeMessage } from "../nativeMessages";
 import { useNotesChanged } from "../notesChanged";
+import { noteForDictation } from "../scratchpad";
 
 export type PrivacyLevel = "local" | "cloud";
 export type RecordingState =
@@ -147,6 +149,8 @@ export type ViewId =
   | "speech"
   | "transcribe"
   | "library"
+  | "insights"
+  | "notes"
   | "home"
   | "settings"
   | "dictionary"
@@ -541,7 +545,11 @@ export const keepDictating = () => watchdog?.goOn();
  * waits for the answer: the microphone opens meanwhile.
  */
 function rememberPlace(): DictationPlace {
-  return { target: rememberTarget(), atStart: askCursor() };
+  return {
+    target: rememberTarget(),
+    atStart: askCursor(),
+    note: noteForDictation(),
+  };
 }
 
 function askCursor() {
@@ -632,6 +640,11 @@ async function warmDictationModel({
   );
 }
 
+/** The note in Sonolect a dictation goes into, instead of another app. */
+function noteOf(place: DictationPlace | undefined, where: "start" | "current") {
+  return where === "start" ? place?.note : noteForDictation();
+}
+
 /**
  * Pastes one bubble or hotkey dictation into the window it was started for, or
  * into the one in front if the user prefers that.
@@ -642,12 +655,39 @@ async function deliverDictation(
 ): Promise<DictationOutcome> {
   const { autoPaste, pasteWhere, keepOnClipboard, appRules } =
     useDictationSettings.getState();
+  const note = noteOf(place, pasteWhere);
+  if (note && spoken.text) {
+    note.insert(spoken.text);
+    return { kind: "inserted", text: spoken.text };
+  }
   return await pasteDictation(spoken, {
     target: pasteWhere === "start" ? (await place?.target)?.id : undefined,
     autoPaste,
     keepOnClipboard,
     rules: appRules,
   });
+}
+
+/** Keeps in the library what became of a dictation, and where it went. */
+async function keepResult(
+  captureId: string,
+  by: "model" | "rules",
+  outcome: DictationOutcome,
+  place: DictationPlace | undefined,
+) {
+  const { pasteWhere, cleanupLevel } = useDictationSettings.getState();
+  const app = noteOf(place, pasteWhere)
+    ? "Sonolect"
+    : (pasteWhere === "start" ? (await place?.target)?.app : await lastApp())
+        ?.name;
+  const kept = await keepDictationResult(
+    nativeProviderCall,
+    captureId,
+    outcome,
+    { app, writing: by === "model" ? cleanupLevel : "rules" },
+  );
+  // The library was read when the recording ended: once more, with the text.
+  if (kept) useNotesChanged.getState().bump();
 }
 
 /**
@@ -755,13 +795,16 @@ export async function completeCapture(
         spaceAfter: settings.spaceAfter,
         values: snippetValues(language),
         rules: settings.rules,
-        cursor: place && (await cursorAt(place, settings.pasteWhere)),
+        cursor:
+          noteOf(place, settings.pasteWhere)?.cursor() ??
+          (place && (await cursorAt(place, settings.pasteWhere))),
       },
       kindOfApp(app, settings.appStyles.apps) === "code",
     ),
     { ...cleanupFrom(settings, app, cloudAllowed), ready },
   );
   const outcome = await deliverDictation(cleaned, place);
+  if (api.captureId) void keepResult(api.captureId, cleaned.by, outcome, place);
   // Without a word, they still say why.
   if (outcome.kind !== "empty") clearNotice("muted", "silent");
   // How the paste went matters more than why the text is as it was said.

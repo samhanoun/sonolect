@@ -537,25 +537,29 @@ test.describe("deleting recordings", () => {
     expect(await nativeCalls(page, "purge_local_captures")).toEqual([]);
   });
 
-  test("deleting a recording from the library asks first", async ({ page }) => {
+  test("deleting a recording from the library can be undone", async ({
+    page,
+  }) => {
     await installMockTauri(page, [saved("1700000000000-1", 1, "Delete me.")]);
     await page.goto("/");
     await nav(page, "Library").click();
     const item = page.locator("article", { hasText: "Delete me." });
-    const asked: string[] = [];
-    page.once("dialog", (dialog) => {
-      asked.push(dialog.message());
-      void dialog.accept();
-    });
-    await item.getByRole("button", { name: "Delete", exact: true }).click();
+    const remove = item.getByRole("button", { name: "Delete", exact: true });
+    const undo = page.getByRole("button", { name: "Undo" });
+    await remove.click();
     await expect(item).toHaveCount(0);
-    expect(asked).toEqual([
-      "Delete this recording and its transcript from this device?",
-    ]);
-    expect(
-      (await nativeCalls(page, "delete_local_capture")).map(
-        (call) => call.args,
-      ),
-    ).toEqual([{ id: "1700000000000-1" }]);
+    await expect(undo).toBeFocused();
+    await undo.click();
+    await expect(item).toBeVisible();
+    expect(await nativeCalls(page, "delete_local_captures")).toEqual([]);
+
+    await remove.click();
+    await expect
+      .poll(() => nativeCalls(page, "delete_local_captures"), {
+        timeout: 15_000,
+      })
+      .toMatchObject([{ args: { ids: ["1700000000000-1"] } }]);
+    await expect(undo).toHaveCount(0);
+    await expect(item).toHaveCount(0);
   });
 });

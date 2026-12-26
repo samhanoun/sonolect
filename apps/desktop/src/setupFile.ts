@@ -76,6 +76,7 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   longestDictation: "switches",
   quietVoice: "switches",
   languages: "switches",
+  typingSpeed: "switches",
   // What a computer keeps and holds open is decided there.
   micReadySeconds: null,
   keepDictations: null,

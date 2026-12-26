@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Check,
@@ -8,9 +8,7 @@ import {
   FileAudio,
   FilePlus2,
   Mic,
-  Pause,
   Play,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -49,25 +47,19 @@ import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { SpeakerModelSettings } from "./StudioSpeakers";
 import { GraphicsCardSettings, useGraphicsCards } from "./StudioGraphicsCard";
-import {
-  formatTimestamp,
-  segmentsToSave,
-  singleCaptureId,
-  type SavedCaptureSegment,
-} from "../segmentEditor";
+import { segmentsToSave, singleCaptureId } from "../segmentEditor";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript } from "../richClipboard";
 import {
   CAPTURE_FORMATS,
-  applyCaptureFormat,
   compressCaptures,
   formatSize,
   loadCaptureFormat,
   saveCaptureFormat,
   type CaptureFormat,
+  type SavedCapture,
 } from "../captureStorage";
-import { downloadFile, readCaptureAudioFile } from "../captureAudioFile";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { loadBubbleVisibility, saveBubbleVisibility } from "../bubbleBridge";
 import {
@@ -90,11 +82,9 @@ import {
   saveCaptureRetentionDays,
   type RetentionDays,
 } from "../privacyControls";
-import { rememberAudioless } from "../captureAudio";
 import { clearFiles } from "../fileQueue";
-import { useNotesChanged } from "../notesChanged";
 import { StudioFileQueue } from "./StudioFileQueue";
-import { localizeNativeMessage } from "../nativeMessages";
+import { listSavedCaptures } from "./StudioLibrary";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
@@ -181,99 +171,6 @@ function SignalMeter({ live }: { live: boolean }) {
   );
 }
 
-export type SavedCapture = {
-  id: string;
-  createdAtMs: number;
-  durationMs: number;
-  transcript: string | null;
-  error: string | null;
-  language: string | null;
-  /** Timed segments; recordings saved by older versions have none. */
-  segments?: SavedCaptureSegment[];
-  /** False for a note that came through sync: its recording stays on the device that made it. */
-  hasAudio?: boolean;
-  /** Fields a note synced from another device may carry. */
-  title?: string;
-  refinedText?: string;
-  pinned?: boolean;
-  /** The app that made the note ("desktop" or "mobile"); absent: this one. */
-  origin?: string;
-  /** On a conflict copy: the note it was copied from. */
-  conflictOf?: string;
-  updatedAtMs?: number;
-  /** Its version for sync, while sync is on. */
-  hlc?: CaptureVersion;
-};
-/**
- * A note that came through sync: it has no recording here (recordings do not
- * sync) and names the app that made it, which recordings made here do not.
- * A recording made here whose audio is gone is not one.
- */
-function cameThroughSync(capture: SavedCapture): boolean {
-  return capture.hasAudio === false && capture.origin !== undefined;
-}
-/** Lists the library, and remembers which notes have no audio here. */
-async function listSavedCaptures(): Promise<SavedCapture[]> {
-  const captures = await nativeProviderCall<SavedCapture[]>(
-    "list_local_captures",
-  );
-  rememberAudioless(captures);
-  return captures;
-}
-export function useSavedCaptures() {
-  const recordingState = useDesktopStore((state) => state.recordingState);
-  const changed = useNotesChanged((state) => state.version);
-  const [captures, setCaptures] = useState<SavedCapture[]>([]);
-  const [error, setError] = useState("");
-  // The newest load wins: an older one that ends later is out of date.
-  const load = useRef(0);
-  const show = useCallback(async (list: () => Promise<SavedCapture[]>) => {
-    const mine = ++load.current;
-    try {
-      const captures = await list();
-      if (mine !== load.current) return;
-      setCaptures(captures);
-      setError("");
-    } catch (error) {
-      if (mine !== load.current) return;
-      setError(error instanceof Error ? error.message : String(error));
-    }
-  }, []);
-  const refresh = useCallback(async () => {
-    if (isTauriRuntime()) await show(listSavedCaptures);
-  }, [show]);
-  useEffect(
-    () => () => {
-      load.current += 1;
-    },
-    [],
-  );
-  // Starting to record adds nothing to the library: reading it all then would
-  // only compete with the recording.
-  const seen = useRef(changed);
-  const settled =
-    recordingState === "requesting-permission" || recordingState === "recording"
-      ? "capturing"
-      : recordingState;
-  useEffect(() => {
-    const unchanged = settled === "capturing" && seen.current === changed;
-    seen.current = changed;
-    if (isTauriRuntime() && !unchanged) {
-      // With compressed storage, a recording that just finished is turned
-      // into Opus in the background; the list does not wait for it.
-      // A recording in progress is skipped by the recorder itself.
-      if (settled !== "uploading" && settled !== "capturing")
-        void applyCaptureFormat(nativeProviderCall).catch(() => undefined);
-      // Enforce the retention setting whenever the list is refreshed.
-      void show(() =>
-        applyCaptureRetention(nativeProviderCall)
-          .catch(() => 0)
-          .then(listSavedCaptures),
-      );
-    }
-  }, [settled, changed, show]);
-  return { captures, error, refresh };
-}
 export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
   const recordingState = useDesktopStore((state) => state.recordingState);
   const shortcuts = useDesktopStore((state) => state.shortcuts);
@@ -853,267 +750,6 @@ export function StudioTranscribe({
             {t("studio.transcribe.keep")}
           </button>
         </section>
-      )}
-    </div>
-  );
-}
-
-export function StudioLibrary({
-  captures,
-  refresh,
-  error,
-}: {
-  captures: SavedCapture[];
-  refresh: () => Promise<void>;
-  error: string;
-}) {
-  const [query, setQuery] = useState(""),
-    [busy, setBusy] = useState(""),
-    [message, setMessage] = useState("");
-  const state = useDesktopStore();
-  const t = useT();
-  const player = useCapturePlayer();
-  const retry = async (id: string) => {
-    setBusy(id);
-    try {
-      await nativeProviderCall("retry_local_capture", {
-        id,
-        modelPath: state.whisperConfig.modelPath || null,
-        language: state.sttLanguage,
-      });
-      setMessage(t("studio.library.retried"));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      await refresh();
-      setBusy("");
-    }
-  };
-  const remove = async (id: string) => {
-    // While sync is on (or still starting), a delete goes to every device.
-    const sync = getSyncController()?.getView();
-    const everywhere = sync?.available === true && sync.phase !== "off";
-    if (
-      !window.confirm(
-        t(
-          everywhere
-            ? "studio.library.confirmDeleteEverywhere"
-            : "studio.library.confirmDelete",
-        ),
-      )
-    )
-      return;
-    try {
-      await nativeProviderCall("delete_local_capture", { id });
-      await refresh();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  };
-  const saveAudio = async (item: SavedCapture) => {
-    try {
-      downloadFile(await readCaptureAudioFile(nativeProviderCall, item));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  };
-  const needle = query.toLocaleLowerCase(t.locale);
-  const visible = captures.filter((item) =>
-    [item.title, item.transcript || item.error]
-      .filter(Boolean)
-      .join("\n")
-      .toLocaleLowerCase(t.locale)
-      .includes(needle),
-  );
-  const originalDate = (id: string) => {
-    const original = captures.find((capture) => capture.id === id);
-    return original
-      ? new Date(original.createdAtMs).toLocaleString(t.locale)
-      : undefined;
-  };
-  return (
-    <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.library.eyebrow")}</p>
-          <h1>{t("studio.library.title")}</h1>
-          <p>{t("studio.library.subtitle")}</p>
-        </div>
-        <button
-          className="studio-button secondary"
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={15} />
-          {t("studio.common.refresh")}
-        </button>
-      </div>
-      <input
-        className="studio-search"
-        aria-label={t("studio.library.searchLabel")}
-        placeholder={t("studio.library.searchPlaceholder")}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {(message || player.error || error) && (
-        <p className="studio-notice" role="status">
-          {message || player.error || error}
-        </p>
-      )}
-      {!visible.length ? (
-        <div className="studio-empty">
-          <FileAudio size={38} />
-          <h3>
-            {query
-              ? t("studio.library.noMatch")
-              : t("studio.library.emptyTitle")}
-          </h3>
-          <p>
-            {query
-              ? t("studio.library.tryOther")
-              : t("studio.library.emptyBody")}
-          </p>
-          <button
-            className="studio-button"
-            onClick={() => state.setActiveView("transcribe")}
-          >
-            {t("studio.library.createFirst")}
-          </button>
-        </div>
-      ) : (
-        <div className="studio-library-list">
-          {visible.map((item) => (
-            <article key={item.id} className="studio-card">
-              <div className="studio-section-heading">
-                <span className="studio-muted">
-                  {new Date(item.createdAtMs).toLocaleString(t.locale)} ·{" "}
-                  {t("studio.common.secondsShort", {
-                    count: Math.round(item.durationMs / 1000),
-                  })}
-                </span>
-                <span
-                  className={`studio-tag ${item.error || item.conflictOf ? "amber" : "green"}`}
-                >
-                  {item.error
-                    ? t("studio.library.retryNeeded")
-                    : item.conflictOf
-                      ? t("studio.library.conflictCopy")
-                      : cameThroughSync(item)
-                        ? t("studio.library.synced")
-                        : t("studio.library.savedOnDevice")}
-                </span>
-              </div>
-              {item.title && (
-                <h3 className="studio-library-title">{item.title}</h3>
-              )}
-              <p className="studio-transcript-preview">
-                {item.transcript || t("studio.library.noTranscript")}
-              </p>
-              {item.error && (
-                <p className="studio-muted">
-                  {localizeNativeMessage(item.error, t)}
-                </p>
-              )}
-              {item.conflictOf && originalDate(item.conflictOf) && (
-                <p className="studio-muted">
-                  {t("studio.library.conflictOf", {
-                    date: originalDate(item.conflictOf)!,
-                  })}
-                </p>
-              )}
-              {item.hasAudio === false && (
-                <p className="studio-muted">
-                  {cameThroughSync(item)
-                    ? t("studio.library.noAudio")
-                    : t("native.audioGone")}
-                </p>
-              )}
-              <div className="studio-card-actions">
-                {item.hasAudio !== false && (
-                  <button
-                    className="studio-link"
-                    onClick={() =>
-                      player.captureId === item.id && player.playing
-                        ? player.pause()
-                        : void player.play(
-                            item.id,
-                            // Carry on where this recording was paused.
-                            player.captureId === item.id &&
-                              player.positionMs < item.durationMs - 250
-                              ? player.positionMs
-                              : 0,
-                          )
-                    }
-                  >
-                    {player.captureId === item.id && player.playing ? (
-                      <Pause size={14} />
-                    ) : (
-                      <Play size={14} />
-                    )}
-                    {player.captureId === item.id && player.playing
-                      ? t("studio.library.pause")
-                      : t("studio.library.listen")}
-                    {player.captureId === item.id && (
-                      <span className="studio-playhead">
-                        {formatTimestamp(player.positionMs)}
-                      </span>
-                    )}
-                  </button>
-                )}
-                {item.hasAudio !== false && (
-                  <button
-                    className="studio-link"
-                    onClick={() => void saveAudio(item)}
-                  >
-                    <Download size={14} />
-                    {t("studio.library.saveAudio")}
-                  </button>
-                )}
-                <button
-                  className="studio-link"
-                  disabled={!item.transcript}
-                  onClick={() => {
-                    state.openCapture({ ...item, hlc: item.hlc ?? null });
-                    state.setActiveView("transcribe");
-                  }}
-                >
-                  {t("studio.library.openEditor")}
-                </button>
-                <button
-                  className="studio-link"
-                  disabled={!item.transcript}
-                  onClick={() =>
-                    void copyTranscript(item.transcript || "", item.segments)
-                      .then(() => setMessage(t("studio.transcribe.copied")))
-                      .catch(() => setMessage(t("studio.library.copyBlocked")))
-                  }
-                >
-                  <Copy size={14} />
-                  {t("studio.common.copy")}
-                </button>
-                {item.hasAudio !== false && (
-                  <button
-                    className="studio-link"
-                    disabled={!!busy}
-                    onClick={() => void retry(item.id)}
-                  >
-                    <RefreshCw size={14} />
-                    {busy === item.id
-                      ? t("studio.library.transcribing")
-                      : t("studio.library.retryLocal")}
-                  </button>
-                )}
-                <button
-                  className="studio-link muted"
-                  disabled={!!busy}
-                  onClick={() => void remove(item.id)}
-                >
-                  <Trash2 size={14} />
-                  {t("studio.common.delete")}
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
       )}
     </div>
   );

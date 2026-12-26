@@ -7,6 +7,7 @@ import {
   type CleanupSettings,
 } from "./cleanup";
 import type { TapToLock } from "./holdOrTap";
+import { TYPING_SPEEDS, USUAL_TYPING_SPEED } from "./insights";
 import {
   KEEP_DICTATIONS,
   parseMyLanguages,
@@ -58,6 +59,8 @@ export type DictationSettings = CleanupSettings & {
   mediaWhileDictating: MediaWhileDictating;
   /** Whether screen sharing and screenshots leave the bubble out. */
   hideBubbleFromSharing: boolean;
+  /** How fast the user types, in words a minute, to tell the time saved. */
+  typingSpeed: number;
   /** Who the user is, for the snippets that say so. Stays on this device. */
   name: string;
   email: string;
@@ -95,6 +98,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   soundVolume: 40,
   mediaWhileDictating: "off",
   hideBubbleFromSharing: false,
+  typingSpeed: USUAL_TYPING_SPEED,
   name: "",
   email: "",
   rules: DEFAULT_TEXT_RULES,
@@ -122,6 +126,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
 /** The settings that are one of a few words. */
 const CHOICES: Record<string, readonly unknown[] | undefined> = {
   tapToLock: ["tap", "doubleTap", "off"] satisfies TapToLock[],
+  typingSpeed: TYPING_SPEEDS,
   cleanupLevel: CLEANUP_LEVELS,
   cleanupSeconds: CLEANUP_SECONDS,
   textSource: TEXT_SOURCES,

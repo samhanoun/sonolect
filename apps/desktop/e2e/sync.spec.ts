@@ -215,36 +215,25 @@ test.describe("note sync", () => {
     await serve(page);
     await installMockTauri(page, [recording], { sync: true });
     await page.goto("/");
-    const asked: string[] = [];
-    page.on("dialog", (dialog) => {
-      asked.push(dialog.message());
-      void dialog.dismiss();
-    });
-    const askToDelete = async () => {
+    const deleteAndUndo = async (message: string) => {
       await nav(page, "Library").click();
       await page
         .locator("article", { hasText: "Recorded on this desktop." })
         .getByRole("button", { name: "Delete", exact: true })
         .click();
+      await expect(page.getByText(message)).toBeVisible();
+      await page.getByRole("button", { name: "Undo" }).click();
     };
 
     // Sync is off: the note goes from this device only.
-    await askToDelete();
-    await expect
-      .poll(() => asked)
-      .toEqual(["Delete this recording and its transcript from this device?"]);
+    await deleteAndUndo("1 recording deleted from this device.");
 
     await nav(page, "Settings").click();
     await syncCard(page).getByRole("button", { name: "Turn on sync" }).click();
     await expect(syncCard(page).getByText("Sync is on.")).toBeVisible();
-    await askToDelete();
-    await expect
-      .poll(() => asked.at(-1))
-      .toBe(
-        "Delete this note from all your synced devices? Its recording is deleted from this device.",
-      );
-    // Declined both times: nothing was deleted.
-    expect(await nativeCalls(page, "delete_local_capture")).toEqual([]);
+    await deleteAndUndo("1 recording deleted from all your devices.");
+    // Taken back both times: nothing was deleted.
+    expect(await nativeCalls(page, "delete_local_captures")).toEqual([]);
     await expect(page.getByText("Recorded on this desktop.")).toBeVisible();
   });
 

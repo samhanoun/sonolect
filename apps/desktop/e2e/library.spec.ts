@@ -1,0 +1,269 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  installMockTauri,
+  nativeCalls,
+  type MockCapture,
+} from "./support/mockTauri";
+
+const nav = (page: Page, name: string) =>
+  page.locator("nav").getByRole("button", { name, exact: true });
+
+const cards = (page: Page) => page.locator(".studio-card");
+const DAY = 86_400_000;
+const now = Date.now();
+
+const capture = (
+  id: string,
+  change: Partial<MockCapture> = {},
+): MockCapture => ({
+  id,
+  createdAtMs: now - 60_000,
+  durationMs: 12_000,
+  transcript: "hello there",
+  error: null,
+  language: "en",
+  ...change,
+});
+
+const LIBRARY: MockCapture[] = [
+  capture("1-1", {
+    kind: "dictation",
+    transcript: "the budget is late um",
+    finalText: "The budget is late.",
+    app: "Editor",
+    outcome: "pasted",
+    writing: "rules",
+    words: 4,
+    pinned: true,
+  }),
+  capture("2-1", {
+    kind: "recording",
+    createdAtMs: now - DAY,
+    durationMs: 65_000,
+    transcript: "Un été à la mer",
+    title: "Vacances",
+    language: "fr",
+  }),
+  capture("3-1", {
+    kind: "file",
+    createdAtMs: now - 40 * DAY,
+    transcript: null,
+    error: "The recording was interrupted.",
+  }),
+];
+
+test.describe("library", () => {
+  test("recordings are found, filtered and put in order", async ({ page }) => {
+    await installMockTauri(page, LIBRARY);
+    await page.goto("/");
+    await nav(page, "Library").click();
+    await expect(cards(page)).toHaveCount(3);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Today" }),
+    ).toBeVisible();
+
+    const search = page.getByLabel("Search saved recordings");
+    await search.fill("ETE");
+    await expect(cards(page)).toHaveCount(1);
+    await expect(page.locator("mark")).toHaveText("été");
+    // Only in what was said: that text is shown then.
+    await search.fill("um");
+    await expect(page.locator("mark")).toHaveText("um");
+    await search.fill("");
+
+    const filter = (name: string) =>
+      page
+        .getByRole("group", { name: "Show" })
+        .getByRole("button", { name: new RegExp(`^${name}`) });
+    await filter("Favourites").click();
+    await expect(cards(page)).toHaveCount(1);
+    await filter("Failed").click();
+    await expect(cards(page)).toContainText("Retry needed");
+    await filter("All").click();
+    await page.getByLabel("Sort by").selectOption("longest");
+    await expect(cards(page).first()).toContainText("Vacances");
+  });
+
+  test("both texts of a dictation are kept, also after another transcription", async ({
+    page,
+  }) => {
+    await installMockTauri(page, LIBRARY);
+    await page.goto("/");
+    await nav(page, "Library").click();
+    const card = cards(page).first();
+    await expect(card).toContainText("The budget is late.");
+    await card.getByRole("button", { name: "As said" }).click();
+    await expect(card).toContainText("the budget is late um");
+
+    await card.getByRole("button", { name: "Transcribe again" }).click();
+    await expect(card.getByLabel("Model", { exact: true })).toBeFocused();
+    await card.getByLabel("Language").selectOption("fr");
+    await card.getByRole("button", { name: "Transcribe", exact: true }).click();
+    await expect(card).toContainText("Transcribed again.");
+    expect(await nativeCalls(page, "retry_local_capture")).toMatchObject([
+      { args: { id: "1-1", language: "fr" } },
+    ]);
+    await expect(
+      page.getByText("The text from before is under “Before”."),
+    ).toBeVisible();
+    // Once more, with the same text: the one from before is not lost.
+    await card.getByRole("button", { name: "Transcribe again" }).click();
+    await card.getByRole("button", { name: "Transcribe", exact: true }).click();
+    await expect(page.getByText("The text is the same.")).toBeVisible();
+    await card.getByRole("button", { name: "Before" }).click();
+    await expect(card).toContainText("the budget is late um");
+    await card.getByRole("button", { name: "Use this text again" }).click();
+    await expect(card.locator(".studio-transcript-preview")).toHaveText(
+      "the budget is late um",
+    );
+  });
+
+  test("a recording gets a title and a star, and several are deleted at once", async ({
+    page,
+  }) => {
+    await installMockTauri(page, LIBRARY);
+    await page.goto("/");
+    await nav(page, "Library").click();
+    const card = cards(page).first();
+    await card.getByRole("button", { name: "Add a title" }).click();
+    await card.getByLabel("Title").fill("Money");
+    await page.keyboard.press("Enter");
+    await expect(card.getByRole("heading", { name: "Money" })).toBeVisible();
+    await card.getByRole("button", { name: "Favourite" }).click();
+    await expect(
+      card.getByRole("button", { name: "Favourite" }),
+    ).toHaveAttribute("aria-pressed", "false");
+
+    await page.getByRole("checkbox").first().check();
+    await page.getByRole("button", { name: "Select all 3" }).click();
+    await page
+      .getByRole("button", { name: "Export", exact: true })
+      .first()
+      .click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Markdown (.md)" }).click();
+    expect((await download).suggestedFilename()).toBe("sonolect-recordings.md");
+    await page.getByRole("button", { name: "Delete selected" }).click();
+    await expect(cards(page)).toHaveCount(0);
+    await expect(page.getByText("3 recordings deleted")).toBeVisible();
+    // Counted nowhere any more, and back everywhere.
+    await nav(page, "Insights").click();
+    await expect(page.getByText("No dictations yet.")).toBeVisible();
+    await nav(page, "Library").click();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(cards(page)).toHaveCount(3);
+    // The keyboard always finds the way back, also one deletion later.
+    const undo = page.getByRole("button", { name: "Undo" });
+    for (const left of [2, 1]) {
+      await cards(page)
+        .last()
+        .getByRole("button", { name: "Delete", exact: true })
+        .click();
+      await expect(cards(page)).toHaveCount(left);
+      await expect(undo).toBeFocused();
+    }
+  });
+
+  test("2,000 recordings open and are searched quickly", async ({ page }) => {
+    const many = Array.from({ length: 2_000 }, (_, index) =>
+      capture(`${index}-1`, {
+        createdAtMs: now - index * 60_000,
+        transcript: `Some words that somebody said. Number ${index}.`,
+      }),
+    );
+    await installMockTauri(page, many);
+    await page.goto("/");
+    await nav(page, "Library").click();
+    await expect(cards(page).first()).toBeVisible();
+    expect(await cards(page).count()).toBeLessThan(200);
+    await page.getByLabel("Search saved recordings").fill("number 1999.");
+    await expect(cards(page)).toHaveCount(1, { timeout: 1_000 });
+    // The next page opens at its top, however far down the library was.
+    await page.getByLabel("Search saved recordings").fill("");
+    await expect(cards(page).nth(20)).toBeAttached();
+    await cards(page).nth(20).scrollIntoViewIfNeeded();
+    await nav(page, "Insights").click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  });
+});
+
+test.describe("insights", () => {
+  test("shows figures that add up, and the same in a table", async ({
+    page,
+  }) => {
+    await installMockTauri(page, LIBRARY);
+    await page.goto("/");
+    await nav(page, "Insights").click();
+    await expect(page.getByText("in 1 dictation")).toBeVisible();
+    await expect(page.getByText("Editor")).toBeVisible();
+    await page.getByText("Show as a table").first().click();
+    await expect(page.getByRole("table").first()).toBeVisible();
+    await page.getByRole("button", { name: "7 days" }).click();
+    await expect(page.getByText("in 1 dictation")).toBeVisible();
+  });
+});
+
+test.describe("notes", () => {
+  test("a note is saved as it is written, deleted and brought back", async ({
+    page,
+  }) => {
+    await installMockTauri(page);
+    await page.goto("/");
+    await nav(page, "Notes").click();
+    await expect(page.getByText("No notes yet.")).toBeVisible();
+    await page.getByRole("button", { name: "New note" }).click();
+    const text = page.getByLabel("Text of the note");
+    await expect(text).toBeFocused();
+    await page.keyboard.type("Shopping\nMilk");
+    await expect
+      .poll(async () => (await nativeCalls(page, "save_note")).at(-1)?.args)
+      .toMatchObject({ note: { text: "Shopping\nMilk" } });
+    // Kept when the page is left and opened again.
+    await nav(page, "Library").click();
+    await nav(page, "Notes").click();
+    await expect(text).toHaveValue("Shopping\nMilk");
+    // The next words go on from the end.
+    expect(
+      await text.evaluate((area: HTMLTextAreaElement) => area.selectionStart),
+    ).toBe("Shopping\nMilk".length);
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByText("“Shopping” is deleted.")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(text).toHaveValue("Shopping\nMilk");
+  });
+
+  test("a dictation goes where the cursor is, and Ctrl+Z takes it out", async ({
+    page,
+  }) => {
+    await installMockTauri(page, []);
+    await page.goto("/");
+    await nav(page, "Notes").click();
+    await page.getByRole("button", { name: "New note" }).click();
+    const text = page.getByLabel("Text of the note");
+    await page.keyboard.type("Before after");
+    for (let step = 0; step < 6; step += 1)
+      await page.keyboard.press("ArrowLeft");
+    await page.getByRole("button", { name: "Dictate", exact: true }).click();
+    // The mock hears something once a second of sound has come in.
+    await expect
+      .poll(async () => (await nativeCalls(page, "capture_append")).length)
+      .toBeGreaterThan(2);
+    await page.waitForTimeout(1_000);
+    await page
+      .getByRole("button", { name: "Stop", exact: true })
+      .last()
+      .click();
+    await expect(text).toHaveValue(/^Before part .+ after$/, {
+      timeout: 10_000,
+    });
+    // Nothing was pasted into the app the user was in before.
+    expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
+    await expect
+      .poll(() => nativeCalls(page, "save_dictation_result"))
+      .toMatchObject([
+        { args: { result: { app: "Sonolect", outcome: "pasted" } } },
+      ]);
+    await page.keyboard.press("Control+z");
+    await expect(text).toHaveValue("Before after");
+  });
+});

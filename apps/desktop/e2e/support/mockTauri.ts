@@ -22,6 +22,15 @@ export type MockCapture = {
   hlc?: { t: number; c: number; d: string };
   /** A pinned recording is never deleted by the retention setting. */
   pinned?: boolean;
+  /** What only this computer knows, as local_history.rs keeps it. */
+  kind?: "dictation" | "recording" | "file";
+  finalText?: string;
+  finalIsOlder?: boolean;
+  app?: string;
+  outcome?: "pasted" | "copied";
+  writing?: string;
+  words?: number;
+  previous?: { transcript: string };
 };
 
 /** Commands the `hold` option can stop halfway. */
@@ -216,6 +225,12 @@ export async function installMockTauri(
     }) => {
       window.localStorage.clear();
       const library = structuredClone(captures);
+      const notes: {
+        id: string;
+        text: string;
+        createdAtMs: number;
+        updatedAtMs: number;
+      }[] = [];
       // What the native side keeps for sync: the key, the state files. The
       // app's own data survives a reload, so they are kept in the tab's
       // session storage (the page's localStorage is cleared above).
@@ -666,6 +681,66 @@ export async function installMockTauri(
               case "delete_local_capture": {
                 const index = library.findIndex((item) => item.id === args.id);
                 if (index !== -1) library.splice(index, 1);
+                return null;
+              }
+              case "delete_local_captures": {
+                for (const id of args.ids as string[]) {
+                  const index = library.findIndex((item) => item.id === id);
+                  if (index !== -1) library.splice(index, 1);
+                }
+                return [];
+              }
+              case "update_capture_details": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                if (typeof args.title === "string") capture.title = args.title;
+                if (typeof args.pinned === "boolean")
+                  capture.pinned = args.pinned;
+                return null;
+              }
+              case "save_dictation_result": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                Object.assign(capture, args.result, { kind: "dictation" });
+                return null;
+              }
+              case "retry_local_capture": {
+                // As local_history.rs: the text from before is kept.
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                const text = "Transcribed again.";
+                if (capture.transcript && capture.transcript !== text) {
+                  capture.previous = { transcript: capture.transcript };
+                  if (capture.finalText) capture.finalIsOlder = true;
+                }
+                capture.transcript = text;
+                capture.error = null;
+                return { text, segments: [] };
+              }
+              case "restore_previous_text": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture?.previous)
+                  throw "There is no earlier text for this recording.";
+                const { transcript } = capture.previous;
+                capture.previous = { transcript: capture.transcript ?? "" };
+                capture.transcript = transcript;
+                return null;
+              }
+              case "list_notes":
+                return structuredClone(notes);
+              case "save_note": {
+                const note = args.note as (typeof notes)[number];
+                const index = notes.findIndex((item) => item.id === note.id);
+                if (index === -1) notes.push(note);
+                else notes[index] = note;
+                return null;
+              }
+              case "delete_note": {
+                const index = notes.findIndex((item) => item.id === args.id);
+                if (index !== -1) notes.splice(index, 1);
                 return null;
               }
               case "compress_local_captures": {
