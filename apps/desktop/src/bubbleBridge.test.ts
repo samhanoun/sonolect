@@ -1,6 +1,15 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { startDictationBubbleBridge } from "./bubbleBridge";
+import {
+  saveBubbleVisibility,
+  startDictationBubbleBridge,
+} from "./bubbleBridge";
+import {
+  hideBubbleForAnHour,
+  putBubble,
+  showBubbleAgain,
+  useBubblePlace,
+} from "./bubblePlace";
 import {
   BUBBLE_ACTION_EVENT,
   BUBBLE_STATE_EVENT,
@@ -27,6 +36,8 @@ const listeners = new Map<string, number>();
 const escapeHandlers: Array<(event: ShortcutEvent) => void> = [];
 let escapeHeld = false;
 let nextId = 1;
+/** Where the native side has the bubble. */
+let nativeEdge: string | null = "bottom";
 
 const tauri = {
   transformCallback(callback: (value: unknown) => void) {
@@ -51,6 +62,14 @@ const tauri = {
       escapeHeld = true;
     }
     if (cmd === "plugin:global-shortcut|unregister") escapeHeld = false;
+    if (cmd === "bubble_show") return nativeEdge ?? "left";
+    if (cmd === "bubble_drop") {
+      if (args.keep) nativeEdge = null;
+      return "left";
+    }
+    if (cmd === "bubble_put") nativeEdge = String(args.edge);
+    if (cmd === "bubble_place" || cmd === "bubble_put")
+      return { movable: true, edge: nativeEdge };
     return undefined;
   },
 };
@@ -341,5 +360,86 @@ describe("bubble bridge: cancelling", () => {
     await settle();
     assert.equal(lastBubbleState().phase, "idle");
     useLearnedWords.setState({ words: [] });
+  });
+
+  /** The commands that show, hide or move the bubble, in their order. */
+  const moves = () =>
+    invocations
+      .filter(({ cmd }) => /^bubble_(show|hide|drag|drop|put)$/.test(cmd))
+      .map(({ cmd, args }) =>
+        [cmd.slice(7), args.height, args.keep, args.edge]
+          .filter((part) => part !== undefined)
+          .join(" "),
+      );
+
+  it("follows the hand, and says where the bubble went", async () => {
+    capture("hotkey", "recording");
+    await settle();
+    assert.equal(lastBubbleState().movable, true);
+    assert.equal(lastBubbleState().edge, "bottom");
+    invocations.length = 0;
+
+    bubbleSends("drag");
+    bubbleSends("drop");
+    await settle();
+    // Not shown again: it is on its way to the edge.
+    assert.deepEqual(moves(), ["drag", "drop true"]);
+    assert.equal(lastBubbleState().edge, "left");
+    assert.equal(useBubblePlace.getState().placement?.edge, null);
+
+    invocations.length = 0;
+    bubbleSends("drag");
+    bubbleSends("drag-cancel");
+    await settle();
+    assert.deepEqual(moves(), ["drag", "drop false"]);
+
+    invocations.length = 0;
+    await putBubble("top");
+    await settle();
+    assert.deepEqual(moves(), ["put top", "show 92"]);
+    assert.equal(lastBubbleState().edge, "top");
+  });
+
+  it("puts the bubble back in place when the screens change", async () => {
+    capture("hotkey", "recording");
+    await settle();
+    invocations.length = 0;
+    bubbleSends("screen-changed");
+    await settle();
+    assert.deepEqual(moves(), ["show 92"]);
+  });
+
+  it("opens a menu, not the app, on a right click", async () => {
+    bubbleSends("menu");
+    await settle();
+    const opened = invocations.filter(({ cmd }) => /menu|open/.test(cmd));
+    assert.deepEqual(
+      opened.map(({ cmd }) => cmd),
+      ["bubble_menu"],
+    );
+    assert.ok(Array.isArray(opened[0]?.args.items));
+  });
+
+  it("stays away for an hour, dictation or not", async () => {
+    hideBubbleForAnHour();
+    capture("hotkey", "recording");
+    await settle();
+    capture("hotkey", "uploading");
+    await settle();
+    assert.ok(!moves().some((move) => move.startsWith("show")), "hidden");
+    assert.equal(lastBubbleState().phase, "transcribing");
+    showBubbleAgain();
+    await settle();
+    assert.equal(moves().at(-1), "show 92");
+
+    // Choosing when it is shown is asking to see it.
+    hideBubbleForAnHour();
+    await settle();
+    assert.equal(moves().at(-1), "hide");
+    saveBubbleVisibility("always");
+    await settle();
+    assert.equal(moves().at(-1), "show 92");
+    assert.equal(useBubblePlace.getState().hiddenUntil, undefined);
+    saveBubbleVisibility("dictating");
   });
 });

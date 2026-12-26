@@ -213,7 +213,7 @@
 .studio-textai-summary > .studio-textai-actions {
   margin-top: 0;
 }
-@media (max-width: 860px) {
+@container studio (max-width: 860px) {
   .studio-textai-kind {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -150,3 +150,14 @@ Steps:
     - Save a wrong key and dictate: the bubble offers `Check the key`, and the recording can be transcribed again from the Library.
     - Choose `Local only` with a server on this computer, then with the address of another one: the first works, the second is refused.
     - Delete all data: the keys of all providers are gone from the Windows Credential Manager.
+17. The bubble, on Windows:
+    - Drag it while another app has the focus: it follows the pointer without flicker and glides to the nearest edge, and typing still goes to the other app.
+    - Do the same on a second screen with another scale, and dictate on each: the bubble is where it was left there. Unplug that screen while the bubble is on it: it comes back on the other one.
+    - With the bubble at the top, left and right, start a dictation: the large pill grows from the edge and never leaves the screen.
+    - Right-click it while the cursor is in a text field and choose `Paste last`: the text goes into that field. Close the menu with Esc and with a click beside it: the field has the focus again.
+    - Open the menu during a dictation, wait five seconds and close it: the dictation is complete.
+    - `Hide for an hour`, then `Show it again` in Settings.
+18. Appearance and the problem report:
+    - Choose the light theme, quit Sonolect and start it again: no dark flash, and the title bar is light. With `Like the system`, change the theme of Windows while Sonolect is open.
+    - End Sonolect in the task manager, start it again and open the problem report: it says that the last run did not end by itself.
+    - Dictate a sentence with a name in it, open a file with a name in its title and let a paste fail: none of these words are in the report.

@@ -36,6 +36,9 @@ import { StudioAiTools } from "./StudioAiTools";
 import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioPasteSettings } from "./StudioPasteSettings";
 import { StudioSoundSettings } from "./StudioSoundSettings";
+import { StudioAppearance } from "./StudioAppearance";
+import { StudioBubblePlace } from "./StudioBubblePlace";
+import { StudioDiagnostics } from "./StudioDiagnostics";
 import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
@@ -1276,6 +1279,7 @@ export function StudioSettings({
           <p className="studio-muted">{t("studio.settings.modeHint")}</p>
         </section>
       </div>
+      <StudioAppearance />
       <section className="studio-card" aria-labelledby="bubble-settings">
         <h3 id="bubble-settings">{t("studio.settings.bubbleTitle")}</h3>
         <p className="studio-muted">
@@ -1302,6 +1306,7 @@ export function StudioSettings({
             <option value="off">{t("studio.settings.bubbleOff")}</option>
           </select>
         </label>
+        <StudioBubblePlace />
       </section>
       <StudioDictationSettings />
       <StudioPasteSettings />
@@ -1316,6 +1321,7 @@ export function StudioSettings({
       <StudioSetup />
       <StudioAiTools />
       <StudioShortcuts />
+      <StudioDiagnostics />
       {message && (
         <p role="status" className="studio-notice">
           {message}

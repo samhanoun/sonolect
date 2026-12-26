@@ -6,8 +6,10 @@
 //! clipboard comes back once the app has read the text. What stands in the way
 //! (a window with administrator rights, no text field, another window in
 //! front) is told, and the text stays on the clipboard then.
+use crate::diagnostics::line;
 use crate::target::{App, Enter, Method, Rule};
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
 /// Why a text is only on the clipboard, or nowhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -207,11 +209,25 @@ pub async fn insert_text_into_active_app(
 ) -> InsertionResult {
     let press_enter = press_enter.unwrap_or(false);
     let options = options.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || insert_blocking(&text, press_enter, &options))
-        .await
-        .unwrap_or_else(|_| {
-            result_for(Outcome::Failed("insertion was interrupted".to_owned()).into())
-        })
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = Instant::now();
+        let result = insert_blocking(&text, press_enter, &options);
+        note(&result, started.elapsed());
+        result
+    })
+    .await
+    .unwrap_or_else(|_| result_for(Outcome::Failed("insertion was interrupted".to_owned()).into()))
+}
+
+/// How it went, without the text or the app.
+fn note(result: &InsertionResult, took: Duration) {
+    let what = if result.ok { "pasted" } else { "not pasted" };
+    let done = line(what).ms("ms", took);
+    match result.reason {
+        Some(reason) => done.word("why", reason.sentence()),
+        None => done,
+    }
+    .write();
 }
 
 /// Copies `text`. On Windows it stays out of clipboard history.

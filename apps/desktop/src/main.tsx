@@ -14,10 +14,12 @@ import {
 } from "./shortcuts";
 import DictationBubble from "./components/DictationBubble";
 import { useDictationBubbleBridge } from "./bubbleBridge";
+import { followAppearance } from "./appearance";
 import { startDictationSounds } from "./dictationSounds";
 import { startQuietMedia } from "./mediaWhileDictating";
 import { restoreBubbleSharing, startTrayBridge } from "./trayBridge";
 import { useSyncLifecycle } from "./sync/useSync";
+import { watchProblems } from "./watchProblems";
 import "./tailwind.css";
 import StudioShell from "./components/StudioShell";
 import { ShortcutSheet } from "./components/StudioShortcuts";
@@ -188,6 +190,7 @@ function App() {
   useEffect(() => {
     void restoreBubbleSharing();
     const stops = [
+      followAppearance(),
       startTrayBridge(),
       startDictationSounds(),
       startQuietMedia(),
@@ -228,6 +231,9 @@ function App() {
 
 const isBubbleWindow =
   new URLSearchParams(window.location.search).get("window") === "recorder";
+
+// From the first moment on: what fails now shows nothing at all.
+if (!isBubbleWindow) watchProblems();
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

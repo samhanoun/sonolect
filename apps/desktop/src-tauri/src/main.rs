@@ -12,11 +12,13 @@ mod ai_tools;
 mod audio_feed;
 mod audio_file;
 mod bubble;
+mod bubble_place;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
 mod command_line;
 mod compact_audio;
 mod cursor_text;
+mod diagnostics;
 mod fbank;
 mod file_import;
 mod graphics_card;
@@ -26,6 +28,7 @@ mod ipc_audio;
 mod local_engine;
 mod local_history;
 mod local_tts;
+mod look;
 mod media;
 mod model_download;
 mod online;
@@ -399,6 +402,8 @@ fn main() {
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(diagnostics::init())
+        .plugin(look::init())
         .plugin(bubble::init())
         // After the bubble, which installs the tray.
         .plugin(startup::init(start))
@@ -411,9 +416,18 @@ fn main() {
             file_import::audio_file_cancel,
             bubble::bubble_show,
             bubble::bubble_hide,
+            bubble::bubble_drag,
+            bubble::bubble_drop,
+            bubble::bubble_menu,
+            bubble::bubble_place,
+            bubble::bubble_put,
             bubble::bubble_open_main,
             bubble::bubble_hide_from_sharing,
             tray::tray_update,
+            look::window_theme,
+            diagnostics::diagnostics_report,
+            diagnostics::diagnostics_clear,
+            diagnostics::diagnostics_note,
             media::media_quiet,
             media::media_restore,
             startup::starts_with_windows,

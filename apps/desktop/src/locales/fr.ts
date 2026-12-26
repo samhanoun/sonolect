@@ -715,7 +715,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.shortcutResetDone": "Raccourcis réinitialisés par défaut.",
   "studio.settings.bubbleTitle": "Bulle de dictée",
   "studio.settings.bubbleHint":
-    "Appuyez sur {toggle} (ou maintenez {hold}) dans n'importe quelle application. Une bulle flottante indique que Sonolect écoute, puis vos mots sont collés à l'emplacement du curseur. Cliquez sur la bulle pour démarrer ou arrêter, {cancel} pour annuler, clic droit pour ouvrir Sonolect.",
+    "Appuyez sur {toggle} (ou maintenez {hold}) dans n'importe quelle application. Une bulle flottante indique que Sonolect écoute, puis vos mots sont collés à l'emplacement du curseur. Cliquez sur la bulle pour démarrer ou arrêter, {cancel} pour annuler, clic droit pour son menu.",
   "studio.settings.bubbleShow": "Afficher la bulle",
   "studio.settings.bubbleAlways": "Toujours (petite pastille au repos)",
   "studio.settings.bubbleDictating": "Seulement pendant la dictée",
@@ -974,7 +974,7 @@ export const fr: Record<LocaleKeys, string> = {
   // Bulle de dictée (la pastille flottante, dans sa propre fenêtre)
   "bubble.start": "Démarrer la dictée ({hotkey})",
   "bubble.idleTitle":
-    "Cliquez ou appuyez sur {hotkey} pour dicter. Clic droit pour ouvrir Sonolect.",
+    "Cliquez ou appuyez sur {hotkey} pour dicter. Clic droit pour le menu.",
   "bubble.dictate": "Dicter",
   "bubble.cancel": "Annuler la dictée",
   "bubble.dismiss": "Fermer",
@@ -1732,6 +1732,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.notCopied": "La dernière dictée n’a pas pu être copiée.",
   "studio.tray.microphone": "Microphone",
   "studio.tray.language": "Langue parlée",
+  "studio.tray.cleanup": "Retouche",
+  "studio.tray.hideBubble": "Masquer la bulle pendant une heure",
   "studio.tray.open": "Ouvrir Sonolect",
   "studio.tray.settings": "Réglages",
   "studio.tray.quit": "Quitter Sonolect",
@@ -1751,6 +1753,46 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.sounds.media.mute": "Couper le son",
   "studio.sounds.media.mute.effect":
     "Elles continuent sans le son. Les appels ne sont pas touchés.",
+  "studio.look.title": "Apparence",
+  "studio.look.hint":
+    "Pour cette fenêtre. La bulle, elle, garde son verre sombre.",
+  "studio.look.theme": "Thème",
+  "studio.look.dark": "Sombre",
+  "studio.look.light": "Clair",
+  "studio.look.system": "Comme le système",
+  "studio.look.size": "Taille des textes",
+  "studio.look.size.100": "Normale",
+  "studio.look.size.110": "Grande",
+  "studio.look.size.125": "Très grande",
+  "studio.bubble.place": "Emplacement de la bulle",
+  "studio.bubble.place.bottom": "En bas de l’écran",
+  "studio.bubble.place.top": "En haut de l’écran",
+  "studio.bubble.place.left": "Sur le côté gauche",
+  "studio.bubble.place.right": "Sur le côté droit",
+  "studio.bubble.place.own": "Là où vous l’avez glissée",
+  "studio.bubble.place.hint":
+    "Vous pouvez aussi faire glisser la bulle. Elle rejoint le bord le plus proche et garde sa place sur cet écran.",
+  "studio.bubble.hidden": "La bulle est masquée jusqu’à {time}.",
+  "studio.bubble.showAgain": "L’afficher de nouveau",
+  "native.bubblePlaceNotSaved":
+    "Impossible d’enregistrer la place de la bulle\u00a0: {reason}",
+  "studio.report.title": "Rapport de problème",
+  "studio.report.hint":
+    "En cas de problème, ce rapport aide à comprendre pourquoi. Il indique quand Sonolect a démarré, quels modèles ont été chargés, combien de temps les dictées ont pris et quelles erreurs sont survenues.",
+  "studio.report.private":
+    "Il ne contient jamais ce que vous dictez, ni noms de fichiers, ni titres de fenêtres, ni clés API. Rien n’est envoyé\u00a0: lisez-le d’abord, puis donnez-le à la personne qui vous aide.",
+  "studio.report.show": "Afficher le rapport",
+  "studio.report.hide": "Masquer le rapport",
+  "studio.report.label": "Rapport",
+  "studio.report.copy": "Copier",
+  "studio.report.copied": "Le rapport est copié.",
+  "studio.report.notCopied": "Le rapport n’a pas pu être copié.",
+  "studio.report.save": "Enregistrer dans un fichier",
+  "studio.report.delete": "Supprimer le journal",
+  "studio.report.deleted": "Le journal est supprimé.",
+  "studio.privacy.problemLog": "Rapport de problème\u00a0: {reason}",
+  "native.noLog": "Il n’y a pas de journal sur cet ordinateur.",
+  "native.logNotDeleted": "Le journal n’a pas pu être supprimé\u00a0: {reason}",
   "studio.startup.title": "Sonolect dans Windows",
   "studio.startup.withWindows": "Démarrer avec Windows",
   "studio.startup.withWindows.effect":

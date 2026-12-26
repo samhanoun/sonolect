@@ -1,0 +1,21 @@
+/* The card "Problem report" of the settings. */
+.studio-report-buttons {
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.studio-shell .studio-report {
+  margin-top: 14px;
+  font-family: var(--n-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.studio-shell .studio-report-said {
+  margin: 12px 0 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-report-said:empty {
+  display: none;
+}

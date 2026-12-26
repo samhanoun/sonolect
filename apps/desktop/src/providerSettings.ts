@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { isTauriRuntime } from "./desktopNative";
+import { noteProblem } from "./diagnostics";
 import { getT } from "./i18n";
 import { localizeNativeMessage } from "./nativeMessages";
 import { prepareLocalAudio } from "./localAudio";
@@ -124,11 +125,9 @@ export async function nativeProviderCall<T>(
   } catch (error) {
     // Native commands fail with an English sentence; show it in the
     // interface language.
-    throw new Error(
-      localizeNativeMessage(
-        error instanceof Error ? error.message : String(error),
-      ),
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    noteProblem(command, message);
+    throw new Error(localizeNativeMessage(message));
   }
 }
 export async function setProviderMode(enabled: boolean) {

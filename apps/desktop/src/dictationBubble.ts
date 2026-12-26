@@ -42,6 +42,14 @@ export type BubblePhase =
 
 export type DictationSource = "app" | "hotkey" | "bubble";
 
+/** The edge of the screen the bubble sits on. */
+export const BUBBLE_EDGES = ["bottom", "top", "left", "right"] as const;
+export type BubbleEdge = (typeof BUBBLE_EDGES)[number];
+
+export function isBubbleEdge(value: unknown): value is BubbleEdge {
+  return (BUBBLE_EDGES as readonly unknown[]).includes(value);
+}
+
 /**
  * What happened to the last bubble dictation once it was transcribed. `note`
  * is what the bubble says about it when the usual line would not do.
@@ -78,25 +86,50 @@ export type BubbleState = {
    * or a global hotkey), not a recording made in the Studio.
    */
   dictation: boolean;
+  /** The pill sits on this side of its window. */
+  edge?: BubbleEdge;
+  /** Whether the bubble can be dragged somewhere else. */
+  movable?: boolean;
 };
 
 export type BubbleAction =
   | "toggle"
   | "finish"
   | "cancel"
-  | "open-app"
   | "forget-words"
   /** Does what the notice offers. */
-  | "notice";
+  | "notice"
+  /** The right click. */
+  | "menu"
+  /** The bubble follows the pointer, until one of the two others. */
+  | "drag"
+  | "drop"
+  | "drag-cancel"
+  /** Screens came or went, or the taskbar moved. */
+  | "screen-changed";
 
 const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "toggle",
   "finish",
   "cancel",
   "forget-words",
-  "open-app",
   "notice",
+  "menu",
+  "drag",
+  "drop",
+  "drag-cancel",
+  "screen-changed",
 ];
+
+/** A hand that clicks moves less than this, in pixels. */
+const DRAG_DISTANCE = 4;
+
+export function isDrag(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) >= DRAG_DISTANCE;
+}
 
 export function isBubbleAction(value: unknown): value is BubbleAction {
   return (

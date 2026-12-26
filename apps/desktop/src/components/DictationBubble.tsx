@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   AlertCircle,
   BookPlus,
@@ -29,9 +29,12 @@ import {
   useT,
   type LocaleKeys,
 } from "../i18n";
+import { watchDrag } from "../bubbleDrag";
 import "../dictation-bubble.css";
 
 const BAR_COUNT = 18;
+/** Several things change when a screen comes or goes. One look is enough. */
+const SCREENS_SETTLE_MS = 300;
 const INITIAL_STATE: BubbleState = {
   phase: "idle",
   startedAt: null,
@@ -61,6 +64,11 @@ async function send(action: BubbleAction) {
   }
 }
 
+const openMenu = (event: MouseEvent) => {
+  event.preventDefault();
+  void send("menu");
+};
+
 /** Rendered inside the always-on-top "recorder" window. */
 export default function DictationBubble() {
   const t = useT();
@@ -85,6 +93,8 @@ export default function DictationBubble() {
           // This window has its own i18n store: it follows the main window's
           // interface language.
           if (isSupportedLocale(payload.locale)) setLocale(payload.locale);
+          // Before the pill is drawn: it is drawn once, on the right side.
+          document.documentElement.dataset.edge = payload.edge ?? "bottom";
           // Anything but a clear yes is read as a Studio recording, which
           // the bubble never offers to discard.
           setState({ ...payload, dictation: payload.dictation === true });
@@ -126,6 +136,28 @@ export default function DictationBubble() {
     return () => clearInterval(id);
   }, [state.startedAt]);
 
+  const movable = state.movable === true;
+  useEffect(() => {
+    if (movable) return watchDrag(window, (action) => void send(action));
+  }, [movable]);
+
+  useEffect(() => {
+    const screens = window.screen as unknown as Partial<EventTarget>;
+    let settled: ReturnType<typeof setTimeout> | undefined;
+    const changed = () => {
+      clearTimeout(settled);
+      settled = setTimeout(
+        () => void send("screen-changed"),
+        SCREENS_SETTLE_MS,
+      );
+    };
+    screens.addEventListener?.("change", changed);
+    return () => {
+      clearTimeout(settled);
+      screens.removeEventListener?.("change", changed);
+    };
+  }, []);
+
   const { phase } = state;
 
   if (phase === "idle") {
@@ -134,10 +166,7 @@ export default function DictationBubble() {
         type="button"
         className="bubble bubble--idle"
         onClick={() => void send("toggle")}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          void send("open-app");
-        }}
+        onContextMenu={openMenu}
         aria-label={t("bubble.start", { hotkey: state.hotkey })}
         title={t("bubble.idleTitle", { hotkey: state.hotkey })}
       >
@@ -168,10 +197,7 @@ export default function DictationBubble() {
     : t("studio.transcribe.stopRecording");
 
   return (
-    <div
-      className="bubble-stack"
-      onContextMenu={(event) => event.preventDefault()}
-    >
+    <div className="bubble-stack" onContextMenu={openMenu}>
       <div
         className={`bubble bubble--active bubble--${phase} ${
           state.notice ? "bubble--notice" : ""

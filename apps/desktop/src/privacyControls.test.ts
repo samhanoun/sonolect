@@ -106,6 +106,8 @@ describe("delete all my data", () => {
         (provider) => ({ command: "delete_provider_key", args: { provider } }),
       ),
       { command: "forget_ai_tools" },
+      { command: "diagnostics_clear" },
+      { command: "bubble_put", args: { edge: "bottom" } },
     ]);
   });
 
@@ -144,7 +146,13 @@ describe("delete all my data", () => {
     assert.equal(order[0], "forget sync");
     assert.deepEqual(
       [...new Set(calls.map(({ command }) => command))],
-      ["purge_local_captures", "delete_provider_key", "forget_ai_tools"],
+      [
+        "purge_local_captures",
+        "delete_provider_key",
+        "forget_ai_tools",
+        "diagnostics_clear",
+        "bubble_put",
+      ],
     );
     assert.equal(storage.data.size, 0);
   });

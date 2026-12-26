@@ -8,7 +8,7 @@
  * the operating system's credential store.
  */
 
-import { getT } from "./i18n";
+import { getT, type LocaleKeys } from "./i18n";
 import { KEY_OWNERS } from "./speechServices";
 
 /** 0 keeps recordings until the user deletes them. */
@@ -105,8 +105,8 @@ export type DeleteAllResult = {
 
 /**
  * Deletes everything Sonolect keeps about the user on this device: recordings
- * and transcripts, saved API keys, the access of AI tools, the dictionary, snippets, drafts and
- * preferences. Downloaded speech models are not personal data and are kept.
+ * and transcripts, saved API keys, the access of AI tools, the dictionary, snippets, drafts,
+ * preferences and the log. Downloaded speech models are not personal data and are kept.
  * In a build with sync, `forgetSync` forgets the sync key and the sync state
  * first, so that nothing syncs to or from this device again.
  */
@@ -158,6 +158,25 @@ export async function deleteAllLocalData(
         reason: error instanceof Error ? error.message : String(error),
       }),
     );
+  }
+  const rest: [LocaleKeys, () => Promise<unknown>][] = [
+    ["studio.privacy.problemLog", () => call("diagnostics_clear")],
+    // The places of the bubble name the screens of this computer.
+    [
+      "studio.privacy.problemSettings",
+      () => call("bubble_put", { edge: "bottom" }),
+    ],
+  ];
+  for (const [problem, work] of rest) {
+    try {
+      await work();
+    } catch (error) {
+      problems.push(
+        getT()(problem, {
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
   }
   let settingsRemoved = 0;
   try {

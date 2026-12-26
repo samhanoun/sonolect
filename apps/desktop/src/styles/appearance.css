@@ -1,0 +1,66 @@
+/* The card "Appearance" of the settings. */
+.studio-shell .studio-look-question {
+  margin: 20px 0 -8px;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-shell .studio-look-themes .studio-choice {
+  gap: 10px;
+  padding: 10px 10px 12px;
+}
+.studio-look-themes strong {
+  padding: 0 4px;
+}
+/* A small studio in the colours of each theme, whichever one is on now. */
+.studio-look-picture {
+  position: relative;
+  overflow: hidden;
+  height: 74px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 7px;
+}
+.studio-look-picture i {
+  --paper: #0d110f;
+  --card: #1b231e;
+  --words: #6f7d73;
+  --lime: #d4f27a;
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--lime) 0 0) 10px 14px / 26px 8px,
+    linear-gradient(var(--words) 0 0) 10px 32px / 20px 3px,
+    linear-gradient(var(--words) 0 0) 10px 42px / 24px 3px,
+    linear-gradient(var(--words) 0 0) 10px 52px / 16px 3px,
+    linear-gradient(var(--words) 0 0) 60px 24px / 44% 4px,
+    linear-gradient(var(--words) 0 0) 60px 36px / 34% 3px,
+    linear-gradient(var(--card) 0 0) 48px 12px / 100% 100%,
+    var(--paper);
+  background-repeat: no-repeat;
+}
+.studio-look-picture i.light {
+  --paper: #e3e9dc;
+  --card: #fcfdfa;
+  --words: #93a196;
+  --lime: #bbe347;
+}
+/* Both at once: as the system has it. */
+.studio-look-picture i + i {
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+}
+.studio-look-sizes span {
+  color: var(--n-text);
+  line-height: 34px;
+}
+.studio-look-sizes span[data-size="100"] {
+  font-size: 18px;
+}
+.studio-look-sizes span[data-size="110"] {
+  font-size: 22px;
+}
+.studio-look-sizes span[data-size="125"] {
+  font-size: 28px;
+}
+.studio-look-sizes small {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
