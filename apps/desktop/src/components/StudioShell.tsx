@@ -33,9 +33,11 @@ import {
   liveTail,
 } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
+import { liveTextOf } from "../liveText";
 import { followFiles } from "../fileQueue";
 import { useFirstRun, useFirstStart } from "../firstRun";
 import { shortcutKeyNames } from "../shortcuts";
+import { LiveWords } from "./LiveWords";
 import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
 import { StudioFirstRun } from "./StudioFirstRun";
@@ -160,7 +162,8 @@ function RecordingDock() {
   const {
     recordingState,
     voiceError,
-    liveTranscript,
+    liveText,
+    liveOpen,
     captureSource,
     dictationSource,
     startCancelled,
@@ -168,7 +171,8 @@ function RecordingDock() {
     useShallow((state) => ({
       recordingState: state.recordingState,
       voiceError: state.voiceError,
-      liveTranscript: state.liveTranscript,
+      liveText: liveTextOf(state),
+      liveOpen: state.liveOpen,
       captureSource: state.captureSource,
       dictationSource: state.dictationSource,
       startCancelled: state.startCancelled,
@@ -218,11 +222,14 @@ function RecordingDock() {
           )}
         </span>
         {voiceError && <small>{t.message(voiceError)}</small>}
-        {liveTranscript && (recordingState === "recording" || processing) && (
+        {liveText && (recordingState === "recording" || processing) && (
           // Not announced: the dock is a status region and this changes
           // every few seconds. The finished transcript is what gets read.
           <small className="studio-dock-live" aria-hidden="true">
-            {liveTail(liveTranscript, DOCK_LIVE_MAX)}
+            <LiveWords
+              text={liveTail(liveText, DOCK_LIVE_MAX)}
+              provisional={liveOpen.length}
+            />
           </small>
         )}
       </span>

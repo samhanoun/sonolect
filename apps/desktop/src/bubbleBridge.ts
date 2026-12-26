@@ -50,7 +50,9 @@ import {
   useDictationNotice,
   type DictationNotice,
 } from "./dictationNotices";
+import { useDictationSettings } from "./dictationSettings";
 import { getLocale, getT, useI18nStore } from "./i18n";
+import { liveTextOf } from "./liveText";
 import {
   cancelSelectionRewrite,
   closeSelectionRewrite,
@@ -173,7 +175,7 @@ export function startDictationBubbleBridge(): () => void {
     /** What is wrong with the dictation the bubble is about, if anything. */
     const noticeNow = (phase: BubblePhase): DictationNotice | undefined => {
       const { notice } = useDictationNotice.getState();
-      const { dictationSource, dictationOutcome, liveTranscript } =
+      const { dictationSource, dictationOutcome, liveTranscript, liveOpen } =
         useDesktopStore.getState();
       if (!notice || !isDictation(dictationSource)) return undefined;
       if (useSelectionRewrite.getState().rewrite) return undefined;
@@ -181,7 +183,7 @@ export function startDictationBubbleBridge(): () => void {
         case "listening":
           // Which microphone records matters less than what it hears.
           return notice.tone === "during" &&
-            !(notice.code === "micOther" && liveTranscript)
+            !(notice.code === "micOther" && (liveTranscript || liveOpen))
             ? notice
             : undefined;
         case "inserted":
@@ -209,6 +211,8 @@ export function startDictationBubbleBridge(): () => void {
       }
     };
 
+    const bubbleText = () => useDictationSettings.getState().bubbleText;
+
     /** The line under the pill. */
     const computeDetail = (phase: BubblePhase): string | null => {
       const st = useDesktopStore.getState();
@@ -225,7 +229,7 @@ export function startDictationBubbleBridge(): () => void {
         // Only for a dictation: the bubble is above every other window, and a
         // Studio recording can be a meeting on a shared screen.
         return isDictation(st.dictationSource)
-          ? bubbleLiveDetail(st.liveTranscript)
+          ? bubbleLiveDetail(liveTextOf(st), bubbleText())
           : null;
       }
       if (phase === "learned")
@@ -279,6 +283,13 @@ export function startDictationBubbleBridge(): () => void {
       const { rewrite } = useSelectionRewrite.getState();
       const notice = noticeNow(phase);
       const action = notice && noticeActionLabel(notice, t);
+      const live =
+        dictation &&
+        !notice &&
+        (phase === "listening" ||
+          (phase === "transcribing" && !st.queuedCapture));
+      const panel = live && bubbleText() === "panel";
+      const provisional = live ? st.liveOpen.trim().length : 0;
       const state: BubbleState = {
         phase,
         starting: st.recordingState === "requesting-permission",
@@ -302,6 +313,8 @@ export function startDictationBubbleBridge(): () => void {
         rewrite: rewrite?.state === "over",
         edge,
         movable: useBubblePlace.getState().placement?.movable === true,
+        ...(panel ? { panel } : {}),
+        ...(provisional ? { provisional } : {}),
         ...(notice ? { notice: action ? { action } : {} } : {}),
       };
       void emitTo(BUBBLE_WINDOW_LABEL, BUBBLE_STATE_EVENT, state).catch(
@@ -317,7 +330,7 @@ export function startDictationBubbleBridge(): () => void {
           : [],
       );
 
-      const size = bubbleSizeFor(phase, Boolean(notice));
+      const size = bubbleSizeFor(phase, Boolean(notice), panel);
       const visible =
         shouldShowBubble(visibility, phase) &&
         useBubblePlace.getState().hiddenUntil === undefined;
@@ -358,6 +371,7 @@ export function startDictationBubbleBridge(): () => void {
           st.dictationSource === prev.dictationSource &&
           st.queuedCapture === prev.queuedCapture &&
           st.liveTranscript === prev.liveTranscript &&
+          st.liveOpen === prev.liveOpen &&
           st.voiceError === prev.voiceError &&
           st.shortcuts === prev.shortcuts &&
           st.shortcutsSuspended === prev.shortcutsSuspended
@@ -385,6 +399,11 @@ export function startDictationBubbleBridge(): () => void {
     cleanups.push(startWordLearning());
     cleanups.push(useLearnedWords.subscribe(() => push()));
     cleanups.push(useDictationNotice.subscribe(() => push()));
+    cleanups.push(
+      useDictationSettings.subscribe((now, before) => {
+        if (now.bubbleText !== before.bubbleText) push();
+      }),
+    );
     cleanups.push(
       useSelectionRewrite.subscribe(({ rewrite }) => {
         // What the bubble still said about the last dictation is over.

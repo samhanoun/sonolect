@@ -11,6 +11,7 @@
 //! text appears while the user is still speaking.
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::RefCell,
     fs::{self, File},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -26,11 +27,13 @@ use tauri::{Emitter, Manager};
 use super::{
     compact_audio,
     diagnostics::line,
+    joining::{self, Before},
     local_engine::Heard,
     local_history,
     resample::{Converter, PcmFormat, HIGH_RATE},
     speech::{self, LanguageClue},
     speech_services::{self, LocalModel, Service, TookOver},
+    speech_worker::Stop,
     WhisperResult, WhisperSegment,
 };
 
@@ -101,6 +104,18 @@ fn is_silent(samples: &[i16], silence: f32) -> bool {
         .count();
     heard == 0
         || (heard < CLICK_FRAMES && !speech::has_voice(&speech::voiced_frames(&as_floats(samples))))
+}
+
+/// Where the first sound of `samples` begins and the last one ends. Nothing
+/// when all of it is equally quiet.
+fn sound_in(samples: &[i16]) -> Option<(usize, usize)> {
+    let levels = frame_levels(samples);
+    let loudest = levels.iter().copied().fold(0.0, f32::max);
+    // Relative only: somebody may whisper.
+    let is_sound = |level: &f32| *level > 0.0 && *level >= loudest * 0.08;
+    let first = levels.iter().position(is_sound)?;
+    let last = levels.iter().rposition(is_sound)?;
+    Some((first * FRAME, (last + 1) * FRAME))
 }
 
 /// 16-bit samples as the engine takes them, from -1 to 1.
@@ -283,13 +298,42 @@ pub type PartialSink = Box<dyn Fn(&[WhisperSegment]) + Send>;
 /// A piece that failed so soon is tried once more. After a longer wait, for an
 /// online model that does not answer, say, the user would wait twice.
 const TRY_AGAIN_WITHIN: Duration = Duration::from_secs(12);
+/// More segments than the engine ever gets to see.
+const MOST_SEGMENTS_BEFORE: usize = 8;
 /// After so many failed pieces in a row, the next ones would fail as well.
 const GIVE_UP_AFTER: usize = 2;
+
+/// What was said before the piece that comes next.
+#[derive(Clone, Default)]
+pub struct Said {
+    text: String,
+    language: Option<String>,
+    /// The sample where its last sound ends.
+    until: u64,
+}
+
+impl Said {
+    /// What to show the engine of it with a piece that starts at `start`.
+    fn before(&self, start: u64, samples: &[i16]) -> Option<Before> {
+        let (first, _) = sound_in(samples)?;
+        let pause = (start + first as u64).saturating_sub(self.until) * 1000 / SAMPLE_RATE;
+        (pause < joining::LONGEST_PAUSE_MS)
+            .then(|| Before::of(&self.text, self.language.as_deref()))
+            .flatten()
+    }
+}
+
+thread_local! {
+    /// What was said before the piece this thread transcribes. Beside the
+    /// `Transcriber`, since only the local engine makes use of it.
+    static BEFORE: RefCell<Option<Before>> = const { RefCell::new(None) };
+}
 
 /// Everything heard so far, with timings on the recording's own clock.
 struct Transcript {
     transcribe: Transcriber,
     on_partial: PartialSink,
+    said: Arc<Mutex<Said>>,
     segments: Vec<WhisperSegment>,
     language: Option<String>,
     /// The first failure, which left a piece out.
@@ -303,6 +347,7 @@ impl Transcript {
         Self {
             transcribe,
             on_partial,
+            said: Arc::default(),
             segments: vec![],
             language: None,
             error: None,
@@ -329,6 +374,13 @@ impl Transcript {
         }
         let offset_ms = chunk.start_sample * 1000 / SAMPLE_RATE;
         let length_ms = chunk.samples.len() as u64 * 1000 / SAMPLE_RATE;
+        let before = self
+            .said
+            .lock()
+            .ok()
+            .and_then(|said| said.before(chunk.start_sample, &chunk.samples));
+        let follows = before.is_some();
+        BEFORE.set(before);
         match self.transcribe_piece(&chunk.samples) {
             Ok(result) => {
                 self.failed = 0;
@@ -347,11 +399,15 @@ impl Transcript {
                     segment.start_ms = segment.start_ms.min(length_ms) + offset_ms;
                     segment.end_ms = segment.end_ms.min(length_ms) + offset_ms;
                 }
-                if !found.is_empty() {
+                if let Some(first) = found.first() {
+                    if let Some(last) = self.segments.last_mut().filter(|_| follows) {
+                        joining::join(&mut last.text, &first.text);
+                    }
                     // The first words may have been too few to tell.
                     self.language = result.language.or(self.language.take());
                     (self.on_partial)(&found);
                     self.segments.extend(found);
+                    self.remember(chunk);
                 }
             }
             Err(error) => {
@@ -359,6 +415,24 @@ impl Transcript {
                 self.error.get_or_insert(error);
             }
         }
+    }
+
+    /// Keeps the end of what was said for the next piece.
+    fn remember(&self, chunk: &Chunk) {
+        let Ok(mut said) = self.said.lock() else {
+            return;
+        };
+        let last = self.segments.len().saturating_sub(MOST_SEGMENTS_BEFORE);
+        let texts: Vec<_> = self.segments[last..]
+            .iter()
+            .map(|segment| segment.text.as_str())
+            .collect();
+        let sound = sound_in(&chunk.samples).map_or(chunk.samples.len(), |(_, end)| end);
+        *said = Said {
+            text: texts.join(" "),
+            language: self.language.clone(),
+            until: chunk.start_sample + sound as u64,
+        };
     }
 
     /// Nothing more is transcribed.
@@ -444,6 +518,91 @@ pub struct Recorder {
     jobs: Option<mpsc::Sender<Job>>,
     worker: Option<thread::JoinHandle<Transcript>>,
     abandoned: Arc<AtomicBool>,
+    said: Arc<Mutex<Said>>,
+    previews: Option<Previews>,
+}
+
+/// The piece that is still being spoken.
+pub struct Open {
+    pub start_sample: u64,
+    pub samples: Vec<i16>,
+}
+
+/// Transcribes the open piece and shows its words, unless it is stopped.
+pub type Previewer = Box<dyn FnMut(&Open, &Said, Stop<'_>) + Send>;
+
+/// Shorter pieces say too little.
+const PREVIEW_FROM: usize = SAMPLE_RATE as usize;
+/// Words that are shown while they are spoken come this often.
+const PREVIEW_EVERY: u64 = 9 * SAMPLE_RATE / 10;
+/// A card that takes longer for one is too slow: the piece that must be
+/// transcribed would wait for it. Not the first time, for once can be chance.
+const SLOW_PREVIEW: Duration = Duration::from_millis(500);
+
+struct Previews {
+    open: mpsc::Sender<Open>,
+    /// The length of the recording at the last one.
+    offered: u64,
+    /// The recording has ended.
+    over: Arc<AtomicBool>,
+}
+
+impl Previews {
+    /// On a thread of its own: the pieces that count never wait in line
+    /// behind a preview.
+    fn begin(mut show: Previewer, said: Arc<Mutex<Said>>) -> Self {
+        let (open, offers) = mpsc::channel::<Open>();
+        let over = Arc::new(AtomicBool::new(false));
+        let is_over = Arc::clone(&over);
+        thread::spawn(move || {
+            let mut shown = 0;
+            let mut slow = 0;
+            while let Ok(mut open) = offers.recv() {
+                while let Ok(newer) = offers.try_recv() {
+                    open = newer;
+                }
+                let sound = sound_in(&open.samples).map_or(0, |(_, end)| end);
+                let until = open.start_sample + sound as u64;
+                // Nothing was said since the last one.
+                if until <= shown || is_silent(&open.samples, QUIET_SILENCE_RMS) {
+                    continue;
+                }
+                let Ok(said) = said.lock().map(|said| said.clone()) else {
+                    return;
+                };
+                let started = Instant::now();
+                show(&open, &said, &|| is_over.load(Ordering::SeqCst));
+                shown = until;
+                slow += usize::from(started.elapsed() > SLOW_PREVIEW);
+                if slow > 1 {
+                    return;
+                }
+            }
+        });
+        Self {
+            open,
+            offered: 0,
+            over,
+        }
+    }
+
+    fn offer(&mut self, recorded: u64, chunker: &Chunker) {
+        if chunker.pending.len() < PREVIEW_FROM || recorded - self.offered < PREVIEW_EVERY {
+            return;
+        }
+        self.offered = recorded;
+        // It fails once the card turned out to be too slow.
+        let _ = self.open.send(Open {
+            start_sample: chunker.start,
+            samples: chunker.pending.clone(),
+        });
+    }
+}
+
+impl Drop for Previews {
+    fn drop(&mut self) {
+        self.over.store(true, Ordering::SeqCst);
+    }
 }
 
 impl Recorder {
@@ -465,8 +624,14 @@ impl Recorder {
         let (jobs, queue) = mpsc::channel::<Job>();
         let abandoned = Arc::new(AtomicBool::new(false));
         let cancelled = Arc::clone(&abandoned);
+        let said = Arc::<Mutex<Said>>::default();
+        let says = Arc::clone(&said);
         let worker = thread::spawn(move || {
-            let mut transcript = Transcript::new(transcribe, on_partial);
+            super::local_engine::stop_with(Arc::clone(&cancelled));
+            let mut transcript = Transcript {
+                said: says,
+                ..Transcript::new(transcribe, on_partial)
+            };
             let mut held = None;
             while let Some(job) = next_job(&queue, &mut held, joined) {
                 while gives_way() && !cancelled.load(Ordering::SeqCst) {
@@ -494,7 +659,14 @@ impl Recorder {
             jobs: Some(jobs),
             worker: Some(worker),
             abandoned,
+            said,
+            previews: None,
         })
+    }
+
+    /// Shows the words of the open piece while they are spoken.
+    fn show_open_piece(&mut self, show: Previewer) {
+        self.previews = Some(Previews::begin(show, Arc::clone(&self.said)));
     }
 
     /// Adds little-endian 16-bit samples, as the web layer sends them.
@@ -541,6 +713,9 @@ impl Recorder {
         for chunk in self.chunker.push(samples) {
             self.send(chunk);
         }
+        if let Some(previews) = &mut self.previews {
+            previews.offer(self.samples, &self.chunker);
+        }
         Ok(())
     }
 
@@ -580,6 +755,7 @@ impl Recorder {
 
     /// Transcribes what is left and waits for the worker to catch up.
     pub fn finish(mut self) -> Result<Outcome, String> {
+        self.previews = None;
         if let Some(chunk) = self.chunker.finish() {
             self.send(chunk);
         }
@@ -599,13 +775,14 @@ impl Recorder {
 
     /// Stops without transcribing what is still queued.
     pub fn abandon(mut self) {
+        self.previews = None;
         self.abandoned.store(true, Ordering::SeqCst);
         drop(self.jobs.take());
         let _ = self.sync_header();
     }
 }
 
-const INTERRUPTED: &str = "Processing was interrupted. Retry this recording.";
+pub const INTERRUPTED: &str = "Processing was interrupted. Retry this recording.";
 const INVALID_MONO_PCM: &str = "Invalid 16-bit mono PCM audio or sample rate.";
 const INVALID_PCM: &str = "Invalid 16-bit PCM audio or frame size.";
 pub const FOUR_HOURS: &str = "The recording reached the four-hour limit.";
@@ -936,6 +1113,9 @@ pub struct DictationOptions {
     keep: Keep,
     /// Frees the speech model after so many minutes without use; 0 for never.
     free_model_after: u32,
+    /// The words of a dictation into another app are shown nowhere while they
+    /// are spoken.
+    hides_words: bool,
 }
 
 static OPTIONS: Mutex<Option<DictationOptions>> = Mutex::new(None);
@@ -1184,6 +1364,69 @@ fn partial_sink(app: &tauri::AppHandle, id: &str) -> PartialSink {
     })
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewEvent {
+    capture_id: String,
+    /// Where the piece starts. A piece that was transcribed since replaces
+    /// what is shown of it.
+    start_ms: u64,
+    text: String,
+}
+
+/// Shows what the open piece says so far. The text is provisional: it is not
+/// kept, and nothing waits for it.
+fn local_previewer(
+    language: Option<String>,
+    model_path: PathBuf,
+    dictation: bool,
+    show: impl Fn(u64, String) + Send + 'static,
+) -> Previewer {
+    let DictationOptions {
+        languages,
+        quiet_voice,
+        ..
+    } = options();
+    let quiet = quiet_voice && dictation;
+    let chosen = SpokenLanguage::expect(language.filter(|l| l != "auto"), &languages, None).known;
+    Box::new(move |open, said, stop| {
+        let mut audio = as_floats(&open.samples);
+        if quiet {
+            make_louder(&mut audio);
+        }
+        let heard = Heard {
+            language: chosen.clone().or_else(|| said.language.clone()),
+            among: languages.clone(),
+            quiet,
+            before: said.before(open.start_sample, &open.samples),
+            ..Default::default()
+        };
+        let Some(result) = super::local_engine::preview(&model_path, &audio, &heard, stop) else {
+            return;
+        };
+        // The user still speaks: no sentence is over.
+        let text = joining::open_end(&result.text);
+        if !stop() && !text.is_empty() {
+            show(open.start_sample * 1000 / SAMPLE_RATE, text.to_owned());
+        }
+    })
+}
+
+/// Sends each preview of a recording as a `capture-preview` event.
+fn preview_sink(app: &tauri::AppHandle, id: &str) -> impl Fn(u64, String) + Send + 'static {
+    let (app, capture_id) = (app.clone(), id.to_owned());
+    move |start_ms, text| {
+        let _ = app.emit(
+            "capture-preview",
+            PreviewEvent {
+                capture_id: capture_id.clone(),
+                start_ms,
+                text,
+            },
+        );
+    }
+}
+
 /// What transcribes each chunk: a speech service when one is named, otherwise
 /// the local engine. Both are checked here, before any audio is recorded.
 /// The local engine takes over from a service that does not answer; the second
@@ -1267,6 +1510,8 @@ fn local_transcriber(
             language: spoken.of_chunk(clue),
             among: languages.clone(),
             quiet,
+            before: BEFORE.take(),
+            ..Default::default()
         };
         let result = super::local_engine::transcribe_samples(&model_path, &audio, &heard)?;
         if spoken.learn(clue, &result) && dictation {
@@ -1520,6 +1765,13 @@ pub fn capture_begin(
     } else {
         JOINED_CHUNK
     };
+    // Somebody has to see the words, and the engine must be here.
+    let shows_words = source != Source::File
+        && !is_online(provider.as_deref())
+        && !(into_app == Some(true) && options().hides_words);
+    let model_for_words = shows_words
+        .then(|| super::local_engine::resolve_model(&app, model_path.clone()).ok())
+        .flatten();
     let (transcribe, took_over) = transcriber(
         &app,
         language.clone(),
@@ -1541,7 +1793,15 @@ pub fn capture_begin(
         into_app,
     );
     let hold = compact_audio::hold(&id);
-    let audio = LiveAudio::begin(
+    let show = model_for_words.map(|model| {
+        local_previewer(
+            record.language.clone(),
+            model,
+            source == Source::Dictation,
+            preview_sink(&app, &id),
+        )
+    });
+    let mut audio = LiveAudio::begin(
         &directory,
         &id,
         quality,
@@ -1561,6 +1821,9 @@ pub fn capture_begin(
             },
         },
     )?;
+    if let Some(show) = show {
+        audio.recorder.show_open_piece(show);
+    }
     if keep == Keep::Nothing {
         // Written should it fail. Until then, this removes what a crash
         // would leave.
@@ -2057,6 +2320,138 @@ mod tests {
         let outcome = recorder.finish().unwrap();
         assert_eq!(outcome.text, "Also Wir treffen uns.");
         assert_eq!(outcome.language.as_deref(), Some("de"));
+    }
+
+    /// Hears one of these texts after the other, and notes what it was shown.
+    fn engine_that_hears(
+        texts: &'static [&'static str],
+        shown: &Arc<TestMutex<Vec<Option<String>>>>,
+    ) -> Transcriber {
+        let shown = Arc::clone(shown);
+        let mut texts = texts.iter();
+        Box::new(move |samples| {
+            let before = BEFORE.take().map(|before| before.text);
+            shown.lock().unwrap().push(before);
+            Ok(WhisperResult {
+                text: String::new(),
+                segments: vec![WhisperSegment {
+                    end_ms: samples.len() as u64 * 1000 / SAMPLE_RATE,
+                    text: (*texts.next().unwrap()).to_owned(),
+                    ..Default::default()
+                }],
+                language: Some("en".into()),
+                capture_id: None,
+            })
+        })
+    }
+
+    #[test]
+    fn a_sentence_with_a_pause_in_it_is_one_sentence() {
+        let folder = tempfile::tempdir().unwrap();
+        let wav = folder.path().join("9-1.wav");
+        let shown = Arc::default();
+        let engine = engine_that_hears(
+            &[
+                "Check the address.",
+                "and the date.",
+                "We meet.",
+                "later on",
+            ],
+            &shown,
+        );
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        for pause in [1.0, 1.0, 4.0, 1.0] {
+            let mut audio = speech(4.0);
+            audio.extend(silence(pause));
+            recorder.append(&pcm(&audio)).unwrap();
+        }
+        let outcome = recorder.finish().unwrap();
+        // After four seconds of silence, something new begins.
+        assert_eq!(
+            outcome.text,
+            "Check the address and the date. We meet. later on"
+        );
+        assert_eq!(outcome.segments[0].text, "Check the address");
+        assert_eq!(
+            *shown.lock().unwrap(),
+            [
+                None,
+                Some("Check the address".to_owned()),
+                Some("Check the address and the date".to_owned()),
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn the_open_piece_is_shown_while_it_grows() {
+        let folder = tempfile::tempdir().unwrap();
+        let wav = folder.path().join("9-2.wav");
+        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), 0).unwrap();
+        let (seen, sees) = mpsc::channel();
+        recorder.show_open_piece(Box::new(move |open, said, stop| {
+            assert!(!stop());
+            let seconds = open.samples.len() as f32 / SAMPLE_RATE as f32;
+            seen.send((open.start_sample, seconds, said.text.clone()))
+                .unwrap();
+        }));
+        let mut say = |samples: Vec<i16>| {
+            for tenth in samples.chunks(1_600) {
+                recorder.append(&pcm(tenth)).unwrap();
+            }
+            // Nothing is skipped: it has time for each.
+            sees.recv_timeout(Duration::from_millis(500)).ok()
+        };
+        assert_eq!(say(speech(0.8)), None, "too short to say anything");
+        assert_eq!(say(speech(0.4)), Some((0, 1.0, String::new())));
+        assert_eq!(say(speech(0.4)), None, "not that often");
+        assert_eq!(say(speech(0.5)), Some((0, 1.9, String::new())));
+        assert!(say(silence(0.2)).is_none());
+        say(speech(2.0)).unwrap();
+        // Cut in this pause. Nothing is said in it, so nothing is shown.
+        say(silence(1.0));
+        assert_eq!(say(silence(1.2)), None);
+        let (start, _, said) = say(speech(1.5)).unwrap();
+        assert!(
+            start > 4 * SAMPLE_RATE && !said.is_empty(),
+            "{start} {said}"
+        );
+        assert_eq!(recorder.finish().unwrap().error, None);
+    }
+
+    #[test]
+    fn nobody_waits_for_a_preview_and_a_slow_card_shows_none() {
+        let folder = tempfile::tempdir().unwrap();
+        let wav = folder.path().join("9-3.wav");
+        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), 0).unwrap();
+        let (began, begins) = mpsc::channel();
+        let (stopped, stops) = mpsc::channel();
+        recorder.show_open_piece(Box::new(move |_, _, stop| {
+            began.send(()).unwrap();
+            while !stop() {
+                thread::sleep(Duration::from_millis(1));
+            }
+            stopped.send(()).unwrap();
+        }));
+        recorder.append(&pcm(&speech(2.0))).unwrap();
+        begins.recv().unwrap();
+        let outcome = recorder.finish().unwrap();
+        assert_eq!(outcome.segments.len(), 1);
+        stops.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        let wav = folder.path().join("9-4.wav");
+        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), 0).unwrap();
+        let (began, begins) = mpsc::channel();
+        recorder.show_open_piece(Box::new(move |_, _, _| {
+            began.send(()).unwrap();
+            thread::sleep(SLOW_PREVIEW + Duration::from_millis(20));
+        }));
+        for _ in 0..4 {
+            recorder.append(&pcm(&speech(1.0))).unwrap();
+            thread::sleep(SLOW_PREVIEW + Duration::from_millis(40));
+        }
+        assert_eq!(begins.iter().count(), 2);
+        recorder.finish().unwrap();
     }
 
     #[test]
@@ -2881,5 +3276,117 @@ mod tests {
         assert_eq!(reader.spec().sample_rate, 16000);
         let read: Vec<i16> = reader.samples::<i16>().map(Result::unwrap).collect();
         assert_eq!(read, audio);
+    }
+
+    /// Measures dictations with the real engine. `LAB_DICTATIONS` is a folder
+    /// of 16 kHz WAV files with a `list.json` ([{name, lang}]), `LAB_MODEL` a
+    /// model, and `LAB_ONLY` a part of the names. `SONOLECT_GRAPHICS_CARD`
+    /// names the card, and `SONOLECT_SPEECH_PROGRAM` the program whose
+    /// `--speech-worker` is measured instead of the engine in this process.
+    #[test]
+    #[ignore = "needs a model and recordings"]
+    fn dictation_lab() {
+        let var = |name| std::env::var(name).unwrap_or_default();
+        let folder = PathBuf::from(var("LAB_DICTATIONS"));
+        let model = PathBuf::from(var("LAB_MODEL"));
+        let started = Instant::now();
+        super::super::local_engine::load_now(&model).unwrap();
+        println!("LOADED {} ms", started.elapsed().as_millis());
+        let list: Vec<serde_json::Value> =
+            serde_json::from_slice(&fs::read(folder.join("list.json")).unwrap()).unwrap();
+        for entry in list {
+            let name = entry["name"].as_str().unwrap();
+            if !name.contains(&var("LAB_ONLY")) {
+                continue;
+            }
+            let samples: Vec<i16> = hound::WavReader::open(folder.join(format!("{name}.wav")))
+                .unwrap()
+                .into_samples::<i16>()
+                .map(Result::unwrap)
+                .collect();
+            let language = entry["lang"].as_str().map(str::to_owned);
+            let mut hears = local_transcriber(language, model.clone(), false);
+            let times = Arc::new(TestMutex::new(vec![]));
+            let took = Arc::clone(&times);
+            let no_context = !var("LAB_NO_CONTEXT").is_empty();
+            let timed: Transcriber = Box::new(move |samples| {
+                if no_context {
+                    BEFORE.take();
+                }
+                let started = Instant::now();
+                let result = hears(samples);
+                took.lock().unwrap().push(started.elapsed().as_millis());
+                result
+            });
+            let (pieces, sink) = collector();
+            let mut transcript = Transcript::new(timed, sink);
+            let mut chunker = Chunker::default();
+            let mut chunks = chunker.push(&samples);
+            chunks.extend(chunker.finish());
+            for chunk in &chunks {
+                transcript.add(chunk);
+            }
+            let outcome = transcript.into_outcome(samples.len() as u64);
+            assert_eq!(outcome.error, None);
+            let pieces: Vec<_> = pieces
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|s| s.text.clone())
+                .collect();
+            println!(
+                "LAB {}",
+                serde_json::json!({
+                    "name": name,
+                    "ms": *times.lock().unwrap(),
+                    "pieces": pieces,
+                    "text": outcome.text,
+                })
+            );
+        }
+    }
+
+    /// Dictates a recording at the speed of speech, with the words shown while
+    /// they are spoken. The same variables as above; `LAB_CLIP` names the file.
+    #[test]
+    #[ignore = "needs a model and a recording"]
+    fn live_lab() {
+        let model = PathBuf::from(std::env::var("LAB_MODEL").unwrap());
+        let samples: Vec<i16> = hound::WavReader::open(std::env::var("LAB_CLIP").unwrap())
+            .unwrap()
+            .into_samples::<i16>()
+            .map(Result::unwrap)
+            .collect();
+        super::super::local_engine::load_now(&model).unwrap();
+        for previews in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let wav = folder.path().join("lab.wav");
+            let started = Instant::now();
+            let now = move || started.elapsed().as_millis();
+            let hears = local_transcriber(None, model.clone(), true);
+            let sink: PartialSink = Box::new(move |segments| {
+                println!("{:6} FINAL   {}", now(), segments[0].text);
+            });
+            let mut recorder = Recorder::begin(&wav, hears, sink, 0).unwrap();
+            if previews {
+                recorder.show_open_piece(local_previewer(
+                    None,
+                    model.clone(),
+                    true,
+                    move |start, text| println!("{:6} preview {start}: {text}", now()),
+                ));
+            }
+            for tenth in samples.chunks(1_600) {
+                recorder.append(&pcm(tenth)).unwrap();
+                thread::sleep(Duration::from_millis(100));
+            }
+            let ended = Instant::now();
+            let outcome = recorder.finish().unwrap();
+            println!(
+                "LIVE previews {previews}: ready {} ms after the end: {}",
+                ended.elapsed().as_millis(),
+                outcome.text
+            );
+        }
     }
 }

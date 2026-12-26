@@ -48,8 +48,9 @@ const tauri = {
     options?: { headers?: Record<string, string> },
   ) {
     if (command === "plugin:event|listen") {
-      partialHandler = Number(args.handler);
-      return partialHandler;
+      const handler = Number(args.handler);
+      if (args.event === "capture-partial") partialHandler = handler;
+      return handler;
     }
     if (command.startsWith("plugin:")) return undefined;
     if (command !== "capture_append") commands.push(command);

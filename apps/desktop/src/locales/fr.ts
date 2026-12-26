@@ -689,7 +689,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.graphicsNoRoom":
     "Cette carte graphique n'a pas assez de mémoire libre pour le modèle. Sonolect utilise donc le processeur, et réessaie avant chaque enregistrement.",
   "studio.settings.graphicsStopped":
-    "Sonolect s'est fermé deux fois de façon inattendue pendant qu'il utilisait une carte graphique. Il utilise donc le processeur.",
+    "La carte graphique a arrêté deux fois le moteur vocal. Sonolect utilise donc le processeur.",
   "studio.settings.graphicsRetry": "Réessayer la carte graphique",
   "studio.settings.graphicsRestart":
     "Pour réessayer la carte graphique, quittez Sonolect depuis son icône près de l'horloge, puis rouvrez-le.",
@@ -730,6 +730,12 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.bubbleAlways": "Toujours (petite pastille au repos)",
   "studio.settings.bubbleDictating": "Seulement pendant la dictée",
   "studio.settings.bubbleOff": "Jamais",
+  "studio.settings.bubbleText": "Les mots pendant que vous parlez",
+  "studio.settings.bubbleTextOff": "Ne pas les afficher",
+  "studio.settings.bubbleTextLine": "Une ligne",
+  "studio.settings.bubbleTextPanel": "Trois lignes",
+  "studio.settings.bubbleTextHint":
+    "Quand une carte graphique fait tourner le modèle vocal, les mots s’affichent environ une seconde après. Sinon, ils s’affichent à chaque pause.",
   "studio.settings.storageHint":
     "Les enregistrements peuvent durer jusqu'à quatre heures et sont conservés sur cet appareil pendant la durée choisie ci-dessus. Les clés API utilisent le Gestionnaire d'identification Windows.",
   "studio.settings.previewNotice":

@@ -139,7 +139,6 @@ body {
   opacity: 0.6;
   font-size: 11px;
   flex-shrink: 0;
-  /* A long shortcut takes two lines, too. */
   max-width: 45%;
   text-align: center;
 }

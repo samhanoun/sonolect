@@ -30,6 +30,9 @@ import {
   transcribeUsingProvider,
 } from "../providerSettings";
 import { KeepAndFree, MyLanguages, StartAndEnd } from "./StudioCaptureSettings";
+import { liveTextOf } from "../liveText";
+import { LiveWords } from "./LiveWords";
+import { StudioBubbleText } from "./StudioBubbleText";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioAiTools } from "./StudioAiTools";
@@ -77,6 +80,7 @@ import {
   type TranscriptExportFormat,
 } from "../transcriptExport";
 import { saveTextFile } from "../saveTextFile";
+import { stopSaving } from "../persistence";
 import {
   RETENTION_DAY_CHOICES,
   applyCaptureRetention,
@@ -651,12 +655,17 @@ export function StudioTranscribe({
               </button>
             )}
           </div>
-          {state.liveTranscript &&
+          {liveTextOf(state) &&
             (state.recordingState === "recording" ||
               state.recordingState === "uploading") && (
               <div className="studio-live-text">
                 <span>{t("studio.transcribe.liveLabel")}</span>
-                <p>{state.liveTranscript}</p>
+                <p>
+                  <LiveWords
+                    text={liveTextOf(state)}
+                    provisional={state.liveOpen.length}
+                  />
+                </p>
               </div>
             )}
           {(message || player.error || state.voiceError) && (
@@ -924,6 +933,7 @@ function PrivacyControls({
         return;
       }
       // Start again from a clean state, exactly like a first launch.
+      stopSaving();
       window.location.reload();
     } finally {
       setBusy(false);
@@ -1111,6 +1121,7 @@ export function StudioSettings({
           <option value="off">{t("studio.settings.bubbleOff")}</option>
         </select>
       </label>
+      <StudioBubbleText disabled={bubbleVisibility === "off"} />
       <StudioBubblePlace />
     </section>
   );

@@ -70,6 +70,7 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   appRules: "switches",
   sounds: "switches",
   soundVolume: "switches",
+  bubbleText: "switches",
   mediaWhileDictating: "switches",
   tailMs: "switches",
   stopAfterSilence: "switches",

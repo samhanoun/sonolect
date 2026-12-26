@@ -4,7 +4,9 @@
  * The audio never sits in the web layer: every half second goes to disk on
  * the native side, which transcribes it at pauses and reports the text as
  * `capture-partial` events. That is what lifts the old three-minute limit
- * and shows text while the user is still speaking. A speech-quality
+ * and shows text while the user is still speaking. On a graphics card,
+ * `capture-preview` events show the words before the pause too; they are
+ * provisional and never part of the result. A speech-quality
  * recording sends 16 kHz mono, as the native side has always taken it; a
  * high-quality one sends its source's rate and channels as they are, with
  * headers that say so, and the native side converts them.
@@ -56,6 +58,8 @@ export type DictationOptions = {
   keep: KeepDictation;
   /** Minutes without use after which the model is freed; 0 for never. */
   freeModelAfter: number;
+  /** The words of a dictation into another app are not shown meanwhile. */
+  hidesWords?: boolean;
 };
 
 /** The rate and channels of the pieces a high-quality recording sends. */
@@ -64,6 +68,14 @@ export type PcmFormat = { rate: number; channels: number };
 export type LivePartialEvent = {
   captureId: string;
   segments: DesktopWhisperSegmentPayload[];
+};
+
+/** What the piece that is still being spoken says so far. */
+export type LivePreviewEvent = {
+  captureId: string;
+  /** Where that piece starts. */
+  startMs: number;
+  text: string;
 };
 
 export type LiveCaptureNativeResult = {
@@ -98,12 +110,18 @@ export type LiveCaptureTransport = {
   finish: (captureId: string) => Promise<LiveCaptureNativeResult>;
   cancel: (captureId: string) => Promise<void>;
   /** Subscribes to live text; resolves with the unsubscribe function. */
-  listen: (onPartial: (event: LivePartialEvent) => void) => Promise<() => void>;
+  listen: (
+    onPartial: (event: LivePartialEvent) => void,
+    onPreview: (event: LivePreviewEvent) => void,
+  ) => Promise<() => void>;
 };
 
 export type LiveCaptureHandlers = {
-  /** Everything understood so far, each time a new stretch is transcribed. */
-  onPartial?: (segments: TranscriptSegment[]) => void;
+  /**
+   * Everything understood so far, each time a new stretch is transcribed, and
+   * the words after it that are still being spoken.
+   */
+  onPartial?: (segments: TranscriptSegment[], open: string) => void;
   /** Loudness from 0 to 1, about fifteen times a second. */
   onLevel?: (level: number) => void;
   /**
@@ -122,6 +140,7 @@ export class LiveCaptureSession {
   /** A high-quality recording's format, fixed by its first block. */
   private format: PcmFormat | undefined;
   private readonly heard: DesktopWhisperSegmentPayload[] = [];
+  private open: LivePreviewEvent | undefined;
   private queue: Promise<void> = Promise.resolve();
   private waiting = 0;
   private stalled: string | undefined;
@@ -147,10 +166,13 @@ export class LiveCaptureSession {
     // Listen first: the ID is only known once the recording exists.
     const pending: LivePartialEvent[] = [];
     let session: LiveCaptureSession | undefined;
-    const unlisten = await transport.listen((event) => {
-      if (session) session.receive(event);
-      else pending.push(event);
-    });
+    const unlisten = await transport.listen(
+      (event) => {
+        if (session) session.receive(event);
+        else pending.push(event);
+      },
+      (event) => session?.preview(event),
+    );
     try {
       const captureId = await transport.begin(settings);
       session = new LiveCaptureSession(
@@ -194,7 +216,26 @@ export class LiveCaptureSession {
   private receive(event: LivePartialEvent) {
     if (this.ended || event.captureId !== this.captureId) return;
     this.heard.push(...event.segments);
-    this.handlers.onPartial?.(this.partialSegments);
+    if (this.open && this.isFinal(this.open)) this.open = undefined;
+    this.tell();
+  }
+
+  private preview(event: LivePreviewEvent) {
+    if (this.ended || event.captureId !== this.captureId) return;
+    // It can come after the final text of its piece, which wins.
+    if (this.isFinal(event)) return;
+    this.open = event;
+    this.tell();
+  }
+
+  /** Whether a piece that starts there has been transcribed. */
+  private isFinal({ startMs }: LivePreviewEvent) {
+    const last = this.heard.at(-1);
+    return last !== undefined && startMs <= last.startMs;
+  }
+
+  private tell() {
+    this.handlers.onPartial?.(this.partialSegments, this.open?.text ?? "");
   }
 
   /**
