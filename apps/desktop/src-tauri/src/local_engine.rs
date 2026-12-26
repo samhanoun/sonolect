@@ -70,6 +70,8 @@ struct LoadedEngine {
     /// On the processor for now: the graphics card had no room, or its error
     /// was not its fault.
     try_card_again: bool,
+    /// The fewest encoder frames it needs; see `shortest_window`.
+    shortest_window: usize,
     // Declared before `_context` so the state drops before its context.
     state: WhisperState,
     _context: WhisperContext,
@@ -171,6 +173,7 @@ fn load(model_path: &Path, card: Option<&Card>) -> Result<LoadedEngine, String> 
         path: model_path.to_path_buf(),
         on_card: card.is_some(),
         try_card_again: false,
+        shortest_window: shortest_window(context.model_n_audio_layer(), card.is_some()),
         state,
         _context: context,
     })
@@ -186,11 +189,7 @@ fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
         // Its first phrase takes longer than the next ones, since the driver
         // prepares its programs then. A second of silence gets that done.
         let ready = load(model_path, Some(card)).and_then(|mut engine| {
-            run(
-                &mut engine.state,
-                &[0.0; SHORTEST_INPUT],
-                &Heard::in_english(),
-            )?;
+            run(&mut engine, &[0.0; SHORTEST_INPUT], &Heard::in_english())?;
             Ok(engine)
         });
         loading.ended();
@@ -317,12 +316,7 @@ fn wake_model() -> bool {
         return false;
     };
     let phrase = graphics_card::begin_phrase();
-    let works = run(
-        &mut loaded.state,
-        &[0.0; SHORTEST_INPUT],
-        &Heard::in_english(),
-    )
-    .is_ok();
+    let works = run(loaded, &[0.0; SHORTEST_INPUT], &Heard::in_english()).is_ok();
     phrase.ended();
     if works {
         return false;
@@ -370,7 +364,7 @@ fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(),
 /// again on the processor.
 fn with_engine<T>(
     model_path: &Path,
-    work: impl Fn(&mut WhisperState) -> Result<T, String>,
+    work: impl Fn(&mut LoadedEngine) -> Result<T, String>,
 ) -> Result<T, String> {
     let mut engine = lock_engine()?;
     if engine
@@ -382,12 +376,12 @@ fn with_engine<T>(
     }
     let loaded = engine.as_mut().ok_or("Speech engine unavailable")?;
     if !loaded.on_card {
-        let result = work(&mut loaded.state);
+        let result = work(loaded);
         used();
         return result;
     }
     let phrase = graphics_card::begin_phrase();
-    let result = work(&mut loaded.state);
+    let result = work(loaded);
     phrase.ended();
     used();
     let Err(error) = result else {
@@ -395,7 +389,7 @@ fn with_engine<T>(
     };
     *engine = None;
     let loaded = engine.insert(load(model_path, None)?);
-    let result = work(&mut loaded.state);
+    let result = work(loaded);
     if result.is_ok() {
         graphics_card::give_up(&error);
     } else {
@@ -556,17 +550,43 @@ const SHORTEST_INPUT: usize = 17_600;
 /// Beyond 24.32 s at 16 kHz, use Whisper's full 1500-frame encoder context (0).
 const FULL_CTX_THRESHOLD_SAMPLES: usize = 389_120;
 
-/// Picks an encoder context size that is an exact multiple of 256 (512..=1280)
+/// The fewest encoder frames (50 a second) a model gets, however short the
+/// phrase is.
+///
+/// The models learned from windows of 1500 frames, and the larger they are the
+/// less of that they can do without: they then write a sentence two or three
+/// times, or end it with something else. Measured with 114 sentences of 1 to
+/// 10 s, by the share of wrong words:
+///
+/// | frames   | 512  | 768  | 896  | 1024  | 1500  |
+/// | -------- | ---- | ---- | ---- | ----- | ----- |
+/// | v3 turbo | 58 % | 27 % | 19 % | 5.5 % | 5.5 % |
+/// | base     | 23 % | 21 % |      | 21 %  | 22 %  |
+///
+/// On a graphics card 1024 frames take no longer than 512. On the processor
+/// they take twice as long, so the small models, which hardly gain from them,
+/// stay at 512 there.
+fn shortest_window(encoder_layers: i32, on_card: bool) -> usize {
+    /// Tiny has 4 encoder layers, base 6, small 12, medium 24 and large 32.
+    const LAYERS_OF_BASE: i32 = 6;
+    if encoder_layers <= LAYERS_OF_BASE && !on_card {
+        512
+    } else {
+        1024
+    }
+}
+
+/// Picks an encoder context size that is an exact multiple of 256 (up to 1280)
 /// for clips up to 24.32 s, so flash-attention padding matches `n_ctx` and
-/// never exposes stale K/V entries across reused states. Floor 512 avoids
-/// short-utterance hallucinations.
-fn audio_ctx_for_samples(sample_count: usize) -> i32 {
+/// never exposes stale K/V entries across reused states. It is never under the
+/// `shortest_window` of the model.
+fn audio_ctx_for_samples(sample_count: usize, shortest_window: usize) -> i32 {
     if sample_count > FULL_CTX_THRESHOLD_SAMPLES {
         return 0;
     }
     let frames = sample_count.div_ceil(320) + 64;
     let padded = frames.div_ceil(256) * 256;
-    padded.clamp(512, 1280) as i32
+    padded.clamp(shortest_window, 1280) as i32
 }
 
 /// How many threads whisper.cpp gets: one per fast core, from 4 (or all the
@@ -716,9 +736,9 @@ pub fn transcribe_samples(
         // A single short word: pad it with silence so it is not dropped.
         let mut padded = samples.to_vec();
         padded.resize(SHORTEST_INPUT, 0.0);
-        return with_engine(model_path, |state| run(state, &padded, heard));
+        return with_engine(model_path, |engine| run(engine, &padded, heard));
     }
-    with_engine(model_path, |state| run(state, samples, heard))
+    with_engine(model_path, |engine| run(engine, samples, heard))
 }
 
 /// The likeliest of the languages `among` which the speech must be. It costs
@@ -763,17 +783,18 @@ fn sureness(segment: &whisper_rs::WhisperSegment<'_>) -> f32 {
 }
 
 fn run(
-    state: &mut WhisperState,
+    engine: &mut LoadedEngine,
     samples: &[f32],
     heard: &Heard,
 ) -> Result<super::WhisperResult, String> {
+    let audio_ctx = audio_ctx_for_samples(samples.len(), engine.shortest_window);
+    let state = &mut engine.state;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     let mut language = heard
         .language
         .as_deref()
         .filter(|l| *l != "auto")
         .map(|l| l.split('-').next().unwrap_or(l).to_owned());
-    let audio_ctx = audio_ctx_for_samples(samples.len());
     if language.is_none() {
         limit_language_detection(state, audio_ctx);
         if !heard.among.is_empty() {
@@ -890,14 +911,31 @@ mod tests {
 
     #[test]
     fn audio_ctx_uses_safe_multiples_of_256() {
-        assert_eq!(audio_ctx_for_samples(16_000), 512);
-        assert_eq!(audio_ctx_for_samples(3 * 16_000), 512);
-        assert_eq!(audio_ctx_for_samples(10 * 16_000), 768);
-        assert_eq!(audio_ctx_for_samples(15 * 16_000), 1024);
-        assert_eq!(audio_ctx_for_samples(20 * 16_000), 1280);
-        assert_eq!(audio_ctx_for_samples(FULL_CTX_THRESHOLD_SAMPLES), 1280);
-        assert_eq!(audio_ctx_for_samples(FULL_CTX_THRESHOLD_SAMPLES + 1), 0);
-        assert_eq!(audio_ctx_for_samples(30 * 16_000), 0);
+        let base = |samples| audio_ctx_for_samples(samples, 512);
+        assert_eq!(base(16_000), 512);
+        assert_eq!(base(3 * 16_000), 512);
+        assert_eq!(base(10 * 16_000), 768);
+        assert_eq!(base(15 * 16_000), 1024);
+        assert_eq!(base(20 * 16_000), 1280);
+        assert_eq!(base(FULL_CTX_THRESHOLD_SAMPLES), 1280);
+        assert_eq!(base(FULL_CTX_THRESHOLD_SAMPLES + 1), 0);
+        assert_eq!(base(30 * 16_000), 0);
+    }
+
+    #[test]
+    fn a_large_model_hears_a_short_phrase_through_a_long_window() {
+        // Twice as fast for base on the processor.
+        assert_eq!(shortest_window(6, false), 512);
+        assert_eq!(shortest_window(6, true), 1024);
+        for layers in [12, 24, 32] {
+            assert_eq!(shortest_window(layers, false), 1024);
+            assert_eq!(shortest_window(layers, true), 1024);
+        }
+        let large = |samples| audio_ctx_for_samples(samples, 1024);
+        assert_eq!(large(3 * 16_000), 1024, "it wrote sentences twice at 512");
+        assert_eq!(large(10 * 16_000), 1024);
+        assert_eq!(large(20 * 16_000), 1280);
+        assert_eq!(large(30 * 16_000), 0, "the whole window");
     }
 
     #[test]
