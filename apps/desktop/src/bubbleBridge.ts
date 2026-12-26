@@ -19,11 +19,14 @@ import {
   canCancel,
   displayAccelerator,
   isBubbleAction,
+  isBubbleEdge,
   isDictation,
   lingerMsFor,
   parseBubbleVisibility,
+  phaseOfOutcome,
   previewDetail,
   shouldShowBubble,
+  type BubbleEdge,
   type BubblePhase,
   type BubbleState,
   type BubbleVisibility,
@@ -34,9 +37,31 @@ import {
   isTauriRuntime,
   registerShortcut,
 } from "./desktopNative";
+import {
+  findBubblePlace,
+  showBubbleAgain,
+  useBubblePlace,
+} from "./bubblePlace";
 import { combinationsOf, shortcutKeyNames } from "./shortcuts";
+import {
+  doNoticeAction,
+  noticeActionLabel,
+  noticeText,
+  useDictationNotice,
+  type DictationNotice,
+} from "./dictationNotices";
 import { getLocale, getT, useI18nStore } from "./i18n";
-import { subscribeMicLevel, useDesktopStore } from "./store/appStore";
+import {
+  cancelSelectionRewrite,
+  closeSelectionRewrite,
+  useSelectionRewrite,
+} from "./selectionRewrite";
+import {
+  keepDictating,
+  subscribeMicLevel,
+  useDesktopStore,
+} from "./store/appStore";
+import { bubbleMenu } from "./trayBridge";
 import {
   forgetLearnedWords,
   startWordLearning,
@@ -60,6 +85,8 @@ export function saveBubbleVisibility(visibility: BubbleVisibility): void {
   } catch {
     // Storage unavailable: still apply for this session.
   }
+  // Whoever chooses when to see it does not want it hidden any longer.
+  showBubbleAgain();
   visibilityListeners.forEach((listener) => listener(visibility));
 }
 
@@ -96,6 +123,8 @@ export function startDictationBubbleBridge(): () => void {
     let transcribingSince: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
     let lastShown: string | undefined;
+    /** Where the bubble was put last, as the native side said. */
+    let edge: BubbleEdge = "bottom";
     let cancelKeys = "";
     let releaseCancelKeys: Array<() => Promise<unknown>> = [];
 
@@ -124,6 +153,12 @@ export function startDictationBubbleBridge(): () => void {
         st.dictationOutcome,
         st.dictationSource,
       );
+      // Behind a dictation in progress, before one that is over.
+      const { rewrite } = useSelectionRewrite.getState();
+      if (rewrite && phase !== "listening" && phase !== "transcribing")
+        return rewrite.state === "working"
+          ? "rewriting"
+          : phaseOfOutcome(rewrite.outcome);
       const over = FINISHED.has(phase) && dismissedGeneration === generation;
       const { words } = useLearnedWords.getState();
       if (
@@ -135,11 +170,41 @@ export function startDictationBubbleBridge(): () => void {
       return over ? "idle" : phase;
     };
 
+    /** What is wrong with the dictation the bubble is about, if anything. */
+    const noticeNow = (phase: BubblePhase): DictationNotice | undefined => {
+      const { notice } = useDictationNotice.getState();
+      const { dictationSource, dictationOutcome, liveTranscript } =
+        useDesktopStore.getState();
+      if (!notice || !isDictation(dictationSource)) return undefined;
+      if (useSelectionRewrite.getState().rewrite) return undefined;
+      switch (phase) {
+        case "listening":
+          // Which microphone records matters less than what it hears.
+          return notice.tone === "during" &&
+            !(notice.code === "micOther" && liveTranscript)
+            ? notice
+            : undefined;
+        case "inserted":
+        case "copied":
+          return notice.tone === "after" ? notice : undefined;
+        case "error":
+          // Nothing was heard, and this is why.
+          return notice.tone === "problem" ||
+            (dictationOutcome?.kind === "empty" && notice.code !== "micOther")
+            ? notice
+            : undefined;
+        default:
+          return undefined;
+      }
+    };
+
     // Cancel shortcut and the bubble's ✕. Checked again here: the shortcut is
     // taken and released asynchronously, and the bubble window only sends requests.
     const cancelDictation = () => {
       const st = useDesktopStore.getState();
-      if (canCancel(computePhase(), isDictation(st.dictationSource))) {
+      const phase = computePhase();
+      if (phase === "rewriting") cancelSelectionRewrite();
+      else if (canCancel(phase, isDictation(st.dictationSource))) {
         st.cancelVoiceCapture();
       }
     };
@@ -148,6 +213,11 @@ export function startDictationBubbleBridge(): () => void {
     const computeDetail = (phase: BubblePhase): string | null => {
       const st = useDesktopStore.getState();
       const t = getT();
+      const notice = noticeNow(phase);
+      if (notice) return noticeText(notice, t);
+      const { rewrite } = useSelectionRewrite.getState();
+      if (phase === "rewriting")
+        return rewrite?.state === "working" ? rewrite.name : null;
       if (phase === "listening" || phase === "transcribing") {
         if (phase === "transcribing" && st.queuedCapture) {
           return t("bubble.queued");
@@ -167,11 +237,34 @@ export function startDictationBubbleBridge(): () => void {
         );
       return bubbleDetailFor(
         phase,
-        st.dictationOutcome,
+        rewrite?.state === "over" ? rewrite.outcome : st.dictationOutcome,
         st.voiceError,
         t,
         displayAccelerator("CommandOrControl+V", isMacPlatform()),
       );
+    };
+
+    /** The pill is drawn on that side of its window. */
+    const sitsOn = (where: unknown) => {
+      if (!isBubbleEdge(where) || where === edge) return;
+      edge = where;
+      push();
+    };
+
+    const showAgain = () => {
+      lastShown = undefined;
+      push();
+    };
+
+    const drop = async (keep: boolean) => {
+      const still = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      try {
+        sitsOn(await invoke("bubble_drop", { keep, glide: !still }));
+      } finally {
+        if (keep) await findBubblePlace();
+      }
     };
 
     const push = () => {
@@ -183,6 +276,9 @@ export function startDictationBubbleBridge(): () => void {
       const t = getT();
       const mac = isMacPlatform();
       const keyNames = shortcutKeyNames(t);
+      const { rewrite } = useSelectionRewrite.getState();
+      const notice = noticeNow(phase);
+      const action = notice && noticeActionLabel(notice, t);
       const state: BubbleState = {
         phase,
         starting: st.recordingState === "requesting-permission",
@@ -191,7 +287,9 @@ export function startDictationBubbleBridge(): () => void {
             ? startedAt
             : phase === "transcribing"
               ? transcribingSince
-              : null,
+              : rewrite?.state === "working"
+                ? rewrite.since
+                : null,
         detail: computeDetail(phase),
         hotkey: displayAccelerator(
           st.shortcuts.toggle || DEFAULT_TOGGLE_SHORTCUT,
@@ -201,6 +299,10 @@ export function startDictationBubbleBridge(): () => void {
         cancelKey: displayAccelerator(st.shortcuts.cancel, mac, keyNames),
         locale: getLocale(),
         dictation,
+        rewrite: rewrite?.state === "over",
+        edge,
+        movable: useBubblePlace.getState().placement?.movable === true,
+        ...(notice ? { notice: action ? { action } : {} } : {}),
       };
       void emitTo(BUBBLE_WINDOW_LABEL, BUBBLE_STATE_EVENT, state).catch(
         () => undefined,
@@ -215,13 +317,17 @@ export function startDictationBubbleBridge(): () => void {
           : [],
       );
 
-      const size = bubbleSizeFor(phase);
-      const visible = shouldShowBubble(visibility, phase);
+      const size = bubbleSizeFor(phase, Boolean(notice));
+      const visible =
+        shouldShowBubble(visibility, phase) &&
+        useBubblePlace.getState().hiddenUntil === undefined;
       const key = visible ? `${size.width}x${size.height}` : "hidden";
       if (key !== lastShown) {
         lastShown = key;
         void (
-          visible ? invoke("bubble_show", size) : invoke("bubble_hide")
+          visible
+            ? invoke("bubble_show", size).then(sitsOn)
+            : invoke("bubble_hide")
         ).catch(() => {
           lastShown = undefined;
         });
@@ -231,11 +337,15 @@ export function startDictationBubbleBridge(): () => void {
       if (FINISHED.has(phase) || phase === "learned") {
         const lingerFor = generation;
         const { words } = useLearnedWords.getState();
-        lingerTimer = setTimeout(() => {
-          dismissedGeneration = lingerFor;
-          if (phase === "learned") dismissedWords = words;
-          push();
-        }, lingerMsFor(phase));
+        lingerTimer = setTimeout(
+          () => {
+            dismissedGeneration = lingerFor;
+            if (phase === "learned") dismissedWords = words;
+            closeSelectionRewrite();
+            push();
+          },
+          lingerMsFor(phase, Boolean(notice)),
+        );
       }
     };
 
@@ -261,6 +371,7 @@ export function startDictationBubbleBridge(): () => void {
           (st.recordingState === "error" && previousState !== "error")
         ) {
           generation += 1;
+          closeSelectionRewrite();
         }
         if (st.recordingState !== previousState) {
           if (st.recordingState === "recording") startedAt = Date.now();
@@ -273,6 +384,14 @@ export function startDictationBubbleBridge(): () => void {
 
     cleanups.push(startWordLearning());
     cleanups.push(useLearnedWords.subscribe(() => push()));
+    cleanups.push(useDictationNotice.subscribe(() => push()));
+    cleanups.push(
+      useSelectionRewrite.subscribe(({ rewrite }) => {
+        // What the bubble still said about the last dictation is over.
+        if (rewrite?.state === "working") dismissedGeneration = generation;
+        push();
+      }),
+    );
 
     // A change of interface language reaches the bubble at once.
     cleanups.push(useI18nStore.subscribe(() => push()));
@@ -291,11 +410,19 @@ export function startDictationBubbleBridge(): () => void {
 
     const visibilityListener: VisibilityListener = (next) => {
       visibility = next;
-      lastShown = undefined;
-      push();
+      showAgain();
     };
     visibilityListeners.add(visibilityListener);
     cleanups.push(() => visibilityListeners.delete(visibilityListener));
+    cleanups.push(
+      useBubblePlace.subscribe((place, before) => {
+        // Without an edge for all screens it was dragged, and is on its way.
+        if (place.placement?.edge || place.hiddenUntil !== before.hiddenUntil)
+          showAgain();
+        else push();
+      }),
+    );
+    void findBubblePlace().catch(() => undefined);
 
     const unlistenReady = await listen(BUBBLE_READY_EVENT, () => push());
     const unlistenAction = await listen<unknown>(
@@ -311,6 +438,7 @@ export function startDictationBubbleBridge(): () => void {
             else if (phase === "transcribing") return;
             else {
               dismissedGeneration = generation;
+              closeSelectionRewrite();
               store.toggleRecording("bubble");
             }
             return;
@@ -325,14 +453,40 @@ export function startDictationBubbleBridge(): () => void {
             if (FINISHED.has(computePhase()) || computePhase() === "learned") {
               dismissedGeneration = generation;
               dismissedWords = useLearnedWords.getState().words;
+              closeSelectionRewrite();
               push();
               return;
             }
             cancelDictation();
             return;
-          case "open-app":
-            void invoke("bubble_open_main").catch(() => undefined);
+          case "menu":
+            void invoke("bubble_menu", { items: bubbleMenu() }).catch(
+              () => undefined,
+            );
             return;
+          case "drag":
+            void invoke("bubble_drag").catch(() => undefined);
+            return;
+          case "drop":
+          case "drag-cancel":
+            void drop(action === "drop").catch(() => undefined);
+            return;
+          case "screen-changed":
+            showAgain();
+            return;
+          case "notice": {
+            const { notice } = useDictationNotice.getState();
+            if (!notice?.action) return;
+            if (FINISHED.has(computePhase())) dismissedGeneration = generation;
+            void doNoticeAction(notice.action, {
+              open: (page) => {
+                store.setActiveView(page);
+                void invoke("bubble_open_main").catch(() => undefined);
+              },
+              goOn: keepDictating,
+            });
+            return;
+          }
         }
       },
     );

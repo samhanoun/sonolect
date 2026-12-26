@@ -239,6 +239,8 @@ test.describe("Shortcuts", () => {
     await page.getByRole("textbox").first().press("?");
     await expect(sheet).toBeHidden();
     await page.keyboard.press("Escape");
+    // The key would still go to that field.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.keyboard.press("?");
     await sheet.getByRole("button", { name: /settings/ }).click();

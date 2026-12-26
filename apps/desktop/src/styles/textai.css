@@ -1,0 +1,220 @@
+.studio-textai-stack {
+  display: grid;
+  gap: 20px;
+}
+.studio-textai-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.studio-shell .studio-textai-fields label {
+  margin: 0;
+}
+.studio-textai-said {
+  margin-top: 16px;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.studio-textai-said span {
+  color: var(--n-text-2);
+}
+.studio-textai-example {
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--n-line-strong);
+  color: var(--n-text);
+  font-weight: 400;
+  line-height: 1.55;
+}
+.studio-textai-try {
+  margin-top: 22px;
+  padding-top: 6px;
+  border-top: 1px solid var(--n-line);
+}
+.studio-textai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+.studio-textai-actions [role="status"],
+.studio-shell .studio-textai-status {
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.studio-shell p.studio-textai-status {
+  margin-top: 8px;
+}
+.studio-shell .studio-textai-keep {
+  max-width: 320px;
+  margin-top: 16px;
+}
+.studio-shell .studio-textai-rows {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-textai-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 10px;
+  background: var(--n-raised);
+}
+.studio-shell .studio-textai-rows select {
+  width: auto;
+  margin: 0;
+}
+.studio-textai-name {
+  display: grid;
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-textai-name strong {
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-textai-name small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-textai-keys {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.studio-textai-keys > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.studio-textai-keys small {
+  max-width: 340px;
+  color: var(--n-text-2);
+  font-size: 12px;
+  text-align: right;
+}
+.studio-textai-keys small:empty {
+  display: none;
+}
+.studio-textai-kind {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.5fr);
+  gap: 14px;
+  align-items: end;
+  min-width: 0;
+}
+.studio-textai-kind > .studio-option {
+  align-self: center;
+}
+.studio-shell .studio-textai-kind > label {
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-shell .studio-textai-kind select,
+.studio-shell .studio-textai-kind > label:last-child input {
+  width: 100%;
+  margin: 5px 0 0;
+}
+.studio-textai-part {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--n-line);
+}
+.studio-shell .studio-textai-part h4,
+.studio-shell .studio-textai-summary h4 {
+  margin: 0 0 4px;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-textai-languages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px 14px;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.studio-textai-languages legend {
+  margin-bottom: 10px;
+  padding: 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-shell .studio-textai-languages label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 400;
+}
+.studio-shell .studio-textai-languages input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+.studio-textai-progress {
+  flex: 1 1 140px;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--n-accent);
+}
+.studio-textai-actions + .studio-textai-progress {
+  margin-top: 14px;
+}
+.studio-textai-transforms small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.studio-textai-summary {
+  display: grid;
+  gap: 18px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--n-line);
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.studio-shell .studio-textai-summary .studio-muted {
+  color: var(--n-text-2);
+}
+.studio-textai-summary ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.studio-textai-summary > .studio-textai-actions {
+  margin-top: 0;
+}
+@container studio (max-width: 860px) {
+  .studio-textai-kind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

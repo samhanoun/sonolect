@@ -276,7 +276,8 @@ export function ReaderText({ book }: { book: Book }) {
   const onPointerDown = (event: PointerEvent) => {
     const view = scroller.current;
     if (!view || event.target !== view) return;
-    const right = view.getBoundingClientRect().left + view.clientWidth;
+    const right =
+      view.getBoundingClientRect().left + view.clientWidth * zoomOf(view);
     if (event.clientX >= right) detach();
   };
 
@@ -393,14 +394,24 @@ function sentenceElement(view: Element, { block, offset }: Position) {
   return blockElement(view, block)?.querySelector(`[data-start="${offset}"]`);
 }
 
+/**
+ * How much larger the app shows its texts (see appearance.ts). What is
+ * measured on the screen has that size, what scrolls has not. To the percent:
+ * `offsetWidth` is rounded, and a long book is a million pixels high.
+ */
+const zoomOf = (view: HTMLElement) =>
+  Math.round((view.getBoundingClientRect().width / view.offsetWidth) * 100) /
+    100 || 1;
+
 /** Keeps the height of each block in the page. */
 function measure(view: HTMLElement, heights: BlockHeights) {
+  const zoom = zoomOf(view);
   const top = heights.at(view.scrollTop);
   let above = 0;
   for (const element of view.querySelectorAll<HTMLElement>("[data-block]")) {
     const block = Number(element.dataset.block);
     const { height } = element.getBoundingClientRect();
-    const change = heights.measured(block, height);
+    const change = heights.measured(block, height / zoom);
     if (block < top) above += change;
   }
   if (above && !keepsPlace) view.scrollTop += above;
@@ -431,7 +442,7 @@ function bringTo(view: HTMLElement, { block, offset, smooth, focus }: Target) {
     const by = at - wanted;
     const near = Math.abs(by) < box.height * 1.5;
     view.scrollBy({
-      top: by,
+      top: by / zoomOf(view),
       behavior: smooth && near && !prefersStill() ? "smooth" : "instant",
     });
   }

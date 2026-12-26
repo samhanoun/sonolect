@@ -104,10 +104,12 @@ type MockOptions = NonNullable<Parameters<typeof installMockTauri>[2]>;
 async function openBook(
   page: Page,
   book: Book,
-  options: Omit<MockOptions, "reader"> & MockOptions["reader"] = {},
+  options: Omit<MockOptions, "reader"> &
+    MockOptions["reader"] & { appTextSize?: string } = {},
 ) {
-  const { voices, sentenceMs, failOn, ...others } = options as MockOptions &
-    NonNullable<MockOptions["reader"]>;
+  const { voices, sentenceMs, failOn, appTextSize, ...others } =
+    options as MockOptions &
+      NonNullable<MockOptions["reader"]> & { appTextSize?: string };
   await installMockTauri(page, [], {
     ...others,
     reader: {
@@ -117,6 +119,12 @@ async function openBook(
       ...(failOn && { failOn }),
     },
   });
+  // After the mock, which starts without any setting.
+  if (appTextSize)
+    await page.addInitScript(
+      (size) => localStorage.setItem("sonolect.textSize", size),
+      appTextSize,
+    );
   await openReader(page);
   await page.getByRole("button", { name: `Start · ${book.title}` }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(book.title);
@@ -840,6 +848,34 @@ test.describe("a very long book", () => {
       text(page).getByText("Chapter 1", { exact: true }),
     ).toBeInViewport();
   });
+
+  for (const size of ["100", "110", "125"])
+    test(`a chapter far away comes to its place, with texts at ${size}%`, async ({
+      page,
+    }) => {
+      const book = makeBook("long", "A Very Long Book", 20_000, 100);
+      await openBook(page, book, { sentenceMs: 5_000, appTextSize: size });
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-text-size",
+        size,
+      );
+      const chapters = page.getByRole("button", { name: /^Chapter \d+\b/ });
+      const open = button(page, "Chapters");
+      for (const chapter of [112, 4, 199, 200]) {
+        if (await open.isVisible()) await open.click();
+        await chapters
+          .filter({ hasText: new RegExp(`^Chapter ${chapter}$`) })
+          .click();
+        await expect(spoken(page)).toHaveText(`Chapter ${chapter}`);
+        const place = () =>
+          text(page).evaluate((view) => {
+            const box = view.getBoundingClientRect();
+            const at = view.querySelector('[aria-current="true"]')!;
+            return (at.getBoundingClientRect().top - box.top) / box.height;
+          });
+        await expect.poll(place).toBeCloseTo(0.4, 1);
+      }
+    });
 
   // The web view of a Mac does not keep the text in place by itself.
   for (const [system, keepsPlace] of [

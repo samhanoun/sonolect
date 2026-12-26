@@ -12,11 +12,13 @@ mod ai_tools;
 mod audio_feed;
 mod audio_file;
 mod bubble;
+mod bubble_place;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
 mod command_line;
 mod compact_audio;
 mod cursor_text;
+mod diagnostics;
 mod fbank;
 mod file_import;
 mod graphics_card;
@@ -26,6 +28,7 @@ mod ipc_audio;
 mod local_engine;
 mod local_history;
 mod local_tts;
+mod look;
 mod media;
 mod model_download;
 mod natural_voice;
@@ -36,6 +39,7 @@ mod resample;
 mod selection;
 mod speakers;
 mod speech;
+mod speech_services;
 mod spoken_text;
 mod startup;
 mod streaming;
@@ -45,6 +49,7 @@ mod system_audio;
 mod system_loopback;
 mod system_voice;
 mod target;
+mod text_engine;
 mod tray;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -402,6 +407,8 @@ fn main() {
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(diagnostics::init())
+        .plugin(look::init())
         .plugin(bubble::init())
         // After the bubble, which installs the tray.
         .plugin(startup::init(start))
@@ -415,9 +422,18 @@ fn main() {
             file_import::audio_file_cancel,
             bubble::bubble_show,
             bubble::bubble_hide,
+            bubble::bubble_drag,
+            bubble::bubble_drop,
+            bubble::bubble_menu,
+            bubble::bubble_place,
+            bubble::bubble_put,
             bubble::bubble_open_main,
             bubble::bubble_hide_from_sharing,
             tray::tray_update,
+            look::window_theme,
+            diagnostics::diagnostics_report,
+            diagnostics::diagnostics_clear,
+            diagnostics::diagnostics_note,
             media::media_quiet,
             media::media_restore,
             startup::starts_with_windows,
@@ -431,11 +447,23 @@ fn main() {
             online::provider_transcribe,
             online::provider_speak,
             online::provider_rewrite,
+            speech_services::set_speech_service_options,
+            speech_services::test_speech_service,
+            speech_services::speech_server_status,
+            text_engine::text_engine_status,
+            text_engine::text_engine_run,
+            text_engine::text_engine_cancel,
+            text_engine::text_engine_unload,
+            text_engine::text_engine_download,
+            text_engine::text_engine_start_ollama,
             local_engine::local_model_status,
             local_engine::list_local_models,
             local_engine::download_local_model,
             local_engine::warm_local_model,
             local_engine::set_expected_words,
+            local_engine::free_local_model,
+            streaming::set_dictation_options,
+            streaming::open_microphone_settings,
             graphics_card::graphics_cards,
             graphics_card::choose_graphics_card,
             graphics_card::retry_graphics_cards,
@@ -455,6 +483,13 @@ fn main() {
             local_history::read_local_capture_audio,
             local_history::update_local_capture,
             local_history::compress_local_captures,
+            local_history::save_dictation_result,
+            local_history::update_capture_details,
+            local_history::restore_previous_text,
+            local_history::delete_local_captures,
+            local_history::list_notes,
+            local_history::save_note,
+            local_history::delete_note,
             local_history::list_sync_notes,
             local_history::read_sync_note,
             local_history::upsert_synced_capture,

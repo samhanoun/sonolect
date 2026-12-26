@@ -3,6 +3,12 @@
  * its menu say, and does what is chosen there or asked for from outside, as
  * with `sonolect_desktop.exe --toggle`.
  */
+import {
+  hideBubbleForAnHour,
+  showBubbleAgain,
+  useBubblePlace,
+} from "./bubblePlace";
+import { CLEANUP_LEVELS, type CleanupLevel } from "./cleanup";
 import { isMacPlatform, isTauriRuntime } from "./desktopNative";
 import {
   bubbleDetailFor,
@@ -58,6 +64,9 @@ export type TrayFacts = {
   micDeviceId: string;
   languages: readonly STTLanguage[];
   language: string;
+  cleanupLevel: CleanupLevel;
+  /** Whether the bubble was put away for an hour. */
+  bubbleHidden: boolean;
 };
 
 function tooltipFor({ state, dictation, problem }: TrayFacts, t: Translator) {
@@ -80,15 +89,16 @@ function toggleLabel({ state, dictation }: TrayFacts, t: Translator) {
   return t(dictation ? "studio.tray.stop" : "studio.tray.stopRecording");
 }
 
-/** What the tray is to show. "open" and "quit" are done by the native side. */
-export function trayView(facts: TrayFacts, t: Translator): TrayView {
-  const action = (id: string, label: string, enabled = true): TrayItem => ({
-    kind: "action",
-    id,
-    label,
-    enabled,
-  });
-  const line: TrayItem = { kind: "line" };
+const action = (id: string, label: string, enabled = true): TrayItem => ({
+  kind: "action",
+  id,
+  label,
+  enabled,
+});
+const line: TrayItem = { kind: "line" };
+
+/** What the menus of the tray and of the bubble have in common. */
+function sharedItems(facts: TrayFacts, t: Translator) {
   const microphone = (deviceId: string, label: string): TrayItem => ({
     kind: "choice",
     id: `microphone:${deviceId}`,
@@ -96,46 +106,88 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
     checked: facts.micDeviceId === deviceId,
   });
   return {
+    last: [
+      action("paste-last", t("studio.tray.pasteLast"), facts.hasLast),
+      action("copy-last", t("studio.tray.copyLast"), facts.hasLast),
+    ],
+    microphones: {
+      kind: "menu",
+      id: "microphones",
+      label: t("studio.tray.microphone"),
+      items: [
+        microphone("", t("studio.mic.systemDefault")),
+        ...facts.microphones.map((found, index) =>
+          microphone(
+            found.deviceId,
+            microphoneName(found, index, (position) =>
+              t("studio.mic.numbered", { position }),
+            ),
+          ),
+        ),
+      ],
+    },
+    languages: {
+      kind: "menu",
+      id: "languages",
+      label: t("studio.tray.language"),
+      items: facts.languages.map(({ code, nativeName }) => ({
+        kind: "choice",
+        id: `language:${code}`,
+        label: code === "auto" ? t("studio.settings.languageAuto") : nativeName,
+        checked: facts.language === code,
+      })),
+    },
+    open: action("open", t("studio.tray.open")),
+    settings: action("settings", t("studio.tray.settings")),
+  } satisfies Record<string, TrayItem | TrayItem[]>;
+}
+
+/** What a right click on the bubble offers. */
+export function bubbleItems(facts: TrayFacts, t: Translator): TrayItem[] {
+  const shared = sharedItems(facts, t);
+  return [
+    ...shared.last,
+    line,
+    shared.languages,
+    shared.microphones,
+    {
+      kind: "menu",
+      id: "cleanup",
+      label: t("studio.tray.cleanup"),
+      items: CLEANUP_LEVELS.map((level) => ({
+        kind: "choice",
+        id: `cleanup:${level}`,
+        label: t(`studio.cleanup.${level}`),
+        checked: facts.cleanupLevel === level,
+      })),
+    },
+    line,
+    action("hide-bubble", t("studio.tray.hideBubble")),
+    shared.settings,
+    shared.open,
+  ];
+}
+
+/** What the tray is to show. "open" and "quit" are done by the native side. */
+export function trayView(facts: TrayFacts, t: Translator): TrayView {
+  const shared = sharedItems(facts, t);
+  return {
     state: facts.state,
     tooltip: tooltipFor(facts, t),
     items: [
       action("toggle", toggleLabel(facts, t)),
       action("cancel", t("studio.tray.cancel"), facts.cancellable),
       line,
-      action("paste-last", t("studio.tray.pasteLast"), facts.hasLast),
-      action("copy-last", t("studio.tray.copyLast"), facts.hasLast),
+      ...shared.last,
       line,
-      {
-        kind: "menu",
-        id: "microphones",
-        label: t("studio.tray.microphone"),
-        items: [
-          microphone("", t("studio.mic.systemDefault")),
-          ...facts.microphones.map((found, index) =>
-            microphone(
-              found.deviceId,
-              microphoneName(found, index, (position) =>
-                t("studio.mic.numbered", { position }),
-              ),
-            ),
-          ),
-        ],
-      },
-      {
-        kind: "menu",
-        id: "languages",
-        label: t("studio.tray.language"),
-        items: facts.languages.map(({ code, nativeName }) => ({
-          kind: "choice",
-          id: `language:${code}`,
-          label:
-            code === "auto" ? t("studio.settings.languageAuto") : nativeName,
-          checked: facts.language === code,
-        })),
-      },
+      shared.microphones,
+      shared.languages,
       line,
-      action("open", t("studio.tray.open")),
-      action("settings", t("studio.tray.settings")),
+      ...(facts.bubbleHidden
+        ? [action("show-bubble", t("studio.settings.bubbleShow"))]
+        : []),
+      shared.open,
+      shared.settings,
       action("quit", t("studio.tray.quit")),
     ],
   };
@@ -149,7 +201,7 @@ export type LastDictation = {
 };
 
 /** Remembers the last dictation as long as Sonolect runs, and nowhere else. */
-function rememberLast(): LastDictation & { stop: () => void } {
+export function rememberLast(): LastDictation & { stop: () => void } {
   let last: string | undefined;
   const note = () => {
     const { dictationOutcome: outcome } = useDesktopStore.getState();
@@ -212,7 +264,8 @@ function phaseNow() {
   return bubblePhaseFor(recordingState, dictationOutcome, dictationSource);
 }
 
-function cancellable() {
+/** Whether there is a dictation that can still be thrown away. */
+export function cancellable() {
   return canCancel(phaseNow(), isDictation(store().dictationSource));
 }
 
@@ -227,6 +280,11 @@ function stateNow(): TrayState {
       return "idle";
   }
 }
+
+let itemsNow: (() => TrayItem[]) | undefined;
+
+/** The menu of the bubble as things are now, while the tray bridge runs. */
+export const bubbleMenu = (): TrayItem[] => itemsNow?.() ?? [];
 
 /**
  * Keeps the tray in sync, from the main window. `last` can be given by
@@ -280,27 +338,37 @@ export function startTrayBridge({
       );
     };
 
-    const push = () => {
-      if (disposed) return;
-      const t = getT();
+    const factsNow = (t: Translator): TrayFacts => {
       let state = stateNow();
       if (state === "idle" && notice) state = "problem";
       if (state === "problem" && faded) state = "idle";
       const { dictationSource, micDeviceId, sttLanguage } = store();
-      const view = trayView(
-        {
-          state,
-          dictation: isDictation(dictationSource),
-          problem: state === "problem" ? problemDetail(t) : undefined,
-          cancellable: cancellable(),
-          hasLast: Boolean(lastDictation.text()),
-          microphones,
-          micDeviceId,
-          languages,
-          language: sttLanguage,
-        },
-        t,
-      );
+      // Those the user speaks, when they are known: one click instead of a search.
+      const { languages: mine, cleanupLevel } = useDictationSettings.getState();
+      return {
+        state,
+        dictation: isDictation(dictationSource),
+        problem: state === "problem" ? problemDetail(t) : undefined,
+        cancellable: cancellable(),
+        hasLast: Boolean(lastDictation.text()),
+        microphones,
+        micDeviceId,
+        languages: mine.length
+          ? languages.filter(
+              ({ code }) =>
+                code === "auto" || code === sttLanguage || mine.includes(code),
+            )
+          : languages,
+        language: sttLanguage,
+        cleanupLevel,
+        bubbleHidden: useBubblePlace.getState().hiddenUntil !== undefined,
+      };
+    };
+
+    const push = () => {
+      if (disposed) return;
+      const t = getT();
+      const view = trayView(factsNow(t), t);
       const now = JSON.stringify(view);
       if (now === sent) return;
       sent = now;
@@ -336,6 +404,11 @@ export function startTrayBridge({
         news(getT()("studio.tray.notCopied"));
     };
 
+    const openSettings = () => {
+      store().setActiveView("settings");
+      void invoke("bubble_open_main").catch(() => undefined);
+    };
+
     const run = (action: string) => {
       const [kind, ...rest] = action.split(":");
       const value = rest.join(":");
@@ -361,9 +434,21 @@ export function startTrayBridge({
           if (languages.some(({ code }) => code === value))
             store().setSttLanguage(value);
           return;
+        case "cleanup": {
+          const level = CLEANUP_LEVELS.find((each) => each === value);
+          if (!level) return;
+          changeDictationSettings({ cleanupLevel: level });
+          // The settings say that a text model is missing, and get one.
+          if (level === "off" || useDictationSettings.getState().textModel)
+            return;
+          return openSettings();
+        }
+        case "hide-bubble":
+          return hideBubbleForAnHour();
+        case "show-bubble":
+          return showBubbleAgain();
         case "settings":
-          store().setActiveView("settings");
-          void invoke("bubble_open_main").catch(() => undefined);
+          return openSettings();
       }
     };
 
@@ -405,7 +490,18 @@ export function startTrayBridge({
           void findMicrophones();
       }),
       useI18nStore.subscribe(push),
+      // Other languages may be offered now.
+      useDictationSettings.subscribe(push),
+      useBubblePlace.subscribe(push),
     );
+    const items = () => {
+      const t = getT();
+      return bubbleItems(factsNow(t), t);
+    };
+    itemsNow = items;
+    cleanups.push(() => {
+      if (itemsNow === items) itemsNow = undefined;
+    });
     const devices = globalThis.navigator?.mediaDevices;
     if (devices?.addEventListener) {
       const changed = () => void findMicrophones();

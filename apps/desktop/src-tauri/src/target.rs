@@ -66,6 +66,9 @@ pub struct App {
     pub exe: String,
     pub name: String,
     pub kind: Kind,
+    /// The title of its window, which tells one website from another. Used at
+    /// once for the style of the text, never saved or shown.
+    pub title: String,
 }
 
 /// The window a dictation was started for.
@@ -408,6 +411,8 @@ pub enum Lost {
     Gone,
     /// Windows kept another one in front.
     Refused,
+    /// The user went to another one, and is not to be taken back.
+    Left,
 }
 
 const LOOK: Duration = Duration::from_millis(10);
@@ -416,12 +421,15 @@ const LOOKS: usize = 15;
 /// What a window gets to put the focus back into its text field.
 const FOCUS: Duration = Duration::from_millis(90);
 
-fn bring_back(desktop: &mut impl Desktop) -> Result<(), Lost> {
+fn bring_back(desktop: &mut impl Desktop, may_fetch: bool) -> Result<(), Lost> {
     if !desktop.exists() {
         return Err(Lost::Gone);
     }
     if desktop.is_in_front() {
         return Ok(());
+    }
+    if !may_fetch {
+        return Err(Lost::Left);
     }
     for _attempt in 0..2 {
         desktop.bring_to_front();
@@ -473,6 +481,12 @@ mod system {
 
     pub fn watch() {}
 
+    pub fn front() -> Option<isize> {
+        None
+    }
+
+    pub fn give_back(_window: isize) {}
+
     pub(super) fn remember() -> Option<Remembered> {
         None
     }
@@ -510,7 +524,7 @@ mod system {
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumChildWindows, FindWindowExW, GetClassNameW, GetForegroundWindow,
+        EnumChildWindows, FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowTextW,
         GetWindowThreadProcessId, IsIconic, IsWindow, SetForegroundWindow, ShowWindowAsync,
         EVENT_SYSTEM_FOREGROUND, SW_RESTORE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
     };
@@ -726,7 +740,18 @@ mod system {
                 exe: exe.to_owned(),
                 name: described(self.path.as_deref()?).unwrap_or_else(|| stem.to_owned()),
                 kind: self.traits().kind,
+                title: self.title(),
             })
+        }
+
+        fn title(&self) -> String {
+            let mut title = [0u16; 256];
+            // SAFETY: Windows writes no more than fits, and answers for a
+            // window that hangs without asking it.
+            let length = unsafe {
+                GetWindowTextW(self.handle as HWND, title.as_mut_ptr(), title.len() as i32)
+            };
+            String::from_utf16_lossy(&title[..length.max(0) as usize])
         }
 
         fn is_passing(&self) -> bool {
@@ -827,6 +852,21 @@ mod system {
         }
     }
 
+    /// The window in front, before a menu of the bubble takes the focus.
+    pub fn front() -> Option<isize> {
+        Some(in_front()).filter(|window| *window != 0)
+    }
+
+    /// The window the user was in gets the focus back. Another app that
+    /// was opened meanwhile keeps it.
+    pub fn give_back(window: isize) {
+        let front = in_front();
+        if front == 0 || is_own(front) {
+            // SAFETY: accepts any value and only asks for the focus.
+            unsafe { SetForegroundWindow(window as HWND) };
+        }
+    }
+
     fn last_other() -> Option<isize> {
         let window = LAST_OTHER.load(Ordering::Relaxed);
         // SAFETY: accepts any value and says whether it is a window.
@@ -924,19 +964,20 @@ mod system {
             process,
             started: started(process).unwrap_or(0),
         };
-        bring_back(&mut target)?;
+        bring_back(&mut target, true)?;
         Ok(Window::of(window))
     }
 
     /// The window a text goes into, in front and ready for keys: the one
-    /// remembered as `id`, or else the one the user is in.
-    pub fn find(id: Option<u32>) -> Result<Window, Lost> {
+    /// remembered as `id`, or else the one the user is in. With `may_fetch`,
+    /// the remembered one is brought back when the user has left it.
+    pub fn find(id: Option<u32>, may_fetch: bool) -> Result<Window, Lost> {
         if let Some(id) = id {
             let remembered = REMEMBERED.lock().unwrap_or_else(PoisonError::into_inner);
             let target = remembered.1.iter().find(|target| target.id == id).copied();
             drop(remembered);
             let mut target = target.ok_or(Lost::Gone)?;
-            bring_back(&mut target)?;
+            bring_back(&mut target, may_fetch)?;
             return Ok(Window::of(target.window));
         }
         let front = in_front();
@@ -1198,15 +1239,21 @@ mod tests {
             front: true,
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut there), Ok(()));
-        assert_eq!((there.asked, there.waited), (0, Duration::ZERO));
+        for may_fetch in [true, false] {
+            assert_eq!(bring_back(&mut there, may_fetch), Ok(()));
+            assert_eq!((there.asked, there.waited), (0, Duration::ZERO));
+        }
+
+        let mut left = Windows::default();
+        assert_eq!(bring_back(&mut left, false), Err(Lost::Left));
+        assert_eq!((left.asked, left.waited), (0, Duration::ZERO));
 
         for needs in [1, 2] {
             let mut behind = Windows {
                 needs,
                 ..Windows::default()
             };
-            assert_eq!(bring_back(&mut behind), Ok(()));
+            assert_eq!(bring_back(&mut behind, true), Ok(()));
             assert_eq!(behind.asked, needs);
             assert!(behind.waited >= FOCUS);
         }
@@ -1215,20 +1262,20 @@ mod tests {
             needs: 9,
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut refused), Err(Lost::Refused));
+        assert_eq!(bring_back(&mut refused, true), Err(Lost::Refused));
         assert!(refused.waited < Duration::from_millis(500));
 
         let mut closed = Windows {
             open: false,
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut closed), Err(Lost::Gone));
+        assert_eq!(bring_back(&mut closed, false), Err(Lost::Gone));
         assert_eq!(closed.asked, 0);
 
         let mut closing = Windows {
             closes_after: Some(FOCUS),
             ..Windows::default()
         };
-        assert_eq!(bring_back(&mut closing), Err(Lost::Gone));
+        assert_eq!(bring_back(&mut closing, true), Err(Lost::Gone));
     }
 }

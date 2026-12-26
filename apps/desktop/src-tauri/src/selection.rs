@@ -52,7 +52,7 @@ mod system {
 
     pub(super) fn read() -> Result<Selection, String> {
         let _turn = one_at_a_time();
-        let window = find(None).map_err(|_| "No app is in front.".to_owned())?;
+        let window = find(None, true).map_err(|_| "No app is in front.".to_owned())?;
         if let Some(refusal) = refusal(window.traits().kind, window.is_elevated()) {
             return Err(refusal.to_owned());
         }

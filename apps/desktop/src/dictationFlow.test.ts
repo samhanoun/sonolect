@@ -1,9 +1,12 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { DictationSource } from "./dictationBubble";
+import { practiseIn } from "./practice";
 import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
 import { completeCapture, useDesktopStore } from "./store/appStore";
 import { useDictationSettings } from "./dictationSettings";
+import { useDictationNotice } from "./dictationNotices";
+import { useProviderStore } from "./providerSettings";
 
 /**
  * A dictation from the key press to the paste, with stand-ins for the
@@ -24,8 +27,14 @@ let pastedArgs: Record<string, unknown> = {};
 let front = 7;
 /** What stands before the cursor there. */
 let beforeCursor: string | undefined;
-/** The commands that fail. */
+/** What the recorder says beside the text. */
+let finishedWith: Record<string, unknown> = {};
+/** How many samples each recording got. */
+const recorded = new Map<string, number>();
+let modelReady = true;
+/** The commands that fail, and what they say. */
 const failing = new Set<string>();
+let failWith = "The recorder failed.";
 
 const tauri = {
   transformCallback(callback: (value: unknown) => void) {
@@ -33,7 +42,11 @@ const tauri = {
     return nextId++;
   },
   unregisterCallback: (id: number) => void callbacks.delete(id),
-  async invoke(command: string, args: Record<string, unknown> = {}) {
+  async invoke(
+    command: string,
+    args: Record<string, unknown> = {},
+    options?: { headers?: Record<string, string> },
+  ) {
     if (command === "plugin:event|listen") {
       partialHandler = Number(args.handler);
       return partialHandler;
@@ -42,17 +55,28 @@ const tauri = {
     if (command !== "capture_append") commands.push(command);
     if (held.has(command))
       await new Promise<void>((resolve) => held.get(command)!.push(resolve));
-    if (failing.has(command)) throw new Error("The recorder failed.");
+    if (failing.has(command)) throw new Error(failWith);
     if (command === "capture_begin") {
       begunArgs = args;
       return `capture-${++captures}`;
     }
-    if (command === "capture_append") return 1000;
+    if (command === "capture_append") {
+      const id = options?.headers?.["x-sonolect-capture"] ?? "";
+      const { byteLength } = args as unknown as ArrayBufferView;
+      recorded.set(id, (recorded.get(id) ?? 0) + byteLength / 2);
+      return 1000;
+    }
+    if (command === "local_model_status") return { ready: modelReady };
     if (command === "capture_finish") {
-      return { text: heard, segments: [], captureId: args.id };
+      return {
+        text: heard,
+        segments: [],
+        captureId: args.id,
+        ...finishedWith,
+      };
     }
     if (command === "dictation_target_remember")
-      return { id: front, window: front, app: null };
+      return { id: front, window: front, app: appInFront };
     if (command === "cursor_text" && beforeCursor !== undefined)
       return {
         before: beforeCursor,
@@ -71,6 +95,8 @@ const tauri = {
 };
 
 let begunArgs: Record<string, unknown> = {};
+
+let appInFront: object | null = null;
 
 const hold = (command: string) => held.set(command, []);
 function release(command: string) {
@@ -132,6 +158,8 @@ describe("a dictation from the key press to the paste", () => {
   let microphone = { enabled: true, stop: () => undefined as void };
 
   before(() => {
+    // The stand-in never falls silent: nothing is waited for at the end.
+    useDictationSettings.setState({ tailMs: 0 });
     globals.window = globalThis;
     globals.__TAURI_INTERNALS__ = tauri;
     globals.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
@@ -215,6 +243,24 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(count("capture_finish"), 1);
     assert.equal(count("capture_cancel"), 0);
     assert.equal(openMicrophones, 0);
+  });
+
+  it("gives the text to a field to practise in, and pastes nothing", async () => {
+    globals.document = { hasFocus: () => true };
+    const said: string[] = [];
+    const stop = practiseIn((text) => said.push(text));
+    start();
+    await recording();
+    // The dictation belongs to the field it was started in.
+    stop();
+    state().stopVoiceCapture();
+    await pasted();
+    delete globals.document;
+    // With the space after it, as in another app.
+    assert.deepEqual(said, ["Hello there. "]);
+    assert.equal(count("dictation_target_remember"), 0);
+    assert.equal(count("cursor_text"), 0);
+    assert.equal(count("insert_text_into_active_app"), 0);
   });
 
   it("tells the recorder whether the words go into another app", async () => {
@@ -479,6 +525,31 @@ describe("a dictation from the key press to the paste", () => {
     heard = "Hello there.";
   });
 
+  it("writes names for code, and tags files where code is written", async () => {
+    heard = "Look at tag main dot tsx.";
+    for (const [app, pasted] of [
+      [null, "Look at tag main.tsx. "],
+      [
+        { exe: "code.exe", name: "Code", kind: "editor" },
+        "Look at @main.tsx. ",
+      ],
+    ] as const) {
+      appInFront = app;
+      const pastes = count("insert_text_into_active_app");
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor(
+        "the paste",
+        () => count("insert_text_into_active_app") > pastes,
+      );
+      assert.equal(pastedArgs.text, pasted);
+      await waitFor("the outcome", () => Boolean(state().dictationOutcome));
+    }
+    appInFront = null;
+    heard = "Hello there.";
+  });
+
   it("pastes the next dictation into the window it was asked for in", async () => {
     start();
     await recording();
@@ -617,6 +688,124 @@ describe("a dictation from the key press to the paste", () => {
     await waitFor("the note to go", () => count("delete_local_capture") === 1);
     assert.equal(count("capture_begin"), 1);
     assert.equal(state().recordingState, "idle");
+  });
+
+  it("keeps what is said while the last dictation is transcribed", async () => {
+    start();
+    await recording();
+    hold("capture_finish");
+    state().stopVoiceCapture();
+    startPushToTalk("hotkey");
+    await waitFor("the microphone", () => openMicrophones === 1);
+    await pause(320);
+    for (let block = 0; block < 10; block += 1) speak();
+    // Let go before the last one is done, which was the end of it.
+    stopPushToTalk();
+    await pause();
+    speak();
+    assert.equal(state().queuedCapture, "hotkey");
+    release("capture_finish");
+    await waitFor(
+      "the second paste",
+      () => count("insert_text_into_active_app") === 2,
+    );
+    // The first block came with the microphone.
+    assert.equal(recorded.get(`capture-${captures}`), 11 * 1024);
+    assert.equal(openMicrophones, 0);
+  });
+
+  it("says that there is no speech model before anything is said", async () => {
+    const { lookForLocalModel } = await import("./preflight");
+    const { modelPath } = state().whisperConfig;
+    modelReady = false;
+    await lookForLocalModel(modelPath);
+    start();
+    await waitFor("the notice", () => state().recordingState === "error");
+    assert.equal(useDictationNotice.getState().notice?.code, "noModel");
+    assert.equal(count("capture_begin"), 0);
+    // It was downloaded meanwhile.
+    modelReady = true;
+    start();
+    await recording();
+    assert.equal(useDictationNotice.getState().notice, undefined);
+    state().cancelVoiceCapture();
+  });
+
+  it("pastes what was understood when a part is missing, and says so", async () => {
+    finishedWith = { problem: "The engine failed." };
+    start();
+    await recording();
+    state().stopVoiceCapture();
+    await pasted();
+    await waitFor(
+      "the notice",
+      () => useDictationNotice.getState().notice?.code === "partMissing",
+    );
+    finishedWith = {};
+  });
+
+  it("says that the local model took over from a speech service", async () => {
+    finishedWith = { tookOver: true };
+    start();
+    await recording();
+    state().stopVoiceCapture();
+    await pasted();
+    await waitFor(
+      "the notice",
+      () => useDictationNotice.getState().notice?.code === "tookOver",
+    );
+    finishedWith = {};
+  });
+
+  it("shows a refused key as such, with the way to it", async () => {
+    failWith = "The provider rejected this API key or model permission.";
+    failing.add("capture_finish");
+    start();
+    await recording();
+    state().stopVoiceCapture();
+    await waitFor("the error", () => state().recordingState === "error");
+    const { notice } = useDictationNotice.getState();
+    assert.equal(notice?.code, "keyRefused");
+    assert.equal(notice?.action, "checkKey");
+    assert.match(state().voiceError ?? "", /rejected this API key/);
+    failing.delete("capture_finish");
+    failWith = "The recorder failed.";
+    state().resetVoiceCapture();
+  });
+
+  it("asks a server on this computer with Local only on, and no other", async () => {
+    const { preferences } = useProviderStore.getState();
+    const choose = (provider: "server" | "openai", speechServer: string) =>
+      useProviderStore.setState({
+        preferences: {
+          ...preferences,
+          stt: { provider, model: "small" },
+          speechServer,
+        },
+      });
+    const asked = async () => {
+      start();
+      await recording();
+      state().cancelVoiceCapture();
+      return begunArgs.provider;
+    };
+    choose("server", "http://127.0.0.1:8000");
+    assert.equal(await asked(), "server");
+    choose("server", "http://10.0.0.5:8000");
+    assert.equal(await asked(), undefined);
+    choose("openai", "http://127.0.0.1:8000");
+    assert.equal(await asked(), undefined);
+    useProviderStore.setState({ preferences });
+  });
+
+  it("leaves no text in the Studio when nothing is kept", async () => {
+    finishedWith = { captureId: undefined, notKept: true };
+    start();
+    await recording();
+    state().stopVoiceCapture();
+    await pasted();
+    assert.equal(state().transcript, "");
+    finishedWith = {};
   });
 
   it("shows a failure instead of starting the next dictation over it", async () => {

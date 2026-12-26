@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   Cpu,
-  LockKeyhole,
   RefreshCw,
   Route,
   ShieldCheck,
@@ -18,6 +17,19 @@ import {
   type ModelTask,
 } from "../providerSettings";
 import { isTauriRuntime } from "../desktopNative";
+import {
+  SPEECH_MODELS,
+  SPEECH_SERVICES,
+  isSpeechService,
+} from "../speechServices";
+import { askForSetting } from "../settingsPage";
+import { ProviderKey } from "./ProviderKey";
+import {
+  SpeechModelField,
+  SpeechServiceDetails,
+  SpeechServiceKeys,
+  SpeechServiceMissing,
+} from "./StudioSpeechModel";
 import { useT, type LocaleKeys, type Translator } from "../i18n";
 
 const TASK_NAMES: Record<ModelTask, LocaleKeys> = {
@@ -38,7 +50,9 @@ const providerName = (
 ) =>
   provider === "local"
     ? t(task === "tts" ? "provider.name.localTts" : "provider.name.local")
-    : PROVIDER_NAMES[provider];
+    : provider === "server"
+      ? t("provider.name.server")
+      : PROVIDER_NAMES[provider];
 export function StudioModelSelector({
   task,
   inlineStatus = false,
@@ -63,10 +77,13 @@ export function StudioModelSelector({
     choice.provider === "local"
       ? []
       : modelsForTask(models[choice.provider], task);
-  const providers =
-    task === "stt" || task === "tts"
-      ? (["local", "openrouter"] as const)
-      : (["openrouter", "opencode"] as const);
+  const providers = (
+    {
+      stt: ["local", "openrouter", ...SPEECH_SERVICES],
+      tts: ["local", "openrouter"],
+      text: ["openrouter", "opencode"],
+    } as const
+  )[task];
   const isCatalogLoadedMessage =
     choice.provider !== "local" &&
     message ===
@@ -88,9 +105,13 @@ export function StudioModelSelector({
           aria-label={t("studio.models.providerFor", { task: taskName })}
           value={choice.provider}
           onChange={(event) => {
+            const provider = event.target.value as typeof choice.provider;
             selectModel(task, {
-              provider: event.target.value as typeof choice.provider,
-              model: "",
+              provider,
+              // The one to begin with, where the models are known.
+              model: isSpeechService(provider)
+                ? (SPEECH_MODELS[provider][0]?.id ?? "")
+                : "",
             });
             if (task === "tts") setVoice("");
           }}
@@ -111,6 +132,11 @@ export function StudioModelSelector({
               : "studio.models.localHint",
           )}
         </div>
+      ) : isSpeechService(choice.provider) ? (
+        <>
+          <SpeechModelField key={choice.provider} provider={choice.provider} />
+          {inlineStatus && <SpeechServiceMissing provider={choice.provider} />}
+        </>
       ) : (
         <>
           <label>
@@ -169,21 +195,11 @@ export function StudioModelSelector({
   );
 }
 
-function ProviderCard({ provider }: { provider: ProviderId }) {
-  const { keys, saveKey, removeKey, refreshModels, busy } = useProviderStore();
-  const [key, setKey] = useState("");
-  const [saving, setSaving] = useState(false);
+function ProviderCard({ provider }: { provider: "openrouter" | "opencode" }) {
+  const { keys, removeKey, refreshModels, busy } = useProviderStore();
   const t = useT();
   const router = provider === "openrouter";
   const Icon = router ? Route : Terminal;
-  const save = async () => {
-    setSaving(true);
-    try {
-      if (await saveKey(provider, key)) setKey("");
-    } finally {
-      setSaving(false);
-    }
-  };
   return (
     <section className="studio-card provider-card">
       <div className="studio-card-heading">
@@ -217,34 +233,7 @@ function ProviderCard({ provider }: { provider: ProviderId }) {
         )}
         <span className="studio-tag">{t("studio.task.text")}</span>
       </div>
-      <label htmlFor={`${provider}-key`}>{t("studio.models.apiKey")}</label>
-      <div className="studio-input-action">
-        <input
-          id={`${provider}-key`}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-          placeholder={
-            keys[provider]
-              ? t("studio.models.replaceKey")
-              : t("studio.models.pasteKey", {
-                  provider: PROVIDER_NAMES[provider],
-                })
-          }
-        />
-        <button
-          className="studio-button"
-          onClick={() => void save()}
-          disabled={!key.trim() || saving || !isTauriRuntime()}
-        >
-          {saving ? t("studio.common.saving") : t("studio.models.saveKey")}
-        </button>
-      </div>
-      <p className="studio-key-note">
-        <LockKeyhole size={12} /> {t("studio.models.keyNote")}
-      </p>
+      <ProviderKey provider={provider} />
       <div className="studio-card-actions">
         <button
           className="studio-link"
@@ -313,6 +302,7 @@ export default function StudioModels() {
             <ProviderCard provider="openrouter" />
             <ProviderCard provider="opencode" />
           </div>
+          <SpeechServiceKeys />
           <div className="studio-local-callout">
             <div className="studio-icon">
               <Cpu size={25} />
@@ -323,7 +313,10 @@ export default function StudioModels() {
             </div>
             <button
               className="studio-button secondary"
-              onClick={() => setActiveView("settings")}
+              onClick={() => {
+                askForSetting("model");
+                setActiveView("settings");
+              }}
             >
               {t("studio.models.manageLocal")} <span>→</span>
             </button>
@@ -353,6 +346,13 @@ export default function StudioModels() {
             </section>
           </div>
         </>
+      ) : tab === "stt" ? (
+        <section className="studio-card studio-speech-card">
+          <h2>{t(TASK_NAMES.stt)}</h2>
+          <p className="studio-muted">{t("studio.speechModel.hint")}</p>
+          <StudioModelSelector task="stt" />
+          <SpeechServiceDetails />
+        </section>
       ) : (
         <section className="studio-card">
           <h2>{t(TASK_NAMES[tab])}</h2>

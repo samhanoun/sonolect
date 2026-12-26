@@ -6,6 +6,7 @@
 import type { CursorText } from "./cursorFit";
 import { isTauriRuntime } from "./desktopNative";
 import type { DictationTarget } from "./pasteTarget";
+import type { NoteField } from "./scratchpad";
 import type { DictionaryEntry } from "./wisprWorkflow";
 import { wordsToLearn, type LearnedWord } from "./learnWords";
 
@@ -37,6 +38,10 @@ export type DictationPlace = {
   target: Promise<DictationTarget | undefined>;
   atStart: Promise<AppText | undefined>;
   atStop?: Promise<AppText | undefined>;
+  /** Sonolect itself was in front, with the cursor in one of its notes. */
+  note?: NoteField | undefined;
+  /** A field of Sonolect takes the text instead, to try a dictation in. */
+  practice?: (text: string) => void;
 };
 
 /**

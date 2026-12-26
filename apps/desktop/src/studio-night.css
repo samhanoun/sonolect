@@ -4,24 +4,53 @@
  * chrome, one lime accent for the primary action and live signal, mono
  * readouts for figures and shortcuts. Loaded after studio.css.
  */
-:root {
+:root,
+/* What is live is an instrument: a dark display in the light theme too, as
+   the bubble is. */
+.studio-signal,
+.studio-recording-dock,
+.studio-notices,
+.studio-drop-cover {
   --n-bg: #0d110f;
   --n-surface: #131815;
   --n-raised: #19201c;
   --n-hover: #1f2823;
   --n-line: rgba(214, 236, 214, 0.08);
   --n-line-strong: rgba(214, 236, 214, 0.14);
+  /* The edge of a field: 3:1 against what is around it. */
+  --n-control: #6e7d73;
   --n-text: #e7eee5;
   --n-text-2: #a6b3a4;
-  --n-text-3: #75827a;
+  --n-text-3: #95a399;
+  /* Texts, icons and marks in the colour of Sonolect. */
   --n-accent: #d4f27a;
   --n-accent-ink: #10160f;
   --n-accent-soft: rgba(212, 242, 122, 0.1);
+  --n-accent-line: rgba(212, 242, 122, 0.2);
+  /* The button that matters most. */
+  --n-primary: #d4f27a;
+  --n-primary-hover: #def78f;
+  --n-primary-ink: #10160f;
+  --n-primary-line: transparent;
+  --n-signal: rgba(212, 242, 122, 0.28);
   --n-warn: #e6c27a;
+  --n-warn-soft: rgba(230, 194, 122, 0.08);
+  --n-warn-line: rgba(230, 194, 122, 0.2);
   --n-danger: #ef957e;
-  --n-mono:
-    "Cascadia Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
-  --n-ease: cubic-bezier(0.2, 0, 0, 1);
+  --n-danger-fill: #8f2f22;
+  /* The bar on top: texts scroll under it, and must not shine through. */
+  --n-bar: #0d110f;
+  --n-veil: rgba(13, 17, 15, 0.92);
+  --n-backdrop: rgba(5, 8, 6, 0.6);
+  --n-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --n-shadow-high: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --n-shadow-card: none;
+  --n-speaker-0: #d4f27a;
+  --n-speaker-1: #7ac8f2;
+  --n-speaker-2: #f2a67a;
+  --n-speaker-3: #c79bf2;
+  --n-speaker-4: #f27aa5;
+  --n-speaker-5: #7af2c4;
 
   /* Remap the original tokens so untouched rules inherit the theme. */
   --studio-paper: var(--n-bg);
@@ -31,6 +60,19 @@
   --studio-line: var(--n-line);
   --studio-lime: var(--n-accent);
   color-scheme: dark;
+}
+:root {
+  --n-mono:
+    "Cascadia Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --n-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* The size of the texts, chosen in the settings (see appearance.ts). */
+  --n-zoom: 1;
+}
+:root[data-text-size="110"] {
+  --n-zoom: 1.1;
+}
+:root[data-text-size="125"] {
+  --n-zoom: 1.25;
 }
 
 body,
@@ -51,7 +93,7 @@ body,
   font-weight: 500;
 }
 .studio-shell kbd {
-  font: 500 10px var(--n-mono);
+  font: 500 11px var(--n-mono);
   color: var(--n-text-3);
   border: 1px solid var(--n-line-strong);
   border-bottom-width: 2px;
@@ -93,19 +135,20 @@ body,
   color: var(--n-text-3);
 }
 .studio-new-recording {
-  background: var(--n-accent);
-  color: var(--n-accent-ink);
+  background: var(--n-primary);
+  color: var(--n-primary-ink);
+  box-shadow: inset 0 0 0 1px var(--n-primary-line);
   border-radius: 8px;
   padding: 12px;
   margin: 28px 0 24px;
 }
 .studio-new-recording:hover {
-  background: #def78f;
+  background: var(--n-primary-hover);
 }
 .studio-new-recording kbd {
-  color: var(--n-accent-ink);
-  border-color: rgba(16, 22, 15, 0.25);
-  opacity: 0.7;
+  color: inherit;
+  border-color: color-mix(in srgb, currentcolor 40%, transparent);
+  opacity: 0.85;
 }
 .studio-nav-group > p {
   font-size: 11px;
@@ -155,7 +198,7 @@ body,
 /* Top bar */
 .studio-topbar {
   height: 64px;
-  background: rgba(13, 17, 15, 0.92);
+  background: var(--n-bar);
   border-bottom-color: var(--n-line);
   color: var(--n-text-3);
   padding: 0 32px;
@@ -166,7 +209,8 @@ body,
 .studio-topbar strong {
   color: var(--n-text);
 }
-.studio-mode-control {
+.studio-shell .studio-mode-control {
+  margin: 0;
   border-color: var(--n-line-strong);
   color: var(--n-text-2);
   background: var(--n-surface);
@@ -222,6 +266,7 @@ body,
   background: var(--n-surface);
   border-color: var(--n-line);
   color: var(--n-text);
+  box-shadow: var(--n-shadow-card);
 }
 .studio-action-card:hover {
   border-color: var(--n-line-strong);
@@ -250,15 +295,12 @@ body,
 .studio-tag.green {
   color: var(--n-accent);
   background: var(--n-accent-soft);
-  border-color: rgba(212, 242, 122, 0.2);
+  border-color: var(--n-accent-line);
 }
 .studio-tag.amber {
   color: var(--n-warn);
-  background: rgba(230, 194, 122, 0.08);
-  border-color: rgba(230, 194, 122, 0.2);
-}
-.provider-card > .studio-card-heading > .studio-tag {
-  font-size: 10px;
+  background: var(--n-warn-soft);
+  border-color: var(--n-warn-line);
 }
 .studio-shell label {
   font-weight: 500;
@@ -268,7 +310,7 @@ body,
 .studio-shell textarea,
 .studio-shell select {
   background: var(--n-bg);
-  border-color: var(--n-line-strong);
+  border-color: var(--n-control);
   color: var(--n-text);
 }
 .studio-shell input::placeholder,
@@ -282,12 +324,17 @@ body,
 
 /* Buttons */
 .studio-button {
-  background: var(--n-accent);
-  color: var(--n-accent-ink);
+  background: var(--n-primary);
+  color: var(--n-primary-ink);
+  border-color: var(--n-primary-line);
 }
 .studio-button:hover {
   filter: none;
-  background: #def78f;
+  background: var(--n-primary-hover);
+}
+.studio-shell .studio-button kbd {
+  color: inherit;
+  border-color: color-mix(in srgb, currentcolor 40%, transparent);
 }
 .studio-button.secondary {
   background: var(--n-raised);
@@ -355,7 +402,7 @@ body,
 }
 .studio-notice {
   background: var(--n-accent-soft);
-  border-color: rgba(212, 242, 122, 0.18);
+  border-color: var(--n-accent-line);
   color: var(--n-text);
 }
 .studio-inline-status {
@@ -432,7 +479,7 @@ body,
 .studio-signal-bars i {
   flex: 1;
   border-radius: 2px;
-  background: rgba(212, 242, 122, 0.28);
+  background: var(--n-signal);
   transform: scaleY(0.35);
   transition:
     transform 300ms var(--n-ease),
@@ -531,16 +578,13 @@ body,
 .studio-progress {
   accent-color: var(--n-accent);
 }
-.studio-audio {
-  color-scheme: dark;
-}
 
 /* Recording dock and quick navigation */
 .studio-recording-dock {
   background: var(--n-raised);
   color: var(--n-text);
   border-color: var(--n-line-strong);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--n-shadow);
 }
 .studio-recording-dock small {
   color: var(--n-text-2);
@@ -558,8 +602,8 @@ body,
   color: var(--n-text);
 }
 .studio-recording-dock button {
-  background: var(--n-accent);
-  color: var(--n-accent-ink);
+  background: var(--n-primary);
+  color: var(--n-primary-ink);
 }
 .studio-live-dot {
   background: var(--n-text-3);
@@ -571,10 +615,10 @@ body,
   background: var(--n-surface);
   color: var(--n-text);
   border-color: var(--n-line-strong);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--n-shadow-high);
 }
 .studio-command::backdrop {
-  background: rgba(5, 8, 6, 0.6);
+  background: var(--n-backdrop);
   backdrop-filter: none;
 }
 .studio-command > div {
@@ -598,7 +642,7 @@ body,
   font-family: var(--n-mono);
 }
 
-@media (max-width: 920px) {
+@container studio (max-width: 920px) {
   .studio-hero {
     grid-template-columns: 1fr;
   }
@@ -756,27 +800,27 @@ body,
 }
 .studio-segment.speaker-0,
 .studio-speaker.speaker-0 {
-  --speaker: #d4f27a;
+  --speaker: var(--n-speaker-0);
 }
 .studio-segment.speaker-1,
 .studio-speaker.speaker-1 {
-  --speaker: #7ac8f2;
+  --speaker: var(--n-speaker-1);
 }
 .studio-segment.speaker-2,
 .studio-speaker.speaker-2 {
-  --speaker: #f2a67a;
+  --speaker: var(--n-speaker-2);
 }
 .studio-segment.speaker-3,
 .studio-speaker.speaker-3 {
-  --speaker: #c79bf2;
+  --speaker: var(--n-speaker-3);
 }
 .studio-segment.speaker-4,
 .studio-speaker.speaker-4 {
-  --speaker: #f27aa5;
+  --speaker: var(--n-speaker-4);
 }
 .studio-segment.speaker-5,
 .studio-speaker.speaker-5 {
-  --speaker: #7af2c4;
+  --speaker: var(--n-speaker-5);
 }
 .studio-shell .studio-segment input[type="checkbox"] {
   width: 15px;
@@ -838,7 +882,7 @@ button.studio-segment-time:hover {
 .studio-segment-move {
   display: flex;
   gap: 4px;
-  opacity: 0.55;
+  opacity: 0.75;
 }
 .studio-segment:hover .studio-segment-move,
 .studio-segment:focus-within .studio-segment-move {
@@ -853,7 +897,7 @@ button.studio-segment-time:hover {
   font: 400 11px var(--n-mono);
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 760px) {
+@container studio (max-width: 760px) {
   .studio-segment {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }

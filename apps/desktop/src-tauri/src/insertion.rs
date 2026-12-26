@@ -6,8 +6,10 @@
 //! clipboard comes back once the app has read the text. What stands in the way
 //! (a window with administrator rights, no text field, another window in
 //! front) is told, and the text stays on the clipboard then.
+use crate::diagnostics::line;
 use crate::target::{App, Enter, Method, Rule};
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
 /// Why a text is only on the clipboard, or nowhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -92,6 +94,9 @@ pub struct PasteOptions {
     /// The window to paste into, as `dictation_target_remember` named it.
     /// Without one, the window in front.
     target: Option<u32>,
+    /// Only if the user is still in that window. For a text over a selection:
+    /// it can take a while, and nobody waits for it in another app.
+    only_in_front: bool,
     auto_paste: bool,
     /// Whether the dictation stays on the clipboard after the paste.
     keep_on_clipboard: bool,
@@ -102,6 +107,7 @@ impl Default for PasteOptions {
     fn default() -> Self {
         Self {
             target: None,
+            only_in_front: false,
             auto_paste: true,
             keep_on_clipboard: false,
             rules: Vec::new(),
@@ -203,11 +209,25 @@ pub async fn insert_text_into_active_app(
 ) -> InsertionResult {
     let press_enter = press_enter.unwrap_or(false);
     let options = options.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || insert_blocking(&text, press_enter, &options))
-        .await
-        .unwrap_or_else(|_| {
-            result_for(Outcome::Failed("insertion was interrupted".to_owned()).into())
-        })
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = Instant::now();
+        let result = insert_blocking(&text, press_enter, &options);
+        note(&result, started.elapsed());
+        result
+    })
+    .await
+    .unwrap_or_else(|_| result_for(Outcome::Failed("insertion was interrupted".to_owned()).into()))
+}
+
+/// How it went, without the text or the app.
+fn note(result: &InsertionResult, took: Duration) {
+    let what = if result.ok { "pasted" } else { "not pasted" };
+    let done = line(what).ms("ms", took);
+    match result.reason {
+        Some(reason) => done.word("why", reason.sentence()),
+        None => done,
+    }
+    .write();
 }
 
 /// Copies `text`. On Windows it stays out of clipboard history.
@@ -560,10 +580,11 @@ mod platform {
         let _turn = one_at_a_time();
         // Held keys first: Alt and Tab may still be changing the window.
         wait_for_release();
-        let window = match target::find(options.target) {
+        let window = match target::find(options.target, !options.only_in_front) {
             Ok(window) => window,
             Err(Lost::Gone) => return only_copy(text, Reason::TargetGone),
             Err(Lost::Refused) => return only_copy(text, Reason::TargetRefused),
+            Err(Lost::Left) => return only_copy(text, Reason::Switched),
         };
         let report = insert_into(&window, text, press_enter, options);
         // Asked afterwards: the name comes from the file of the program.
@@ -1187,6 +1208,7 @@ mod tests {
     fn what_the_web_layer_sends_and_gets_keeps_its_shape() {
         let options: PasteOptions = serde_json::from_value(serde_json::json!({
             "target": 3,
+            "onlyInFront": true,
             "rules": [
                 { "exe": "slack.exe", "method": "ctrl-shift-v", "enter": "ctrl-enter" },
                 { "exe": "notes.exe" },
@@ -1194,7 +1216,7 @@ mod tests {
         }))
         .unwrap();
         assert!(options.auto_paste && !options.keep_on_clipboard);
-        assert_eq!(options.target, Some(3));
+        assert_eq!((options.target, options.only_in_front), (Some(3), true));
         assert_eq!(options.rules[0].method, Some(Method::CtrlShiftV));
         assert_eq!(options.rules[0].enter, Some(Enter::CtrlEnter));
         assert_eq!(options.rules[1].method, None);

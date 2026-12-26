@@ -1,5 +1,6 @@
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { strict as assert } from "node:assert";
+import { practiseIn } from "./practice";
 import { bindDictationShortcuts } from "./pushToTalk";
 import { defaultShortcuts, type ShortcutConfig } from "./shortcuts";
 import { useDesktopStore } from "./store/appStore";
@@ -20,6 +21,7 @@ describe("the shortcuts that start and end a dictation", () => {
   );
   const listeners = new Map<string, () => void>();
   let takenElsewhere = new Set<string>();
+  let focused = false;
   let release = () => undefined as void;
   let log: string[] = [];
   let toasts: string[] = [];
@@ -54,7 +56,7 @@ describe("the shortcuts that start and end a dictation", () => {
           listeners.set(type, listener),
         removeEventListener: (type: string) => listeners.delete(type),
       },
-      document: { hasFocus: () => false },
+      document: { hasFocus: () => focused },
       navigator: { platform: "Linux x86_64" },
     };
     for (const name of names)
@@ -152,6 +154,19 @@ describe("the shortcuts that start and end a dictation", () => {
     assert.deepEqual(log.slice(2), ["start hotkey", "stop"]);
   });
 
+  it("is a recording of Sonolect when that is in front, or practice", async () => {
+    await bind();
+    focused = true;
+    press(TOGGLE);
+    press(TOGGLE);
+    const stop = practiseIn(() => undefined);
+    press(TOGGLE);
+    press(TOGGLE);
+    stop();
+    focused = false;
+    assert.deepEqual(log, ["start app", "stop", "start hotkey", "stop"]);
+  });
+
   it("does not end a dictation started with the other shortcut", async () => {
     await bind();
     press(TOGGLE);
@@ -172,7 +187,7 @@ describe("the shortcuts that start and end a dictation", () => {
     assert.equal(state().recordingState, "recording");
   });
 
-  it("drops a dictation that waits when the key is let go, not after a tap", async () => {
+  it("ends a dictation that waits when the key is let go, not after a tap", async () => {
     await bind();
     const waiting = () =>
       useDesktopStore.setState({
@@ -184,13 +199,17 @@ describe("the shortcuts that start and end a dictation", () => {
     assert.equal(state().queuedCapture, "hotkey");
     await pause(320);
     letGo(HOLD);
-    assert.equal(state().queuedCapture, undefined);
+    // What was said is kept: it only takes nothing more in.
+    assert.equal(state().queuedCapture, "hotkey");
+    assert.equal(state().startedByHold, false);
+    state().queueCapture(undefined);
     press(HOLD);
     letGo(HOLD);
     assert.equal(state().queuedCapture, "hotkey");
+    assert.equal(state().startedByHold, true, "it goes on without the key");
     press(HOLD);
     letGo(HOLD);
-    assert.equal(state().queuedCapture, undefined);
+    assert.equal(state().queuedCapture, undefined, "too short to be a phrase");
     assert.deepEqual(log, []);
   });
 

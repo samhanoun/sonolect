@@ -1,0 +1,135 @@
+import { strict as assert } from "node:assert";
+import { describe, it } from "node:test";
+import {
+  CaptureWatchdog,
+  watchCapture,
+  type WatchdogLimits,
+  type WatchdogReport,
+} from "./captureWatchdog";
+
+const SPEECH = 0.05;
+const ROOM = 0.001;
+
+function dictation(limits: Partial<WatchdogLimits> = {}) {
+  const reports: WatchdogReport[] = [];
+  let clock = 0;
+  const watchdog = new CaptureWatchdog(
+    { quietVoice: false, stopAfterSilence: 0, longestMinutes: 0, ...limits },
+    (report) => reports.push(report),
+    0,
+  );
+  return {
+    reports,
+    watchdog,
+    /** Seconds with this loudness, or without a single block. */
+    pass(seconds: number, level?: number) {
+      for (let second = 0; second < seconds; second += 1) {
+        for (let block = 0; block < 15; block += 1)
+          if (level !== undefined) watchdog.hear(level, clock + block * 64);
+        clock += 1000;
+        watchdog.check(clock);
+      }
+    },
+    sleep: (seconds: number) => void (clock += seconds * 1000),
+    now: () => clock,
+  };
+}
+
+describe("the watchdog of a dictation", () => {
+  it("says nothing about one that goes well, pauses included", () => {
+    const { reports, pass } = dictation({ stopAfterSilence: 120 });
+    pass(3, SPEECH);
+    pass(60, ROOM);
+    pass(3, SPEECH);
+    pass(119, ROOM);
+    assert.deepEqual(reports, []);
+  });
+
+  it("tells a muted microphone from a silent one, and takes it back", () => {
+    const muted = dictation();
+    muted.pass(2, 0);
+    assert.deepEqual(muted.reports, []);
+    muted.pass(8, 0);
+    assert.deepEqual(muted.reports, ["muted"], "once");
+    muted.pass(1, SPEECH);
+    assert.deepEqual(muted.reports, ["muted", "heard"]);
+
+    const silent = dictation();
+    silent.pass(6, ROOM);
+    assert.deepEqual(silent.reports, []);
+    silent.pass(60, ROOM);
+    assert.deepEqual(silent.reports, ["silent", "silent"], "twice at most");
+  });
+
+  it("takes no click for a voice, and a whisper only where it is expected", () => {
+    const clicks = dictation();
+    for (let second = 0; second < 8; second += 1) {
+      clicks.watchdog.hear(0.3, clicks.now());
+      clicks.pass(1, ROOM);
+    }
+    assert.deepEqual(clicks.reports, ["silent"]);
+    for (const quietVoice of [true, false]) {
+      const whisper = dictation({ quietVoice });
+      whisper.pass(8, 0.002);
+      assert.deepEqual(whisper.reports, quietVoice ? [] : ["silent"]);
+    }
+  });
+
+  it("ends a forgotten dictation after the silence that is allowed", () => {
+    const { reports, pass } = dictation({ stopAfterSilence: 60 });
+    pass(2, SPEECH);
+    pass(58, ROOM);
+    assert.deepEqual(reports, []);
+    pass(30, ROOM);
+    assert.deepEqual(reports, ["stopSilence"], "and says nothing after that");
+  });
+
+  it("warns a minute before the time limit, which the user can move", () => {
+    const { reports, pass, watchdog, now } = dictation({ longestMinutes: 10 });
+    pass(9 * 60, SPEECH);
+    assert.deepEqual(reports, ["endsSoon"]);
+    watchdog.goOn(now());
+    pass(9 * 60 - 1, SPEECH);
+    assert.deepEqual(reports, ["endsSoon"]);
+    pass(61, SPEECH);
+    assert.deepEqual(reports, ["endsSoon", "endsSoon", "stopLength"]);
+  });
+
+  it("notices a microphone that went away, and a computer that slept", () => {
+    const gone = dictation();
+    gone.pass(2, SPEECH);
+    gone.pass(2);
+    assert.deepEqual(gone.reports, []);
+    gone.pass(5);
+    assert.deepEqual(gone.reports, ["gone"]);
+
+    const slept = dictation();
+    slept.pass(2, SPEECH);
+    slept.sleep(3600);
+    slept.pass(3, SPEECH);
+    assert.deepEqual(slept.reports, ["slept"]);
+  });
+
+  it("runs with a clock of its own until it is stopped", () => {
+    let check = () => {};
+    let stopped = false;
+    let clock = 0;
+    const reports: WatchdogReport[] = [];
+    const watching = watchCapture(
+      { quietVoice: false, stopAfterSilence: 0, longestMinutes: 0 },
+      (report) => reports.push(report),
+      () => clock,
+      (job) => {
+        check = job;
+        return () => void (stopped = true);
+      },
+    );
+    for (clock = 1000; clock <= 3000; clock += 1000) {
+      watching.hear(0);
+      check();
+    }
+    assert.deepEqual(reports, ["muted"]);
+    watching.stop();
+    assert.equal(stopped, true);
+  });
+});

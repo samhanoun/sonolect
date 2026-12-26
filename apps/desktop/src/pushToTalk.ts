@@ -10,6 +10,8 @@ import { displayAccelerator, type DictationSource } from "./dictationBubble";
 import { useDictationSettings } from "./dictationSettings";
 import { createHoldOrTap } from "./holdOrTap";
 import { getT } from "./i18n";
+import { practiceField } from "./practice";
+import { rewriteSelection } from "./selectionRewrite";
 import {
   combinationsOf,
   matchesShortcutEvent,
@@ -24,7 +26,7 @@ export function startPushToTalk(source: DictationSource): void {
   const store = useDesktopStore.getState();
   if (store.recordingState === "uploading") {
     // The last phrase is still being transcribed: this one starts right after
-    // it, if the key is still held by then.
+    // it. The microphone listens already.
     store.queueCapture(source, { byHold: true });
     return;
   }
@@ -52,10 +54,10 @@ function pushToTalkRuns(): boolean {
 /** The push-to-talk key was let go. A dictation it did not start goes on. */
 export function stopPushToTalk(): void {
   if (!pushToTalkRuns()) return;
-  const { recordingState, queueCapture, stopVoiceCapture } =
+  const { queuedCapture, finishQueuedCapture, stopVoiceCapture } =
     useDesktopStore.getState();
-  queueCapture(undefined);
-  if (recordingState !== "uploading") stopVoiceCapture();
+  if (queuedCapture) finishQueuedCapture();
+  else stopVoiceCapture();
 }
 
 /** The dictation goes on, or waits, without the key. */
@@ -76,9 +78,12 @@ function discardPushToTalk(heldMs: number): void {
   else cancelVoiceCapture();
 }
 
-/** Hotkey captures paste into the focused app, unless Sonolect itself has focus. */
+/**
+ * Hotkey captures paste into the focused app, unless Sonolect itself has
+ * focus. A field to practise in is like another app.
+ */
 function hotkeySource(): "app" | "hotkey" {
-  return document.hasFocus() ? "app" : "hotkey";
+  return document.hasFocus() && !practiceField() ? "app" : "hotkey";
 }
 
 /** The combinations the user was told about: once each, not at every try. */
@@ -104,8 +109,9 @@ function reportShortcut({ state }: RegisteredShortcut, accelerator: string) {
 }
 
 /**
- * Takes the shortcuts that start and end a dictation, each by itself: one
- * that another app has does not cost the others. Returns what lets them go.
+ * Takes the shortcuts that start and end a dictation or rewrite a selection,
+ * each by itself: one that another app has does not cost the others. Returns
+ * what lets them go.
  */
 export function bindDictationShortcuts(config: ShortcutConfig): () => void {
   const hold = createHoldOrTap({
@@ -121,9 +127,11 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
       return () => clearTimeout(timer);
     },
   });
-  const toggle = (accelerator: string, { state }: ShortcutPress) => {
-    // Modifiers alone may turn into another shortcut until they are let go.
-    if (state !== (isModifiersOnly(accelerator) ? "up" : "down")) return;
+  /** Modifiers alone may turn into another shortcut until they are let go. */
+  const pressed = (accelerator: string, { state }: ShortcutPress) =>
+    state === (isModifiersOnly(accelerator) ? "up" : "down");
+  const toggle = (accelerator: string, press: ShortcutPress) => {
+    if (!pressed(accelerator, press)) return;
     hold.interrupt();
     useDesktopStore.getState().toggleRecording(hotkeySource());
   };
@@ -136,6 +144,15 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
       accelerator,
       onPress: (press: ShortcutPress) => hold.press(accelerator, press),
     })),
+    // The preview in a browser sees no other app.
+    ...(isTauriRuntime() ? Object.entries(config.transforms ?? {}) : []).map(
+      ([id, accelerator]) => ({
+        accelerator,
+        onPress: (press: ShortcutPress) => {
+          if (pressed(accelerator, press)) void rewriteSelection(id);
+        },
+      }),
+    ),
   ];
   return isTauriRuntime() ? bindNative(wanted) : bindPreview(wanted);
 }

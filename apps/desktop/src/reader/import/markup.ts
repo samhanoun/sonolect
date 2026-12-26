@@ -91,8 +91,9 @@ function parseSafely(
   parsers: MarkupParsers,
 ): MarkupElement | null {
   checkTags(text);
-  // Neither format needs entities of its own, and they can expand for ever.
-  return /<!ENTITY/i.test(text) ? null : parsers.parseXml(text);
+  // Neither format needs entities or attributes of its own. The first can
+  // expand for ever, the second come with every tag without being counted.
+  return /<!(?:ENTITY|ATTLIST)/i.test(text) ? null : parsers.parseXml(text);
 }
 
 /** XML that the format needs; anything wrong in it is a damaged file. */
@@ -110,6 +111,14 @@ const NO_CONTENT =
   /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
 
 /**
+ * HTML opens these again in every paragraph until they are closed: a few
+ * hundred that never are make millions of elements out of a small chapter.
+ * They only change how the text looks, so they are read as `<span>`.
+ */
+const LOOKS =
+  /<(\/?)(?:b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)(?=[\s/>])/gi;
+
+/**
  * A chapter of a book. It should be XML; when it is not quite, it is read as
  * HTML, where `<title/>` would open a title that swallows the whole chapter.
  */
@@ -121,9 +130,11 @@ export function parseChapter(
   return (
     parseSafely(text, parsers) ??
     parsers.parseHtml(
-      text.replace(EMPTY_TAG, (tag, name: string, rest: string | undefined) =>
-        NO_CONTENT.test(name) ? tag : `<${name}${rest ?? ""}></${name}>`,
-      ),
+      text
+        .replace(EMPTY_TAG, (tag, name: string, rest: string | undefined) =>
+          NO_CONTENT.test(name) ? tag : `<${name}${rest ?? ""}></${name}>`,
+        )
+        .replace(LOOKS, "<$1span"),
     )
   );
 }

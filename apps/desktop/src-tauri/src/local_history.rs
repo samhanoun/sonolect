@@ -3,11 +3,15 @@
 //! Each recording is `{id}.json` (the note) beside `{id}.wav` or `{id}.opus`
 //! (its audio). Notes that came through sync have no audio file: recordings
 //! do not sync, so everything here copes with a note that has none.
+//!
+//! What only this device knows about a recording (the text as it was pasted,
+//! the app it went to) is in the same file, as `Local`. The sync engine never
+//! reads it, and a version that comes through sync keeps it.
 use super::sync::Hlc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -58,6 +62,68 @@ pub struct Capture {
     /// are so that no device drops another's data.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub extra: Map<String, Value>,
+    #[serde(flatten)]
+    pub local: Local,
+}
+
+/// What this device alone keeps about a recording. Where somebody writes is
+/// nobody else's business, so none of it is part of the synced note, and a
+/// change to it gives the note no new version.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Local {
+    /// "dictation", "recording" or "file". Older records do not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The text as it left Sonolect: after the rules, the dictionary, the
+    /// snippets and the clean-up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_text: Option<String>,
+    /// The transcript was changed after `final_text` was made from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_is_older: Option<bool>,
+    /// The name of the app the text went to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// "pasted" or "copied".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    /// How the text was written: "rules", or the level of the clean-up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writing: Option<String>,
+    /// How many words `final_text` has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<u32>,
+    /// The chosen speech service did not answer, and the local model wrote
+    /// this down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub took_over: Option<bool>,
+    /// The text before the recording was last transcribed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<Previous>,
+}
+
+/// A text that another one took the place of.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Previous {
+    transcript: String,
+    segments: Vec<super::WhisperSegment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    final_is_older: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    took_over: Option<bool>,
+}
+
+impl Local {
+    /// The transcript no longer says what was pasted.
+    fn transcript_changed(&mut self) {
+        if self.final_text.is_some() {
+            self.final_is_older = Some(true);
+        }
+    }
 }
 
 /// One change to the saved records at a time, so a note that arrives through
@@ -236,9 +302,9 @@ impl Library {
     /// change that arrived meanwhile (a long transcription, say) is kept.
     /// A record that is gone is made by `missing`, or stays gone when that
     /// gives none: the answer is then `None`. Otherwise it says whether the
-    /// note changed: a change to the local-only error alone (a Retry that
-    /// failed) is saved as it is, with no new version, so it neither reaches
-    /// the other devices nor wins over their edits.
+    /// note changed: a change to what only this device keeps (the error of a
+    /// Retry that failed, `Local`) is saved as it is, with no new version, so
+    /// it neither reaches the other devices nor wins over their edits.
     fn change<T>(
         &self,
         id: &str,
@@ -253,6 +319,7 @@ impl Library {
         let outcome = change(&mut record);
         let changed = Capture {
             error: before.error.clone(),
+            local: before.local.clone(),
             ..record.clone()
         } != before;
         if changed {
@@ -265,7 +332,44 @@ impl Library {
     }
 }
 
-/// Changes a saved record (see `Library::change`).
+/// Looks after the text a recording had before it was transcribed again: a
+/// text that takes its place leaves the old one in `previous`, and an attempt
+/// that failed leaves everything as it was. Its error is only kept when the
+/// recording had one already; otherwise the caller says it.
+fn keep_replaced_text(before: &Capture, record: &mut Capture) {
+    let Some(old) = before
+        .transcript
+        .as_deref()
+        .filter(|text| !text.trim().is_empty())
+    else {
+        return;
+    };
+    if record.error.is_some() {
+        let error = before.error.as_ref().and(record.error.take());
+        *record = Capture {
+            error,
+            ..before.clone()
+        };
+        return;
+    }
+    if same_words(old, record.transcript.as_deref().unwrap_or_default()) {
+        return;
+    }
+    record.local.previous = Some(Previous {
+        transcript: old.to_owned(),
+        segments: before.segments.clone(),
+        language: before.language.clone(),
+        final_is_older: before.local.final_is_older,
+        took_over: before.local.took_over,
+    });
+    record.local.transcript_changed();
+    // The phone shows the refined text of a note that has one, and this one
+    // was made from the text that is gone.
+    record.refined_text = None;
+}
+
+/// Changes the saved record of a recording that was transcribed again (see
+/// `Library::change` and `keep_replaced_text`).
 pub(super) fn change_record<T>(
     app: &tauri::AppHandle,
     id: &str,
@@ -273,7 +377,13 @@ pub(super) fn change_record<T>(
     change: impl FnOnce(&mut Capture) -> T,
 ) -> Result<Option<T>, String> {
     let library = Library::open(app)?;
-    let Some((outcome, changed)) = library.change(id, missing, change)? else {
+    let transcribed_again = |record: &mut Capture| {
+        let before = record.clone();
+        let outcome = change(record);
+        keep_replaced_text(&before, record);
+        outcome
+    };
+    let Some((outcome, changed)) = library.change(id, missing, transcribed_again)? else {
         return Ok(None);
     };
     if changed {
@@ -401,23 +511,90 @@ pub struct Listed {
     has_audio: bool,
 }
 
-fn list_directory(directory: &Path, live: &[String]) -> Result<Vec<Listed>, String> {
-    let mut captures = vec![];
-    for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
+/// The records as they were last read, by file name. Reading thousands of
+/// files takes seconds; the folder says in one go which of them changed.
+#[derive(Default)]
+struct Shelf(HashMap<String, Shelved>);
+
+struct Shelved {
+    modified: Option<SystemTime>,
+    size: u64,
+    capture: Capture,
+}
+
+impl Shelf {
+    /// The record in `entry`, read again only if the file changed.
+    fn read(&mut self, name: &str, entry: &fs::DirEntry) -> Option<&Capture> {
+        let metadata = entry.metadata().ok();
+        let modified = metadata.as_ref().and_then(|m| m.modified().ok());
+        let size = metadata.map_or(0, |m| m.len());
+        let known = self.0.get(name).is_some_and(|shelved| {
+            modified.is_some() && shelved.modified == modified && shelved.size == size
+        });
+        if !known {
+            self.0.remove(name);
+            let capture = serde_json::from_slice(&fs::read(entry.path()).ok()?).ok()?;
+            self.0.insert(
+                name.to_owned(),
+                Shelved {
+                    modified,
+                    size,
+                    capture,
+                },
+            );
         }
-        if let Ok(data) = fs::read(&path) {
-            if let Ok(capture) = serde_json::from_slice::<Capture>(&data) {
-                if !live.contains(&capture.id) {
-                    let has_audio =
-                        super::compact_audio::audio_file(directory, &capture.id).is_some();
-                    captures.push(Listed { capture, has_audio });
-                }
-            }
+        self.0.get(name).map(|shelved| &shelved.capture)
+    }
+}
+
+/// Taken after `RECORDS` where both are needed.
+static SHELF: Mutex<Option<Shelf>> = Mutex::new(None);
+
+fn with_shelf<T>(read: impl FnOnce(&mut Shelf) -> T) -> T {
+    let mut shelf = SHELF
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    read(shelf.get_or_insert_with(Shelf::default))
+}
+
+fn list_directory(
+    directory: &Path,
+    live: &[String],
+    shelf: &mut Shelf,
+) -> Result<Vec<Listed>, String> {
+    let mut records = vec![];
+    let mut names = HashSet::new();
+    for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if name.ends_with(".json") {
+            records.push((name, entry));
+        } else {
+            names.insert(name);
         }
     }
+    let mut captures = Vec::with_capacity(records.len());
+    let mut listed = HashSet::with_capacity(records.len());
+    for (name, entry) in &records {
+        let Some(capture) = shelf.read(name, entry) else {
+            continue;
+        };
+        listed.insert(name.as_str());
+        if live.contains(&capture.id) {
+            continue;
+        }
+        let stem = name.trim_end_matches(".json");
+        captures.push(Listed {
+            capture: capture.clone(),
+            has_audio: ["wav", "opus"]
+                .iter()
+                .any(|extension| names.contains(&format!("{stem}.{extension}"))),
+        });
+    }
+    // What is deleted leaves the memory too.
+    shelf.0.retain(|name, _| listed.contains(name.as_str()));
     captures.sort_by_key(|listed| std::cmp::Reverse(listed.capture.created_at_ms));
     Ok(captures)
 }
@@ -426,8 +603,10 @@ fn list_directory(directory: &Path, live: &[String]) -> Result<Vec<Listed>, Stri
 /// saved records: a large library takes a while to read.
 #[tauri::command(async)]
 pub fn list_local_captures(app: tauri::AppHandle) -> Result<Vec<Listed>, String> {
+    let directory = directory(&app)?;
     // The recording in progress joins the library once it is finished.
-    list_directory(&directory(&app)?, &super::streaming::live_ids())
+    let live = super::streaming::live_ids();
+    with_shelf(|shelf| list_directory(&directory, &live, shelf))
 }
 /// How the audio of a recording is asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -639,6 +818,7 @@ fn update_record(
         .is_some_and(|saved| same_words(saved, &transcript))
     {
         record.refined_text = None;
+        record.local.transcript_changed();
     }
     record.transcript = Some(transcript);
     record.segments = segments;
@@ -666,6 +846,155 @@ pub fn update_local_capture(
     Ok(saved)
 }
 
+const MAX_TITLE_CHARS: usize = 200;
+const MAX_APP_CHARS: usize = 120;
+
+/// One line without control characters, or nothing when none is left.
+fn one_line(text: &str, longest: usize) -> Option<String> {
+    let line: String = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .filter(|letter| !letter.is_control())
+        .take(longest)
+        .collect();
+    (!line.is_empty()).then_some(line)
+}
+
+/// What became of a dictation once it was written down.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationResult {
+    final_text: String,
+    outcome: String,
+    #[serde(default)]
+    app: Option<String>,
+    #[serde(default)]
+    writing: Option<String>,
+    #[serde(default)]
+    words: Option<u32>,
+}
+
+fn dictation_ended(library: &Library, id: &str, result: DictationResult) -> Result<(), String> {
+    let DictationResult {
+        final_text,
+        outcome,
+        app,
+        writing,
+        words,
+    } = result;
+    if final_text.len() > MAX_EDIT_TRANSCRIPT_BYTES {
+        return Err("The edited transcript is too large to save.".into());
+    }
+    if !["pasted", "copied"].contains(&outcome.as_str()) {
+        return Err("Unknown outcome of a dictation.".into());
+    }
+    library
+        .change(
+            id,
+            || None,
+            |record| {
+                let local = &mut record.local;
+                local.kind = Some("dictation".into());
+                local.final_text = Some(final_text);
+                local.final_is_older = None;
+                local.outcome = Some(outcome);
+                local.app = app.and_then(|app| one_line(&app, MAX_APP_CHARS));
+                local.writing = writing.and_then(|writing| one_line(&writing, 40));
+                local.words = words;
+            },
+        )?
+        .map(|_| ())
+        .ok_or_else(|| NOT_IN_LIBRARY.into())
+}
+
+/// Keeps what was really pasted or copied beside what was said, for the
+/// library. Only on this device: it says where the user writes.
+#[tauri::command(async)]
+pub fn save_dictation_result(
+    app: tauri::AppHandle,
+    id: String,
+    result: DictationResult,
+) -> Result<(), String> {
+    valid_id(&id)?;
+    dictation_ended(&Library::open(&app)?, &id, result)
+}
+
+/// Names a recording (an empty title takes the name away) or marks it as a
+/// favourite, which the retention setting keeps. Both sync with the note.
+#[tauri::command(async)]
+pub fn update_capture_details(
+    app: tauri::AppHandle,
+    id: String,
+    title: Option<String>,
+    pinned: Option<bool>,
+) -> Result<(), String> {
+    valid_id(&id)?;
+    let library = Library::open(&app)?;
+    let (_, changed) = library
+        .change(
+            &id,
+            || None,
+            |record| {
+                if let Some(title) = title {
+                    record.title = one_line(&title, MAX_TITLE_CHARS);
+                }
+                if let Some(pinned) = pinned {
+                    record.pinned = pinned.then_some(true);
+                }
+            },
+        )?
+        .ok_or(NOT_IN_LIBRARY)?;
+    if changed {
+        changed_here(&app, &library);
+    }
+    Ok(())
+}
+
+/// Lets the current text and the one before it change places. Says whether
+/// there was one before it.
+fn swap_previous(record: &mut Capture) -> bool {
+    let Some(previous) = record.local.previous.take() else {
+        return false;
+    };
+    let final_is_older = record.local.final_is_older;
+    record.local.final_is_older = previous.final_is_older;
+    let took_over = std::mem::replace(&mut record.local.took_over, previous.took_over);
+    record.local.previous = Some(Previous {
+        transcript: record
+            .transcript
+            .replace(previous.transcript)
+            .unwrap_or_default(),
+        segments: std::mem::replace(&mut record.segments, previous.segments),
+        language: std::mem::replace(&mut record.language, previous.language),
+        final_is_older,
+        took_over,
+    });
+    record.refined_text = None;
+    record.error = None;
+    true
+}
+
+/// Puts back the text a recording had before it was transcribed again. The
+/// newer one is kept in its place, so this can be undone the same way.
+#[tauri::command(async)]
+pub fn restore_previous_text(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    valid_id(&id)?;
+    let library = Library::open(&app)?;
+    let (restored, changed) = library
+        .change(&id, || None, swap_previous)?
+        .ok_or(NOT_IN_LIBRARY)?;
+    if changed {
+        changed_here(&app, &library);
+    }
+    if restored {
+        Ok(())
+    } else {
+        Err("There is no earlier text for this recording.".into())
+    }
+}
+
 impl Library {
     /// A delete the user asked for. While sync is on, it is kept for the
     /// sync engine first, so the note goes from the other devices too.
@@ -688,8 +1017,24 @@ pub fn delete_local_capture(app: tauri::AppHandle, id: String) -> Result<(), Str
     changed_here(&app, &library);
     Ok(())
 }
+/// Deletes several recordings at the user's request. One that cannot be
+/// deleted does not stop the others: their ids are answered.
+#[tauri::command(async)]
+pub fn delete_local_captures(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let library = Library::open(&app)?;
+    let failed = ids
+        .into_iter()
+        .filter(|id| valid_id(id).is_err() || library.delete_by_user(id).is_err())
+        .collect();
+    changed_here(&app, &library);
+    Ok(failed)
+}
+
 /// Deletes saved recordings and transcripts from this device: every capture
-/// when `older_than_days` is `None` ("Delete all my data"), otherwise those
+/// and note when `older_than_days` is `None` ("Delete all my data"), otherwise those
 /// recorded more than that many days ago and not pinned (the retention
 /// setting). Returns how many recordings were removed. Neither is a delete
 /// for sync: the other devices keep their copies.
@@ -704,20 +1049,30 @@ pub fn purge_local_captures(
         .as_millis() as u64;
     // Under the records lock, so a save that checks the note still exists
     // (save_if_kept) cannot bring one back between the check and the write.
-    let _records = lock();
-    purge_directory(&directory(&app)?, older_than_days, now_ms)
+    let removed = {
+        let _records = lock();
+        let directory = directory(&app)?;
+        with_shelf(|shelf| purge_directory(&directory, older_than_days, now_ms, shelf))?
+    };
+    if older_than_days.is_none() {
+        let _notes = lock_notes();
+        purge_notes(&notes_directory(&app)?)?;
+    }
+    Ok(removed)
 }
 
 fn purge_directory(
     directory: &std::path::Path,
     older_than_days: Option<u32>,
     now_ms: u64,
+    shelf: &mut Shelf,
 ) -> Result<u32, String> {
     let cutoff_ms = older_than_days.map(|days| now_ms.saturating_sub(u64::from(days) * 86_400_000));
     let mut removed = 0;
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        if !path.is_file() {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
             continue;
         }
         let name = path
@@ -729,9 +1084,8 @@ fn purge_directory(
             None => true,
             Some(cutoff_ms) => {
                 if let Some(id) = name.strip_suffix(".json") {
-                    let created = fs::read(&path)
-                        .ok()
-                        .and_then(|data| serde_json::from_slice::<Capture>(&data).ok())
+                    let created = shelf
+                        .read(&name, &entry)
                         // Pinned notes are kept, as on the phone.
                         .filter(|capture| capture.pinned != Some(true))
                         .map(|capture| capture.created_at_ms);
@@ -795,6 +1149,8 @@ pub async fn retry_local_capture(
     id: String,
     model_path: Option<String>,
     language: Option<String>,
+    provider: Option<String>,
+    model: Option<String>,
 ) -> Result<super::WhisperResult, String> {
     valid_id(&id)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -803,11 +1159,103 @@ pub async fn retry_local_capture(
         if super::compact_audio::audio_file(&directory(&app)?, &id).is_none() {
             return Err(super::compact_audio::GONE.into());
         }
-        super::streaming::retranscribe(&app, &id, model_path, language)
+        super::streaming::retranscribe(&app, &id, model_path, language, provider, model)
     })
     .await
     .map_err(|e| e.to_string())?
 }
+
+// ── Notes written here ─────────────────────────────────────────────────
+
+/// A note of the scratchpad. Notes have a folder of their own: they are no
+/// recordings, they do not sync, and the retention setting leaves them alone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    id: String,
+    text: String,
+    created_at_ms: u64,
+    updated_at_ms: u64,
+}
+
+static NOTES: Mutex<()> = Mutex::new(());
+
+fn lock_notes() -> MutexGuard<'static, ()> {
+    NOTES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn notes_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let directory = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("notes");
+    create_private_dir(&directory).map_err(|e| e.to_string())?;
+    Ok(directory)
+}
+
+/// The notes in `directory`, the one changed last first.
+fn read_notes(directory: &Path) -> Result<Vec<Note>, String> {
+    let mut notes: Vec<Note> = fs::read_dir(directory)
+        .map_err(|e| e.to_string())?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .filter_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
+        .collect();
+    notes.sort_by_key(|note| std::cmp::Reverse(note.updated_at_ms));
+    Ok(notes)
+}
+
+fn write_note(directory: &Path, note: &Note) -> Result<(), String> {
+    valid_id(&note.id)?;
+    if reserved_name(&note.id) {
+        return Err("Invalid note ID.".into());
+    }
+    if note.text.len() > MAX_EDIT_TRANSCRIPT_BYTES {
+        return Err("This note is too long to save.".into());
+    }
+    let bytes = serde_json::to_vec(note).map_err(|e| e.to_string())?;
+    replace_file(
+        &directory.join(format!("{}.json.tmp", note.id)),
+        &directory.join(format!("{}.json", note.id)),
+        &bytes,
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn purge_notes(directory: &Path) -> Result<(), String> {
+    for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
+        fs::remove_file(entry.map_err(|e| e.to_string())?.path()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn list_notes(app: tauri::AppHandle) -> Result<Vec<Note>, String> {
+    read_notes(&notes_directory(&app)?)
+}
+
+#[tauri::command(async)]
+pub fn save_note(app: tauri::AppHandle, note: Note) -> Result<(), String> {
+    let _notes = lock_notes();
+    write_note(&notes_directory(&app)?, &note)
+}
+
+#[tauri::command(async)]
+pub fn delete_note(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    valid_id(&id)?;
+    let _notes = lock_notes();
+    match fs::remove_file(notes_directory(&app)?.join(format!("{id}.json"))) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+        _ => Ok(()),
+    }
+}
+
 // ── Notes for the sync engine ──────────────────────────────────────────
 
 /// A note as the sync engine lists it: cheap, without its text.
@@ -890,7 +1338,7 @@ fn sync_summaries(directory: &Path, live: &[String]) -> Result<Vec<SyncSummary>,
 impl Library {
     /// Writes a note that came through sync, without audio, only if the
     /// local note is still what the engine expects (`None`: a conflict copy,
-    /// written whatever is there). The local-only error is kept.
+    /// written whatever is there). What only this device keeps stays.
     fn upsert_synced(
         &self,
         mut note: Capture,
@@ -916,7 +1364,14 @@ impl Library {
         if expected.is_some_and(|expected| !matches(visible, expected)) {
             return Ok(Applied::Changed);
         }
-        note.error = existing.and_then(|saved| saved.error);
+        if let Some(saved) = existing {
+            note.error = saved.error;
+            note.local = saved.local;
+            let words = |text: &Option<String>| text.clone().unwrap_or_default();
+            if !same_words(&words(&saved.transcript), &words(&note.transcript)) {
+                note.local.transcript_changed();
+            }
+        }
         store(&self.captures, &note)?;
         Ok(Applied::Written)
     }
@@ -1044,13 +1499,19 @@ mod tests {
         record(directory, "2-1", now - 2 * day);
         fs::write(directory.join("notes.txt"), b"keep").unwrap();
 
-        assert_eq!(purge_directory(directory, Some(30), now).unwrap(), 1);
+        assert_eq!(
+            purge_directory(directory, Some(30), now, &mut Shelf::default()).unwrap(),
+            1
+        );
         assert!(!directory.join("1-1.json").exists());
         assert!(!directory.join("1-1.wav").exists());
         assert!(directory.join("2-1.json").exists());
         assert!(directory.join("2-1.wav").exists());
 
-        assert_eq!(purge_directory(directory, None, now).unwrap(), 1);
+        assert_eq!(
+            purge_directory(directory, None, now, &mut Shelf::default()).unwrap(),
+            1
+        );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
     }
 
@@ -1070,7 +1531,10 @@ mod tests {
         }
         fs::write(directory.join("1-1.opus.tmp"), b"half").unwrap();
 
-        assert_eq!(purge_directory(directory, Some(30), now).unwrap(), 1);
+        assert_eq!(
+            purge_directory(directory, Some(30), now, &mut Shelf::default()).unwrap(),
+            1
+        );
         assert!(!directory.join("1-1.json").exists());
         assert!(!directory.join("1-1.opus").exists());
         assert!(!directory.join("1-1.opus.tmp").exists());
@@ -1089,7 +1553,10 @@ mod tests {
             every_file(directory, id);
         }
 
-        assert_eq!(purge_directory(directory, Some(30), now).unwrap(), 1);
+        assert_eq!(
+            purge_directory(directory, Some(30), now, &mut Shelf::default()).unwrap(),
+            1
+        );
         assert!(files_of(directory, "1-1").is_empty());
         assert_eq!(files_of(directory, "2-1").len(), 6);
     }
@@ -1104,7 +1571,10 @@ mod tests {
         fs::write(directory.join("2-1.hq.opus"), b"audio").unwrap();
         fs::write(directory.join("system-1.wav"), b"RIFF").unwrap();
 
-        assert_eq!(purge_directory(directory, None, 100).unwrap(), 2);
+        assert_eq!(
+            purge_directory(directory, None, 100, &mut Shelf::default()).unwrap(),
+            2
+        );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
     }
 
@@ -1511,7 +1981,7 @@ mod tests {
         .unwrap();
         record(directory, "4-1", 50);
 
-        let listed = list_directory(directory, &["4-1".into()]).unwrap();
+        let listed = list_directory(directory, &["4-1".into()], &mut Shelf::default()).unwrap();
         let shown: Vec<(&str, bool)> = listed
             .iter()
             .map(|listed| (listed.capture.id.as_str(), listed.has_audio))
@@ -2056,10 +2526,16 @@ mod tests {
         store(directory, &pinned).unwrap();
         store(directory, &unpinned).unwrap();
         // Neither has audio: retention removes the record alone.
-        assert_eq!(purge_directory(directory, Some(30), now).unwrap(), 1);
+        assert_eq!(
+            purge_directory(directory, Some(30), now, &mut Shelf::default()).unwrap(),
+            1
+        );
         assert!(directory.join("turn_1_old.json").exists());
         assert!(!directory.join("turn_2_old.json").exists());
-        assert_eq!(purge_directory(directory, None, now).unwrap(), 1);
+        assert_eq!(
+            purge_directory(directory, None, now, &mut Shelf::default()).unwrap(),
+            1
+        );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
     }
 
@@ -2070,5 +2546,283 @@ mod tests {
         assert_eq!(capture.hlc, None);
         assert!(capture.extra.is_empty() && capture.segments[0].extra.is_empty());
         assert_eq!(serde_json::to_vec(&capture).unwrap(), old.to_vec());
+    }
+
+    fn result(final_text: &str) -> DictationResult {
+        DictationResult {
+            final_text: final_text.into(),
+            outcome: "pasted".into(),
+            app: Some("  Notes\u{0}  App ".into()),
+            writing: Some("rules".into()),
+            words: Some(2),
+        }
+    }
+
+    #[test]
+    fn what_was_pasted_is_kept_beside_what_was_said() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = synced_library(folder.path());
+        sync_on(notes.sync.as_ref().unwrap(), "desk");
+        record(&notes.captures, "1-1", 5);
+        let version = Some(hlc(9, 0, "desk"));
+        let mut saved = read_record(&notes.captures, "1-1").unwrap();
+        saved.hlc = version.clone();
+        store(&notes.captures, &saved).unwrap();
+
+        dictation_ended(&notes, "1-1", result("Hello!")).unwrap();
+        let kept = read_record(&notes.captures, "1-1").unwrap();
+        assert_eq!(kept.transcript.as_deref(), Some("hello"));
+        assert_eq!(kept.local.final_text.as_deref(), Some("Hello!"));
+        assert_eq!(kept.local.app.as_deref(), Some("Notes App"));
+        assert_eq!(kept.local.kind.as_deref(), Some("dictation"));
+        // Nothing for the other devices.
+        assert_eq!((kept.hlc, kept.updated_at_ms), (version, None));
+
+        let mut odd = result("Hello!");
+        odd.outcome = "sent".into();
+        assert!(dictation_ended(&notes, "1-1", odd).is_err());
+        // A dictation deleted while it was pasted stays deleted.
+        assert_eq!(
+            dictation_ended(&notes, "2-1", result("Hello!")).unwrap_err(),
+            NOT_IN_LIBRARY
+        );
+        assert!(!notes.captures.join("2-1.json").exists());
+    }
+
+    #[test]
+    fn a_synced_version_keeps_what_only_this_device_knows() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        notes
+            .upsert_synced(synced("1-1", "hello", hlc(1, 0, "desk")), None, &[])
+            .unwrap();
+        dictation_ended(&notes, "1-1", result("Hello!")).unwrap();
+        // The same words: what was pasted still comes from them.
+        let mut starred = synced("1-1", "hello", hlc(2, 0, "phone"));
+        starred.pinned = Some(true);
+        notes.upsert_synced(starred, None, &[]).unwrap();
+        let kept = read_record(folder.path(), "1-1").unwrap();
+        assert_eq!(kept.pinned, Some(true));
+        assert_eq!(kept.local.final_text.as_deref(), Some("Hello!"));
+        assert_eq!(kept.local.final_is_older, None);
+        notes
+            .upsert_synced(synced("1-1", "goodbye", hlc(3, 0, "phone")), None, &[])
+            .unwrap();
+        let kept = read_record(folder.path(), "1-1").unwrap();
+        assert_eq!(kept.local.final_text.as_deref(), Some("Hello!"));
+        assert_eq!(kept.local.final_is_older, Some(true));
+    }
+
+    #[test]
+    fn a_text_edited_in_the_studio_is_newer_than_what_was_pasted() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        record(folder.path(), "1-1", 5);
+        dictation_ended(&notes, "1-1", result("Hello!")).unwrap();
+        update_record(&notes, "1-1", " hello ".into(), vec![], None).unwrap();
+        let same = read_record(folder.path(), "1-1").unwrap();
+        assert_eq!(same.local.final_is_older, None);
+        update_record(&notes, "1-1", "hello you".into(), vec![], None).unwrap();
+        let edited = read_record(folder.path(), "1-1").unwrap();
+        assert_eq!(edited.local.final_is_older, Some(true));
+        assert_eq!(edited.local.final_text.as_deref(), Some("Hello!"));
+    }
+
+    #[test]
+    fn transcribing_again_keeps_the_text_from_before() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        record(folder.path(), "1-1", 5);
+        dictation_ended(&notes, "1-1", result("Hello!")).unwrap();
+        let again = |text: Option<&str>, error: Option<&str>| {
+            notes
+                .change(
+                    "1-1",
+                    || None,
+                    |record| {
+                        let before = record.clone();
+                        record.transcript = text.map(Into::into);
+                        record.language = Some("fr".into());
+                        record.error = error.map(Into::into);
+                        record.local.took_over = Some(true);
+                        keep_replaced_text(&before, record);
+                    },
+                )
+                .unwrap()
+                .unwrap();
+            read_record(folder.path(), "1-1").unwrap()
+        };
+        // Broken off half way: nothing is lost, nothing is marked.
+        let failed = again(Some("bon"), Some("The model stopped."));
+        assert_eq!(failed.transcript.as_deref(), Some("hello"));
+        assert_eq!((failed.error, failed.language), (None, None));
+        assert_eq!(failed.local.previous, None);
+        assert_eq!(failed.local.took_over, None);
+
+        let done = again(Some("bonjour"), None);
+        assert_eq!(done.transcript.as_deref(), Some("bonjour"));
+        assert_eq!(done.local.final_is_older, Some(true));
+        assert_eq!(done.local.previous.unwrap().transcript, "hello");
+
+        let swap = || {
+            assert!(
+                notes
+                    .change("1-1", || None, swap_previous)
+                    .unwrap()
+                    .unwrap()
+                    .0
+            );
+            read_record(folder.path(), "1-1").unwrap()
+        };
+        let back = swap();
+        assert_eq!(back.transcript.as_deref(), Some("hello"));
+        assert_eq!((back.language, back.local.final_is_older), (None, None));
+        // What wrote a text down belongs to that text.
+        assert_eq!(back.local.took_over, None);
+        assert_eq!(back.local.previous.unwrap().transcript, "bonjour");
+        // And the other way again.
+        let forth = swap();
+        assert_eq!(forth.transcript.as_deref(), Some("bonjour"));
+        assert_eq!(forth.language.as_deref(), Some("fr"));
+        assert_eq!(forth.local.final_is_older, Some(true));
+        assert_eq!(forth.local.took_over, Some(true));
+
+        // The same words leave no copy behind.
+        record(folder.path(), "1-1", 5);
+        assert_eq!(again(Some("hello"), None).local.previous, None);
+    }
+
+    #[test]
+    fn a_recording_without_a_text_keeps_the_error_of_a_retry() {
+        let before = Capture {
+            error: Some("Interrupted.".into()),
+            ..Default::default()
+        };
+        let mut again = Capture {
+            error: Some("The model is missing.".into()),
+            transcript: Some("half".into()),
+            ..Default::default()
+        };
+        keep_replaced_text(&before, &mut again);
+        assert_eq!(again.error.as_deref(), Some("The model is missing."));
+        assert_eq!(again.transcript.as_deref(), Some("half"));
+        // Half a text is not given up for the next failure.
+        let half = again.clone();
+        again.transcript = None;
+        again.error = Some("Out of memory.".into());
+        keep_replaced_text(&half, &mut again);
+        assert_eq!(again.transcript.as_deref(), Some("half"));
+        assert_eq!(again.error.as_deref(), Some("Out of memory."));
+    }
+
+    #[test]
+    fn a_record_is_read_again_only_when_its_file_changed() {
+        let folder = tempfile::tempdir().unwrap();
+        let directory = folder.path();
+        let mut shelf = Shelf::default();
+        for number in 0..3 {
+            record(directory, &format!("{number}-1"), number);
+        }
+        let list = |shelf: &mut Shelf| -> Vec<(String, Option<String>, bool)> {
+            list_directory(directory, &[], shelf)
+                .unwrap()
+                .into_iter()
+                .map(|one| (one.capture.id, one.capture.transcript, one.has_audio))
+                .collect()
+        };
+        let one = |id: &str, text: &str, audio| (id.to_owned(), Some(text.to_owned()), audio);
+        assert_eq!(
+            list(&mut shelf),
+            [
+                one("2-1", "hello", true),
+                one("1-1", "hello", true),
+                one("0-1", "hello", true)
+            ]
+        );
+        // What is remembered is answered as long as the file says the same.
+        shelf.0.get_mut("0-1.json").unwrap().capture.transcript = Some("remembered".into());
+        let mut changed = read_record(directory, "1-1").unwrap();
+        changed.transcript = Some("changed".into());
+        store(directory, &changed).unwrap();
+        fs::remove_file(directory.join("1-1.wav")).unwrap();
+        fs::remove_file(directory.join("2-1.json")).unwrap();
+        assert_eq!(
+            list(&mut shelf),
+            [one("1-1", "changed", false), one("0-1", "remembered", true)]
+        );
+        assert_eq!(shelf.0.len(), 2);
+    }
+
+    #[test]
+    fn titles_are_one_line() {
+        assert_eq!(one_line(" a \n\t b\u{7} ", 200).as_deref(), Some("a b"));
+        assert_eq!(
+            one_line("\u{e9}\u{e9}\u{e9}", 2).as_deref(),
+            Some("\u{e9}\u{e9}")
+        );
+        assert_eq!(one_line(" \n ", 200), None);
+    }
+
+    #[test]
+    fn notes_are_kept_apart_from_recordings() {
+        let folder = tempfile::tempdir().unwrap();
+        let directory = folder.path();
+        let note = |id: &str, text: &str, updated_at_ms| Note {
+            id: id.into(),
+            text: text.into(),
+            created_at_ms: 1,
+            updated_at_ms,
+        };
+        write_note(directory, &note("a", "first", 1)).unwrap();
+        write_note(directory, &note("b", "second", 2)).unwrap();
+        write_note(directory, &note("a", "first, longer", 3)).unwrap();
+        fs::write(directory.join("c.json"), "{ half").unwrap();
+        let ids: Vec<String> = read_notes(directory)
+            .unwrap()
+            .into_iter()
+            .map(|note| note.id)
+            .collect();
+        assert_eq!(ids, ["a", "b"]);
+        assert!(write_note(directory, &note("../a", "", 1)).is_err());
+        assert!(write_note(directory, &note("NUL", "", 1)).is_err());
+        let long = "a".repeat(MAX_EDIT_TRANSCRIPT_BYTES + 1);
+        assert!(write_note(directory, &note("a", &long, 4)).is_err());
+        purge_notes(directory).unwrap();
+        assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
+    }
+
+    /// Run by hand: cargo test --release -- --ignored --nocapture large_library
+    #[test]
+    #[ignore = "measures, checks nothing"]
+    fn large_library() {
+        let folder = tempfile::tempdir().unwrap();
+        let directory = folder.path();
+        let text = "Some words that somebody said into the microphone today. ".repeat(6);
+        for number in 0..5000_u64 {
+            let capture = Capture {
+                id: format!("{number}-1"),
+                created_at_ms: number,
+                duration_ms: 20_000,
+                transcript: Some(text.clone()),
+                segments: vec![segment(0, 3000, &text[..57], None); 6],
+                ..Default::default()
+            };
+            let json = serde_json::to_vec(&capture).unwrap();
+            fs::write(directory.join(format!("{number}-1.json")), json).unwrap();
+            fs::write(directory.join(format!("{number}-1.wav")), b"RIFF").unwrap();
+        }
+        let mut shelf = Shelf::default();
+        for round in ["first", "again"] {
+            let start = std::time::Instant::now();
+            let listed = list_directory(directory, &[], &mut shelf).unwrap();
+            let read = start.elapsed();
+            let json = serde_json::to_string(&listed).unwrap();
+            println!(
+                "{round}: {} records in {read:?}, {} kB of JSON in {:?}",
+                listed.len(),
+                json.len() / 1000,
+                start.elapsed() - read
+            );
+        }
     }
 }

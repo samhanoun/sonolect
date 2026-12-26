@@ -23,10 +23,35 @@ export type MockCapture = {
   hlc?: { t: number; c: number; d: string };
   /** A pinned recording is never deleted by the retention setting. */
   pinned?: boolean;
+  /** What only this computer knows, as local_history.rs keeps it. */
+  kind?: "dictation" | "recording" | "file";
+  finalText?: string;
+  finalIsOlder?: boolean;
+  app?: string;
+  outcome?: "pasted" | "copied";
+  writing?: string;
+  words?: number;
+  tookOver?: boolean;
+  previous?: { transcript: string };
+};
+
+/** The speech services, and the user's own server among them. */
+export type MockSpeechServices = {
+  /** The providers that have a key already. */
+  keys?: string[];
+  /** The models of the server at any address. Absent: nobody answers. */
+  serverModels?: string[];
+  /** How long the own server takes to answer. */
+  serverTakesMs?: number;
+  /** Why the test of a service fails. Absent: it works. */
+  testFails?: string;
+  /** true: the local model has to do the recordings. */
+  tookOver?: boolean;
 };
 
 /** Commands the `hold` option can stop halfway. */
 export type HeldCommand =
+  | "download_local_model"
   | "download_speaker_model"
   | "detect_speakers"
   | "capture_finish"
@@ -83,6 +108,13 @@ export type MockReader = {
 
 /** An audio or video file on the user's computer. */
 export type MockFile = { id: string; name: string; sizeBytes: number };
+
+/** A model that cleans up and rewrites texts, as Ollama lists it. */
+export type MockTextModel = {
+  id: string;
+  /** It runs on somebody else's computer. */
+  online?: boolean;
+};
 
 export type MockTauriCall = { command: string; args: unknown };
 
@@ -164,6 +196,13 @@ const toneOpus = readFileSync(
  * every three seconds, saved under its name. One called "broken" cannot be
  * read. `hold` stops it after its first part.
  *
+ * With `textModels`, a text model server runs on this computer and answers
+ * every request with `textAnswer`. Without them there is none.
+ *
+ * With `models`, only these speech models are on this computer: an empty list
+ * is a computer where Sonolect was never used. A download reports its
+ * progress. With `keepSettings`, the settings survive a reload of the page.
+ *
  * The dictation shortcuts register with the global-shortcut plugin as they
  * do in the app; `pressShortcut` fires them.
  */
@@ -203,6 +242,19 @@ export async function installMockTauri(
     hold?: HeldCommand[];
     /** The voices and documents of the reader (see above). */
     reader?: MockReader;
+    /** The text models on this computer. None by default. */
+    textModels?: MockTextModel[];
+    /** What the text model answers. */
+    textAnswer?: string;
+    /** What is selected in the app in front. Nothing by default. */
+    selection?: string;
+    speechServices?: MockSpeechServices;
+    /** false: windows cannot be placed here, as on Wayland. */
+    placesWindows?: boolean;
+    /** The speech models that are installed. The small one by default. */
+    models?: string[];
+    /** true: a reload of the page keeps the settings. */
+    keepSettings?: boolean;
   } = {},
 ) {
   await page.addInitScript(
@@ -228,9 +280,30 @@ export async function installMockTauri(
       fileSeconds,
       hold,
       reader,
+      textModels,
+      textAnswer,
+      selection,
+      speechServices,
+      placesWindows,
+      models,
+      keepSettings,
     }) => {
-      window.localStorage.clear();
+      if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
+        window.localStorage.clear();
+      window.sessionStorage.setItem("__sonolectE2eOn", "1");
+      const installed = new Set(models);
+      const modelFile = (id: string) => `ggml-${id}.bin`;
+      const keys = new Set(speechServices.keys);
+      // The one of an own server is saved together with its address.
+      const keyName = ({ provider, address }: Record<string, unknown>) =>
+        [provider, address].filter(Boolean).join(" ");
       const library = structuredClone(captures);
+      const notes: {
+        id: string;
+        text: string;
+        createdAtMs: number;
+        updatedAtMs: number;
+      }[] = [];
       // What the native side keeps for sync: the key, the state files. The
       // app's own data survives a reload, so they are kept in the tab's
       // session storage (the page's localStorage is cleared above).
@@ -315,6 +388,18 @@ export async function installMockTauri(
       let systemFeed: ReturnType<typeof setInterval> | undefined;
       let withWindows = false;
       let aiTools = { enabled: false, dictations: false };
+      /** The bubble's edge on every screen, or null once it was dragged. */
+      let bubbleEdge: string | null = "bottom";
+      let log = [
+        "Sonolect 0.1.0, Windows 11 build 26100.4061, x86_64",
+        "Report made 2026-11-20 09:31 UTC. All times are in UTC.",
+        "",
+        "2026-11-20 09:30:01.120  start  version=0.1.0",
+        '2026-11-20 09:30:04.871  speech model loaded  on="graphics card"  mb=574  ms=850',
+        "2026-11-20 09:31:02.310  dictation  speech_ms=4200  wait_ms=240",
+        "2026-11-20 09:31:02.402  pasted  ms=38",
+        "",
+      ].join("\n");
       // What the speaker model download weighs.
       const SPEAKER_MODEL_BYTES = 28_281_165;
       let speakerModelReady = speakerModel;
@@ -653,12 +738,14 @@ export async function installMockTauri(
                   error: null,
                   language: "en",
                   segments: finished.segments,
+                  ...(speechServices.tookOver ? { tookOver: true } : {}),
                 });
                 return {
                   text,
                   segments: finished.segments,
                   language: "en",
                   captureId: finished.id,
+                  ...(speechServices.tookOver ? { tookOver: true } : {}),
                 };
               }
               case "capture_cancel":
@@ -763,9 +850,47 @@ export async function installMockTauri(
                       ]
                     : [],
                 };
+              case "bubble_put":
+                bubbleEdge = args.edge as string;
+                return { movable: placesWindows, edge: bubbleEdge };
+              case "bubble_drop":
+                bubbleEdge = null;
+                return "right";
+              case "bubble_show":
+                return bubbleEdge ?? "right";
+              case "bubble_place":
+                return { movable: placesWindows, edge: bubbleEdge };
+              case "diagnostics_report":
+                return { text: log, day: "2026-11-20" };
+              case "diagnostics_clear":
+                log = "Sonolect 0.1.0\n";
+                return null;
               case "forget_ai_tools":
                 aiTools = { enabled: false, dictations: false };
                 return null;
+              case "text_engine_status":
+                return {
+                  running: textModels.length > 0,
+                  installed: textModels.length > 0,
+                  address: "http://127.0.0.1:11434",
+                  unencrypted: false,
+                  models: textModels.map(({ id, online = false }) => ({
+                    id,
+                    bytes: online ? 400 : 5.2e9,
+                    parameters: online ? "" : "8.2B",
+                    online,
+                    loaded: !online,
+                    onCard: online ? 0 : 100,
+                  })),
+                };
+              case "read_selection":
+                return {
+                  text: selection,
+                  app: { exe: "notes.exe", name: "Notes", kind: "app" },
+                  target: 7,
+                };
+              case "text_engine_run":
+                return { text: textAnswer, complete: true, ms: 40 };
               case "insert_text_into_active_app":
                 return {
                   ok: true,
@@ -839,6 +964,66 @@ export async function installMockTauri(
                 if (index !== -1) library.splice(index, 1);
                 return null;
               }
+              case "delete_local_captures": {
+                for (const id of args.ids as string[]) {
+                  const index = library.findIndex((item) => item.id === id);
+                  if (index !== -1) library.splice(index, 1);
+                }
+                return [];
+              }
+              case "update_capture_details": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                if (typeof args.title === "string") capture.title = args.title;
+                if (typeof args.pinned === "boolean")
+                  capture.pinned = args.pinned;
+                return null;
+              }
+              case "save_dictation_result": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                Object.assign(capture, args.result, { kind: "dictation" });
+                return null;
+              }
+              case "retry_local_capture": {
+                // As local_history.rs: the text from before is kept.
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                const text = "Transcribed again.";
+                if (capture.transcript && capture.transcript !== text) {
+                  capture.previous = { transcript: capture.transcript };
+                  if (capture.finalText) capture.finalIsOlder = true;
+                }
+                capture.transcript = text;
+                capture.error = null;
+                return { text, segments: [] };
+              }
+              case "restore_previous_text": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture?.previous)
+                  throw "There is no earlier text for this recording.";
+                const { transcript } = capture.previous;
+                capture.previous = { transcript: capture.transcript ?? "" };
+                capture.transcript = transcript;
+                return null;
+              }
+              case "list_notes":
+                return structuredClone(notes);
+              case "save_note": {
+                const note = args.note as (typeof notes)[number];
+                const index = notes.findIndex((item) => item.id === note.id);
+                if (index === -1) notes.push(note);
+                else notes[index] = note;
+                return null;
+              }
+              case "delete_note": {
+                const index = notes.findIndex((item) => item.id === args.id);
+                if (index !== -1) notes.splice(index, 1);
+                return null;
+              }
               case "compress_local_captures": {
                 // A WAV is 32 bytes a millisecond; Opus is about a tenth.
                 const fresh = library.filter(
@@ -855,7 +1040,32 @@ export async function installMockTauri(
                 };
               }
               case "provider_key_status":
-                return false;
+                return keys.has(keyName(args));
+              case "save_provider_key":
+                keys.add(keyName(args));
+                return null;
+              case "delete_provider_key":
+                for (const key of [...keys])
+                  if (key.split(" ")[0] === args.provider) keys.delete(key);
+                return null;
+              case "speech_server_status": {
+                const address = args.address as string;
+                const { hostname } = new URL(address);
+                await new Promise((resolve) =>
+                  setTimeout(resolve, speechServices.serverTakesMs ?? 0),
+                );
+                const here = ["127.0.0.1", "localhost"].includes(hostname);
+                return {
+                  running: speechServices.serverModels !== undefined,
+                  address,
+                  here,
+                  unencrypted: !here && address.startsWith("http:"),
+                  models: speechServices.serverModels ?? [],
+                };
+              }
+              case "test_speech_service":
+                if (speechServices.testFails) throw speechServices.testFails;
+                return 840;
               case "warm_local_model":
               case "set_expected_words":
                 return null;
@@ -873,7 +1083,14 @@ export async function installMockTauri(
               case "graphics_cards":
                 return { ...graphicsCards };
               case "local_model_status":
-                return { ready: true, path: "ggml-base-q8_0.bin" };
+                if (installed.has("base-q8_0"))
+                  return { ready: true, path: "ggml-base-q8_0.bin" };
+                return {
+                  ready: [...installed]
+                    .map(modelFile)
+                    .includes(args.modelPath as string),
+                  path: args.modelPath || modelFile("base-q8_0"),
+                };
               case "list_local_models":
                 return [
                   {
@@ -881,21 +1098,21 @@ export async function installMockTauri(
                     filename: "ggml-base-q8_0.bin",
                     path: "ggml-base-q8_0.bin",
                     sizeBytes: 81_768_585,
-                    installed: true,
+                    installed: installed.has("base-q8_0"),
                   },
                   {
                     id: "small-q8_0",
                     filename: "ggml-small-q8_0.bin",
                     path: "ggml-small-q8_0.bin",
                     sizeBytes: 264_464_607,
-                    installed: false,
+                    installed: installed.has("small-q8_0"),
                   },
                   {
                     id: "large-v3-turbo-q5_0",
                     filename: "ggml-large-v3-turbo-q5_0.bin",
                     path: "ggml-large-v3-turbo-q5_0.bin",
                     sizeBytes: 574_041_195,
-                    installed: false,
+                    installed: installed.has("large-v3-turbo-q5_0"),
                   },
                 ];
               case "download_local_model": {
@@ -903,8 +1120,12 @@ export async function installMockTauri(
                   typeof args.preset === "string" && args.preset
                     ? args.preset
                     : "base-q8_0";
-                const file = `ggml-${preset}.bin`;
-                return { ready: true, path: file };
+                emit("local-model-progress", 0);
+                emit("local-model-progress", 40);
+                await halfway(command);
+                emit("local-model-progress", 100);
+                installed.add(preset);
+                return { ready: true, path: modelFile(preset) };
               }
               case "local_tts_voices":
                 return [
@@ -1120,6 +1341,13 @@ export async function installMockTauri(
         failOn: "",
         ...options.reader,
       },
+      textModels: options.textModels ?? [],
+      textAnswer: options.textAnswer ?? "",
+      selection: options.selection ?? "",
+      speechServices: options.speechServices ?? {},
+      placesWindows: options.placesWindows ?? true,
+      models: options.models ?? ["base-q8_0"],
+      keepSettings: options.keepSettings ?? false,
     },
   );
 }
@@ -1137,7 +1365,7 @@ type ShortcutHooks = {
  */
 export async function pressShortcut(
   page: Page,
-  shortcut: "toggle" | "hold",
+  shortcut: "toggle" | "hold" | "transform",
   state: "Pressed" | "Released",
   focused: boolean,
 ) {
@@ -1154,7 +1382,11 @@ export async function pressShortcut(
         state,
       );
     },
-    { position: shortcut === "toggle" ? 0 : 1, state, focused },
+    {
+      position: ["toggle", "hold", "transform"].indexOf(shortcut),
+      state,
+      focused,
+    },
   );
 }
 

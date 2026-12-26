@@ -3,39 +3,76 @@
 //! The window is declared in tauri.conf.json as hidden, undecorated,
 //! transparent and non-focusable, so showing it never takes keyboard focus
 //! away from the app the user is dictating into. These commands size it and
-//! pin it bottom-centre on the monitor under the mouse pointer.
+//! put it on an edge of the screen under the mouse pointer, where the user
+//! dragged it on that screen (`bubble_place.rs`), or else bottom-centre.
+//!
+//! The page tells when a drag starts and ends. In between, a thread keeps the
+//! window under the pointer: the move that Windows offers does not show a
+//! window without focus until it is let go.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::plugin::TauriPlugin;
-use tauri::{
-    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, RunEvent, Runtime, WebviewWindow,
-    WindowEvent,
+use crate::bubble_place::{
+    held, nearest, on_the_way, spot, under, Edge, Place, Places, Screen, Spot,
 };
+use crate::tray::TrayItem;
+use serde::Serialize;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use tauri::menu::{ContextMenu, Menu};
+use tauri::plugin::TauriPlugin;
+use tauri::{AppHandle, Manager, Monitor, RunEvent, Runtime, WebviewWindow, WindowEvent, Wry};
 
 pub const BUBBLE_LABEL: &str = "recorder";
 const MAIN_LABEL: &str = "main";
-/// Gap between the bubble and the bottom of the work area (taskbar/dock edge).
-const BOTTOM_MARGIN: f64 = 18.0;
+const PLACES_FILE: &str = "bubble-place.json";
+/// About the time between two pictures of a fast screen.
+const STEP: Duration = Duration::from_millis(7);
+const GLIDE: Duration = Duration::from_millis(170);
+/// The page always says when a drag is over. Should it crash, this ends it.
+const LONGEST_DRAG: Duration = Duration::from_secs(120);
+
+struct Bubble {
+    /// In logical pixels, as the page asked for it last.
+    size: (f64, f64),
+    places: Places,
+}
+
+static BUBBLE: Mutex<Bubble> = Mutex::new(Bubble {
+    size: (132.0, 40.0),
+    places: Places {
+        edge: Edge::Bottom,
+        screens: std::collections::BTreeMap::new(),
+    },
+});
+static DRAGGED: AtomicBool = AtomicBool::new(false);
+/// Who moves the bubble takes the next number. A thread that finds another
+/// number than its own stops.
+static TURN: AtomicU64 = AtomicU64::new(0);
+
+fn bubble() -> MutexGuard<'static, Bubble> {
+    BUBBLE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn next_turn() -> u64 {
+    TURN.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+fn is_turn(turn: u64) -> bool {
+    TURN.load(Ordering::SeqCst) == turn
+}
 
 fn bubble_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     app.get_webview_window(BUBBLE_LABEL)
         .ok_or_else(|| "The dictation bubble window is missing".to_owned())
 }
 
-/// Top-left corner (physical pixels) that puts a `win_w`×`win_h` window
-/// bottom-centre inside the given work area.
-pub fn bubble_origin(
-    area_x: i32,
-    area_y: i32,
-    area_w: u32,
-    area_h: u32,
-    win_w: u32,
-    win_h: u32,
-    margin: u32,
-) -> (i32, i32) {
-    let x = area_x + (area_w as i32 - win_w as i32) / 2;
-    let y = area_y + area_h as i32 - win_h as i32 - margin as i32;
-    (x, y.max(area_y))
+/// Wayland places windows itself, and says nothing about where they are.
+fn places_windows() -> bool {
+    let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let through_x11 = std::env::var("GDK_BACKEND").is_ok_and(|used| used.starts_with("x11"));
+    !cfg!(target_os = "linux") || !set("WAYLAND_DISPLAY") || through_x11
 }
 
 fn target_monitor(app: &AppHandle) -> Option<Monitor> {
@@ -45,31 +82,199 @@ fn target_monitor(app: &AppHandle) -> Option<Monitor> {
         .or_else(|| app.primary_monitor().ok().flatten())
 }
 
-#[tauri::command]
-pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
-    let window = bubble_window(&app)?;
-    let width = width.clamp(40.0, 480.0);
-    let height = height.clamp(24.0, 240.0);
-    window
-        .set_size(LogicalSize::new(width, height))
-        .map_err(|e| e.to_string())?;
-    if let Some(monitor) = target_monitor(&app) {
-        let scale = monitor.scale_factor();
-        let area = monitor.work_area();
-        let (x, y) = bubble_origin(
-            area.position.x,
-            area.position.y,
-            area.size.width,
-            area.size.height,
-            (width * scale).round() as u32,
-            (height * scale).round() as u32,
-            (BOTTOM_MARGIN * scale).round() as u32,
-        );
-        window
-            .set_position(PhysicalPosition::new(x, y))
-            .map_err(|e| e.to_string())?;
+fn name_of(monitor: &Monitor) -> String {
+    monitor.name().cloned().unwrap_or_default()
+}
+
+fn screen_of(monitor: &Monitor) -> Screen {
+    let area = monitor.work_area();
+    Screen {
+        x: area.position.x,
+        y: area.position.y,
+        width: area.size.width,
+        height: area.size.height,
+        scale: monitor.scale_factor(),
     }
-    if !window.is_visible().unwrap_or(false) {
+}
+
+fn places_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    let folder = app.path().app_local_data_dir().ok()?;
+    Some(folder.join(PLACES_FILE))
+}
+
+/// For the next start.
+fn save(app: &AppHandle, places: &Places) -> Result<(), String> {
+    let written = serde_json::to_vec(places)
+        .map_err(std::io::Error::other)
+        .and_then(|text| match places_file(app) {
+            Some(file) => fs::write(file, text),
+            None => Err(std::io::ErrorKind::NotFound.into()),
+        });
+    written.map_err(|e| {
+        let error = format!("Cannot save the place of the bubble: {e}");
+        crate::diagnostics::line("problem").error(&error).write();
+        error
+    })
+}
+
+/// The window itself, for a thread that moves it. Asking for it each time
+/// would wait for the main thread each time.
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy)]
+struct Frame(isize);
+
+#[cfg(not(target_os = "windows"))]
+struct Frame(WebviewWindow);
+
+#[cfg(target_os = "windows")]
+impl Frame {
+    fn of(window: &WebviewWindow) -> Result<Self, String> {
+        let handle = window.hwnd().map_err(|e| e.to_string())?;
+        Ok(Self(handle.0 as isize))
+    }
+
+    fn spot(&self) -> Option<Spot> {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+        let mut now = RECT::default();
+        // SAFETY: accepts any window and only writes into `now`.
+        (unsafe { GetWindowRect(self.0 as _, &mut now) } != 0).then_some(Spot {
+            x: now.left,
+            y: now.top,
+            width: (now.right - now.left).max(0) as u32,
+            height: (now.bottom - now.top).max(0) as u32,
+        })
+    }
+
+    /// The bubble grows and moves in one step, so nobody sees it at its old
+    /// place with its new size.
+    fn put(&self, spot: Spot) -> Result<(), String> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
+        };
+        // On a screen with another scale, the window also changes its own
+        // size when it arrives. The second time, it is there already.
+        for _ in 0..2 {
+            // SAFETY: accepts any window and says when there is none.
+            let done = unsafe {
+                SetWindowPos(
+                    self.0 as _,
+                    HWND_TOPMOST,
+                    spot.x,
+                    spot.y,
+                    spot.width as i32,
+                    spot.height as i32,
+                    SWP_NOACTIVATE,
+                )
+            };
+            if done == 0 {
+                return Err("Windows did not move the bubble.".to_owned());
+            }
+            if self.spot() == Some(spot) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Only another position, for a window that is under way. Does not wait.
+    fn move_to(&self, (x, y): (i32, i32)) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+        };
+        const FLAGS: u32 = SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER;
+        // SAFETY: accepts any window and says when there is none.
+        unsafe { SetWindowPos(self.0 as _, std::ptr::null_mut(), x, y, 0, 0, FLAGS) };
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+impl Frame {
+    fn of(window: &WebviewWindow) -> Result<Self, String> {
+        Ok(Self(window.clone()))
+    }
+
+    fn spot(&self) -> Option<Spot> {
+        let (at, size) = (self.0.outer_position().ok()?, self.0.outer_size().ok()?);
+        Some(Spot {
+            x: at.x,
+            y: at.y,
+            width: size.width,
+            height: size.height,
+        })
+    }
+
+    fn put(&self, spot: Spot) -> Result<(), String> {
+        self.0
+            .set_size(tauri::PhysicalSize::new(spot.width, spot.height))
+            .and_then(|()| {
+                self.0
+                    .set_position(tauri::PhysicalPosition::new(spot.x, spot.y))
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    fn move_to(&self, (x, y): (i32, i32)) {
+        let _ = self.0.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
+/// Where the pointer is. On Windows without waiting for the main thread.
+#[cfg(target_os = "windows")]
+fn pointer(_app: &AppHandle) -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut at = POINT::default();
+    // SAFETY: only writes into `at`.
+    (unsafe { GetCursorPos(&mut at) } != 0).then_some((at.x, at.y))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn pointer(app: &AppHandle) -> Option<(i32, i32)> {
+    let at = app.cursor_position().ok()?;
+    Some((at.x.round() as i32, at.y.round() as i32))
+}
+
+/// Shows the bubble in this size, or changes it. Returns the edge it is on:
+/// the page draws the pill on that side of its window.
+#[tauri::command]
+pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<Edge, String> {
+    let window = bubble_window(&app)?;
+    let size = (width.clamp(40.0, 480.0), height.clamp(24.0, 240.0));
+    let before = std::mem::replace(&mut bubble().size, size);
+    let visible = window.is_visible().unwrap_or(false);
+    let resized = || {
+        window
+            .set_size(tauri::LogicalSize::new(size.0, size.1))
+            .map_err(|e| e.to_string())
+    };
+    let edge = if DRAGGED.load(Ordering::SeqCst) {
+        // It is placed when it is let go.
+        resized()?;
+        edge_now()
+    } else {
+        // In the middle of a dictation, it stays on its screen.
+        let goes_on = visible && before.1 > 40.0 && size.1 > 40.0;
+        let monitor = goes_on
+            .then(|| window.current_monitor().ok().flatten())
+            .flatten()
+            .or_else(|| target_monitor(&app));
+        match monitor {
+            Some(monitor) => {
+                let place = bubble().places.on(&name_of(&monitor));
+                next_turn();
+                let spot = spot(&screen_of(&monitor), place, size.0, size.1);
+                Frame::of(&window)?.put(spot)?;
+                shown_on(place.edge)
+            }
+            // At least all of it can be seen.
+            None => {
+                resized()?;
+                edge_now()
+            }
+        }
+    };
+    if !visible {
         // Before anybody can see it, and again after: some versions of
         // Windows forget it while the window is hidden. No bubble at all is
         // better than one that everybody in the meeting sees.
@@ -86,7 +291,178 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<(), String
     }
     // Some window managers drop the flag while the window is hidden.
     let _ = window.set_always_on_top(true);
+    Ok(edge)
+}
+
+static EDGE: Mutex<Edge> = Mutex::new(Edge::Bottom);
+
+fn edge_now() -> Edge {
+    *EDGE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn shown_on(edge: Edge) -> Edge {
+    *EDGE.lock().unwrap_or_else(PoisonError::into_inner) = edge;
+    edge
+}
+
+/// The user drags the bubble: it follows the pointer until `bubble_drop`.
+#[tauri::command]
+pub fn bubble_drag(app: AppHandle) -> Result<(), String> {
+    let frame = Frame::of(&bubble_window(&app)?)?;
+    let Some((from, at)) = pointer(&app).zip(frame.spot()) else {
+        return Ok(());
+    };
+    if !places_windows() || DRAGGED.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+    let part = held(from, at);
+    let turn = next_turn();
+    std::thread::spawn(move || {
+        let since = Instant::now();
+        let mut last = (at.x, at.y);
+        while is_turn(turn) && since.elapsed() < LONGEST_DRAG {
+            if let Some((now, window_now)) = pointer(&app).zip(frame.spot()) {
+                let to = under(now, (window_now.width, window_now.height), part);
+                if to != last {
+                    last = to;
+                    frame.move_to(to);
+                }
+            }
+            std::thread::sleep(STEP);
+        }
+        if is_turn(turn) {
+            DRAGGED.store(false, Ordering::SeqCst);
+        }
+    });
     Ok(())
+}
+
+/// The user let go of the bubble: it goes to the nearest edge of that screen
+/// and has its place there from now on. Without `keep`, it goes back to the
+/// place it had. `glide`: it is seen moving there.
+#[tauri::command]
+pub fn bubble_drop(app: AppHandle, keep: bool, glide: bool) -> Result<Edge, String> {
+    if !DRAGGED.swap(false, Ordering::SeqCst) {
+        return Ok(edge_now());
+    }
+    let turn = next_turn();
+    let frame = Frame::of(&bubble_window(&app)?)?;
+    let monitor = target_monitor(&app).ok_or("There is no screen for the bubble.")?;
+    let screen = screen_of(&monitor);
+    let at = frame.spot().ok_or("The bubble cannot be found.")?;
+    let (place, end, saved) = {
+        let mut bubble = bubble();
+        let mut saved = Ok(());
+        if keep {
+            let place = nearest(&screen, at);
+            bubble.places.screens.insert(name_of(&monitor), place);
+            saved = save(&app, &bubble.places);
+        }
+        let place: Place = bubble.places.on(&name_of(&monitor));
+        let (width, height) = bubble.size;
+        (place, spot(&screen, place, width, height), saved)
+    };
+    if glide {
+        std::thread::spawn(move || {
+            let since = Instant::now();
+            while is_turn(turn) && since.elapsed() < GLIDE {
+                let done = since.elapsed().as_secs_f64() / GLIDE.as_secs_f64();
+                frame.move_to(on_the_way((at.x, at.y), (end.x, end.y), done));
+                std::thread::sleep(STEP);
+            }
+            if is_turn(turn) {
+                let _ = frame.put(end);
+            }
+        });
+    } else {
+        frame.put(end)?;
+    }
+    shown_on(place.edge);
+    // The bubble is there, also when that could not be saved.
+    saved.map(|()| place.edge)
+}
+
+/// Where the bubble sits, for the settings.
+#[derive(Serialize)]
+pub struct Placement {
+    movable: bool,
+    /// Its edge on every screen, or none when the user dragged it somewhere.
+    edge: Option<Edge>,
+}
+
+fn placement() -> Placement {
+    let places = &bubble().places;
+    Placement {
+        movable: places_windows(),
+        edge: places.screens.is_empty().then_some(places.edge),
+    }
+}
+
+#[tauri::command(async)]
+pub fn bubble_place() -> Placement {
+    placement()
+}
+
+/// Puts the bubble in the middle of this edge, on every screen. It goes there
+/// when it is shown next.
+#[tauri::command(async)]
+pub fn bubble_put(app: AppHandle, edge: Edge) -> Result<Placement, String> {
+    let places = Places {
+        edge,
+        ..Places::default()
+    };
+    save(&app, &places)?;
+    bubble().places = places;
+    Ok(placement())
+}
+
+/// Runs this on the main thread, outside of its event loop. A menu blocks for
+/// as long as it is open, and in the loop every event would wait for it: those
+/// of a dictation too.
+#[cfg(target_os = "windows")]
+fn beside_the_loop(work: impl FnOnce() + Send + 'static) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+    static WORK: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
+    unsafe extern "system" fn now(_: HWND, _: u32, timer: usize, _: u32) {
+        // SAFETY: the timer that calls this, and it is done.
+        unsafe { KillTimer(std::ptr::null_mut(), timer) };
+        let work = WORK.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(work) = work {
+            work();
+        }
+    }
+    *WORK.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(work));
+    // SAFETY: a timer without a window calls `now` on this thread.
+    unsafe { SetTimer(std::ptr::null_mut(), 0, 0, Some(now)) };
+}
+
+#[cfg(not(target_os = "windows"))]
+fn beside_the_loop(work: impl FnOnce() + Send + 'static) {
+    work();
+}
+
+/// The menu on screen. Some systems return before it is closed.
+static MENU: Mutex<Option<Menu<Wry>>> = Mutex::new(None);
+
+/// Opens a menu at the pointer. What is chosen goes the way of the tray menu.
+#[tauri::command(async)]
+pub fn bubble_menu(app: AppHandle, items: Vec<TrayItem>) -> Result<(), String> {
+    let window = bubble_window(&app)?;
+    let open = move || {
+        let Ok(menu) = crate::tray::passing_menu(window.app_handle(), &items) else {
+            return;
+        };
+        *MENU.lock().unwrap_or_else(PoisonError::into_inner) = Some(menu.clone());
+        // A menu needs the focus, or a click beside it does not close it.
+        let front = crate::target::front();
+        let _ = menu.popup(window.as_ref().window());
+        if let Some(front) = front {
+            crate::target::give_back(front);
+        }
+    };
+    app.run_on_main_thread(move || beside_the_loop(open))
+        .map_err(|e| e.to_string())
 }
 
 /// What the user wants, also when Windows did not do it.
@@ -122,10 +498,13 @@ fn hide_from_sharing(window: &WebviewWindow, on: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub fn bubble_hide(app: AppHandle) -> Result<(), String> {
+    if DRAGGED.swap(false, Ordering::SeqCst) {
+        next_turn();
+    }
     bubble_window(&app)?.hide().map_err(|e| e.to_string())
 }
 
-/// Bring the main Sonolect window to the front (double-click on the bubble or tray).
+/// Bring the main Sonolect window to the front (double-click on the tray).
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let main = app
         .get_webview_window(MAIN_LABEL)
@@ -135,7 +514,7 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     main.set_focus().map_err(|e| e.to_string())
 }
 
-/// Bring the main Sonolect window to the front (double-click on the bubble).
+/// Bring the main Sonolect window to the front.
 #[tauri::command]
 pub fn bubble_open_main(app: AppHandle) -> Result<(), String> {
     show_main(&app)
@@ -157,6 +536,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         // Plugins are set up on the main thread, whose event loop pumps the
         // out-of-context WinEvent messages the window hook relies on.
         .setup(|app, _api| {
+            if let Some(saved) = places_file(app).and_then(|file| fs::read_to_string(file).ok()) {
+                bubble().places = Places::read(&saved);
+            }
             crate::target::watch();
             crate::tray::install(app);
             Ok(())
@@ -190,29 +572,4 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             _ => {}
         })
         .build()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::bubble_origin;
-
-    #[test]
-    fn centres_the_bubble_above_the_bottom_edge() {
-        // 1920×1040 work area (taskbar at the bottom), 300×92 bubble, 18px gap.
-        assert_eq!(bubble_origin(0, 0, 1920, 1040, 300, 92, 18), (810, 930));
-    }
-
-    #[test]
-    fn respects_monitor_offsets() {
-        // Second monitor to the left of the primary one.
-        assert_eq!(
-            bubble_origin(-2560, 0, 2560, 1400, 600, 184, 36),
-            (-1580, 1180)
-        );
-    }
-
-    #[test]
-    fn never_goes_above_the_work_area() {
-        assert_eq!(bubble_origin(0, 100, 400, 50, 300, 92, 18), (50, 100));
-    }
 }

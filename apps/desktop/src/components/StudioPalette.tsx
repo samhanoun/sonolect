@@ -1,0 +1,861 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  ALargeSmall,
+  AudioLines,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Copy,
+  CornerDownLeft,
+  Download,
+  FileAudio,
+  Globe,
+  Keyboard,
+  Languages,
+  ListChecks,
+  Mic,
+  Palette,
+  Quote,
+  Search,
+  Settings2,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
+import {
+  TEXT_SIZES,
+  THEMES,
+  changeAppearance,
+  useAppearance,
+} from "../appearance";
+import type { SavedCapture } from "../captureStorage";
+import { CLEANUP_LEVELS } from "../cleanup";
+import { isMacPlatform, isTauriRuntime } from "../desktopNative";
+import { compactAccelerator, isDictation } from "../dictationBubble";
+import {
+  changeDictationSettings,
+  useDictationSettings,
+} from "../dictationSettings";
+import { askForEntry } from "../entryAsked";
+import { openFirstSteps } from "../firstRun";
+import {
+  createTextSearch,
+  excerpt,
+  prepare,
+  queryWords,
+  type Excerpt,
+} from "../findText";
+import {
+  LAUNCH_LOCALES,
+  LOCALE_NAMES,
+  getT,
+  useT,
+  type LocaleKeys,
+  type Translator,
+} from "../i18n";
+import { formatDuration } from "../lib/format";
+import {
+  changeMicOrder,
+  listMicrophones,
+  microphoneName,
+  preferMicrophone,
+  useMicOrder,
+  type Microphone,
+} from "../microphone";
+import {
+  firstSections,
+  foundSections,
+  loadLastUsed,
+  noteUsed,
+  RECORDINGS_ASKED,
+  type CommandKind,
+  type SectionId,
+} from "../palette";
+import { askForSetting } from "../settingsPage";
+import { shortcutKeyNames } from "../shortcuts";
+import { STT_LANGUAGES } from "../sttLanguages";
+import { useDesktopStore, type ViewId } from "../store/appStore";
+import { cancellable, rememberLast, type LastDictation } from "../trayBridge";
+import { useSettingEntries } from "./StudioSettingsGroups";
+import { saveSetup } from "./StudioSetup";
+import { dictationLanguageLabel } from "./StudioWorkbench";
+import { useActiveOption } from "./useActiveOption";
+import "../styles/palette.css";
+
+type Icon = typeof Mic;
+
+/** A page of the sidebar. */
+export type PalettePage = { id: ViewId; label: LocaleKeys; Icon: Icon };
+
+type Item = {
+  id: string;
+  kind: CommandKind | "word" | "snippet" | "recording";
+  title: string;
+  words?: string | undefined;
+  Icon: Icon;
+  /** Said beside the title: the group of a setting, the present choice. */
+  hint?: string | undefined;
+  keys?: string | undefined;
+  /** For a choice: whether it is the present one. */
+  checked?: boolean;
+  /** The part of a recording that fits what was typed. */
+  text?: Excerpt;
+} & ({ run: () => unknown } | { choices: Item[] });
+
+type Command = Item & { kind: CommandKind };
+
+const SECTIONS: Record<SectionId, LocaleKeys | null> = {
+  last: "studio.palette.last",
+  actions: "studio.palette.actions",
+  pages: "studio.palette.pages",
+  best: null,
+  words: "studio.palette.words",
+  recordings: "studio.palette.recordings",
+};
+
+/** How long the recordings may be prepared before the next key is handled. */
+const TURN_MS = 8;
+
+const store = () => useDesktopStore.getState();
+
+/** A list of its own, from which one is chosen. */
+function choice(
+  t: Translator,
+  {
+    id,
+    label,
+    Icon,
+    words,
+    options,
+    now,
+    choose,
+  }: {
+    id: string;
+    label: LocaleKeys;
+    Icon: Icon;
+    words?: LocaleKeys;
+    options: { value: string; name: string; words?: string }[];
+    now: string;
+    /** Gives back true when it said itself what happened. */
+    choose: (value: string) => boolean | void;
+  },
+): Command {
+  const name = t(label);
+  return {
+    id: `do:${id}`,
+    kind: "action",
+    title: name,
+    words: words && t(words),
+    Icon,
+    hint: options.find(({ value }) => value === now)?.name,
+    choices: options.map((option) => ({
+      id: `${id}:${option.value}`,
+      kind: "choice",
+      title: option.name,
+      words: `${name} ${option.words ?? ""}`,
+      Icon,
+      checked: option.value === now,
+      run: () => {
+        if (choose(option.value)) return;
+        // In the language it was perhaps just changed to.
+        const now = getT();
+        store().addToast(
+          now("studio.palette.changed", {
+            name: now(label),
+            value: option.name,
+          }),
+        );
+      },
+    })),
+  };
+}
+
+function useCommands(
+  pages: readonly PalettePage[],
+  last: LastDictation | undefined,
+): Command[] {
+  const t = useT();
+  const settings = useSettingEntries();
+  const state = useDesktopStore(
+    useShallow((state) => ({
+      recordingState: state.recordingState,
+      dictationSource: state.dictationSource,
+      sttLanguage: state.sttLanguage,
+      micDeviceId: state.micDeviceId,
+      locale: state.locale,
+      shortcuts: state.shortcuts,
+    })),
+  );
+  const { cleanupLevel, languages } = useDictationSettings();
+  const { theme, textSize } = useAppearance();
+  const [microphones, setMicrophones] = useState<Microphone[]>([]);
+  useEffect(() => {
+    let current = true;
+    void listMicrophones().then(
+      (found) => current && setMicrophones(found),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+  return useMemo(() => {
+    const keys = (accelerator: string) =>
+      compactAccelerator(accelerator, isMacPlatform(), shortcutKeyNames(t));
+    const { recordingState } = state;
+    const recording = recordingState === "recording";
+    const busy =
+      recordingState === "uploading" ||
+      recordingState === "requesting-permission";
+    const open = (view: ViewId) => () => store().setActiveView(view);
+    const actions: (Command | false)[] = [
+      !busy && {
+        id: "do:dictate",
+        kind: "action",
+        title: recording
+          ? t(
+              isDictation(state.dictationSource)
+                ? "studio.tray.stop"
+                : "studio.tray.stopRecording",
+            )
+          : t("studio.dictation.new"),
+        words: t("studio.palette.dictate.words"),
+        Icon: recording ? Square : Mic,
+        keys: keys(state.shortcuts.toggle),
+        run: () => {
+          // As the button of the sidebar does.
+          if (!recording) store().setActiveView("transcribe");
+          store().toggleRecording();
+        },
+      },
+      cancellable() && {
+        id: "do:cancel",
+        kind: "action",
+        title: t("studio.tray.cancel"),
+        Icon: Trash2,
+        run: () => {
+          if (cancellable()) store().cancelVoiceCapture();
+        },
+      },
+      Boolean(last?.text()) &&
+        isTauriRuntime() && {
+          id: "do:paste-last",
+          kind: "action",
+          title: t("studio.tray.pasteLast"),
+          words: t("studio.palette.paste.words"),
+          hint: t("studio.palette.paste.where"),
+          Icon: CornerDownLeft,
+          run: async () => {
+            const outcome = await last!.paste();
+            if (outcome.kind === "error") store().addToast(outcome.message);
+            else if (outcome.kind === "copied")
+              store().addToast(outcome.note ?? "studio.tray.copied");
+          },
+        },
+      Boolean(last?.text()) && {
+        id: "do:copy-last",
+        kind: "action",
+        title: t("studio.tray.copyLast"),
+        words: t("studio.palette.paste.words"),
+        Icon: Copy,
+        run: async () =>
+          store().addToast(
+            (await last!.copy())
+              ? "studio.palette.copied"
+              : "studio.tray.notCopied",
+          ),
+      },
+      choice(t, {
+        id: "language",
+        label: "studio.settings.dictationLanguage",
+        Icon: Languages,
+        words: "studio.words.languages",
+        // Those the user speaks come first.
+        options: [...STT_LANGUAGES]
+          .sort(
+            (a, b) =>
+              Number(languages.includes(b.code)) -
+              Number(languages.includes(a.code)),
+          )
+          .sort((a, b) => Number(b.code === "auto") - Number(a.code === "auto"))
+          .map((language) => ({
+            value: language.code,
+            name:
+              language.code === "auto"
+                ? t("studio.settings.languageAuto")
+                : dictationLanguageLabel(language, t.locale),
+            words: language.name,
+          })),
+        now: state.sttLanguage,
+        choose: (code) => store().setSttLanguage(code),
+      }),
+      choice(t, {
+        id: "microphone",
+        label: "studio.mic.title",
+        Icon: Mic,
+        words: "studio.words.microphone",
+        options: [
+          { value: "", name: t("studio.mic.systemDefault") },
+          ...microphones.map((microphone, index) => ({
+            value: microphone.deviceId,
+            name: microphoneName(microphone, index, (position) =>
+              t("studio.mic.numbered", { position }),
+            ),
+          })),
+        ],
+        now: state.micDeviceId,
+        choose: (id) => {
+          const label = microphones.find((one) => one.deviceId === id)?.label;
+          changeMicOrder(
+            preferMicrophone(useMicOrder.getState().order, {
+              deviceId: id,
+              label: label ?? "",
+            }),
+          );
+          store().setMicDeviceId(id);
+        },
+      }),
+      choice(t, {
+        id: "cleanup",
+        label: "studio.cleanup.title",
+        Icon: Sparkles,
+        words: "studio.words.cleanup",
+        options: CLEANUP_LEVELS.map((level) => ({
+          value: level,
+          name: t(`studio.cleanup.${level}`),
+        })),
+        now: cleanupLevel,
+        choose: (value) => {
+          const level = CLEANUP_LEVELS.find((one) => one === value);
+          if (!level) return false;
+          changeDictationSettings({ cleanupLevel: level });
+          if (level === "off" || useDictationSettings.getState().textModel)
+            return false;
+          // It does nothing without a text model: go where one is chosen.
+          askForSetting("text-model");
+          store().setActiveView("settings");
+          store().addToast("studio.palette.cleanupNeedsModel");
+          return true;
+        },
+      }),
+      choice(t, {
+        id: "interface",
+        label: "studio.settings.interfaceLanguage",
+        Icon: Globe,
+        words: "studio.words.interface",
+        options: LAUNCH_LOCALES.map((locale) => ({
+          value: locale,
+          name: LOCALE_NAMES[locale],
+        })),
+        now: state.locale,
+        choose: (value) => {
+          const locale = LAUNCH_LOCALES.find((one) => one === value);
+          if (locale) store().setLocale(locale);
+        },
+      }),
+      choice(t, {
+        id: "theme",
+        label: "studio.look.theme",
+        Icon: Palette,
+        words: "studio.words.look",
+        options: THEMES.map((one) => ({
+          value: one,
+          name: t(`studio.look.${one}`),
+        })),
+        now: theme,
+        choose: (value) => {
+          const chosen = THEMES.find((one) => one === value);
+          if (chosen) changeAppearance({ theme: chosen });
+        },
+      }),
+      choice(t, {
+        id: "text-size",
+        label: "studio.look.size",
+        Icon: ALargeSmall,
+        words: "studio.words.look",
+        options: TEXT_SIZES.map((one) => ({
+          value: String(one),
+          name: t(`studio.look.size.${one}`),
+          words: `${one} %`,
+        })),
+        now: String(textSize),
+        choose: (value) => {
+          const chosen = TEXT_SIZES.find((one) => String(one) === value);
+          if (chosen) changeAppearance({ textSize: chosen });
+        },
+      }),
+      {
+        id: "do:shortcuts",
+        kind: "action",
+        title: t("studio.shortcuts.sheetTitle"),
+        words: t("studio.words.shortcuts"),
+        Icon: Keyboard,
+        keys: "?",
+        run: () => store().setShortcutSheetOpen(true),
+      },
+      {
+        id: "do:save-setup",
+        kind: "action",
+        title: t("studio.setup.save"),
+        words: t("studio.words.setup"),
+        Icon: Download,
+        run: saveSetup,
+      },
+      isTauriRuntime() && {
+        id: "do:first-steps",
+        kind: "action",
+        title: t("studio.firstRun.card"),
+        words: t("studio.firstRun.card.hint"),
+        Icon: ListChecks,
+        run: openFirstSteps,
+      },
+    ];
+    return [
+      ...pages.map(({ id, label, Icon }) => ({
+        id: `page:${id}`,
+        kind: "page" as const,
+        title: t(label),
+        Icon,
+        run: open(id),
+      })),
+      ...actions.filter((action) => action !== false),
+      // The first steps are an action already.
+      ...settings
+        .filter(({ id }) => id !== "first-steps")
+        .map(({ id, title, words, where }) => ({
+          id: `setting:${id}`,
+          kind: "setting" as const,
+          title,
+          words,
+          hint: where || t("studio.palette.setting"),
+          Icon: Settings2,
+          run: () => {
+            askForSetting(id);
+            store().setActiveView("settings");
+          },
+        })),
+    ];
+  }, [
+    cleanupLevel,
+    languages,
+    last,
+    microphones,
+    pages,
+    settings,
+    state,
+    t,
+    textSize,
+    theme,
+  ]);
+}
+
+/** The words and the snippets, to be opened where they are kept. */
+function useVocabulary(t: Translator) {
+  const words = useDesktopStore((state) => state.dictionaryEntries);
+  const snippets = useDesktopStore((state) => state.snippets);
+  return useMemo(() => {
+    const show = (view: ViewId, id: string) => () => {
+      askForEntry(id);
+      store().setActiveView(view);
+    };
+    return prepare<Item>([
+      ...words.map(({ id, spoken, replacement }) => ({
+        id: `word:${id}`,
+        kind: "word" as const,
+        title: replacement,
+        words: spoken,
+        hint: t("studio.setup.words"),
+        Icon: BookOpen,
+        run: show("dictionary", id),
+      })),
+      ...snippets.map(({ id, trigger, body }) => ({
+        id: `snippet:${id}`,
+        kind: "snippet" as const,
+        title: trigger,
+        words: body,
+        hint: t("studio.setup.snippets"),
+        Icon: Quote,
+        run: show("snippets", id),
+      })),
+    ]);
+  }, [snippets, t, words]);
+}
+
+const search = createTextSearch<SavedCapture>(({ title, transcript }) => ({
+  title,
+  text: transcript,
+}));
+
+/** The recordings that fit. Thousands are made ready between the keys. */
+function useRecordings(
+  captures: SavedCapture[],
+  query: string,
+  t: Translator,
+): Item[] {
+  const [turns, setTurns] = useState(0);
+  useEffect(() => {
+    search.take(captures);
+    let timer: ReturnType<typeof setTimeout>;
+    const work = () => {
+      if (search.work(TURN_MS)) setTurns((turns) => turns + 1);
+      else timer = setTimeout(work);
+    };
+    work();
+    return () => clearTimeout(timer);
+  }, [captures]);
+  return useMemo(
+    () =>
+      search.find(query, RECORDINGS_ASKED).map((capture) => ({
+        id: `recording:${capture.id}`,
+        kind: "recording",
+        title:
+          capture.title?.trim() ||
+          new Date(capture.createdAtMs).toLocaleString(t.locale, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          }),
+        hint: formatDuration(capture.durationMs),
+        text: excerpt(capture.transcript ?? "", query),
+        Icon: capture.hasAudio === false ? AudioLines : FileAudio,
+        run: () => {
+          // As "Open in editor" in the library, which shows the others.
+          if (!capture.transcript) {
+            store().setActiveView("library");
+            return;
+          }
+          store().openCapture({ ...capture, hlc: capture.hlc ?? null });
+          store().setActiveView("transcribe");
+        },
+      })),
+    // `turns` says that there is more to look into now.
+    [query, t, turns],
+  );
+}
+
+function Contents({
+  pages,
+  captures,
+  last,
+  close,
+}: {
+  pages: readonly PalettePage[];
+  captures: SavedCapture[];
+  last: LastDictation | undefined;
+  close: () => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  /** The action whose choices are shown instead of everything else. */
+  const [within, setWithin] = useState<string | null>(null);
+  const [used] = useState(loadLastUsed);
+  const commands = useCommands(pages, last);
+  const parent = commands.find((command) => command.id === within);
+  const choices = parent && "choices" in parent ? parent.choices : undefined;
+  // All choices can also be found directly.
+  const prepared = useMemo(
+    () =>
+      prepare(
+        commands.flatMap((command): Command[] =>
+          "choices" in command
+            ? [
+                command,
+                ...command.choices.map((one): Command => ({
+                  ...one,
+                  kind: "choice",
+                  title: t("studio.palette.choice", {
+                    name: command.title,
+                    value: one.title,
+                  }),
+                })),
+              ]
+            : [command],
+        ),
+      ),
+    [commands, t],
+  );
+  const words = useVocabulary(t);
+  // Never behind the keys: Enter right after a word runs what fits it.
+  const recordings = useRecordings(captures, choices ? "" : query, t);
+  const sections = useMemo(() => {
+    if (choices)
+      return foundSections<Command, Item>({
+        commands: prepare(choices as Command[]),
+        words: [],
+        recordings: [],
+        query,
+        last: [],
+      }).map((section) =>
+        queryWords(query).length ? section : { ...section, items: choices },
+      );
+    if (!queryWords(query).length)
+      return firstSections(
+        commands.concat(
+          prepared
+            .map(({ item }) => item)
+            .filter(({ kind }) => kind === "choice"),
+        ),
+        used,
+      );
+    return foundSections<Command, Item>({
+      commands: prepared,
+      words,
+      recordings,
+      query,
+      last: used,
+    });
+  }, [choices, commands, prepared, query, recordings, used, words]);
+  const items: Item[] = sections.flatMap(({ items }): Item[] => items);
+  const { active, point, optionId, move } = useActiveOption(
+    items.length,
+    `${within}\n${query}`,
+    `${id}-option`,
+  );
+
+  const leave = () => {
+    setWithin(null);
+    setQuery("");
+  };
+  const choose = (item: Item | undefined) => {
+    if (!item) return;
+    if ("choices" in item) {
+      setWithin(item.id);
+      setQuery("");
+      input.current?.focus();
+      return;
+    }
+    // Which microphone there is says something about the computer: not kept.
+    if (
+      item.kind !== "word" &&
+      item.kind !== "snippet" &&
+      item.kind !== "recording" &&
+      !item.id.startsWith("microphone:")
+    )
+      noteUsed(item.id);
+    // First: what is opened next takes the focus.
+    close();
+    void item.run();
+  };
+
+  let index = -1;
+  return (
+    <>
+      <div className="studio-palette-field">
+        {parent ? (
+          <button
+            type="button"
+            className="studio-palette-within"
+            aria-label={t("studio.palette.back")}
+            onClick={() => {
+              leave();
+              input.current?.focus();
+            }}
+          >
+            {parent.title}
+            <X size={12} aria-hidden="true" />
+          </button>
+        ) : (
+          <Search size={18} aria-hidden="true" />
+        )}
+        <input
+          ref={input}
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={parent ? parent.title : t("studio.quickNav.find")}
+          aria-autocomplete="list"
+          aria-controls={`${id}-list`}
+          aria-activedescendant={items.length ? optionId(active) : undefined}
+          placeholder={
+            parent
+              ? t("studio.mic.add.choose")
+              : t("studio.quickNav.placeholder")
+          }
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || move(event)) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              choose(items[active]);
+            } else if (
+              within &&
+              (event.key === "Escape" ||
+                (event.key === "Backspace" && query === ""))
+            ) {
+              // Back to everything. The next Esc closes.
+              event.preventDefault();
+              event.stopPropagation();
+              leave();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="studio-icon-button"
+          aria-label={t("studio.quickNav.close")}
+          onClick={close}
+        >
+          <X size={16} />
+        </button>
+      </div>
+      <div
+        id={`${id}-list`}
+        className="studio-palette-list"
+        role="listbox"
+        aria-label={parent ? parent.title : t("studio.quickNav.label")}
+        // The focus stays in the field while the mouse chooses.
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        {sections.map((section) => {
+          const title = SECTIONS[section.id];
+          return (
+            <div
+              key={section.id}
+              role="group"
+              aria-label={title ? t(title) : t("studio.palette.best")}
+            >
+              {title && <p aria-hidden="true">{t(title)}</p>}
+              {section.items.map((item) => {
+                index += 1;
+                const at = index;
+                return (
+                  <PaletteOption
+                    key={item.id}
+                    id={optionId(at)}
+                    item={item}
+                    active={at === active}
+                    onPoint={() => point(at)}
+                    onChoose={() => choose(item)}
+                    t={t}
+                  />
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+      {!items.length && (
+        <p className="studio-command-empty">
+          {t("studio.quickNav.empty", { query: query.trim() })}
+        </p>
+      )}
+      <footer className="studio-palette-foot">
+        <span aria-hidden="true">
+          <kbd>↑</kbd> <kbd>↓</kbd> {t("studio.palette.move")}
+        </span>
+        <span aria-hidden="true">
+          <kbd>↵</kbd> {t("studio.palette.run")}
+        </span>
+        <span aria-hidden="true">
+          <kbd>{t("studio.palette.esc")}</kbd>{" "}
+          {t(parent ? "studio.palette.back" : "studio.shortcuts.sheetClose")}
+        </span>
+        <span role="status">
+          {query.trim() &&
+            (sections.some(({ more }) => more)
+              ? t("studio.palette.foundMore", { count: items.length })
+              : t.count("studio.palette.found", items.length))}
+        </span>
+      </footer>
+    </>
+  );
+}
+
+function PaletteOption({
+  id,
+  item,
+  active,
+  onPoint,
+  onChoose,
+  t,
+}: {
+  id: string;
+  item: Item;
+  active: boolean;
+  onPoint: () => void;
+  onChoose: () => void;
+  t: Translator;
+}) {
+  const { Icon, text } = item;
+  return (
+    <div
+      id={id}
+      role="option"
+      aria-selected={active}
+      className="studio-palette-option"
+      onMouseMove={active ? undefined : onPoint}
+      onClick={onChoose}
+    >
+      <Icon size={17} aria-hidden="true" />
+      <span>
+        <strong>{item.title}</strong>
+        {text && (text.before || text.match) && (
+          <small>
+            {text.before}
+            {text.match && <mark>{text.match}</mark>}
+            {text.after}
+          </small>
+        )}
+      </span>
+      {item.checked && (
+        <em>
+          <Check size={14} aria-hidden="true" />
+          {t("studio.palette.now")}
+        </em>
+      )}
+      {item.hint && <em>{item.hint}</em>}
+      {item.keys && <kbd>{item.keys}</kbd>}
+      {"choices" in item && <ChevronRight size={15} aria-hidden="true" />}
+    </div>
+  );
+}
+
+/**
+ * Everything Sonolect can do, from the keyboard: its pages and settings, the
+ * actions of the tray and of the sidebar, the words, and the recordings.
+ */
+export function StudioPalette({
+  pages,
+  captures,
+}: {
+  pages: readonly PalettePage[];
+  captures: SavedCapture[];
+}) {
+  const open = useDesktopStore((state) => state.commandOpen);
+  const t = useT();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [last, setLast] = useState<LastDictation>();
+  useEffect(() => {
+    const remembered = rememberLast();
+    setLast(remembered);
+    return remembered.stop;
+  }, []);
+  useEffect(() => {
+    if (!open) dialog.current?.close();
+    else if (!dialog.current?.open) dialog.current?.showModal();
+  }, [open]);
+  const close = () => {
+    dialog.current?.close();
+    store().setCommandOpen(false);
+  };
+  return (
+    <dialog
+      aria-label={t("studio.quickNav.label")}
+      ref={dialog}
+      className="studio-command studio-palette"
+      onClose={() => store().setCommandOpen(false)}
+      onClick={(event) => {
+        // Beside the window: its own content covers all of it.
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      {open && (
+        <Contents pages={pages} captures={captures} last={last} close={close} />
+      )}
+    </dialog>
+  );
+}

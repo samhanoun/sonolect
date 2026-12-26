@@ -1,5 +1,6 @@
 /**
- * How saved recordings are kept on disk.
+ * How saved recordings are kept on disk, and what is asked of the native side
+ * about them.
  *
  * A recording is always made as a 16 kHz mono WAV, the speech engine's
  * format, which survives a crash mid-recording. With compressed storage,
@@ -10,6 +11,252 @@
  * and transcribing again work the same with every format.
  */
 import type { NativeCall } from "./privacyControls";
+import type { DictationOutcome } from "./dictationBubble";
+import { countWords } from "./insights";
+import type { SavedCaptureSegment } from "./segmentEditor";
+import type { CaptureVersion } from "./store/appStore";
+
+export type CaptureKind = "dictation" | "recording" | "file";
+
+/** A saved recording as `list_local_captures` lists it. */
+export type SavedCapture = {
+  id: string;
+  createdAtMs: number;
+  durationMs: number;
+  /** What was said, as the engine wrote it or as it was edited since. */
+  transcript: string | null;
+  error: string | null;
+  language: string | null;
+  /** Timed segments; recordings saved by older versions have none. */
+  segments?: SavedCaptureSegment[];
+  /** False for a note that came through sync: its recording stays on the device that made it. */
+  hasAudio?: boolean;
+  /** Fields a note synced from another device may carry. */
+  title?: string;
+  refinedText?: string;
+  pinned?: boolean;
+  /** The app that made the note ("desktop" or "mobile"); absent: this one. */
+  origin?: string;
+  /** On a conflict copy: the note it was copied from. */
+  conflictOf?: string;
+  updatedAtMs?: number;
+  /** Its version for sync, while sync is on. */
+  hlc?: CaptureVersion;
+  /** What synced notes carry beyond the fields of their format. */
+  extra?: { dictated?: boolean };
+
+  // What only this device knows; none of it syncs.
+  /** Absent on recordings from before it was kept, and on synced ones. */
+  kind?: CaptureKind;
+  /** The text as it was pasted or copied. */
+  finalText?: string;
+  /** The transcript was changed after `finalText` was made from it. */
+  finalIsOlder?: boolean;
+  /** The name of the app the text went to. */
+  app?: string;
+  outcome?: "pasted" | "copied";
+  /** How the text was written: "rules", or the level of the clean-up. */
+  writing?: string;
+  /** How many words `finalText` has. */
+  words?: number;
+  /** The speech service did not answer, and the local model wrote it down. */
+  tookOver?: boolean;
+  /** The text before the recording was last transcribed again. */
+  previous?: {
+    transcript: string;
+    segments?: SavedCaptureSegment[];
+    language?: string;
+  };
+};
+
+/**
+ * A note that came through sync: it has no recording here (recordings do not
+ * sync) and names the app that made it, which recordings made here do not.
+ * A recording made here whose audio is gone is not one.
+ */
+export function cameThroughSync(capture: SavedCapture): boolean {
+  return capture.hasAudio === false && capture.origin !== undefined;
+}
+
+/**
+ * Keeps what was pasted or copied beside what was said, on this device only.
+ * Never fails, as the text is where it should be already. Says whether the
+ * recording changed.
+ */
+export async function keepDictationResult(
+  call: NativeCall,
+  id: string,
+  outcome: DictationOutcome,
+  {
+    app,
+    writing,
+  }: {
+    /** The name of the app it went to, when that is known. */
+    app?: string | undefined;
+    /** "rules", or the level of the clean-up. */
+    writing: string;
+  },
+): Promise<boolean> {
+  if (outcome.kind !== "inserted" && outcome.kind !== "copied") return false;
+  const finalText = outcome.text.trim();
+  if (!finalText) return false;
+  const pasted = outcome.kind === "inserted";
+  try {
+    await call<void>("save_dictation_result", {
+      id,
+      result: {
+        finalText,
+        outcome: pasted ? "pasted" : "copied",
+        // Where a copied text went is not known.
+        app: pasted ? app : undefined,
+        writing,
+        words: countWords(finalText),
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Names a recording or marks it as a favourite. An empty title removes it. */
+export function updateCaptureDetails(
+  call: NativeCall,
+  id: string,
+  details: { title?: string; pinned?: boolean },
+): Promise<void> {
+  return call<void>("update_capture_details", { id, ...details });
+}
+
+/** Swaps the text with the one from before it was transcribed again. */
+export function restorePreviousText(
+  call: NativeCall,
+  id: string,
+): Promise<void> {
+  return call<void>("restore_previous_text", { id });
+}
+
+export const PENDING_DELETES_KEY = "sonolect.pendingDeletes";
+/** How long a deletion can be undone. */
+export const UNDO_DELETE_MS = 10_000;
+
+export type PendingDeletes = {
+  /** The recordings that are about to be deleted: the library hides them. */
+  ids: () => ReadonlySet<string>;
+  /** Those that can still be brought back. */
+  waiting: () => readonly string[];
+  /** Deletes recordings, unless `undo` is called in time. */
+  remove: (ids: readonly string[]) => void;
+  /** Takes the last deletion back. */
+  undo: () => void;
+  /** Deletes at once what is still waiting. */
+  flush: () => Promise<void>;
+};
+
+/**
+ * Deletions that wait a few seconds, so that a wrong click costs nothing. What
+ * waits is written down: when the app is closed meanwhile, the deletion the
+ * user asked for is carried out at the next start.
+ */
+export function createPendingDeletes({
+  call,
+  changed,
+  reload,
+  failed,
+  storage = browserStorage(),
+  delayMs = UNDO_DELETE_MS,
+}: {
+  call: NativeCall;
+  /** After `ids` or `waiting` changed. */
+  changed: () => void;
+  /** Reads the library again. What is gone stays hidden until it has. */
+  reload: () => Promise<unknown>;
+  /** Without a message when only some could not be deleted. */
+  failed: (message?: string) => void;
+  storage?: StorageLike | undefined;
+  delayMs?: number;
+}): PendingDeletes {
+  let waiting: string[] = [];
+  /** Asked for, not answered yet. */
+  let deleting: readonly string[] = [];
+  let shown: ReadonlySet<string> = new Set();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const update = () => {
+    shown = new Set([...waiting, ...deleting]);
+    try {
+      storage?.setItem(PENDING_DELETES_KEY, JSON.stringify([...shown]));
+    } catch {
+      // Only a deletion that the app is closed on would be forgotten.
+    }
+    changed();
+  };
+
+  const flush = async () => {
+    clearTimeout(timer);
+    if (!waiting.length) return;
+    const ids = waiting;
+    deleting = [...deleting, ...ids];
+    waiting = [];
+    changed();
+    let kept: string[] = [];
+    let message: string | undefined;
+    try {
+      kept = await call<string[]>("delete_local_captures", { ids });
+    } catch (error) {
+      kept = ids;
+      message = error instanceof Error ? error.message : String(error);
+    }
+    await reload().catch(() => undefined);
+    const done = new Set(ids);
+    deleting = deleting.filter((id) => !done.has(id));
+    update();
+    if (kept.length) failed(message);
+  };
+
+  const left = readPendingDeletes(storage);
+  if (left.length) {
+    waiting = left;
+    shown = new Set(left);
+    // Not before the caller holds what this returns: `changed` reads it. A
+    // deletion asked for until then has sent these off already.
+    queueMicrotask(() => {
+      if (waiting === left) void flush();
+    });
+  }
+
+  return {
+    ids: () => shown,
+    waiting: () => waiting,
+    remove: (ids) => {
+      // One deletion can be undone at a time: the one before is final now.
+      void flush();
+      if (!ids.length) return;
+      waiting = [...ids];
+      timer = setTimeout(() => void flush(), delayMs);
+      update();
+    },
+    undo: () => {
+      clearTimeout(timer);
+      waiting = [];
+      update();
+    },
+    flush,
+  };
+}
+
+function readPendingDeletes(storage: StorageLike | undefined): string[] {
+  try {
+    const saved: unknown = JSON.parse(
+      storage?.getItem(PENDING_DELETES_KEY) ?? "[]",
+    );
+    return Array.isArray(saved)
+      ? saved.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 export const CAPTURE_FORMATS = ["wav", "opus", "hq"] as const;
 export type CaptureFormat = (typeof CAPTURE_FORMATS)[number];

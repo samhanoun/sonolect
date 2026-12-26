@@ -9,7 +9,8 @@
  * live in the operating system's credential store.
  */
 
-import { getT } from "./i18n";
+import { getT, type LocaleKeys } from "./i18n";
+import { KEY_OWNERS } from "./speechServices";
 
 /** 0 keeps recordings until the user deletes them. */
 export const RETENTION_DAY_CHOICES = [0, 1, 7, 30, 90] as const;
@@ -17,7 +18,6 @@ export type RetentionDays = (typeof RETENTION_DAY_CHOICES)[number];
 
 export const CAPTURE_RETENTION_KEY = "sonolect.captureRetentionDays";
 const STORAGE_PREFIX = "sonolect.";
-const PROVIDERS = ["openrouter", "opencode"] as const;
 
 type StorageLike = Pick<
   Storage,
@@ -129,8 +129,8 @@ function stopWorkers() {
 /**
  * Deletes everything Sonolect keeps about the user on this device: recordings
  * and transcripts, the reader's documents, saved API keys, the access of AI
- * tools, the dictionary, snippets, drafts and preferences. Downloaded speech
- * models and reading voices are not personal data and are kept.
+ * tools, the dictionary, snippets, drafts, preferences and the log. Downloaded
+ * speech models and reading voices are not personal data and are kept.
  * What `beforeDeletingAll` was given runs first.
  * In a build with sync, `forgetSync` forgets the sync key and the sync state
  * first, so that nothing syncs to or from this device again.
@@ -171,7 +171,7 @@ export async function deleteAllLocalData(
     // The native sentence itself says that it is about the documents.
     problems.push(error instanceof Error ? error.message : String(error));
   }
-  for (const provider of PROVIDERS) {
+  for (const provider of KEY_OWNERS) {
     try {
       await call("delete_provider_key", { provider });
     } catch (error) {
@@ -190,6 +190,25 @@ export async function deleteAllLocalData(
         reason: error instanceof Error ? error.message : String(error),
       }),
     );
+  }
+  const rest: [LocaleKeys, () => Promise<unknown>][] = [
+    ["studio.privacy.problemLog", () => call("diagnostics_clear")],
+    // The places of the bubble name the screens of this computer.
+    [
+      "studio.privacy.problemSettings",
+      () => call("bubble_put", { edge: "bottom" }),
+    ],
+  ];
+  for (const [problem, work] of rest) {
+    try {
+      await work();
+    } catch (error) {
+      problems.push(
+        getT()(problem, {
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
   }
   let settingsRemoved = 0;
   try {

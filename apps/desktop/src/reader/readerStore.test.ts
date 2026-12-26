@@ -44,6 +44,15 @@ const ESTELLE = voice("natural:fr:estelle", "fr", {
   downloadBytes: 1_000,
 });
 
+const NO_MODELS = {
+  openrouter: [],
+  opencode: [],
+  openai: [],
+  groq: [],
+  deepgram: [],
+  server: [],
+};
+
 const PARAGRAPHS = [
   "Le premier chapitre commence ici. Il a une deuxième phrase. Et une autre.",
   "Voici un paragraphe de plus. Il est court.",
@@ -313,7 +322,7 @@ describe("the reader store", () => {
         text: { provider: "opencode", model: "" },
         voice: "",
       },
-      models: { openrouter: [], opencode: [] },
+      models: NO_MODELS,
     });
     answers = {};
     state().closeBook();
@@ -1044,6 +1053,7 @@ describe("the reader store", () => {
           tts: { provider: "openrouter", model: "some/tts" },
         },
         models: {
+          ...NO_MODELS,
           openrouter: [
             {
               id: "some/tts",
@@ -1053,7 +1063,6 @@ describe("the reader store", () => {
               formats: ["mp3"],
             },
           ],
-          opencode: [],
         },
       });
       desktop.setState({ privacyLevel: "cloud" });

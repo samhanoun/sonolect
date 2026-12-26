@@ -1,32 +1,188 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, Mic, X } from "lucide-react";
 import { useT } from "../i18n";
 import {
   CAPTURE_SOURCES,
   nativeSystemAudio,
-  openPcmSource,
   type CaptureSource,
-  type PcmSource,
 } from "../liveCaptureNative";
 import {
-  listMicrophones,
-  meterPosition,
-  micTestBlocked,
-  microphoneName,
-  openMicrophone,
+  changeMicOrder,
+  findMicrophone,
+  isBluetoothMicrophone,
+  isVirtualMicrophone,
+  moveMicrophone,
+  preferMicrophone,
+  useMicOrder,
   type Microphone,
 } from "../microphone";
-import { pcmLevel } from "../pcmStream";
 import { useDesktopStore } from "../store/appStore";
 import { isTauriRuntime } from "../desktopNative";
+import { useMicrophoneTest } from "./useMicrophoneTest";
+import "../styles/capture.css";
 
 /** How long a microphone test listens before it stops by itself. */
 const TEST_MS = 15_000;
-/** How much of the level is left after each block of audio (about 60 ms). */
-const LEVEL_DECAY = 0.8;
 
-/** A running test. It has no stream yet while the microphone opens. */
-type MicTest = { stream?: MediaStream; source?: PcmSource };
+/** Which microphone records when the preferred one is not connected. */
+function MicrophoneOrder({
+  connected,
+  nameOf,
+}: {
+  connected: readonly Microphone[];
+  nameOf: (microphone: Microphone) => string;
+}) {
+  const t = useT();
+  const order = useMicOrder((state) => state.order);
+  const others = connected.filter(
+    (microphone) => !findMicrophone(microphone, order),
+  );
+  const isThere = (microphone: Microphone) =>
+    !microphone.deviceId || findMicrophone(microphone, connected) !== undefined;
+  return (
+    <details className="studio-capture-order">
+      <summary>{t("studio.mic.order")}</summary>
+      <p className="studio-muted">{t("studio.mic.order.effect")}</p>
+      <ol>
+        {order.map((microphone, index) => {
+          const name = nameOf(microphone);
+          return (
+            <li key={microphone.deviceId}>
+              <span>
+                {index + 1}. {name}
+              </span>
+              {!isThere(microphone) && (
+                <span className="studio-tag">{t("studio.mic.away")}</span>
+              )}
+              <button
+                type="button"
+                aria-label={t("studio.mic.moveUp", { name })}
+                disabled={index === 0}
+                onClick={() => changeMicOrder(moveMicrophone(order, index, -1))}
+              >
+                <ArrowUp size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label={t("studio.mic.moveDown", { name })}
+                disabled={index === order.length - 1}
+                onClick={() => changeMicOrder(moveMicrophone(order, index, 1))}
+              >
+                <ArrowDown size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label={t("studio.mic.forget", { name })}
+                disabled={!microphone.deviceId}
+                onClick={() =>
+                  changeMicOrder(order.filter((other) => other !== microphone))
+                }
+              >
+                <X size={16} />
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {others.length > 0 && (
+        <label>
+          {t("studio.mic.add")}
+          <select
+            value=""
+            onChange={(event) => {
+              const added = others.find(
+                ({ deviceId }) => deviceId === event.target.value,
+              );
+              if (added) changeMicOrder([...order, added]);
+            }}
+          >
+            <option value="">{t("studio.mic.add.choose")}</option>
+            {others.map((microphone) => (
+              <option value={microphone.deviceId} key={microphone.deviceId}>
+                {nameOf(microphone)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </details>
+  );
+}
+
+/** The menu with the microphones, and what to know about the chosen one. */
+export function MicrophoneChoice({
+  microphones,
+  nameOf,
+  onChange,
+}: {
+  microphones: readonly Microphone[];
+  nameOf: (microphone: Microphone) => string;
+  /** Another one is being chosen. */
+  onChange: () => void;
+}) {
+  const t = useT();
+  const order = useMicOrder((state) => state.order);
+  const preferred = order[0] ?? { deviceId: "", label: "" };
+  const micDeviceId = preferred.deviceId;
+  const setMicDeviceId = useDesktopStore((state) => state.setMicDeviceId);
+  // The rest of the app knows the preferred one by its identifier.
+  useEffect(() => {
+    if (useDesktopStore.getState().micDeviceId !== micDeviceId)
+      setMicDeviceId(micDeviceId);
+  }, [micDeviceId, setMicDeviceId]);
+  const known = microphones.some(
+    (microphone) => microphone.deviceId === micDeviceId,
+  );
+  const real = microphones.filter(({ label }) => !isVirtualMicrophone(label));
+  const virtual = microphones.filter(({ label }) => isVirtualMicrophone(label));
+  return (
+    <>
+      <label>
+        {t("studio.mic.choose")}
+        <select
+          value={micDeviceId}
+          onChange={(event) => {
+            onChange();
+            const deviceId = event.target.value;
+            changeMicOrder(
+              preferMicrophone(order, {
+                deviceId,
+                label:
+                  microphones.find((one) => one.deviceId === deviceId)?.label ??
+                  "",
+              }),
+            );
+          }}
+        >
+          <option value="">{t("studio.mic.systemDefault")}</option>
+          {real.map((microphone) => (
+            <option value={microphone.deviceId} key={microphone.deviceId}>
+              {nameOf(microphone)}
+            </option>
+          ))}
+          {virtual.length > 0 && (
+            <optgroup label={t("studio.mic.virtual")}>
+              {virtual.map((microphone) => (
+                <option value={microphone.deviceId} key={microphone.deviceId}>
+                  {nameOf(microphone)}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {micDeviceId && !known && (
+            <option value={micDeviceId}>{t("studio.mic.notConnected")}</option>
+          )}
+        </select>
+      </label>
+      {micDeviceId && !known && (
+        <p className="studio-muted">{t("studio.mic.notConnectedHint")}</p>
+      )}
+      {isBluetoothMicrophone(preferred.label) && (
+        <p className="studio-muted">{t("studio.mic.bluetoothHint")}</p>
+      )}
+    </>
+  );
+}
 
 /**
  * Settings card for the microphone: which one records, and a level meter to
@@ -34,9 +190,6 @@ type MicTest = { stream?: MediaStream; source?: PcmSource };
  */
 export function MicrophoneSettings() {
   const t = useT();
-  const micDeviceId = useDesktopStore((state) => state.micDeviceId);
-  const setMicDeviceId = useDesktopStore((state) => state.setMicDeviceId);
-  const recordingState = useDesktopStore((state) => state.recordingState);
   const captureSource = useDesktopStore((state) => state.captureSource);
   const setCaptureSource = useDesktopStore((state) => state.setCaptureSource);
   // Offered where the app can record what is playing on this computer.
@@ -51,99 +204,19 @@ export function MicrophoneSettings() {
       current = false;
     };
   }, []);
-  const [microphones, setMicrophones] = useState<Microphone[]>([]);
-  const [testing, setTesting] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const [level, setLevel] = useState(0);
-  const [message, setMessage] = useState("");
-  const test = useRef<MicTest | undefined>(undefined);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const held = useRef(0);
-
-  const refresh = useCallback(async () => {
-    try {
-      setMicrophones(await listMicrophones());
-    } catch {
-      setMicrophones([]);
-    }
-  }, []);
-
-  const stopTest = useCallback(async () => {
-    clearTimeout(timer.current);
-    const current = test.current;
-    test.current = undefined;
-    setTesting(false);
-    setOpening(false);
-    held.current = 0;
-    setLevel(0);
-    if (!current) return;
-    await current.source?.close().catch(() => undefined);
-    current.stream?.getTracks().forEach((track) => track.stop());
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    const devices = navigator.mediaDevices;
-    if (!devices?.addEventListener) return;
-    const changed = () => void refresh();
-    devices.addEventListener("devicechange", changed);
-    return () => devices.removeEventListener("devicechange", changed);
-  }, [refresh]);
-
-  // A test never outlives the page, and never competes with a dictation.
-  useEffect(() => () => void stopTest(), [stopTest]);
-  const busy = micTestBlocked(recordingState, isTauriRuntime());
-  useEffect(() => {
-    if (busy) void stopTest();
-  }, [busy, stopTest]);
-
-  const startTest = async () => {
-    // One test at a time, also while the microphone is still opening.
-    if (test.current) return;
-    const current: MicTest = {};
-    test.current = current;
-    setOpening(true);
-    setMessage("");
-    try {
-      const { stream, fellBack } = await openMicrophone(micDeviceId);
-      if (test.current !== current) {
-        // Stopped while it opened: the page closed or a dictation started.
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      current.stream = stream;
-      setOpening(false);
-      setTesting(true);
-      if (fellBack) setMessage(t("studio.mic.fellBack"));
-      // Names are only given once access is allowed: list again.
-      void refresh();
-      const source = await openPcmSource(stream, (block) => {
-        if (test.current !== current) return;
-        // Rises at once and falls back gently, like a hardware meter, so
-        // short sounds stay visible.
-        held.current = Math.max(pcmLevel(block), held.current * LEVEL_DECAY);
-        setLevel(held.current);
-      });
-      if (test.current !== current) {
-        await source.close().catch(() => undefined);
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      current.source = source;
-      timer.current = setTimeout(() => void stopTest(), TEST_MS);
-    } catch {
-      // Stopped meanwhile: stopTest already let the microphone go.
-      if (test.current !== current) return;
-      await stopTest();
-      setMessage(t("error.micPermissionDenied"));
-    }
-  };
-
-  const known = microphones.some(
-    (microphone) => microphone.deviceId === micDeviceId,
-  );
+  const {
+    microphones,
+    nameOf,
+    testing,
+    opening,
+    percent,
+    message,
+    clearMessage,
+    busy,
+    start: startTest,
+    stop: stopTest,
+  } = useMicrophoneTest(TEST_MS);
   const unnamed = microphones.some((microphone) => !microphone.label);
-  const percent = Math.round(meterPosition(level) * 100);
 
   return (
     <section className="studio-card">
@@ -177,32 +250,15 @@ export function MicrophoneSettings() {
       {captureSource === "system" && (
         <p className="studio-muted">{t("studio.source.systemHint")}</p>
       )}
-      <label>
-        {t("studio.mic.choose")}
-        <select
-          value={micDeviceId}
-          onChange={(event) => {
-            void stopTest();
-            setMessage("");
-            setMicDeviceId(event.target.value);
-          }}
-        >
-          <option value="">{t("studio.mic.systemDefault")}</option>
-          {microphones.map((microphone, index) => (
-            <option value={microphone.deviceId} key={microphone.deviceId}>
-              {microphoneName(microphone, index, (position) =>
-                t("studio.mic.numbered", { position }),
-              )}
-            </option>
-          ))}
-          {micDeviceId && !known && (
-            <option value={micDeviceId}>{t("studio.mic.notConnected")}</option>
-          )}
-        </select>
-      </label>
-      {micDeviceId && !known && (
-        <p className="studio-muted">{t("studio.mic.notConnectedHint")}</p>
-      )}
+      <MicrophoneChoice
+        microphones={microphones}
+        nameOf={nameOf}
+        onChange={() => {
+          void stopTest();
+          clearMessage();
+        }}
+      />
+      <MicrophoneOrder connected={microphones} nameOf={nameOf} />
       {unnamed && !testing && (
         <p className="studio-muted">{t("studio.mic.namesHint")}</p>
       )}

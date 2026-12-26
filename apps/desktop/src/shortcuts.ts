@@ -12,9 +12,16 @@ import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 export type ShortcutAction =
   "toggle" | "pushToTalk" | "cancel" | "commandPalette";
 
+/** The shortcut that rewrites a selection: "transform:" and which way. */
+export type TransformShortcut = `transform:${string}`;
+/** Everything a combination can be used for. */
+export type ShortcutUse = ShortcutAction | TransformShortcut;
+
 export type ShortcutConfig = Record<ShortcutAction, string> & {
   /** More combinations that do the same, after the first one. */
   also?: Partial<Record<ShortcutAction, string[]>>;
+  /** One combination for each transform that has one, by its id. */
+  transforms?: Readonly<Record<string, string>>;
 };
 
 export const DEFAULT_CANCEL_SHORTCUT = "Escape";
@@ -87,10 +94,35 @@ export function withCombinations(
   };
 }
 
+export const transformUse = (id: string): TransformShortcut =>
+  `transform:${id}`;
+
+/** The transform a use stands for, or `undefined` for one of the actions. */
+export const transformOf = (use: ShortcutUse): string | undefined =>
+  use.startsWith("transform:") ? use.slice("transform:".length) : undefined;
+
+/** `config` with this combination for a transform, or with none. */
+export function withTransformShortcut(
+  config: ShortcutConfig,
+  id: string,
+  accelerator: unknown,
+): ShortcutConfig {
+  const { transforms: before, ...rest } = config;
+  const transforms = Object.fromEntries(
+    Object.entries(before ?? {}).filter(([other]) => other !== id),
+  );
+  const keys = normalizeSingle(accelerator);
+  if (keys) transforms[id] = keys;
+  return Object.keys(transforms).length ? { ...rest, transforms } : rest;
+}
+
 /** Reads saved shortcuts; what is damaged or missing gets its default. */
 export function parseShortcuts(raw: string | null): ShortcutConfig {
   let config = defaultShortcuts();
-  let saved: Partial<Record<ShortcutAction, unknown>> & { also?: unknown };
+  let saved: Partial<Record<ShortcutAction, unknown>> & {
+    also?: unknown;
+    transforms?: unknown;
+  };
   try {
     saved = (JSON.parse(raw ?? "null") ?? {}) as typeof saved;
   } catch {
@@ -104,6 +136,9 @@ export function parseShortcuts(raw: string | null): ShortcutConfig {
       ...(Array.isArray(more) ? (more as unknown[]) : []),
     ]);
   }
+  for (const [id, keys] of Object.entries(saved.transforms ?? {}))
+    if (!findShortcutConflict(config, transformUse(id), String(keys)))
+      config = withTransformShortcut(config, id, keys);
   return config;
 }
 
@@ -290,21 +325,27 @@ function sameKeys(accelerator: string): string {
     .join("+");
 }
 
-/** Returns the conflicting action if another action already uses `candidate`. */
+/** What else already uses `candidate`, if anything does. */
 export function findShortcutConflict(
   config: ShortcutConfig,
-  action: ShortcutAction,
+  use: ShortcutUse,
   candidate: string,
-): ShortcutAction | null {
-  return (
-    SHORTCUT_ACTIONS.find(
-      (other) =>
-        other !== action &&
-        combinationsOf(config, other).some(
-          (used) => sameKeys(used) === sameKeys(candidate),
-        ),
-    ) ?? null
+): ShortcutUse | null {
+  const uses: [ShortcutUse, string[]][] = [
+    ...SHORTCUT_ACTIONS.map((action): [ShortcutUse, string[]] => [
+      action,
+      combinationsOf(config, action),
+    ]),
+    ...Object.entries(config.transforms ?? {}).map(
+      ([id, keys]): [ShortcutUse, string[]] => [transformUse(id), [keys]],
+    ),
+  ];
+  const conflict = uses.find(
+    ([other, combinations]) =>
+      other !== use &&
+      combinations.some((used) => sameKeys(used) === sameKeys(candidate)),
   );
+  return conflict?.[0] ?? null;
 }
 
 const keySet = (...accelerators: string[]) =>
@@ -344,12 +385,12 @@ const APPS_USE = keySet(
 );
 
 /**
- * Why `action` cannot have `accelerator`: the text to show, or `null`. The
+ * Why `use` cannot have `accelerator`: the text to show, or `null`. The
  * rules are the ones of this computer.
  */
 export function shortcutRefusal(
   accelerator: string,
-  action: ShortcutAction,
+  use: ShortcutUse,
   windows = hooksAvailable(),
 ): LocaleKeys | null {
   if (!accelerator) return "studio.shortcuts.refuseKey";
@@ -360,12 +401,12 @@ export function shortcutRefusal(
     return "studio.settings.shortcutNeedModifier";
   if (needsHook(accelerator)) {
     // The palette opens in this window only, where nothing watches the keys.
-    if (action === "commandPalette" || !windows)
+    if (use === "commandPalette" || !windows)
       return "studio.shortcuts.refuseKey";
   } else if (
     !parts.some((part) => part !== "Shift" && HELD_ORDER.includes(part)) &&
     !/^F\d+$/.test(key ?? "") &&
-    !(action === "cancel" && accelerator === "Escape")
+    !(use === "cancel" && accelerator === "Escape")
   ) {
     // The key would no longer type anything.
     return "studio.settings.shortcutNeedModifier";
@@ -379,10 +420,10 @@ export function shortcutRefusal(
 /** What to know about a shortcut that can be used all the same, or `null`. */
 export function shortcutWarning(
   accelerator: string,
-  action: ShortcutAction,
+  use: ShortcutUse,
 ): LocaleKeys | null {
   // These take no key from the other apps, or only while dictating.
-  if (action === "commandPalette" || action === "cancel") return null;
+  if (use === "commandPalette" || use === "cancel") return null;
   const keys = normalizeShortcutAccelerator(accelerator);
   if (/^(Middle Mouse|Mouse [45])$/.test(keys))
     return "studio.shortcuts.warnMouse";

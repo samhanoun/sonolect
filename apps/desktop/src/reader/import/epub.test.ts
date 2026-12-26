@@ -273,6 +273,51 @@ describe("an EPUB that is not as expected", () => {
     );
   });
 
+  it("adds no attributes of its own to every tag", async () => {
+    const found = await readEpub(
+      epub({
+        chapters: {
+          "un.xhtml": `<!DOCTYPE html [<!ATTLIST p a CDATA "x">]>${page("<p>Texte.</p>")}`,
+        },
+      }),
+      {
+        ...testParsers,
+        parseXml: (text) =>
+          text.includes("ATTLIST")
+            ? assert.fail("The chapter was parsed as XML.")
+            : testParsers.parseXml(text),
+      },
+      never,
+      () => undefined,
+    );
+    assert.equal(found.blocks.at(-1)?.text, "Texte.");
+  });
+
+  it("does not open what is bold again in every paragraph", async () => {
+    let html = "";
+    const found = await readEpub(
+      epub({
+        chapters: {
+          "un.xhtml":
+            "<html><body><p>Un <b id=1>m<I>o</I>t<br>et<body2/><<b>b id=2>la suite<p>Fin</body></html>",
+        },
+      }),
+      {
+        ...testParsers,
+        parseHtml: (text) => {
+          html = text;
+          return testParsers.parseHtml(text);
+        },
+      },
+      never,
+      () => undefined,
+    );
+    assert.doesNotMatch(html, /<\/?[bi][\s/>]/i);
+    // The words stay whole, and what only starts the same is left alone.
+    assert.match(html, /m<span>o<\/span>t<br>et<body2>/);
+    assert.equal(found.blocks.at(-1)?.text, "Fin");
+  });
+
   it("has chapters that are not quite XML", async () => {
     const found = await read({
       chapters: {

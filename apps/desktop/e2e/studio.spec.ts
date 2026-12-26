@@ -8,6 +8,8 @@ const PAGES: Array<[string, RegExp]> = [
   ["Transcribe", /Find your flow/],
   ["Text to speech", /Listen to anything you read/],
   ["Library", /Your voice library/],
+  ["Notes", /^Notes$/],
+  ["Insights", /./],
   ["Dictionary", /./],
   ["Snippets", /./],
   ["Models & voices", /Your models, your choice/],

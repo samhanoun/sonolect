@@ -15,6 +15,8 @@ export type TextRules = {
   lists: boolean;
   /** "twenty-five" becomes 25, from 10 up. */
   digits: boolean;
+  /** "camel case user name" becomes userName. */
+  codeNames: boolean;
 };
 
 export const DEFAULT_TEXT_RULES: TextRules = {
@@ -25,6 +27,7 @@ export const DEFAULT_TEXT_RULES: TextRules = {
   punctuation: true,
   lists: true,
   digits: false,
+  codeNames: true,
 };
 
 /** Ready-made sets of rules. What the user added to leave out stays. */
@@ -37,6 +40,7 @@ export const RULE_PRESETS = {
     fillers: false,
     punctuation: false,
     lists: false,
+    codeNames: false,
   },
 } as const satisfies Record<string, TextRules>;
 

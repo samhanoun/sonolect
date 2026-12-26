@@ -61,6 +61,9 @@ struct Record {
     title: Option<String>,
     transcript: Option<String>,
     refined_text: Option<String>,
+    /// The text as it was pasted, and whether the transcript changed since.
+    final_text: Option<String>,
+    final_is_older: Option<bool>,
     language: Option<String>,
     source: Option<String>,
     segments: Vec<Segment>,
@@ -84,7 +87,11 @@ struct Segment {
 
 impl Record {
     fn text(&self) -> &str {
-        [&self.refined_text, &self.transcript]
+        let pasted = match self.final_is_older {
+            Some(true) => &None,
+            _ => &self.final_text,
+        };
+        [&self.refined_text, pasted, &self.transcript]
             .into_iter()
             .flatten()
             .map(|text| text.trim())
@@ -801,6 +808,22 @@ mod tests {
             read("3000-1")["structuredContent"]["text"],
             "Private apple."
         );
+        // What was pasted, unless the recording was transcribed again since.
+        let mut record = json!({
+            "id": "6000-1", "createdAtMs": 6_000, "extra": { "dictated": true },
+            "transcript": "uh a pear", "finalText": "A pear.", "app": "Secret app",
+        });
+        let write = |record: &Value| {
+            let path = folder.path().join("captures/6000-1.json");
+            fs::write(path, record.to_string()).unwrap();
+        };
+        write(&record);
+        let pasted = read("6000-1");
+        assert_eq!(pasted["structuredContent"]["text"], "A pear.");
+        assert!(!pasted.to_string().contains("Secret app"));
+        record["finalIsOlder"] = true.into();
+        write(&record);
+        assert_eq!(read("6000-1")["structuredContent"]["text"], "uh a pear");
         fs::write(
             folder.path().join(SETTINGS_FILE),
             json!(allowed()).to_string(),

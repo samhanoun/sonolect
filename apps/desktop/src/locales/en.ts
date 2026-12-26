@@ -244,6 +244,164 @@ export const en = {
   "audio.waveform": "Audio waveform",
 
   // Studio shell
+  "studio.nav.insights": "Insights",
+  "studio.nav.notes": "Notes",
+  "studio.library.filter": "Show",
+  "studio.library.filterAll": "All",
+  "studio.library.filterDictations": "Dictations",
+  "studio.library.filterRecordings": "Recordings",
+  "studio.library.filterFiles": "Files",
+  "studio.library.filterFavourites": "Favourites",
+  "studio.library.filterFailed": "Failed",
+  "studio.library.sort": "Sort by",
+  "studio.library.sortNewest": "Newest first",
+  "studio.library.sortOldest": "Oldest first",
+  "studio.library.sortLongest": "Longest first",
+  "studio.library.kindDictation": "Dictation",
+  "studio.library.kindRecording": "Recording",
+  "studio.library.kindFile": "File",
+  "studio.library.today": "Today",
+  "studio.library.yesterday": "Yesterday",
+  "studio.library.showMore": "Show more",
+  "studio.library.showAll": "Show everything",
+  "studio.library.emptyFilter": "Nothing here yet with this filter.",
+  "studio.library.select": "Select the recording of {date}",
+  "studio.library.selection": "Selected recordings",
+  "studio.library.selected.one": "{count} selected",
+  "studio.library.selected.other": "{count} selected",
+  "studio.library.selectAll.one": "Select it",
+  "studio.library.selectAll.other": "Select all {count}",
+  "studio.library.selectNone": "Clear selection",
+  "studio.library.deleteSelected": "Delete selected",
+  "studio.library.deleted.one": "{count} recording deleted from this device.",
+  "studio.library.deleted.other":
+    "{count} recordings deleted from this device.",
+  "studio.library.deletedEverywhere.one":
+    "{count} recording deleted from all your devices.",
+  "studio.library.deletedEverywhere.other":
+    "{count} recordings deleted from all your devices.",
+  "studio.library.notDeleted":
+    "Some recordings could not be deleted. Please try again.",
+  "studio.library.favourite": "Favourite",
+  "studio.library.nameIt": "Add a title",
+  "studio.library.rename": "Rename",
+  "studio.library.titleLabel": "Title",
+  "studio.library.titleSave": "Save title",
+  "studio.library.export": "Export",
+  "studio.library.exportAs": "Export as",
+  "studio.library.transcribeAgain": "Transcribe again",
+  "studio.library.retryModel": "Model",
+  "studio.library.retryUsual": "{name}, the one you use",
+  "studio.library.retryUsualModel": "The model you use",
+  "studio.library.retryOnline": "Online: {name}",
+  "studio.library.retryStart": "Transcribe",
+  "studio.library.retryNote":
+    "This happens on this computer. The text you have now is kept.",
+  "studio.library.retryOnlineNote":
+    "The recording is sent to your speech service. The text you have now is kept.",
+  "studio.library.tookOver":
+    "done on this computer, the speech service did not answer",
+  "studio.library.transcribed": "Recording transcribed.",
+  "studio.library.transcribedAgain":
+    "Transcribed again. The text from before is under “Before”.",
+  "studio.library.transcribedSame": "Transcribed again. The text is the same.",
+  "studio.captureText.which": "Version of the text",
+  "studio.captureText.pasted": "As pasted",
+  "studio.captureText.copied": "As copied",
+  "studio.captureText.refined": "Cleaned up",
+  "studio.captureText.said": "As said",
+  "studio.captureText.previous": "Before",
+  "studio.captureText.cleanedUp": "Cleaned up by a language model",
+  "studio.captureText.more": "Show all",
+  "studio.captureText.less": "Show less",
+  "studio.captureText.pasteAgain": "Paste again",
+  "studio.captureText.pastedAgain": "Pasted into the app you were in before.",
+  "studio.captureText.onlyCopied": "Copied. Paste it where you want it.",
+  "studio.captureText.putBack": "Use this text again",
+  "studio.captureText.putBackDone": "The text from before is back.",
+  "studio.insights.eyebrow": "Your voice in figures",
+  "studio.insights.title": "What you dictated",
+  "studio.insights.subtitle":
+    "Counted on this computer, from your library. Nothing is sent anywhere.",
+  "studio.insights.emptyTitle": "No dictations yet.",
+  "studio.insights.emptyBody":
+    "Once you have dictated something, you will see your words, your speed and the time you saved here.",
+  "studio.insights.period": "Period",
+  "studio.insights.period7": "7 days",
+  "studio.insights.period30": "30 days",
+  "studio.insights.period90": "90 days",
+  "studio.insights.period365": "Year",
+  "studio.insights.periodAll": "Everything",
+  "studio.insights.words": "Words",
+  "studio.insights.inDictations.one": "in {count} dictation",
+  "studio.insights.inDictations.other": "in {count} dictations",
+  "studio.insights.speaking": "Speaking time",
+  "studio.insights.perMinute": "{count} words a minute",
+  "studio.insights.tooLittle": "Too short to tell your speed",
+  "studio.insights.saved": "Time saved",
+  "studio.insights.savedNote": "against typing {speed} words a minute",
+  "studio.insights.streak": "Days in a row",
+  "studio.insights.dayCount.one": "{count} day",
+  "studio.insights.dayCount.other": "{count} days",
+  "studio.insights.longestStreak.one": "longest: {count} day",
+  "studio.insights.longestStreak.other": "longest: {count} days",
+  "studio.insights.overTime": "Words over time",
+  "studio.insights.when": "When",
+  "studio.insights.weekOf": "Week of {date}",
+  "studio.insights.most": "At most {count} words",
+  "studio.insights.wordCount.one": "{count} word",
+  "studio.insights.wordCount.other": "{count} words",
+  "studio.insights.dictationCount.one": "{count} dictation",
+  "studio.insights.dictationCount.other": "{count} dictations",
+  "studio.insights.asTable": "Show as a table",
+  "studio.insights.byApp": "By app",
+  "studio.insights.byLanguage": "By language",
+  "studio.insights.byWeekday": "By weekday",
+  "studio.insights.byHour": "By hour of the day",
+  "studio.insights.weekday": "Day",
+  "studio.insights.hour": "Hour",
+  "studio.insights.others": "Others",
+  "studio.insights.noApps": "The apps you dictate into will be listed here.",
+  "studio.insights.noLanguages": "No language is known for this period.",
+  "studio.insights.appUnknown.one":
+    "For {count} more dictation, the app is not known.",
+  "studio.insights.appUnknown.other":
+    "For {count} more dictations, the app is not known.",
+  "studio.insights.lookBack": "Looking back",
+  "studio.insights.topWords": "Words you say often",
+  "studio.insights.times.one": "{count} time",
+  "studio.insights.times.other": "{count} times",
+  "studio.insights.busiestDay": "Your busiest day",
+  "studio.insights.busiestHour": "Your busiest hour",
+  "studio.insights.fromTo": "{from} to {to}",
+  "studio.insights.longest": "Your longest dictation",
+  "studio.insights.typing": "How fast you type",
+  "studio.insights.typingSpeed": "{count} words a minute",
+  "studio.insights.howCounted":
+    "Only dictations that are still in your library count. Once you delete one, its words are gone from here too. Meetings, files and notes from other devices are left out.",
+  "studio.notes.eyebrow": "A quiet place to think",
+  "studio.notes.title": "Notes",
+  "studio.notes.subtitle":
+    "Write or dictate here before a text goes anywhere else.",
+  "studio.notes.new": "New note",
+  "studio.notes.list": "Your notes",
+  "studio.notes.editor": "Open note",
+  "studio.notes.text": "Text of the note",
+  "studio.notes.untitled": "Empty note",
+  "studio.notes.placeholder": "Start writing, or press Dictate and speak…",
+  "studio.notes.dictate": "Dictate",
+  "studio.notes.stop": "Stop",
+  "studio.notes.copied": "Note copied.",
+  "studio.notes.saveFile": "Save as a file",
+  "studio.notes.words.one": "{count} word",
+  "studio.notes.words.other": "{count} words",
+  "studio.notes.kept": "Saved as you type, on this computer only.",
+  "studio.notes.deleted": "“{name}” is deleted.",
+  "studio.notes.problem": "Your notes could not be saved or read: {detail}",
+  "studio.notes.emptyTitle": "No notes yet.",
+  "studio.notes.emptyBody": "A note is yours alone: it stays on this computer.",
+  "native.noEarlierText": "There is no earlier text for this recording.",
+  "native.noteTooLong": "This note is too long to save.",
   "studio.nav.home": "Overview",
   "studio.nav.transcribe": "Transcribe",
   "studio.nav.speech": "Text to speech",
@@ -257,10 +415,10 @@ export const en = {
   "studio.brand.tagline": "Voice workspace",
   "studio.version": "Windows workspace",
   "studio.quickNav.label": "Quick navigation",
-  "studio.quickNav.find": "Find a page",
-  "studio.quickNav.placeholder": "Where would you like to go?",
-  "studio.quickNav.close": "Close navigation",
-  "studio.quickNav.empty": "No page matches “{query}”.",
+  "studio.quickNav.find": "Find a page, a setting, an action or a recording",
+  "studio.quickNav.placeholder": "What would you like to do?",
+  "studio.quickNav.close": "Close",
+  "studio.quickNav.empty": "Nothing for “{query}”.",
   "studio.topbar.search": "Search pages",
   "studio.dock.listening": "Listening…",
   "studio.dock.starting": "Getting ready…",
@@ -289,7 +447,6 @@ export const en = {
   "studio.common.language": "Language",
   "studio.common.working": "Working…",
   "studio.common.saving": "Saving…",
-  "studio.common.secondsShort": "{count}s",
 
   // Studio overview
   "studio.signal.listening": "Listening",
@@ -675,12 +832,6 @@ export const en = {
   "studio.library.openEditor": "Open editor →",
   "studio.library.copyBlocked": "Copy was blocked.",
   "studio.library.transcribing": "Transcribing…",
-  "studio.library.retryLocal": "Retry locally",
-  "studio.library.retried": "Recording transcribed locally.",
-  "studio.library.confirmDelete":
-    "Delete this recording and its transcript from this device?",
-  "studio.library.confirmDeleteEverywhere":
-    "Delete this note from all your synced devices? Its recording is deleted from this device.",
 
   // Studio dictionary and snippets
   "studio.vocab.eyebrow": "Sounds like you",
@@ -793,7 +944,7 @@ export const en = {
   "studio.settings.shortcutResetDone": "Shortcuts reset to defaults.",
   "studio.settings.bubbleTitle": "Dictation bubble",
   "studio.settings.bubbleHint":
-    "Press {toggle} (or hold {hold}) in any app. A floating bubble shows Sonolect is listening, then your words are pasted where your cursor is. Click the bubble to start or stop, {cancel} to cancel, right-click it to open Sonolect.",
+    "Press {toggle} (or hold {hold}) in any app. A floating bubble shows Sonolect is listening, then your words are pasted where your cursor is. Click the bubble to start or stop, {cancel} to cancel, right-click it for its menu.",
   "studio.settings.bubbleShow": "Show the bubble",
   "studio.settings.bubbleAlways": "Always (small pill when idle)",
   "studio.settings.bubbleDictating": "Only while dictating",
@@ -946,15 +1097,50 @@ export const en = {
     "Models are filtered by the provider’s published capabilities.",
   "studio.models.zenNotice":
     "OpenCode Zen is available for text editing. Its public API does not currently advertise dedicated speech models.",
+  "studio.speechModel.hint":
+    "This turns what you say into text. On this computer, nothing leaves it. A speech service takes a key of your own.",
+  "studio.speechModel.another": "Another model…",
+  "studio.speechModel.name": "Name of the model",
+  "studio.speechModel.address.hint":
+    "Any server that takes recordings the way OpenAI does. Speaches usually is at http://127.0.0.1:8000. With Local only on, just this computer is allowed.",
+  "studio.speechModel.serverKey": "API key, if your server asks for one",
+  "studio.speechModel.looking": "Looking for your server…",
+  "studio.speechModel.running": "Running at {address}.",
+  "studio.speechModel.namesNoModels":
+    "Running at {address}. It does not list its models: type the name of one.",
+  "studio.speechModel.staysHere":
+    "This server runs on this computer: what you say does not leave it.",
+  "studio.speechModel.sent":
+    "Your recordings are sent to {provider}, with the words of your dictionary so that names are spelled right.",
+  "studio.speechModel.sentToServer":
+    "Your recordings are sent to this server, with the words of your dictionary so that names are spelled right.",
+  "studio.speechModel.noTraining":
+    "Deepgram is asked not to train its models with them.",
+  "studio.speechModel.blocked":
+    "Local only is on, so nothing is sent and this service is not used. Your local model does the work.",
+  "studio.speechModel.unencrypted":
+    "The connection to this server is not encrypted: others in your network could listen to your recordings, and read its key if it has one.",
+  "studio.speechModel.takesOver":
+    "If it does not answer, your local model takes over and Sonolect tells you.",
+  "studio.speechModel.nobodyTakesOver":
+    "There is no local model yet. With one, dictation goes on when this service does not answer.",
+  "studio.speechModel.test": "Test",
+  "studio.speechModel.test.hint":
+    "Sends one second of a computer voice that comes with Sonolect.",
+  "studio.speechModel.testing": "Waiting for the answer…",
+  "studio.speechModel.works": "It works. The answer took {time}.",
+  "studio.speechModel.services": "For speech to text only",
+  "studio.speechModel.services.hint":
+    "Save a key here, then choose the service under Speech to text.",
   "provider.name.local": "Local Whisper",
   "provider.name.localTts": "Local system voice",
+  "provider.name.server": "Your own server",
   "provider.previewOnly":
     "This window is a browser preview. Local speech runs in the Sonolect desktop app. Saved API keys work only in the Windows app for now.",
   "provider.cloudRequired":
     "Choose cloud processing before sending audio or text online.",
   "provider.cloudCancelled": "Cloud processing was cancelled.",
-  "provider.selectStt":
-    "Select an OpenRouter speech-to-text model in Models & voices.",
+  "provider.selectStt": "Choose a speech model in Models & voices.",
   "provider.selectTts": "Select an OpenRouter text-to-speech model first.",
   "provider.selectText": "Select a text editing model in Models & voices.",
   "provider.modelsLoaded.one":
@@ -999,7 +1185,7 @@ export const en = {
   // Dictation bubble (the floating pill, in its own window)
   "bubble.start": "Start dictation ({hotkey})",
   "bubble.idleTitle":
-    "Click or press {hotkey} to dictate. Right-click to open Sonolect.",
+    "Click or press {hotkey} to dictate. Right-click for the menu.",
   "bubble.dictate": "Dictate",
   "bubble.cancel": "Cancel dictation",
   "bubble.dismiss": "Dismiss",
@@ -1011,7 +1197,7 @@ export const en = {
   "bubble.phase.inserted": "Inserted",
   "bubble.phase.copied": "Copied",
   "bubble.phase.error": "Couldn't dictate",
-  "bubble.queued": "The next dictation starts after this one.",
+  "bubble.queued": "Go on: the next dictation follows this one.",
   "bubble.copiedDetail": "Copied. Press {key} to paste.",
   "bubble.pasteFailed": "Couldn't paste. Your words are saved in Sonolect.",
   "bubble.error.generic": "Something went wrong.",
@@ -1025,6 +1211,102 @@ export const en = {
   "studio.privacy.problemRecordings": "Recordings: {reason}",
   "studio.privacy.problemSettings": "Settings: {reason}",
   "studio.privacy.problemSync": "Sync: {reason}",
+  "notice.noModel": "There is no speech model yet. Download one, then dictate.",
+  "notice.noOnlineModel":
+    "No online speech model is chosen. Choose one, or dictate on this computer.",
+  "notice.micBlocked":
+    "Sonolect may not use the microphone. Allow it in the privacy settings of the system.",
+  "notice.micMissing":
+    "No microphone was found. Plug one in, or choose another.",
+  "notice.micBusy":
+    "The microphone does not open. Another app may be using it.",
+  "notice.micAsks": "Allow the microphone in the Sonolect window, then speak.",
+  "notice.micOther":
+    "Your usual microphone is not connected. Recording with “{name}”.",
+  "notice.muted": "The microphone gives no sound at all. Is it muted?",
+  "notice.silent": "No voice is heard. Speak closer, or check the microphone.",
+  "notice.unplugged": "The microphone stopped. What you said before is kept.",
+  "notice.slept": "The computer went to sleep, so the dictation ended there.",
+  "notice.endsSoon": "This dictation ends in one minute.",
+  "notice.stoppedSilence": "Stopped: nobody had spoken for a while.",
+  "notice.stoppedLength": "Stopped: the dictation reached its time limit.",
+  "notice.partMissing":
+    "One part could not be transcribed. The recording is in the Library: try again there.",
+  "notice.tookOver":
+    "The speech service did not answer. Your local model took over.",
+  "notice.keyRefused":
+    "The speech service refused your key. The recording is in the Library.",
+  "notice.action.checkKey": "Check the key",
+  "notice.action.getModel": "Get a model",
+  "notice.action.chooseOnlineModel": "Choose a model",
+  "notice.action.openMicSettings": "Open the system settings",
+  "notice.action.chooseMicrophone": "Choose a microphone",
+  "notice.action.goOn": "Keep going",
+  "notice.action.openLibrary": "Open the Library",
+  "studio.capture.title": "Start and end of a dictation",
+  "studio.capture.never": "Never",
+  "studio.capture.seconds": "{count} seconds",
+  "studio.capture.oneMinute": "1 minute",
+  "studio.capture.minutes": "{count} minutes",
+  "studio.capture.ready": "Keep the microphone ready after a dictation",
+  "studio.capture.ready.off": "No, close it at once",
+  "studio.capture.ready.effect":
+    "The next dictation then starts at once, without losing the first word. The system shows the microphone as in use. Until you dictate, only the last quarter of a second stays in memory, and nothing is saved.",
+  "studio.capture.tail": "Wait for your last syllable",
+  "studio.capture.tail.off": "No, stop at once",
+  "studio.capture.tail.upTo": "Up to {seconds} seconds",
+  "studio.capture.tail.effect":
+    "For when you let the key go while still speaking. If you are already silent, nothing waits.",
+  "studio.capture.silence": "Stop when nobody speaks for",
+  "studio.capture.silence.effect":
+    "For a dictation you forgot. What you said is still pasted.",
+  "studio.capture.longest": "Longest dictation",
+  "studio.capture.longest.effect":
+    "You are told one minute before. Recordings made in the Studio have no such limit.",
+  "studio.capture.quiet": "I whisper or speak very softly",
+  "studio.capture.quiet.effect":
+    "Quiet words are made louder and no longer taken for noise. In a loud room, leave this off.",
+  "studio.capture.languages": "The languages I speak",
+  "studio.capture.languages.effect":
+    "When the language is on Auto, Sonolect only chooses among these. The menu of the tray icon shows only these.",
+  "studio.capture.languages.any": "None chosen: any language is recognized.",
+  "studio.capture.languages.single":
+    "With a single language, dictation is faster: there is nothing to find out.",
+  "studio.capture.languages.full": "{count} languages at most.",
+  "studio.capture.keep": "What stays of a dictation",
+  "studio.capture.keep.effect":
+    "For dictations into other apps. Recordings made in the Studio are always kept.",
+  "studio.capture.keep.all": "Text and audio",
+  "studio.capture.keep.all.effect":
+    "You can listen again and transcribe again in the Library.",
+  "studio.capture.keep.text": "Text only",
+  "studio.capture.keep.text.effect":
+    "The audio is deleted once it is transcribed. After a failure it stays for a day, so you can try again.",
+  "studio.capture.keep.nothing": "Nothing",
+  "studio.capture.keep.nothing.effect":
+    "The text is pasted and leaves no trace in Sonolect. After a failure the audio stays for an hour, so you can try again.",
+  "studio.capture.free": "Free the speech model’s memory after",
+  "studio.capture.free.effect":
+    "Time without a dictation. The next one loads the model again while you speak, so its text comes a little later.",
+  "studio.capture.free.now": "Free it now",
+  "studio.capture.free.done":
+    "The memory is free. The next dictation loads the model again.",
+  "studio.mic.order": "If this microphone is not connected",
+  "studio.mic.order.effect":
+    "The first microphone of this list that is connected records.",
+  "studio.mic.away": "Not connected",
+  "studio.mic.moveUp": "Move {name} up",
+  "studio.mic.moveDown": "Move {name} down",
+  "studio.mic.forget": "Remove {name} from the list",
+  "studio.mic.add": "Add a microphone",
+  "studio.mic.add.choose": "Choose…",
+  "studio.mic.virtual": "Virtual devices",
+  "studio.mic.bluetoothHint":
+    "With a Bluetooth headset, recording lowers the sound quality of what you hear. The microphone of the computer avoids that.",
+  "native.modelInUse":
+    "The speech model is in use. Try again after this recording.",
+  "native.micSettingsNotOpened":
+    "The microphone settings of the system could not be opened.",
   "native.downloadRunning": "A model download is already running.",
   "native.cannotLoadModel": "Cannot load speech model: {reason}",
   "native.cannotSaveRecording": "Cannot save recording: {reason}",
@@ -1071,6 +1353,12 @@ export const en = {
   "native.processingInterrupted":
     "Processing was interrupted. Retry this recording.",
   "native.tooLong": "Recording exceeds the three-minute limit.",
+  "native.speechServerAddress":
+    "Enter the address of your speech server in Models & voices first.",
+  "native.speechServerElsewhere":
+    "Local only is on. This speech server runs on another computer, so nothing was sent.",
+  "native.speechModelMissing":
+    "Choose a speech model in Models & voices first.",
   "native.saveKeyFirst":
     "Save this provider's API key in Models & voices first.",
   "native.speechInterrupted": "Speech generation was interrupted.",
@@ -1585,6 +1873,8 @@ export const en = {
   "studio.tray.notCopied": "The last dictation could not be copied.",
   "studio.tray.microphone": "Microphone",
   "studio.tray.language": "Spoken language",
+  "studio.tray.cleanup": "Clean-up",
+  "studio.tray.hideBubble": "Hide the bubble for an hour",
   "studio.tray.open": "Open Sonolect",
   "studio.tray.settings": "Settings",
   "studio.tray.quit": "Quit Sonolect",
@@ -1603,6 +1893,45 @@ export const en = {
   "studio.sounds.media.mute": "Mute other apps",
   "studio.sounds.media.mute.effect":
     "They keep playing without sound. Calls are left alone.",
+  "studio.look.title": "Appearance",
+  "studio.look.hint":
+    "For this window. The bubble over your other apps keeps its dark glass.",
+  "studio.look.theme": "Theme",
+  "studio.look.dark": "Dark",
+  "studio.look.light": "Light",
+  "studio.look.system": "Like the system",
+  "studio.look.size": "Size of the texts",
+  "studio.look.size.100": "Normal",
+  "studio.look.size.110": "Large",
+  "studio.look.size.125": "Largest",
+  "studio.bubble.place": "Where the bubble sits",
+  "studio.bubble.place.bottom": "At the bottom of the screen",
+  "studio.bubble.place.top": "At the top of the screen",
+  "studio.bubble.place.left": "On the left side",
+  "studio.bubble.place.right": "On the right side",
+  "studio.bubble.place.own": "Where you dragged it",
+  "studio.bubble.place.hint":
+    "You can also drag the bubble. It goes to the nearest edge and keeps its place on that screen.",
+  "studio.bubble.hidden": "The bubble is hidden until {time}.",
+  "studio.bubble.showAgain": "Show it again",
+  "native.bubblePlaceNotSaved": "Cannot save the place of the bubble: {reason}",
+  "studio.report.title": "Problem report",
+  "studio.report.hint":
+    "When something goes wrong, this report helps to find out why. It says when Sonolect started, which models it loaded, how long dictations took and which errors came up.",
+  "studio.report.private":
+    "It never holds what you dictate, names of files, titles of windows or API keys. Nothing is sent: read it first, then give it to whoever helps you.",
+  "studio.report.show": "Show the report",
+  "studio.report.hide": "Hide the report",
+  "studio.report.label": "Report",
+  "studio.report.copy": "Copy",
+  "studio.report.copied": "The report is copied.",
+  "studio.report.notCopied": "The report could not be copied.",
+  "studio.report.save": "Save as a file",
+  "studio.report.delete": "Delete the log",
+  "studio.report.deleted": "The log is deleted.",
+  "studio.privacy.problemLog": "Problem report: {reason}",
+  "native.noLog": "There is no log on this computer.",
+  "native.logNotDeleted": "The log could not be deleted: {reason}",
   "studio.startup.title": "Sonolect in Windows",
   "studio.startup.withWindows": "Start with Windows",
   "studio.startup.withWindows.effect":
@@ -1625,6 +1954,480 @@ export const en = {
     "Starting with the computer only works on Windows so far.",
   "native.bubbleSharingNotChanged":
     "Windows did not let Sonolect change who sees the bubble.",
+  "bubble.cleanup.changed": "Not cleaned up: the model changed the meaning.",
+  "bubble.cleanup.failed": "Not cleaned up: the text model did not answer.",
+  "bubble.cleanup.loading":
+    "Not cleaned up yet: the text model is still loading.",
+  "bubble.cleanup.notTranslated": "Not translated: this is what you said.",
+  "bubble.cleanup.slow": "Not cleaned up: the model took too long.",
+  "studio.cleanup.title": "Clean-up of dictations",
+  "studio.cleanup.hint":
+    "A text model removes hesitations and repetitions and fixes the punctuation, before the text is pasted. It never answers what you say.",
+  "studio.cleanup.said": "You say:",
+  "studio.cleanup.example":
+    "so um I think we we should meet on Monday, no, Tuesday, and and bring the drawings",
+  "studio.cleanup.off": "Off",
+  "studio.cleanup.off.effect": "Only the fixed writing rules.",
+  "studio.cleanup.off.example":
+    "So I think we should meet on Monday, no, Tuesday, and bring the drawings.",
+  "studio.cleanup.light": "Light",
+  "studio.cleanup.light.effect": "Your words, without the slips.",
+  "studio.cleanup.light.example":
+    "I think we should meet on Tuesday, and bring the drawings.",
+  "studio.cleanup.medium": "Medium",
+  "studio.cleanup.medium.effect": "Clumsy sentences read well too.",
+  "studio.cleanup.medium.example":
+    "I think we should meet on Tuesday and bring the drawings.",
+  "studio.cleanup.strong": "Strong",
+  "studio.cleanup.strong.effect": "Rewritten, short and clear.",
+  "studio.cleanup.strong.example":
+    "We should meet on Tuesday with the drawings.",
+  "studio.cleanup.needsModel":
+    "Choose a text model below. Until then, your dictations follow the writing rules only.",
+  "studio.cleanup.try": "Try it",
+  "studio.cleanup.try.said": "What you say",
+  "studio.cleanup.try.result": "What is pasted",
+  "studio.cleanup.try.took": "Done by the model in {time}.",
+  "studio.cleanup.why.skipped":
+    "Nothing to clean up: this text only needs the writing rules.",
+  "studio.cleanup.why.loading":
+    "The model is still loading. This is the text of the writing rules.",
+  "studio.cleanup.why.slow":
+    "The model took too long. This is the text of the writing rules.",
+  "studio.cleanup.why.cancelled":
+    "Cancelled. This is the text of the writing rules.",
+  "studio.cleanup.why.failed":
+    "The model did not answer. This is the text of the writing rules.",
+  "studio.cleanup.why.changed":
+    "The model changed what you said, so its text was not used. This is the text of the writing rules.",
+  "studio.cleanup.limits": "Time and languages",
+  "studio.cleanup.seconds": "Longest wait for a short dictation",
+  "studio.cleanup.seconds.hint":
+    "When the time is up, the text is pasted without the clean-up. Long dictations get a little more time, and very short ones do not wait at all.",
+  "studio.cleanup.translate": "Translate my dictations into",
+  "studio.cleanup.translate.no": "Do not translate",
+  "studio.cleanup.languages.all": "Languages: all of them",
+  "studio.cleanup.languages.some": "Languages: {languages}",
+  "studio.cleanup.languages.hint":
+    "Clean up only these languages. With none ticked, all of them.",
+  "studio.textModel.title": "Text model",
+  "studio.textModel.hint":
+    "It does the clean-up, the transforms and the summaries. With Ollama, your text stays on this computer, unless the model is marked “runs online”.",
+  "studio.textModel.source": "Where it runs",
+  "studio.textModel.source.ollama": "This computer, with Ollama",
+  "studio.textModel.source.server":
+    "Another local server (LM Studio, llama.cpp)",
+  "studio.textModel.source.openrouter": "Online, with OpenRouter",
+  "studio.textModel.source.opencode": "Online, with OpenCode Zen",
+  "studio.textModel.model": "Model",
+  "studio.textModel.choose": "Choose a model",
+  "studio.textModel.runsOnline": "runs online",
+  "studio.textModel.none": "Choose a text model in the settings first.",
+  "studio.textModel.looking": "Looking for the text model…",
+  "studio.textModel.loading":
+    "Loading the model. The first time can take a minute or two.",
+  "studio.textModel.running":
+    "Running at {address}. The model loads when it is needed.",
+  "studio.textModel.ready": "Ready: the model is in memory.",
+  "studio.textModel.partlyOnCard":
+    "The model is in memory, but only {percent}% of it fits on the graphics card. A smaller one is faster.",
+  "studio.textModel.stopped": "Ollama is installed, but it is not running.",
+  "studio.textModel.notInstalled":
+    "Ollama is not on this computer. It is free: install it from ollama.com, then look again.",
+  "studio.textModel.noServer": "No server answers at this address.",
+  "studio.textModel.noAddress": "Enter the address of the server.",
+  "studio.textModel.noModels": "There is no text model yet. Add one below.",
+  "studio.textModel.gone":
+    "The model you chose is not there any more. Choose another one.",
+  "studio.textModel.start": "Start Ollama",
+  "studio.textModel.look": "Look again",
+  "studio.textModel.unload": "Free the memory",
+  "studio.textModel.keep": "Keep the model in memory after use for",
+  "studio.textModel.address": "Address",
+  "studio.textModel.address.hint":
+    "LM Studio usually is at http://127.0.0.1:1234, and llama.cpp at http://127.0.0.1:8080. With Local only on, just this computer is allowed.",
+  "studio.textModel.connect": "Connect",
+  "studio.textModel.online.sends":
+    "The text of your dictations is sent to this service.",
+  "studio.textModel.online.blocked":
+    "Local only is on, so nothing is sent and this model is not used.",
+  "studio.textModel.unencrypted":
+    "The connection to this server is not encrypted: others in your network could read the text.",
+  "studio.textModel.loadList": "Load the list",
+  "studio.textModel.noKey":
+    "Save a key for {provider} on the Models page first.",
+  "studio.textModel.more": "Add a small model",
+  "studio.textModel.more.hint":
+    "These are free to use, also at work, and speak many languages. The smaller ones answer faster and take less memory.",
+  "studio.textModel.download": "Download",
+  "studio.textModel.download.name": "Download {model}",
+  "studio.textModel.downloading": "Downloading {model}",
+  "studio.styles.title": "Styles by app",
+  "studio.styles.hint":
+    "A chat is not written like an email. Choose where dictations are cleaned up, and in which tone.",
+  "studio.styles.chat": "Chats",
+  "studio.styles.chat.examples": "Slack, WhatsApp, Discord, Teams",
+  "studio.styles.email": "Email",
+  "studio.styles.email.examples": "Outlook, Gmail, Thunderbird",
+  "studio.styles.documents": "Documents",
+  "studio.styles.documents.examples": "Word, Notion, Obsidian, Google Docs",
+  "studio.styles.code": "Code and terminals",
+  "studio.styles.code.examples": "VS Code, Cursor, Windows Terminal",
+  "studio.styles.rest": "Everything else",
+  "studio.styles.rest.examples": "Apps that are not known",
+  "studio.styles.tone": "Tone",
+  "studio.styles.tone.asSpoken": "As you speak",
+  "studio.styles.tone.casual": "Relaxed",
+  "studio.styles.tone.neutral": "Neutral",
+  "studio.styles.tone.formal": "Formal",
+  "studio.styles.note": "Also ask for",
+  "studio.styles.note.placeholder": "Use British spelling",
+  "studio.styles.apps": "Other apps and websites",
+  "studio.styles.apps.hint": "Put an app in one of the groups above.",
+  "studio.styles.apps.kind": "Group of {app}",
+  "studio.styles.apps.match": "Program, or words from the title of its window",
+  "studio.styles.apps.placeholder": "app.exe or Intranet",
+  "studio.styles.apps.add": "Add",
+  "studio.styles.apps.last": "Add the app I just used",
+  "studio.styles.apps.none": "No other app was used yet.",
+  "studio.styles.apps.added": "{app} is added. Choose its group.",
+  "studio.styles.apps.already": "{app} is in the list already.",
+  "studio.styles.apps.remove": "Remove {app}",
+  "studio.styles.apps.removed": "{app} is removed.",
+  "studio.transforms.eyebrow": "WRITING",
+  "studio.transforms.title": "Transforms",
+  "studio.transforms.hint":
+    "Have a text rewritten: clearer, shorter, in another tone or another language.",
+  "studio.transforms.try": "Rewrite a text",
+  "studio.transforms.which": "What to do with the text",
+  "studio.transforms.language": "Translate into",
+  "studio.transforms.text": "Your text",
+  "studio.transforms.text.placeholder": "Type or paste a text",
+  "studio.transforms.result": "New text",
+  "studio.transforms.run": "Rewrite",
+  "studio.transforms.again": "Continue with this text",
+  "studio.transforms.copied": "The new text is copied.",
+  "studio.transforms.part": "Part {part} of {all}…",
+  "studio.transforms.shortcuts": "Shortcuts",
+  "studio.transforms.shortcuts.hint":
+    "Select a text in any app and press the shortcut: the new text takes its place. A reply is copied instead.",
+  "studio.transforms.polish": "Polish",
+  "studio.transforms.polish.effect": "Clear and correct, in your tone.",
+  "studio.transforms.shorter": "Shorter",
+  "studio.transforms.shorter.effect": "About half as long.",
+  "studio.transforms.longer": "Longer",
+  "studio.transforms.longer.effect": "Notes become full sentences.",
+  "studio.transforms.formal": "Formal",
+  "studio.transforms.formal.effect": "Polite, for work.",
+  "studio.transforms.friendly": "Friendly",
+  "studio.transforms.friendly.effect": "Warm and relaxed.",
+  "studio.transforms.spelling": "Spelling only",
+  "studio.transforms.spelling.effect": "Fixes mistakes, keeps your words.",
+  "studio.transforms.list": "Bullet list",
+  "studio.transforms.list.effect": "One short point per line.",
+  "studio.transforms.translate": "Translate",
+  "studio.transforms.translate.effect": "Into the language you choose.",
+  "studio.transforms.reply": "Reply",
+  "studio.transforms.reply.effect": "Drafts an answer to a message.",
+  "studio.transforms.own": "Your own transforms",
+  "studio.transforms.own.hint":
+    "Say in your own words what should happen with a text.",
+  "studio.transforms.own.add": "New transform",
+  "studio.transforms.own.name": "Name",
+  "studio.transforms.own.prompt": "What to do with the text",
+  "studio.transforms.own.prompt.placeholder":
+    "Turn it into a message for a customer who knows nothing about software.",
+  "studio.transforms.own.save": "Save",
+  "studio.transforms.own.saved": "{name} is saved.",
+  "studio.transforms.own.edit": "Edit {name}",
+  "studio.transforms.own.delete": "Delete {name}",
+  "studio.transforms.own.deleted": "{name} is deleted.",
+  "studio.transforms.fault.empty": "There is no text to rewrite.",
+  "studio.transforms.fault.terminal":
+    "Texts in a terminal are not rewritten: what is pasted there could run.",
+  "studio.transforms.fault.tooLong": "This text is too long. Try a part of it.",
+  "studio.transforms.fault.unknown": "This transform does not exist any more.",
+  "studio.transforms.fault.noAnswer": "The model gave no text. Try again.",
+  "studio.transforms.fault.cut":
+    "The model did not finish its text. Try a shorter one.",
+  "studio.transforms.fault.changed":
+    "The model wrote something else, so your text stays as it is.",
+  "studio.summary.title": "Summary",
+  "studio.summary.hint":
+    "The text model reads the transcript and notes what matters.",
+  "studio.summary.template": "Kind of recording",
+  "studio.summary.template.general": "General",
+  "studio.summary.template.meeting": "Meeting",
+  "studio.summary.template.lecture": "Lecture",
+  "studio.summary.template.interview": "Interview",
+  "studio.summary.template.tasks": "Tasks only",
+  "studio.summary.sameLanguage": "Same as the transcript",
+  "studio.summary.create": "Sum up",
+  "studio.summary.again": "Sum up again",
+  "studio.summary.part": "Part {part} of {all}…",
+  "studio.summary.nothing": "There is nothing to sum up in this transcript.",
+  "studio.summary.check":
+    "Written by a text model. Check names, numbers and decisions against the transcript.",
+  "studio.summary.tooLong":
+    "Only the first part of this very long transcript was read.",
+  "studio.summary.insert": "Add to the transcript",
+  "studio.summary.inserted": "The summary is in the transcript.",
+  "studio.summary.copied": "The summary is copied.",
+  "studio.summary.section.summary": "Summary",
+  "studio.summary.section.points": "Main points",
+  "studio.summary.section.decisions": "Decisions",
+  "studio.summary.section.tasks": "Tasks",
+  "studio.summary.section.questions": "Open questions",
+  "native.textCancelled": "Cancelled.",
+  "native.textTooSlow": "The text model took too long.",
+  "native.textNoAnswer":
+    "The text model server does not answer. Check that it is running.",
+  "native.textBadAnswer":
+    "The text model server gave an answer that cannot be read.",
+  "native.textLocalOnly":
+    "Local only is on. This text model runs on another computer, so nothing was sent.",
+  "native.textAddress":
+    "Enter the address of the server, such as http://127.0.0.1:1234.",
+  "native.textEncrypted":
+    "Use an https address: over the internet, others could read what you send.",
+  "native.textChooseModel": "Choose a text model first.",
+  "native.textConnection":
+    "Could not prepare the connection to the text model.",
+  "native.textRefusedWhy": "The text model server refused: {reason}",
+  "native.textRefused": "The text model server refused the request.",
+  "native.textStopped": "The text model stopped in the middle of its answer.",
+  "native.textModelGone":
+    "This text model is no longer installed. Choose another one.",
+  "native.textTooLong": "This text is too long for the text model.",
+  "native.textOllamaOnly":
+    "Models can only be added to the Ollama on this computer.",
+  "native.textNoOllama": "Ollama is not installed on this computer.",
+  "native.textOllamaStart":
+    "Ollama could not be started. Open it yourself, then look again.",
+  "studio.transforms.shortcuts.set": "Set a shortcut",
+  "studio.transforms.shortcuts.setFor": "Set a shortcut ({name})",
+  "studio.shortcuts.sheetRewrite": "Rewrite the selected text, in every app",
+  "bubble.phase.rewriting": "Rewriting",
+  "bubble.phase.notRewritten": "Couldn't rewrite",
+  "bubble.rewrite.nothing": "Select a text first, then press the shortcut.",
+  "bubble.rewrite.here":
+    "The shortcut works in other apps. In Sonolect, use the Transforms page.",
+  "studio.setup.title": "Your setup",
+  "studio.setup.hint":
+    "Save your words, snippets, writing rules, transforms, shortcuts and settings in one file, and load it on another computer. Recordings, API keys, your name and the address of your text model are not in it.",
+  "studio.setup.save": "Save my setup",
+  "studio.setup.load": "Load a setup",
+  "studio.setup.changes": "What {name} changes here",
+  "studio.setup.words": "Dictionary",
+  "studio.setup.snippets": "Snippets",
+  "studio.setup.writing": "Writing rules and styles",
+  "studio.setup.writing.effect":
+    "Punctuation, numbers, clean-up and the tone for each kind of app.",
+  "studio.setup.transforms": "Transforms",
+  "studio.setup.transforms.effect":
+    "Your own ones are added to those that are here.",
+  "studio.setup.shortcuts": "Shortcuts",
+  "studio.setup.shortcuts.effect":
+    "Takes the place of the shortcuts on this computer.",
+  "studio.setup.switches": "Dictation, pasting and sounds",
+  "studio.setup.switches.effect":
+    "How a dictation starts, where it goes, app rules, sounds and languages.",
+  "studio.setup.warnEnter":
+    "This file makes Sonolect press Enter after some dictations. That can send a message or run a command.",
+  "studio.setup.prompts.one":
+    "{count} instruction to the text model: read it first",
+  "studio.setup.prompts.other":
+    "{count} instructions to the text model: read them first",
+  "studio.setup.take": "Load these",
+  "studio.setup.loaded": "Your setup is loaded.",
+  "studio.setup.undo": "Undo",
+  "studio.setup.undone": "Everything is as it was before.",
+  "studio.setup.nothing": "Everything in this file is already here.",
+  "studio.setup.unknown": "{name} is not a Sonolect setup.",
+  "studio.setup.newer":
+    "A newer version of Sonolect saved this file. Update Sonolect here first.",
+  "studio.setup.tooLarge": "This file is too large to be a setup.",
+  "studio.setup.see": "See what is in it",
+  "studio.setup.was": "Before: {text}",
+  "studio.setup.warnMethod":
+    "This file chooses how text gets into some apps. In an editor with a terminal, several lines can then run as commands.",
+  "studio.setup.rule": "Paste with: {method}\nThen press: {enter}",
+  "studio.rules.codeNames": "Write names for code",
+  "studio.rules.codeNames.effect":
+    "“Camel case user name” becomes userName, and “main dot tsx” main.tsx. Also snake, pascal, kebab and constant case. In a code editor, “tag main dot tsx” becomes @main.tsx.",
+  "studio.group.dictation": "Dictation",
+  "studio.group.dictation.hint":
+    "How a dictation starts and ends, and where your words go.",
+  "studio.group.microphone.hint":
+    "Which one listens, and what happens when it is not connected.",
+  "studio.group.shortcuts.hint": "The keys that work in every app.",
+  "studio.group.model": "Speech model",
+  "studio.group.model.hint": "What turns your voice into text.",
+  "studio.group.writing": "Writing and clean-up",
+  "studio.group.writing.hint": "What your text looks like before it is pasted.",
+  "studio.group.tools": "AI tools and devices",
+  "studio.group.tools.hint": "What else may read your notes.",
+  "studio.group.privacy": "Privacy and data",
+  "studio.group.privacy.hint":
+    "What stays on this computer, and what may go online.",
+  "studio.group.sonolect": "Sonolect",
+  "studio.group.sonolect.hint": "The app itself.",
+  "studio.settings.groups": "Parts of the settings",
+  "studio.settings.search": "Search the settings",
+  "studio.settings.search.placeholder": "Search…",
+  "studio.settings.search.clear": "Clear the search",
+  "studio.settings.search.none": "No setting for “{query}”.",
+  "studio.settings.search.found.one": "{count} setting",
+  "studio.settings.search.found.other": "{count} settings",
+  "studio.settings.onlineTitle": "On this computer or online",
+  "studio.settings.ownLanguage": "Language of Sonolect",
+  "studio.words.languages": "multilingual, French, English, speak, auto",
+  "studio.words.silence": "automatic stop, pause, timeout",
+  "studio.words.paste": "insert, type, clipboard, copy, text field",
+  "studio.words.appRules": "exceptions, terminal, editor, per app",
+  "studio.words.bubble": "overlay, floating window, pill, indicator",
+  "studio.words.sounds": "beep, noise, volume, mute, tone",
+  "studio.words.microphone": "mic, input, headset, recording device, level",
+  "studio.words.shortcuts":
+    "hotkey, keys, keyboard, mouse button, push to talk",
+  "studio.words.model":
+    "speech recognition, transcription, accuracy, speed, download",
+  "studio.words.graphics": "graphics card, GPU, processor, CPU, speed",
+  "studio.words.cleanup":
+    "AI, rewrite, correct, grammar, hesitations, filler words",
+  "studio.words.textModel": "AI, LLM, Ollama, LM Studio, OpenRouter",
+  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, access",
+  "studio.words.online": "cloud, internet, offline, local, privacy",
+  "studio.words.recordings": "retention, history, storage, disk space, delete",
+  "studio.words.setup": "backup, export, import, transfer, other computer",
+  "studio.words.look": "appearance, dark, light, night, day, font, zoom, size",
+  "studio.words.report": "log, error, crash, bug, support, diagnostics",
+  "studio.words.interface": "translation, French, English, display language",
+  "studio.firstRun.card": "First steps",
+  "studio.firstRun.card.hint":
+    "Language, speech model, microphone and shortcut, one after the other, and a first dictation to try them.",
+  "studio.palette.last": "Used last",
+  "studio.palette.actions": "Actions",
+  "studio.palette.pages": "Pages",
+  "studio.palette.best": "Best matches",
+  "studio.palette.words": "Words and snippets",
+  "studio.palette.recordings": "Recordings",
+  "studio.palette.choice": "{name}: {value}",
+  "studio.palette.changed": "{name}: {value}",
+  "studio.palette.now": "In use",
+  "studio.palette.back": "Back",
+  "studio.palette.move": "choose",
+  "studio.palette.run": "open",
+  "studio.palette.esc": "Esc",
+  "studio.palette.found.one": "{count} result",
+  "studio.palette.found.other": "{count} results",
+  "studio.palette.foundMore": "The best {count} results",
+  "studio.palette.copied": "The last dictation is copied.",
+  "studio.palette.dictate.words": "record, recording, start, stop, voice",
+  "studio.palette.paste.words": "again, insert, clipboard",
+  "studio.palette.paste.where": "in the app you used before",
+  "studio.palette.cleanupNeedsModel":
+    "The clean-up needs a text model. You can choose one here.",
+  "studio.palette.setting": "Setting",
+  "studio.firstRun.later": "Finish later",
+  "studio.firstRun.later.toast":
+    "You can go on at any time in the settings, under “First steps”.",
+  "studio.firstRun.done": "done",
+  "studio.firstRun.percent": "{progress}%",
+  "studio.firstRun.next": "Continue",
+  "studio.firstRun.skip": "Skip for now",
+  "studio.firstRun.finish": "Start using Sonolect",
+  "studio.firstRun.finishWithout": "Finish without trying",
+  "studio.firstRun.open": "Go through the first steps",
+  "studio.firstRun.again": "Go through them again",
+  "studio.firstRun.resume": "Go on ({done} of {all} done)",
+  "studio.firstRun.language.name": "Languages",
+  "studio.firstRun.language.title": "Which languages do you use?",
+  "studio.firstRun.language.text": "You can change both at any time.",
+  "studio.firstRun.language.interface": "Sonolect is shown in",
+  "studio.firstRun.language.spoken": "I dictate in",
+  "studio.firstRun.language.single":
+    "Sonolect only listens for {language}. That is the fastest and the most reliable.",
+  "studio.firstRun.language.several":
+    "Sonolect finds out by itself which of these you are speaking.",
+  "studio.firstRun.language.none":
+    "None chosen: Sonolect recognizes any language. It makes fewer mistakes when it knows yours.",
+  "studio.firstRun.model.name": "Speech model",
+  "studio.firstRun.model.title": "Choose a speech model",
+  "studio.firstRun.model.text":
+    "It turns your voice into text on this computer. It is downloaded once, then dictation works without internet.",
+  "studio.firstRun.model.base": "Fast",
+  "studio.firstRun.model.baseHint":
+    "Answers soon on any computer. Makes the most mistakes.",
+  "studio.firstRun.model.small": "Balanced",
+  "studio.firstRun.model.smallHint":
+    "More accurate, and still fine without a graphics card.",
+  "studio.firstRun.model.large": "Accurate",
+  "studio.firstRun.model.largeHint":
+    "The best text. Quick with a graphics card, slow without one.",
+  "studio.firstRun.model.best": "Recommended",
+  "studio.firstRun.model.looking": "Looking at what this computer can do…",
+  "studio.firstRun.model.whyMac": "A Mac runs the most accurate model quickly.",
+  "studio.firstRun.model.whyCard":
+    "Your graphics card ({card}) runs the most accurate model quickly.",
+  "studio.firstRun.model.whySmall":
+    "Sonolect found no graphics card it can use. The balanced model suits your processor.",
+  "studio.firstRun.model.whyBase":
+    "Sonolect found no graphics card it can use. The fast model suits your processor best.",
+  "studio.firstRun.model.download": "Download ({size})",
+  "studio.firstRun.model.downloading":
+    "{progress}% downloaded. You can go on meanwhile.",
+  "studio.firstRun.model.ready": "The speech model is ready.",
+  "studio.firstRun.model.failed": "The download did not work.",
+  "studio.firstRun.model.useFile": "Use this file",
+  "studio.firstRun.model.noFile": "There is no speech model at this place.",
+  "studio.firstRun.microphone.title": "Can Sonolect hear you?",
+  "studio.firstRun.microphone.text":
+    "Choose your microphone, start the test and say a few words. Nothing is recorded.",
+  "studio.firstRun.microphone.speak":
+    "Say something: the bar should move with your voice.",
+  "studio.firstRun.microphone.silent":
+    "Nothing is heard yet. Is the microphone muted? If not, choose another one.",
+  "studio.firstRun.microphone.works": "Sonolect hears you.",
+  "studio.firstRun.shortcut.name": "Shortcut",
+  "studio.firstRun.shortcut.title": "Try your shortcut",
+  "studio.firstRun.shortcut.text":
+    "Hold these keys while you speak, and let go when you are done. They work in every app.",
+  "studio.firstRun.shortcut.press": "Press them now. Nothing is recorded here.",
+  "studio.firstRun.shortcut.works": "The shortcut works.",
+  "studio.firstRun.shortcut.taken": "Another app already uses these keys.",
+  "studio.firstRun.shortcut.impossible":
+    "These keys cannot be used on this computer.",
+  "studio.firstRun.shortcut.change": "Use other keys",
+  "studio.firstRun.shortcut.tap":
+    "If you only tap them, Sonolect keeps listening until you press them again.",
+  "studio.firstRun.shortcut.doubleTap":
+    "If you tap them twice, Sonolect keeps listening until you press them again.",
+  "studio.firstRun.practice.name": "First dictation",
+  "studio.firstRun.practice.title": "Your first dictation",
+  "studio.firstRun.practice.text":
+    "Hold the keys, say the sentence below or anything else, and let go.",
+  "studio.firstRun.practice.sentence":
+    "“Hello, this is my first dictation with Sonolect.”",
+  "studio.firstRun.practice.withoutKeys": "Start without the keys",
+  "studio.firstRun.practice.field": "What you said",
+  "studio.firstRun.practice.here": "Your words appear here.",
+  "studio.firstRun.practice.listening":
+    "Sonolect is listening. When you are done, let go of the keys or stop the dictation.",
+  "studio.firstRun.practice.works": "It works.",
+  "studio.firstRun.practice.took":
+    "It works. The text was there {seconds} s after you stopped.",
+  "studio.firstRun.practice.next":
+    "In every other app, the text appears where your cursor is.",
+  "studio.firstRun.practice.kept":
+    "This dictation is in your library, like all others.",
+  "studio.firstRun.practice.nothing":
+    "Nothing was heard. Try again, a little louder.",
+  "studio.firstRun.practice.wait":
+    "The speech model is still being downloaded. You can try as soon as it is there.",
+  "studio.firstRun.practice.noModel":
+    "A speech model is needed before you can dictate.",
+  "studio.firstRun.practice.toModel": "Choose a speech model",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

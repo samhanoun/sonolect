@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   AlertCircle,
   BookPlus,
@@ -29,9 +29,12 @@ import {
   useT,
   type LocaleKeys,
 } from "../i18n";
+import { watchDrag } from "../bubbleDrag";
 import "../dictation-bubble.css";
 
 const BAR_COUNT = 18;
+/** Several things change when a screen comes or goes. One look is enough. */
+const SCREENS_SETTLE_MS = 300;
 const INITIAL_STATE: BubbleState = {
   phase: "idle",
   startedAt: null,
@@ -45,6 +48,7 @@ const PHASE_LABELS: Record<BubblePhase, LocaleKeys> = {
   idle: "bubble.phase.idle",
   listening: "bubble.phase.listening",
   transcribing: "bubble.phase.transcribing",
+  rewriting: "bubble.phase.rewriting",
   inserted: "bubble.phase.inserted",
   copied: "bubble.phase.copied",
   error: "bubble.phase.error",
@@ -59,6 +63,11 @@ async function send(action: BubbleAction) {
     // Main window is gone; nothing to do.
   }
 }
+
+const openMenu = (event: MouseEvent) => {
+  event.preventDefault();
+  void send("menu");
+};
 
 /** Rendered inside the always-on-top "recorder" window. */
 export default function DictationBubble() {
@@ -84,6 +93,8 @@ export default function DictationBubble() {
           // This window has its own i18n store: it follows the main window's
           // interface language.
           if (isSupportedLocale(payload.locale)) setLocale(payload.locale);
+          // Before the pill is drawn: it is drawn once, on the right side.
+          document.documentElement.dataset.edge = payload.edge ?? "bottom";
           // Anything but a clear yes is read as a Studio recording, which
           // the bubble never offers to discard.
           setState({ ...payload, dictation: payload.dictation === true });
@@ -125,6 +136,28 @@ export default function DictationBubble() {
     return () => clearInterval(id);
   }, [state.startedAt]);
 
+  const movable = state.movable === true;
+  useEffect(() => {
+    if (movable) return watchDrag(window, (action) => void send(action));
+  }, [movable]);
+
+  useEffect(() => {
+    const screens = window.screen as unknown as Partial<EventTarget>;
+    let settled: ReturnType<typeof setTimeout> | undefined;
+    const changed = () => {
+      clearTimeout(settled);
+      settled = setTimeout(
+        () => void send("screen-changed"),
+        SCREENS_SETTLE_MS,
+      );
+    };
+    screens.addEventListener?.("change", changed);
+    return () => {
+      clearTimeout(settled);
+      screens.removeEventListener?.("change", changed);
+    };
+  }, []);
+
   const { phase } = state;
 
   if (phase === "idle") {
@@ -133,10 +166,7 @@ export default function DictationBubble() {
         type="button"
         className="bubble bubble--idle"
         onClick={() => void send("toggle")}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          void send("open-app");
-        }}
+        onContextMenu={openMenu}
         aria-label={t("bubble.start", { hotkey: state.hotkey })}
         title={t("bubble.idleTitle", { hotkey: state.hotkey })}
       >
@@ -153,7 +183,12 @@ export default function DictationBubble() {
   const elapsedMs =
     state.startedAt !== null ? Math.max(0, now - state.startedAt) : 0;
   const starting = phase === "listening" && state.starting === true;
-  const inProgress = phase === "listening" || phase === "transcribing";
+  const label: LocaleKeys =
+    phase === "error" && state.rewrite
+      ? "bubble.phase.notRewritten"
+      : PHASE_LABELS[phase];
+  const thinking = phase === "transcribing" || phase === "rewriting";
+  const inProgress = phase === "listening" || thinking;
   // Only a dictation is cancelled from here, with ✕ or Esc. A recording made
   // in the Studio can be stopped from the bubble, never thrown away.
   const cancellable = canCancel(phase, state.dictation);
@@ -162,15 +197,14 @@ export default function DictationBubble() {
     : t("studio.transcribe.stopRecording");
 
   return (
-    <div
-      className="bubble-stack"
-      onContextMenu={(event) => event.preventDefault()}
-    >
+    <div className="bubble-stack" onContextMenu={openMenu}>
       <div
-        className={`bubble bubble--active bubble--${phase}`}
+        className={`bubble bubble--active bubble--${phase} ${
+          state.notice ? "bubble--notice" : ""
+        }`}
         role="status"
         aria-live="polite"
-        aria-label={t(starting ? "studio.dock.starting" : PHASE_LABELS[phase])}
+        aria-label={t(starting ? "studio.dock.starting" : label)}
       >
         {inProgress && !cancellable ? (
           <span className="bubble__spacer" />
@@ -196,20 +230,16 @@ export default function DictationBubble() {
           {inProgress && !starting && (
             // What this status region announces: the clock changes every
             // second, and is hidden from it.
-            <span className="bubble__announced">{t(PHASE_LABELS[phase])}</span>
+            <span className="bubble__announced">{t(label)}</span>
           )}
           {starting ? (
             <span className="bubble__starting">
               {t("studio.dock.starting")}
             </span>
-          ) : phase === "listening" || phase === "transcribing" ? (
+          ) : inProgress ? (
             <div
               className={`bubble__wave ${
-                phase === "transcribing"
-                  ? "is-thinking"
-                  : hasLevels
-                    ? ""
-                    : "is-ambient"
+                thinking ? "is-thinking" : hasLevels ? "" : "is-ambient"
               }`}
               aria-hidden="true"
             >
@@ -217,7 +247,7 @@ export default function DictationBubble() {
                 <span
                   key={index}
                   style={{
-                    transform: `scaleY(${phase === "transcribing" ? 0.35 : 0.12 + level * 0.88})`,
+                    transform: `scaleY(${thinking ? 0.35 : 0.12 + level * 0.88})`,
                     animationDelay: `${index * 55}ms`,
                   }}
                 />
@@ -231,7 +261,7 @@ export default function DictationBubble() {
               )}
               {phase === "error" && <AlertCircle size={15} strokeWidth={2.2} />}
               {phase === "learned" && <BookPlus size={15} strokeWidth={2.2} />}
-              {t(PHASE_LABELS[phase])}
+              {t(label)}
             </span>
           )}
         </div>
@@ -251,7 +281,7 @@ export default function DictationBubble() {
               <Square size={11} strokeWidth={0} fill="currentColor" />
             </button>
           </>
-        ) : phase === "transcribing" ? (
+        ) : thinking ? (
           <span className="bubble__timer" aria-hidden="true">
             {elapsedMs < TRANSCRIBING_TIMER_DELAY_MS
               ? "…"
@@ -270,6 +300,15 @@ export default function DictationBubble() {
         )}
       </div>
       {state.detail && <p className="bubble__detail">{state.detail}</p>}
+      {state.notice?.action && (
+        <button
+          type="button"
+          className="bubble__undo bubble__help"
+          onClick={() => void send("notice")}
+        >
+          {state.notice.action}
+        </button>
+      )}
     </div>
   );
 }

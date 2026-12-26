@@ -17,7 +17,10 @@ import {
   shortcutRefusal,
   shortcutWarning,
   suggestShortcut,
+  transformOf,
+  transformUse,
   withCombinations,
+  withTransformShortcut,
 } from "./shortcuts";
 import { SETTINGS_KEYS } from "./persistence";
 
@@ -131,6 +134,56 @@ describe("editable shortcuts helpers", () => {
     );
     assert.equal(findShortcutConflict(config, "toggle", config.toggle), null);
     assert.equal(findShortcutConflict(config, "toggle", "Alt+Space"), null);
+  });
+
+  it("keeps one combination for each transform, apart from the actions", () => {
+    let config = withTransformShortcut(DEFAULTS, "polish", "ctrl+alt+p");
+    config = withTransformShortcut(config, "my-own", "F9");
+    assert.deepEqual(config.transforms, {
+      polish: "CommandOrControl+Alt+P",
+      "my-own": "F9",
+    });
+    assert.deepEqual(parseShortcuts(serializeShortcuts(config)), config);
+    // Changing an action leaves them alone.
+    assert.deepEqual(
+      withCombinations(config, "toggle", ["F8"]).transforms,
+      config.transforms,
+    );
+
+    assert.equal(
+      findShortcutConflict(config, "toggle", "Alt+Ctrl+P"),
+      "transform:polish",
+    );
+    assert.equal(
+      findShortcutConflict(config, transformUse("my-own"), "F9"),
+      null,
+    );
+    assert.equal(
+      findShortcutConflict(config, transformUse("my-own"), config.toggle),
+      "toggle",
+    );
+    assert.equal(transformOf(transformUse("a:b")), "a:b");
+    assert.equal(transformOf("toggle"), undefined);
+
+    config = withTransformShortcut(config, "polish", undefined);
+    config = withTransformShortcut(config, "my-own", "");
+    assert.equal("transforms" in config, false);
+  });
+
+  it("drops a transform's combination that is damaged or in use", () => {
+    const parsed = parseShortcuts(
+      JSON.stringify({
+        ...DEFAULTS,
+        transforms: {
+          polish: DEFAULTS.toggle,
+          shorter: 7,
+          list: "F9",
+          formal: "F9",
+        },
+      }),
+    );
+    assert.deepEqual(parsed.transforms, { list: "F9" });
+    assert.equal(parsed.toggle, DEFAULTS.toggle);
   });
 
   it("matches keydown and keyup events against normalized accelerators", () => {

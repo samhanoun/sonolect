@@ -5,7 +5,11 @@ use std::{
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, MutexGuard, Once, OnceLock,
+    },
+    time::{Duration, Instant, SystemTime},
 };
 use tauri::{Emitter, Manager};
 use whisper_rs::{
@@ -14,6 +18,7 @@ use whisper_rs::{
 };
 
 use super::{
+    diagnostics::line,
     graphics_card::{self, Card, Place},
     model_download::{self, PinnedModel},
     speech,
@@ -66,6 +71,8 @@ struct LoadedEngine {
     /// On the processor for now: the graphics card had no room, or its error
     /// was not its fault.
     try_card_again: bool,
+    /// The fewest encoder frames it needs; see `shortest_window`.
+    shortest_window: usize,
     // Declared before `_context` so the state drops before its context.
     state: WhisperState,
     _context: WhisperContext,
@@ -167,6 +174,7 @@ fn load(model_path: &Path, card: Option<&Card>) -> Result<LoadedEngine, String> 
         path: model_path.to_path_buf(),
         on_card: card.is_some(),
         try_card_again: false,
+        shortest_window: shortest_window(context.model_n_audio_layer(), card.is_some()),
         state,
         _context: context,
     })
@@ -182,7 +190,7 @@ fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
         // Its first phrase takes longer than the next ones, since the driver
         // prepares its programs then. A second of silence gets that done.
         let ready = load(model_path, Some(card)).and_then(|mut engine| {
-            run(&mut engine.state, &[0.0; SHORTEST_INPUT], Some("en".into()))?;
+            run(&mut engine, &[0.0; SHORTEST_INPUT], &Heard::in_english())?;
             Ok(engine)
         });
         loading.ended();
@@ -221,6 +229,115 @@ pub fn unload(then: impl FnOnce()) {
     }
 }
 
+/// When the engine was last used, in seconds since `CLOCK` started.
+static LAST_USED: AtomicU64 = AtomicU64::new(0);
+static CLOCK: OnceLock<Instant> = OnceLock::new();
+/// After how many seconds without use the model is freed; 0 for never.
+static FREE_AFTER: AtomicU64 = AtomicU64::new(0);
+const LOOK_EVERY: Duration = Duration::from_secs(30);
+
+fn seconds() -> u64 {
+    CLOCK.get_or_init(Instant::now).elapsed().as_secs()
+}
+
+fn used() {
+    LAST_USED.store(seconds(), Ordering::Relaxed);
+}
+
+/// Whether a model that was last used at `last_used` has to go by `now`.
+fn is_idle(free_after: u64, last_used: u64, now: u64) -> bool {
+    free_after > 0 && now.saturating_sub(last_used) >= free_after
+}
+
+/// Whether the computer slept between two looks at the clock.
+fn has_slept(since_last_look: Duration) -> bool {
+    since_last_look > LOOK_EVERY * 4
+}
+
+/// Frees the model after `minutes` without use, or never for 0. The next
+/// dictation loads it again while the user speaks.
+pub fn free_after(app: &tauri::AppHandle, minutes: u32) {
+    FREE_AFTER.store(u64::from(minutes) * 60, Ordering::Relaxed);
+    used();
+    static LOOKING: Once = Once::new();
+    let app = app.clone();
+    LOOKING.call_once(|| {
+        std::thread::spawn(move || look_after_model(&app));
+    });
+}
+
+/// Frees a model nobody uses, and makes sure that one on the graphics card
+/// still works after the computer slept. Also ends the time of recordings that
+/// only wait for a retry.
+fn look_after_model(app: &tauri::AppHandle) {
+    let mut looked = SystemTime::now();
+    loop {
+        std::thread::sleep(LOOK_EVERY);
+        let slept = has_slept(looked.elapsed().unwrap_or_default());
+        looked = SystemTime::now();
+        super::streaming::forget_old_failures(app);
+        if super::streaming::is_busy() {
+            continue;
+        }
+        let changed = if slept {
+            wake_model()
+        } else {
+            free_idle_model()
+        };
+        if changed {
+            let _ = app.emit("local-model-loaded", ());
+        }
+    }
+}
+
+/// Returns whether there was a model to free.
+fn free_idle_model() -> bool {
+    let idle = || {
+        is_idle(
+            FREE_AFTER.load(Ordering::Relaxed),
+            LAST_USED.load(Ordering::Relaxed),
+            seconds(),
+        )
+    };
+    // In use right now: not idle, then.
+    let Some(mut engine) = ENGINE.get().and_then(|engine| engine.try_lock().ok()) else {
+        return false;
+    };
+    idle() && engine.take().is_some()
+}
+
+/// A graphics card can lose what is on it while the computer sleeps. Found
+/// out by the next dictation, that would look like a card that does not work.
+/// Returns whether the model was loaded again.
+fn wake_model() -> bool {
+    let Ok(mut engine) = lock_engine() else {
+        return false;
+    };
+    let Some(loaded) = engine.as_mut().filter(|loaded| loaded.on_card) else {
+        return false;
+    };
+    let phrase = graphics_card::begin_phrase();
+    let works = run(loaded, &[0.0; SHORTEST_INPUT], &Heard::in_english()).is_ok();
+    phrase.ended();
+    if works {
+        return false;
+    }
+    let path = loaded.path.clone();
+    let _ = load_into(&mut engine, &path);
+    true
+}
+
+/// Frees the model now. The next dictation loads it again.
+#[tauri::command(async)]
+pub fn free_local_model(app: tauri::AppHandle) -> Result<(), String> {
+    if super::streaming::is_busy() {
+        return Err("The speech model is in use. Try again after this recording.".into());
+    }
+    unload(|| ());
+    let _ = app.emit("local-model-loaded", ());
+    Ok(())
+}
+
 /// Loads the model, unless it is loaded already. One that is on the processor
 /// moves to the graphics card if that is possible by now.
 pub fn load_now(model_path: &Path) -> Result<(), String> {
@@ -232,13 +349,27 @@ pub fn load_now(model_path: &Path) -> Result<(), String> {
     if !stays {
         load_into(&mut engine, model_path)?;
     }
+    used();
     Ok(())
 }
 
 fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(), String> {
     // The old model is freed first, so that both need not fit in memory.
     *engine = None;
-    *engine = Some(load_where_fastest(model_path)?);
+    let started = Instant::now();
+    let megabytes = fs::metadata(model_path).map_or(0, |file| file.len() / 1_000_000);
+    let loaded = load_where_fastest(model_path).inspect_err(|error| {
+        line("speech model not loaded")
+            .number("mb", megabytes)
+            .error(error)
+            .write();
+    })?;
+    line("speech model loaded")
+        .word("on", if loaded.on_card { "card" } else { "processor" })
+        .number("mb", megabytes)
+        .ms("ms", started.elapsed())
+        .write();
+    *engine = Some(loaded);
     Ok(())
 }
 
@@ -247,7 +378,7 @@ fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(),
 /// again on the processor.
 fn with_engine<T>(
     model_path: &Path,
-    work: impl Fn(&mut WhisperState) -> Result<T, String>,
+    work: impl Fn(&mut LoadedEngine) -> Result<T, String>,
 ) -> Result<T, String> {
     let mut engine = lock_engine()?;
     if engine
@@ -259,17 +390,20 @@ fn with_engine<T>(
     }
     let loaded = engine.as_mut().ok_or("Speech engine unavailable")?;
     if !loaded.on_card {
-        return work(&mut loaded.state);
+        let result = work(loaded);
+        used();
+        return result;
     }
     let phrase = graphics_card::begin_phrase();
-    let result = work(&mut loaded.state);
+    let result = work(loaded);
     phrase.ended();
+    used();
     let Err(error) = result else {
         return result;
     };
     *engine = None;
     let loaded = engine.insert(load(model_path, None)?);
-    let result = work(&mut loaded.state);
+    let result = work(loaded);
     if result.is_ok() {
         graphics_card::give_up(&error);
     } else {
@@ -394,7 +528,14 @@ pub fn transcribe_with_model(
         return Err("No audio was recorded.".into());
     }
     let model_path = usable_model(default_path, payload.model_path)?;
-    transcribe_samples(&model_path, &samples, payload.language)
+    transcribe_samples(
+        &model_path,
+        &samples,
+        &Heard {
+            language: payload.language,
+            ..Default::default()
+        },
+    )
 }
 
 /// The chosen model file, or the installed one, checked before whisper.cpp
@@ -423,17 +564,43 @@ const SHORTEST_INPUT: usize = 17_600;
 /// Beyond 24.32 s at 16 kHz, use Whisper's full 1500-frame encoder context (0).
 const FULL_CTX_THRESHOLD_SAMPLES: usize = 389_120;
 
-/// Picks an encoder context size that is an exact multiple of 256 (512..=1280)
+/// The fewest encoder frames (50 a second) a model gets, however short the
+/// phrase is.
+///
+/// The models learned from windows of 1500 frames, and the larger they are the
+/// less of that they can do without: they then write a sentence two or three
+/// times, or end it with something else. Measured with 114 sentences of 1 to
+/// 10 s, by the share of wrong words:
+///
+/// | frames   | 512  | 768  | 896  | 1024  | 1500  |
+/// | -------- | ---- | ---- | ---- | ----- | ----- |
+/// | v3 turbo | 58 % | 27 % | 19 % | 5.5 % | 5.5 % |
+/// | base     | 23 % | 21 % |      | 21 %  | 22 %  |
+///
+/// On a graphics card 1024 frames take no longer than 512. On the processor
+/// they take twice as long, so the small models, which hardly gain from them,
+/// stay at 512 there.
+fn shortest_window(encoder_layers: i32, on_card: bool) -> usize {
+    /// Tiny has 4 encoder layers, base 6, small 12, medium 24 and large 32.
+    const LAYERS_OF_BASE: i32 = 6;
+    if encoder_layers <= LAYERS_OF_BASE && !on_card {
+        512
+    } else {
+        1024
+    }
+}
+
+/// Picks an encoder context size that is an exact multiple of 256 (up to 1280)
 /// for clips up to 24.32 s, so flash-attention padding matches `n_ctx` and
-/// never exposes stale K/V entries across reused states. Floor 512 avoids
-/// short-utterance hallucinations.
-fn audio_ctx_for_samples(sample_count: usize) -> i32 {
+/// never exposes stale K/V entries across reused states. It is never under the
+/// `shortest_window` of the model.
+fn audio_ctx_for_samples(sample_count: usize, shortest_window: usize) -> i32 {
     if sample_count > FULL_CTX_THRESHOLD_SAMPLES {
         return 0;
     }
     let frames = sample_count.div_ceil(320) + 64;
     let padded = frames.div_ceil(256) * 256;
-    padded.clamp(512, 1280) as i32
+    padded.clamp(shortest_window, 1280) as i32
 }
 
 /// How many threads whisper.cpp gets: one per fast core, from 4 (or all the
@@ -539,18 +706,43 @@ fn expected_words() -> Option<String> {
     EXPECTED_WORDS.lock().ok()?.clone()
 }
 
+/// What is known of some speech before the engine hears it.
+#[derive(Clone, Debug, Default)]
+pub struct Heard {
+    /// Its language; the engine finds it out when this is `None` or "auto".
+    pub language: Option<String>,
+    /// The only languages it can be in then; any when this is empty.
+    pub among: Vec<String>,
+    /// Whispered or very soft speech is expected.
+    pub quiet: bool,
+}
+
+impl Heard {
+    fn in_english() -> Self {
+        Self {
+            language: Some("en".into()),
+            ..Default::default()
+        }
+    }
+}
+
+/// Whether the engine knows a language by this code.
+pub fn knows_language(code: &str) -> bool {
+    !code.contains(char::is_control) && whisper_rs::get_lang_id(code).is_some()
+}
+
 /// Transcribes 16 kHz mono samples with an already checked model.
 pub fn transcribe_samples(
     model_path: &Path,
     samples: &[f32],
-    language: Option<String>,
+    heard: &Heard,
 ) -> Result<super::WhisperResult, String> {
     // Exact/near-digital silence should never manufacture a transcript.
     if samples.iter().all(|s| s.abs() < 0.0001) {
         return Ok(super::WhisperResult {
             text: String::new(),
             segments: vec![],
-            language,
+            language: heard.language.clone(),
             capture_id: None,
         });
     }
@@ -558,9 +750,30 @@ pub fn transcribe_samples(
         // A single short word: pad it with silence so it is not dropped.
         let mut padded = samples.to_vec();
         padded.resize(SHORTEST_INPUT, 0.0);
-        return with_engine(model_path, |state| run(state, &padded, language.clone()));
+        return with_engine(model_path, |engine| run(engine, &padded, heard));
     }
-    with_engine(model_path, |state| run(state, samples, language.clone()))
+    with_engine(model_path, |engine| run(engine, samples, heard))
+}
+
+/// The likeliest of the languages `among` which the speech must be. It costs
+/// what the engine's own detection does, which would take a word of French
+/// with an accent for any of a hundred languages.
+fn detect_among(state: &mut WhisperState, samples: &[f32], among: &[String]) -> Option<String> {
+    let threads = default_threads() as usize;
+    state.pcm_to_mel(samples, threads).ok()?;
+    let (_, chances) = state.lang_detect(0, threads).ok()?;
+    likeliest(among, |code| {
+        let index = usize::try_from(whisper_rs::get_lang_id(code)?).ok()?;
+        chances.get(index).copied()
+    })
+}
+
+fn likeliest(among: &[String], chance: impl Fn(&str) -> Option<f32>) -> Option<String> {
+    among
+        .iter()
+        .filter_map(|code| Some((code, chance(code)?)))
+        .max_by(|(_, one), (_, other)| one.total_cmp(other))
+        .map(|(code, _)| code.clone())
 }
 
 /// Whisper's marks (end of text, languages, times) come after its words.
@@ -584,20 +797,25 @@ fn sureness(segment: &whisper_rs::WhisperSegment<'_>) -> f32 {
 }
 
 fn run(
-    state: &mut WhisperState,
+    engine: &mut LoadedEngine,
     samples: &[f32],
-    requested_language: Option<String>,
+    heard: &Heard,
 ) -> Result<super::WhisperResult, String> {
+    let audio_ctx = audio_ctx_for_samples(samples.len(), engine.shortest_window);
+    let state = &mut engine.state;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    let language = requested_language
+    let mut language = heard
+        .language
         .as_deref()
         .filter(|l| *l != "auto")
-        .map(|l| l.split('-').next().unwrap_or(l));
-    let audio_ctx = audio_ctx_for_samples(samples.len());
+        .map(|l| l.split('-').next().unwrap_or(l).to_owned());
     if language.is_none() {
         limit_language_detection(state, audio_ctx);
+        if !heard.among.is_empty() {
+            language = detect_among(state, samples, &heard.among);
+        }
     }
-    params.set_language(language);
+    params.set_language(language.as_deref());
     params.set_detect_language(false);
     params.set_translate(false);
     params.set_print_progress(false);
@@ -611,9 +829,10 @@ fn run(
     params.set_audio_ctx(audio_ctx);
     params.set_n_threads(default_threads());
     let voiced = speech::voiced_frames(samples);
+    let whispered = heard.quiet && speech::has_whisper(samples);
     // Only for a voice. Measured: with words to expect, the engine is sure of
     // the text it makes up for a hum, which is dropped without them.
-    let expected = expected_words().filter(|_| speech::has_voice(&voiced));
+    let expected = expected_words().filter(|_| whispered || speech::has_voice(&voiced));
     if let Some(words) = &expected {
         params.set_initial_prompt(words);
     }
@@ -630,7 +849,7 @@ fn run(
         let end_ms = segment.end_timestamp().max(0) as u64 * 10;
         // Dots or a dash on their own are not words either.
         if !text.contains(char::is_alphanumeric)
-            || speech::is_invented(&voiced, start_ms, end_ms, sureness(&segment))
+            || speech::is_invented(&voiced, whispered, start_ms, end_ms, sureness(&segment))
         {
             continue;
         }
@@ -675,15 +894,62 @@ mod tests {
     }
 
     #[test]
+    fn the_language_is_the_likeliest_of_those_the_user_speaks() {
+        let chances = |code: &str| match code {
+            "zh" => Some(0.7),
+            "fr" => Some(0.2),
+            "en" => Some(0.05),
+            _ => None,
+        };
+        let among = |codes: &[&str]| codes.iter().map(|c| (*c).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            likeliest(&among(&["en", "fr"]), chances).as_deref(),
+            Some("fr"),
+            "although Chinese is likelier"
+        );
+        assert_eq!(likeliest(&among(&["xx"]), chances), None);
+        assert_eq!(likeliest(&[], chances), None);
+        assert!(knows_language("fr") && !knows_language("xx") && !knows_language("f\0r"));
+    }
+
+    #[test]
+    fn a_model_is_freed_only_after_the_time_that_was_chosen() {
+        assert!(!is_idle(0, 0, 1_000_000), "never");
+        assert!(!is_idle(300, 1_000, 1_299));
+        assert!(is_idle(300, 1_000, 1_300));
+        assert!(!is_idle(300, 1_000, 900), "used just now");
+        assert!(!has_slept(LOOK_EVERY));
+        assert!(!has_slept(LOOK_EVERY * 3), "a busy computer");
+        assert!(has_slept(Duration::from_secs(600)));
+    }
+
+    #[test]
     fn audio_ctx_uses_safe_multiples_of_256() {
-        assert_eq!(audio_ctx_for_samples(16_000), 512);
-        assert_eq!(audio_ctx_for_samples(3 * 16_000), 512);
-        assert_eq!(audio_ctx_for_samples(10 * 16_000), 768);
-        assert_eq!(audio_ctx_for_samples(15 * 16_000), 1024);
-        assert_eq!(audio_ctx_for_samples(20 * 16_000), 1280);
-        assert_eq!(audio_ctx_for_samples(FULL_CTX_THRESHOLD_SAMPLES), 1280);
-        assert_eq!(audio_ctx_for_samples(FULL_CTX_THRESHOLD_SAMPLES + 1), 0);
-        assert_eq!(audio_ctx_for_samples(30 * 16_000), 0);
+        let base = |samples| audio_ctx_for_samples(samples, 512);
+        assert_eq!(base(16_000), 512);
+        assert_eq!(base(3 * 16_000), 512);
+        assert_eq!(base(10 * 16_000), 768);
+        assert_eq!(base(15 * 16_000), 1024);
+        assert_eq!(base(20 * 16_000), 1280);
+        assert_eq!(base(FULL_CTX_THRESHOLD_SAMPLES), 1280);
+        assert_eq!(base(FULL_CTX_THRESHOLD_SAMPLES + 1), 0);
+        assert_eq!(base(30 * 16_000), 0);
+    }
+
+    #[test]
+    fn a_large_model_hears_a_short_phrase_through_a_long_window() {
+        // Twice as fast for base on the processor.
+        assert_eq!(shortest_window(6, false), 512);
+        assert_eq!(shortest_window(6, true), 1024);
+        for layers in [12, 24, 32] {
+            assert_eq!(shortest_window(layers, false), 1024);
+            assert_eq!(shortest_window(layers, true), 1024);
+        }
+        let large = |samples| audio_ctx_for_samples(samples, 1024);
+        assert_eq!(large(3 * 16_000), 1024, "it wrote sentences twice at 512");
+        assert_eq!(large(10 * 16_000), 1024);
+        assert_eq!(large(20 * 16_000), 1280);
+        assert_eq!(large(30 * 16_000), 0, "the whole window");
     }
 
     #[test]

@@ -1,25 +1,31 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AudioLines,
   BookOpen,
+  ChartNoAxesColumn,
   Command,
   FileAudio,
   Folder,
   LayoutDashboard,
   Mic,
+  NotebookPen,
   Search,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Volume2,
   Quote,
-  X,
+  WandSparkles,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { useProviderStore, setProviderMode } from "../providerSettings";
 import { useT, type LocaleKeys } from "../i18n";
-import { isMacPlatform, isTauriRuntime } from "../desktopNative";
+import {
+  isMacPlatform,
+  isTauriRuntime,
+  isWindowsPlatform,
+} from "../desktopNative";
 import {
   TRANSCRIBING_TIMER_DELAY_MS,
   compactAccelerator,
@@ -28,23 +34,32 @@ import {
 } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
 import { followFiles } from "../fileQueue";
+import { useFirstRun, useFirstStart } from "../firstRun";
 import { shortcutKeyNames } from "../shortcuts";
 import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
+import { StudioFirstRun } from "./StudioFirstRun";
+import { StudioPalette } from "./StudioPalette";
 import {
   StudioOverview,
   StudioTranscribe,
-  StudioLibrary,
   StudioSettings,
-  useSavedCaptures,
 } from "./StudioWorkbench";
+import { StudioInsights } from "./StudioInsights";
+import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
+import { StudioScratchpad } from "./StudioScratchpad";
 import { StudioSpeech } from "./StudioSpeech";
+import { StudioTransforms } from "./StudioTransforms";
+import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
 import { MiniPlayer } from "./reader/MiniPlayer";
 import "../studio.css";
 import "../studio-night.css";
+import "../studio-day.css";
 import "../styles/paste.css";
-import "../reader.css";
+import "../styles/library.css";
+import "../styles/textai.css";
+import "../styles/reader.css";
 
 type NavigationGroup = "workspace" | "personalize";
 const navigation: {
@@ -78,6 +93,18 @@ const navigation: {
     group: "workspace",
   },
   {
+    id: "notes",
+    label: "studio.nav.notes",
+    Icon: NotebookPen,
+    group: "workspace",
+  },
+  {
+    id: "insights",
+    label: "studio.nav.insights",
+    Icon: ChartNoAxesColumn,
+    group: "workspace",
+  },
+  {
     id: "dictionary",
     label: "studio.nav.dictionary",
     Icon: BookOpen,
@@ -87,6 +114,12 @@ const navigation: {
     id: "snippets",
     label: "studio.nav.snippets",
     Icon: Quote,
+    group: "personalize",
+  },
+  {
+    id: "transforms",
+    label: "nav.transforms",
+    Icon: WandSparkles,
     group: "personalize",
   },
   {
@@ -106,73 +139,6 @@ const navigationGroups: { id: NavigationGroup; label: LocaleKeys }[] = [
   { id: "workspace", label: "studio.group.workspace" },
   { id: "personalize", label: "studio.group.personalize" },
 ];
-function QuickNavigation() {
-  const commandOpen = useDesktopStore((state) => state.commandOpen);
-  // Actions never change: no render for them.
-  const { setCommandOpen, setActiveView } = useDesktopStore.getState();
-  const t = useT();
-  const [query, setQuery] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  const needle = query.trim().toLocaleLowerCase(t.locale);
-  const matches = navigation.filter((item) =>
-    t(item.label).toLocaleLowerCase(t.locale).includes(needle),
-  );
-  const go = (id: ViewId) => {
-    setActiveView(id);
-    setCommandOpen(false);
-  };
-  useEffect(() => {
-    if (commandOpen) {
-      setQuery("");
-      dialog.current?.showModal();
-    } else dialog.current?.close();
-  }, [commandOpen]);
-  return (
-    <dialog
-      aria-label={t("studio.quickNav.label")}
-      ref={dialog}
-      className="studio-command"
-      onCancel={() => setCommandOpen(false)}
-    >
-      <div>
-        <Search size={19} />
-        <input
-          aria-label={t("studio.quickNav.find")}
-          placeholder={t("studio.quickNav.placeholder")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && matches[0]) {
-              e.preventDefault();
-              go(matches[0].id);
-            }
-          }}
-        />
-        <button
-          className="studio-icon-button"
-          aria-label={t("studio.quickNav.close")}
-          onClick={() => setCommandOpen(false)}
-        >
-          <X size={17} />
-        </button>
-      </div>
-      <nav>
-        {matches.map(({ id, label, Icon }) => (
-          <button key={id} onClick={() => go(id)}>
-            <Icon size={18} />
-            {t(label)}
-            <span>↵</span>
-          </button>
-        ))}
-        {!matches.length && (
-          <p className="studio-command-empty">
-            {t("studio.quickNav.empty", { query })}
-          </p>
-        )}
-      </nav>
-    </dialog>
-  );
-}
 /** The dock has room for a line or two of live text. */
 const DOCK_LIVE_MAX = 120;
 
@@ -280,6 +246,20 @@ function RecordingDock() {
     </div>
   );
 }
+/** The first steps have the window for themselves. */
+function FirstRunShell() {
+  const practising = useFirstRun((state) => state.step === "practice");
+  const source = useDesktopStore((state) => state.dictationSource);
+  return (
+    <div className="studio-shell">
+      <StudioFirstRun />
+      {/* A dictation to practise is followed where its text lands. */}
+      {!(practising && isDictation(source)) && <RecordingDock />}
+      <StudioNotices />
+    </div>
+  );
+}
+
 /**
  * Short notices from anywhere in the app: a failed shortcut registration,
  * a microphone that was replaced by the default one. The region is always
@@ -299,6 +279,7 @@ function StudioNotices() {
 export default function StudioShell() {
   // Not the whole store: this draws the open page again, and the transcript
   // changes on every key press.
+  const main = useRef<HTMLElement>(null);
   const { activeView, privacyLevel, recordingState, shortcuts } =
     useDesktopStore(
       useShallow((state) => ({
@@ -312,6 +293,11 @@ export default function StudioShell() {
     useDesktopStore.getState();
   const t = useT();
   const { captures, refresh, error } = useSavedCaptures();
+  // A long library would leave the next page scrolled to its middle.
+  useLayoutEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [activeView]);
+  const deciding = useFirstStart();
   const refreshKeyStatus = useProviderStore((s) => s.refreshKeyStatus);
   useEffect(() => {
     void refreshKeyStatus();
@@ -336,12 +322,28 @@ export default function StudioShell() {
     library: (
       <StudioLibrary captures={captures} refresh={refresh} error={error} />
     ),
+    notes: <StudioScratchpad />,
+    insights: <StudioInsights captures={captures} />,
     dictionary: <StudioVocabulary />,
     snippets: <StudioVocabulary snippets />,
+    transforms: (
+      <StudioTransforms
+        // The selection of another app is only read on Windows.
+        {...(isTauriRuntime() && isWindowsPlatform()
+          ? {
+              shortcutFor: (id, name) => (
+                <TransformShortcut key={id} id={id} name={name} />
+              ),
+            }
+          : {})}
+      />
+    ),
     models: <StudioModels />,
     settings: <StudioSettings onLibraryChanged={refresh} />,
-    onboarding: <StudioSettings onLibraryChanged={refresh} />,
   };
+  // A moment on the very first start, and only then.
+  if (deciding) return <div className="studio-shell" aria-busy="true" />;
+  if (activeView === "onboarding") return <FirstRunShell />;
   return (
     <div className="studio-shell">
       <aside className="studio-sidebar">
@@ -381,12 +383,13 @@ export default function StudioShell() {
                 .map(({ id, label, Icon }) => (
                   <button
                     className={activeView === id ? "active" : ""}
+                    aria-current={activeView === id ? "page" : undefined}
                     key={id}
                     onClick={() => setActiveView(id)}
                   >
                     <Icon size={18} />
                     {t(label)}
-                    {activeView === id && <span>•</span>}
+                    {activeView === id && <span aria-hidden="true">•</span>}
                   </button>
                 ))}
             </nav>
@@ -411,7 +414,7 @@ export default function StudioShell() {
           </p>
         </div>
       </aside>
-      <main className="studio-main">
+      <main ref={main} className="studio-main">
         <header className="studio-topbar">
           <div>
             {t("studio.group.workspace")} <span>/</span>
@@ -458,7 +461,7 @@ export default function StudioShell() {
       <MiniPlayer />
       <FileDropCover />
       <StudioNotices />
-      <QuickNavigation />
+      <StudioPalette pages={navigation} captures={captures} />
     </div>
   );
 }

@@ -1,0 +1,56 @@
+/* A speech service: what belongs together stands together. */
+.studio-speech-card > .studio-model-select {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+  align-items: start;
+}
+.studio-speech-card > .studio-model-select > :is(.studio-hint, p, button) {
+  grid-column: 1 / -1;
+}
+.studio-speech-card > .studio-model-select > .studio-service-typed {
+  grid-column: 2;
+}
+.studio-service {
+  margin-top: 6px;
+}
+.studio-shell .studio-service-where {
+  align-items: flex-start;
+  margin-top: 18px;
+}
+.studio-service-where > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.studio-shell .studio-service-where p {
+  margin: 0;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.studio-shell .studio-service-where p + p {
+  margin-top: 6px;
+}
+.studio-service-key {
+  font-size: 12px;
+}
+.studio-service-key > summary {
+  color: var(--n-text);
+}
+.studio-service-key > summary > .studio-tag {
+  margin-left: 10px;
+}
+.studio-service-key > form {
+  padding-top: 6px;
+}
+/* The cards of a row begin at the same height. */
+.studio-grid.two > .provider-card {
+  margin-top: 0;
+}
+@container studio (max-width: 700px) {
+  .studio-speech-card > .studio-model-select {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-speech-card > .studio-model-select > .studio-service-typed {
+    grid-column: 1;
+  }
+}

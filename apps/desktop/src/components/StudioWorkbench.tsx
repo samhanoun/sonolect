@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Check,
@@ -8,9 +8,7 @@ import {
   FileAudio,
   FilePlus2,
   Mic,
-  Pause,
   Play,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -31,39 +29,41 @@ import {
   rewriteUsingProvider,
   transcribeUsingProvider,
 } from "../providerSettings";
+import { KeepAndFree, MyLanguages, StartAndEnd } from "./StudioCaptureSettings";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioAiTools } from "./StudioAiTools";
 import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioPasteSettings } from "./StudioPasteSettings";
 import { StudioSoundSettings } from "./StudioSoundSettings";
+import { StudioAppearance } from "./StudioAppearance";
+import { StudioBubblePlace } from "./StudioBubblePlace";
+import { StudioDiagnostics } from "./StudioDiagnostics";
+import { FirstStepsCard } from "./StudioFirstRun";
 import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
+import { StudioCleanup } from "./StudioCleanup";
+import { StudioSettingsGroups } from "./StudioSettingsGroups";
+import { StudioSetup } from "./StudioSetup";
+import { StudioSummary } from "./StudioSummary";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
-import { SpeakerModelSettings } from "./StudioSpeakers";
-import { GraphicsCardSettings, useGraphicsCards } from "./StudioGraphicsCard";
-import {
-  formatTimestamp,
-  segmentsToSave,
-  singleCaptureId,
-  type SavedCaptureSegment,
-} from "../segmentEditor";
+import { StudioLocalModel } from "./StudioLocalModel";
+import { segmentsToSave, singleCaptureId } from "../segmentEditor";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript } from "../richClipboard";
 import {
   CAPTURE_FORMATS,
-  applyCaptureFormat,
   compressCaptures,
   formatSize,
   loadCaptureFormat,
   saveCaptureFormat,
   type CaptureFormat,
+  type SavedCapture,
 } from "../captureStorage";
-import { downloadFile, readCaptureAudioFile } from "../captureAudioFile";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { loadBubbleVisibility, saveBubbleVisibility } from "../bubbleBridge";
 import {
@@ -86,11 +86,9 @@ import {
   saveCaptureRetentionDays,
   type RetentionDays,
 } from "../privacyControls";
-import { rememberAudioless } from "../captureAudio";
 import { clearFiles } from "../fileQueue";
-import { useNotesChanged } from "../notesChanged";
 import { StudioFileQueue } from "./StudioFileQueue";
-import { localizeNativeMessage } from "../nativeMessages";
+import { listSavedCaptures } from "./StudioLibrary";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
@@ -177,99 +175,6 @@ function SignalMeter({ live }: { live: boolean }) {
   );
 }
 
-export type SavedCapture = {
-  id: string;
-  createdAtMs: number;
-  durationMs: number;
-  transcript: string | null;
-  error: string | null;
-  language: string | null;
-  /** Timed segments; recordings saved by older versions have none. */
-  segments?: SavedCaptureSegment[];
-  /** False for a note that came through sync: its recording stays on the device that made it. */
-  hasAudio?: boolean;
-  /** Fields a note synced from another device may carry. */
-  title?: string;
-  refinedText?: string;
-  pinned?: boolean;
-  /** The app that made the note ("desktop" or "mobile"); absent: this one. */
-  origin?: string;
-  /** On a conflict copy: the note it was copied from. */
-  conflictOf?: string;
-  updatedAtMs?: number;
-  /** Its version for sync, while sync is on. */
-  hlc?: CaptureVersion;
-};
-/**
- * A note that came through sync: it has no recording here (recordings do not
- * sync) and names the app that made it, which recordings made here do not.
- * A recording made here whose audio is gone is not one.
- */
-function cameThroughSync(capture: SavedCapture): boolean {
-  return capture.hasAudio === false && capture.origin !== undefined;
-}
-/** Lists the library, and remembers which notes have no audio here. */
-async function listSavedCaptures(): Promise<SavedCapture[]> {
-  const captures = await nativeProviderCall<SavedCapture[]>(
-    "list_local_captures",
-  );
-  rememberAudioless(captures);
-  return captures;
-}
-export function useSavedCaptures() {
-  const recordingState = useDesktopStore((state) => state.recordingState);
-  const changed = useNotesChanged((state) => state.version);
-  const [captures, setCaptures] = useState<SavedCapture[]>([]);
-  const [error, setError] = useState("");
-  // The newest load wins: an older one that ends later is out of date.
-  const load = useRef(0);
-  const show = useCallback(async (list: () => Promise<SavedCapture[]>) => {
-    const mine = ++load.current;
-    try {
-      const captures = await list();
-      if (mine !== load.current) return;
-      setCaptures(captures);
-      setError("");
-    } catch (error) {
-      if (mine !== load.current) return;
-      setError(error instanceof Error ? error.message : String(error));
-    }
-  }, []);
-  const refresh = useCallback(async () => {
-    if (isTauriRuntime()) await show(listSavedCaptures);
-  }, [show]);
-  useEffect(
-    () => () => {
-      load.current += 1;
-    },
-    [],
-  );
-  // Starting to record adds nothing to the library: reading it all then would
-  // only compete with the recording.
-  const seen = useRef(changed);
-  const settled =
-    recordingState === "requesting-permission" || recordingState === "recording"
-      ? "capturing"
-      : recordingState;
-  useEffect(() => {
-    const unchanged = settled === "capturing" && seen.current === changed;
-    seen.current = changed;
-    if (isTauriRuntime() && !unchanged) {
-      // With compressed storage, a recording that just finished is turned
-      // into Opus in the background; the list does not wait for it.
-      // A recording in progress is skipped by the recorder itself.
-      if (settled !== "uploading" && settled !== "capturing")
-        void applyCaptureFormat(nativeProviderCall).catch(() => undefined);
-      // Enforce the retention setting whenever the list is refreshed.
-      void show(() =>
-        applyCaptureRetention(nativeProviderCall)
-          .catch(() => 0)
-          .then(listSavedCaptures),
-      );
-    }
-  }, [settled, changed, show]);
-  return { captures, error, refresh };
-}
 export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
   const recordingState = useDesktopStore((state) => state.recordingState);
   const shortcuts = useDesktopStore((state) => state.shortcuts);
@@ -761,6 +666,14 @@ export function StudioTranscribe({
           )}
         </section>
         <aside className="studio-editor-tools">
+          <StudioSummary
+            key={state.transcriptNumber}
+            transcript={state.transcript}
+            onInsert={(summary) => {
+              const { transcript, setTranscript } = useDesktopStore.getState();
+              setTranscript(`${summary}\n\n${transcript}`);
+            }}
+          />
           <section className="studio-card">
             <h3>{t("studio.transcribe.recognition")}</h3>
             <StudioModelSelector task="stt" inlineStatus />
@@ -846,269 +759,8 @@ export function StudioTranscribe({
   );
 }
 
-export function StudioLibrary({
-  captures,
-  refresh,
-  error,
-}: {
-  captures: SavedCapture[];
-  refresh: () => Promise<void>;
-  error: string;
-}) {
-  const [query, setQuery] = useState(""),
-    [busy, setBusy] = useState(""),
-    [message, setMessage] = useState("");
-  const state = useDesktopStore();
-  const t = useT();
-  const player = useCapturePlayer();
-  const retry = async (id: string) => {
-    setBusy(id);
-    try {
-      await nativeProviderCall("retry_local_capture", {
-        id,
-        modelPath: state.whisperConfig.modelPath || null,
-        language: state.sttLanguage,
-      });
-      setMessage(t("studio.library.retried"));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      await refresh();
-      setBusy("");
-    }
-  };
-  const remove = async (id: string) => {
-    // While sync is on (or still starting), a delete goes to every device.
-    const sync = getSyncController()?.getView();
-    const everywhere = sync?.available === true && sync.phase !== "off";
-    if (
-      !window.confirm(
-        t(
-          everywhere
-            ? "studio.library.confirmDeleteEverywhere"
-            : "studio.library.confirmDelete",
-        ),
-      )
-    )
-      return;
-    try {
-      await nativeProviderCall("delete_local_capture", { id });
-      await refresh();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  };
-  const saveAudio = async (item: SavedCapture) => {
-    try {
-      downloadFile(await readCaptureAudioFile(nativeProviderCall, item));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  };
-  const needle = query.toLocaleLowerCase(t.locale);
-  const visible = captures.filter((item) =>
-    [item.title, item.transcript || item.error]
-      .filter(Boolean)
-      .join("\n")
-      .toLocaleLowerCase(t.locale)
-      .includes(needle),
-  );
-  const originalDate = (id: string) => {
-    const original = captures.find((capture) => capture.id === id);
-    return original
-      ? new Date(original.createdAtMs).toLocaleString(t.locale)
-      : undefined;
-  };
-  return (
-    <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.library.eyebrow")}</p>
-          <h1>{t("studio.library.title")}</h1>
-          <p>{t("studio.library.subtitle")}</p>
-        </div>
-        <button
-          className="studio-button secondary"
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={15} />
-          {t("studio.common.refresh")}
-        </button>
-      </div>
-      <input
-        className="studio-search"
-        aria-label={t("studio.library.searchLabel")}
-        placeholder={t("studio.library.searchPlaceholder")}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {(message || player.error || error) && (
-        <p className="studio-notice" role="status">
-          {message || player.error || error}
-        </p>
-      )}
-      {!visible.length ? (
-        <div className="studio-empty">
-          <FileAudio size={38} />
-          <h3>
-            {query
-              ? t("studio.library.noMatch")
-              : t("studio.library.emptyTitle")}
-          </h3>
-          <p>
-            {query
-              ? t("studio.library.tryOther")
-              : t("studio.library.emptyBody")}
-          </p>
-          <button
-            className="studio-button"
-            onClick={() => state.setActiveView("transcribe")}
-          >
-            {t("studio.library.createFirst")}
-          </button>
-        </div>
-      ) : (
-        <div className="studio-library-list">
-          {visible.map((item) => (
-            <article key={item.id} className="studio-card">
-              <div className="studio-section-heading">
-                <span className="studio-muted">
-                  {new Date(item.createdAtMs).toLocaleString(t.locale)} ·{" "}
-                  {t("studio.common.secondsShort", {
-                    count: Math.round(item.durationMs / 1000),
-                  })}
-                </span>
-                <span
-                  className={`studio-tag ${item.error || item.conflictOf ? "amber" : "green"}`}
-                >
-                  {item.error
-                    ? t("studio.library.retryNeeded")
-                    : item.conflictOf
-                      ? t("studio.library.conflictCopy")
-                      : cameThroughSync(item)
-                        ? t("studio.library.synced")
-                        : t("studio.library.savedOnDevice")}
-                </span>
-              </div>
-              {item.title && (
-                <h3 className="studio-library-title">{item.title}</h3>
-              )}
-              <p className="studio-transcript-preview">
-                {item.transcript || t("studio.library.noTranscript")}
-              </p>
-              {item.error && (
-                <p className="studio-muted">
-                  {localizeNativeMessage(item.error, t)}
-                </p>
-              )}
-              {item.conflictOf && originalDate(item.conflictOf) && (
-                <p className="studio-muted">
-                  {t("studio.library.conflictOf", {
-                    date: originalDate(item.conflictOf)!,
-                  })}
-                </p>
-              )}
-              {item.hasAudio === false && (
-                <p className="studio-muted">
-                  {cameThroughSync(item)
-                    ? t("studio.library.noAudio")
-                    : t("native.audioGone")}
-                </p>
-              )}
-              <div className="studio-card-actions">
-                {item.hasAudio !== false && (
-                  <button
-                    className="studio-link"
-                    onClick={() =>
-                      player.captureId === item.id && player.playing
-                        ? player.pause()
-                        : void player.play(
-                            item.id,
-                            // Carry on where this recording was paused.
-                            player.captureId === item.id &&
-                              player.positionMs < item.durationMs - 250
-                              ? player.positionMs
-                              : 0,
-                          )
-                    }
-                  >
-                    {player.captureId === item.id && player.playing ? (
-                      <Pause size={14} />
-                    ) : (
-                      <Play size={14} />
-                    )}
-                    {player.captureId === item.id && player.playing
-                      ? t("studio.library.pause")
-                      : t("studio.library.listen")}
-                    {player.captureId === item.id && (
-                      <span className="studio-playhead">
-                        {formatTimestamp(player.positionMs)}
-                      </span>
-                    )}
-                  </button>
-                )}
-                {item.hasAudio !== false && (
-                  <button
-                    className="studio-link"
-                    onClick={() => void saveAudio(item)}
-                  >
-                    <Download size={14} />
-                    {t("studio.library.saveAudio")}
-                  </button>
-                )}
-                <button
-                  className="studio-link"
-                  disabled={!item.transcript}
-                  onClick={() => {
-                    state.openCapture({ ...item, hlc: item.hlc ?? null });
-                    state.setActiveView("transcribe");
-                  }}
-                >
-                  {t("studio.library.openEditor")}
-                </button>
-                <button
-                  className="studio-link"
-                  disabled={!item.transcript}
-                  onClick={() =>
-                    void copyTranscript(item.transcript || "", item.segments)
-                      .then(() => setMessage(t("studio.transcribe.copied")))
-                      .catch(() => setMessage(t("studio.library.copyBlocked")))
-                  }
-                >
-                  <Copy size={14} />
-                  {t("studio.common.copy")}
-                </button>
-                {item.hasAudio !== false && (
-                  <button
-                    className="studio-link"
-                    disabled={!!busy}
-                    onClick={() => void retry(item.id)}
-                  >
-                    <RefreshCw size={14} />
-                    {busy === item.id
-                      ? t("studio.library.transcribing")
-                      : t("studio.library.retryLocal")}
-                  </button>
-                )}
-                <button
-                  className="studio-link muted"
-                  disabled={!!busy}
-                  onClick={() => void remove(item.id)}
-                >
-                  <Trash2 size={14} />
-                  {t("studio.common.delete")}
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** "Deutsch (German)" in English, "Deutsch (allemand)" in French. */
-function dictationLanguageLabel(
+export function dictationLanguageLabel(
   language: (typeof STT_LANGUAGES)[number],
   locale: SupportedLocale,
 ) {
@@ -1351,20 +1003,6 @@ function PrivacyControls({
   );
 }
 
-type LocalModelPresetItem = {
-  id: string;
-  filename: string;
-  path: string;
-  sizeBytes: number;
-  installed: boolean;
-};
-
-const WHISPER_PRESET_LABELS: Record<string, LocaleKeys> = {
-  "base-q8_0": "studio.settings.whisperPresetBase",
-  "small-q8_0": "studio.settings.whisperPresetSmall",
-  "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
-};
-
 export function StudioSettings({
   onLibraryChanged,
 }: {
@@ -1384,103 +1022,96 @@ export function StudioSettings({
   const cancelKeys = displayAccelerator(state.shortcuts.cancel, mac, keyNames);
   const [bubbleVisibility, setBubbleVisibility] =
     useState<BubbleVisibility>(loadBubbleVisibility);
-  const [presets, setPresets] = useState<LocalModelPresetItem[]>([]);
-  const [selectedPreset, setSelectedPreset] = useState("base-q8_0");
-  const [model, setModel] = useState<{ ready: boolean; path: string }>(),
-    [busy, setBusy] = useState(false),
-    [progress, setProgress] = useState(0),
-    [message, setMessage] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    if (isTauriRuntime()) {
-      void nativeProviderCall<{ ready: boolean; path: string }>(
-        "local_model_status",
-        { modelPath: state.whisperConfig.modelPath || null },
-      )
-        .then((result) => {
-          if (!cancelled) setModel(result);
-        })
-        .catch((error) => {
-          if (!cancelled)
-            setMessage(error instanceof Error ? error.message : String(error));
-        });
-      void nativeProviderCall<LocalModelPresetItem[]>("list_local_models")
-        .then((items) => {
-          if (cancelled || !Array.isArray(items)) return;
-          setPresets(items);
-          const active = items.find(
-            (item) =>
-              item.path === state.whisperConfig.modelPath ||
-              item.id === state.whisperConfig.modelName,
-          );
-          if (active) setSelectedPreset(active.id);
-        })
-        .catch(() => undefined);
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [state.whisperConfig.modelPath, state.whisperConfig.modelName]);
-
-  const graphics = useGraphicsCards(state.whisperConfig.modelPath);
-  const activePresetItem = presets.find((item) => item.id === selectedPreset);
-  const presetAlreadyActive = Boolean(
-    activePresetItem?.installed &&
-    (state.whisperConfig.modelPath === activePresetItem.path ||
-      model?.path === activePresetItem.path),
+  const interfaceLanguage = (
+    <section className="studio-card" aria-labelledby="own-language">
+      <h3 id="own-language">{t("studio.settings.ownLanguage")}</h3>
+      <label>
+        {t("studio.settings.interfaceLanguage")}
+        <select
+          value={
+            (LAUNCH_LOCALES as readonly string[]).includes(state.locale)
+              ? state.locale
+              : "en"
+          }
+          onChange={(e) => state.setLocale(e.target.value as LaunchLocale)}
+        >
+          {LAUNCH_LOCALES.map((locale) => (
+            <option value={locale} key={locale} lang={locale}>
+              {LOCALE_NAMES[locale]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
   );
-  const presetInUse = presets.find((item) => item.path === model?.path);
-  const presetInUseLabel = presetInUse && WHISPER_PRESET_LABELS[presetInUse.id];
-  // A model file that is no preset goes by its name.
-  const modelInUse = presetInUseLabel
-    ? t(presetInUseLabel)
-    : (model?.path.split(/[\\/]/).at(-1) ?? "");
-  const useInstalledPreset = () => {
-    if (!activePresetItem?.installed) return;
-    state.setWhisperConfig({
-      ...state.whisperConfig,
-      modelName: activePresetItem.id,
-      modelPath: activePresetItem.path,
-      command: [],
-    });
-    setModel({ ready: true, path: activePresetItem.path });
-    setMessage(t("studio.settings.whisperSwitched"));
-  };
-  const install = async () => {
-    setBusy(true);
-    setMessage("");
-    let unlisten: (() => void) | undefined;
-    try {
-      const { listen } = await import("@tauri-apps/api/event");
-      unlisten = await listen<number>("local-model-progress", (event) =>
-        setProgress(event.payload),
-      );
-      const result = await nativeProviderCall<{ ready: boolean; path: string }>(
-        "download_local_model",
-        { preset: selectedPreset },
-      );
-      state.setWhisperConfig({
-        ...state.whisperConfig,
-        modelName: selectedPreset,
-        modelPath: result.path,
-        command: [],
-      });
-      setModel(result);
-      setPresets((prev) =>
-        prev.map((item) =>
-          item.id === selectedPreset
-            ? { ...item, installed: true, path: result.path }
-            : item,
-        ),
-      );
-      setMessage(t("studio.settings.modelDownloaded"));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      unlisten?.();
-      setBusy(false);
-    }
-  };
+  const spokenLanguage = (
+    <section className="studio-card" aria-labelledby="spoken-language">
+      <h3 id="spoken-language">{t("studio.tray.language")}</h3>
+      <label>
+        {t("studio.settings.dictationLanguage")}
+        <select
+          value={state.sttLanguage}
+          onChange={(e) => state.setSttLanguage(e.target.value)}
+        >
+          {STT_LANGUAGES.map((language) => (
+            <option value={language.code} key={language.code}>
+              {language.code === "auto"
+                ? t("studio.settings.languageAuto")
+                : dictationLanguageLabel(language, t.locale)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
+  );
+  const processing = (
+    <section className="studio-card" aria-labelledby="processing">
+      <h3 id="processing">{t("studio.settings.onlineTitle")}</h3>
+      <label>
+        {t("studio.mode.label")}
+        <select
+          value={state.privacyLevel}
+          onChange={(e) =>
+            state.setPrivacyLevel(e.target.value as "local" | "cloud")
+          }
+        >
+          <option value="local">{t("studio.mode.local")}</option>
+          <option value="cloud">{t("studio.mode.cloud")}</option>
+        </select>
+      </label>
+      <p className="studio-muted">{t("studio.settings.modeHint")}</p>
+    </section>
+  );
+  const bubble = (
+    <section className="studio-card" aria-labelledby="bubble-settings">
+      <h3 id="bubble-settings">{t("studio.settings.bubbleTitle")}</h3>
+      <p className="studio-muted">
+        {t("studio.settings.bubbleHint", {
+          toggle: toggleKeys,
+          hold: holdKeys,
+          cancel: cancelKeys,
+        })}
+      </p>
+      <label>
+        {t("studio.settings.bubbleShow")}
+        <select
+          value={bubbleVisibility}
+          onChange={(e) => {
+            const next = e.target.value as BubbleVisibility;
+            setBubbleVisibility(next);
+            saveBubbleVisibility(next);
+          }}
+        >
+          <option value="dictating">
+            {t("studio.settings.bubbleDictating")}
+          </option>
+          <option value="always">{t("studio.settings.bubbleAlways")}</option>
+          <option value="off">{t("studio.settings.bubbleOff")}</option>
+        </select>
+      </label>
+      <StudioBubblePlace />
+    </section>
+  );
   return (
     <div className="studio-page">
       <div className="studio-page-heading">
@@ -1490,186 +1121,53 @@ export function StudioSettings({
           <p>{t("studio.settings.subtitle")}</p>
         </div>
       </div>
-      <div className="studio-grid two">
-        <section className="studio-card">
-          <div className="studio-card-heading">
-            <div className="studio-icon">
-              <Cpu size={25} />
-            </div>
-            <div>
-              <h3>{t("studio.settings.whisperTitle")}</h3>
-              <p>{t("studio.settings.whisperMeta")}</p>
-            </div>
-          </div>
-          <label>
-            {t("studio.settings.whisperPresetLabel")}
-            <select
-              value={selectedPreset}
-              disabled={busy}
-              onChange={(event) => setSelectedPreset(event.target.value)}
-            >
-              {(presets.length > 0
-                ? presets.map((item) => item.id)
-                : ["base-q8_0", "small-q8_0", "large-v3-turbo-q5_0"]
-              ).map((id) => (
-                <option key={id} value={id}>
-                  {t(
-                    WHISPER_PRESET_LABELS[id] ??
-                      "studio.settings.whisperPresetBase",
-                  )}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="studio-muted">
-            {presetAlreadyActive
-              ? t("studio.settings.whisperActive")
-              : model?.ready
-                ? t("studio.settings.modelInUse", { model: modelInUse })
-                : t("studio.settings.modelMissing")}
-          </p>
-          {selectedPreset === "large-v3-turbo-q5_0" &&
-            !mac &&
-            !graphics.inUse && (
-              <p className="studio-muted">{t("studio.settings.modelSlow")}</p>
-            )}
-          <div className="studio-editor-actions">
-            {activePresetItem?.installed && !presetAlreadyActive && (
-              <button
-                type="button"
-                className="studio-button secondary"
-                disabled={!isTauriRuntime() || busy}
-                onClick={useInstalledPreset}
-              >
-                {t("studio.settings.whisperUseInstalled")}
-              </button>
-            )}
-            <button
-              className="studio-button"
-              disabled={!isTauriRuntime() || busy}
-              onClick={() => void install()}
-            >
-              <Download size={15} />
-              {busy
-                ? t("studio.settings.downloading", { progress })
-                : activePresetItem?.installed ||
-                    (!activePresetItem && model?.ready)
-                  ? t("studio.settings.reinstall")
-                  : t("studio.settings.install")}
-            </button>
-          </div>
-          {busy && (
-            <progress max={100} value={progress} className="studio-progress" />
-          )}
-          <GraphicsCardSettings {...graphics} />
-          <details className="studio-details">
-            <summary>{t("studio.settings.existingModel")}</summary>
-            <label>
-              {t("studio.settings.modelPath")}
-              <input
-                value={state.whisperConfig.modelPath}
-                onChange={(e) =>
-                  state.setWhisperConfig({
-                    ...state.whisperConfig,
-                    modelPath: e.target.value,
-                  })
-                }
-              />
-            </label>
-          </details>
-          <SpeakerModelSettings />
-        </section>
-        <section className="studio-card">
-          <h3>{t("studio.settings.languageTitle")}</h3>
-          <label>
-            {t("studio.settings.interfaceLanguage")}
-            <select
-              value={
-                (LAUNCH_LOCALES as readonly string[]).includes(state.locale)
-                  ? state.locale
-                  : "en"
-              }
-              onChange={(e) => state.setLocale(e.target.value as LaunchLocale)}
-            >
-              {LAUNCH_LOCALES.map((locale) => (
-                <option value={locale} key={locale} lang={locale}>
-                  {LOCALE_NAMES[locale]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("studio.settings.dictationLanguage")}
-            <select
-              value={state.sttLanguage}
-              onChange={(e) => state.setSttLanguage(e.target.value)}
-            >
-              {STT_LANGUAGES.map((language) => (
-                <option value={language.code} key={language.code}>
-                  {language.code === "auto"
-                    ? t("studio.settings.languageAuto")
-                    : dictationLanguageLabel(language, t.locale)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("studio.mode.label")}
-            <select
-              value={state.privacyLevel}
-              onChange={(e) =>
-                state.setPrivacyLevel(e.target.value as "local" | "cloud")
-              }
-            >
-              <option value="local">{t("studio.mode.local")}</option>
-              <option value="cloud">{t("studio.mode.cloud")}</option>
-            </select>
-          </label>
-          <p className="studio-muted">{t("studio.settings.modeHint")}</p>
-        </section>
-      </div>
-      <section className="studio-card" aria-labelledby="bubble-settings">
-        <h3 id="bubble-settings">{t("studio.settings.bubbleTitle")}</h3>
-        <p className="studio-muted">
-          {t("studio.settings.bubbleHint", {
-            toggle: toggleKeys,
-            hold: holdKeys,
-            cancel: cancelKeys,
-          })}
-        </p>
-        <label>
-          {t("studio.settings.bubbleShow")}
-          <select
-            value={bubbleVisibility}
-            onChange={(e) => {
-              const next = e.target.value as BubbleVisibility;
-              setBubbleVisibility(next);
-              saveBubbleVisibility(next);
-            }}
-          >
-            <option value="dictating">
-              {t("studio.settings.bubbleDictating")}
-            </option>
-            <option value="always">{t("studio.settings.bubbleAlways")}</option>
-            <option value="off">{t("studio.settings.bubbleOff")}</option>
-          </select>
-        </label>
-      </section>
-      <StudioDictationSettings />
-      <StudioPasteSettings />
-      <StudioSoundSettings />
-      <StudioStartupSettings />
-      <StudioWritingRules />
-      <MicrophoneSettings />
-      <StudioSync />
-      <PrivacyControls onLibraryChanged={onLibraryChanged} />
-      <StudioAiTools />
-      <StudioShortcuts />
-      {message && (
-        <p role="status" className="studio-notice">
-          {message}
-        </p>
-      )}
+      <StudioSettingsGroups
+        groups={{
+          dictation: (
+            <>
+              <StartAndEnd />
+              {spokenLanguage}
+              <MyLanguages />
+              <StudioPasteSettings />
+              <StudioDictationSettings />
+              {bubble}
+              <StudioSoundSettings />
+            </>
+          ),
+          microphone: <MicrophoneSettings />,
+          shortcuts: <StudioShortcuts />,
+          model: <StudioLocalModel />,
+          writing: (
+            <>
+              <StudioWritingRules />
+              <StudioCleanup />
+            </>
+          ),
+          tools: (
+            <>
+              <StudioAiTools />
+              <StudioSync />
+            </>
+          ),
+          privacy: (
+            <>
+              {processing}
+              <KeepAndFree />
+              <PrivacyControls onLibraryChanged={onLibraryChanged} />
+              <StudioSetup />
+            </>
+          ),
+          sonolect: (
+            <>
+              <StudioAppearance />
+              {interfaceLanguage}
+              <StudioStartupSettings />
+              <FirstStepsCard />
+              <StudioDiagnostics />
+            </>
+          ),
+        }}
+      />
       {!isTauriRuntime() && (
         <p className="studio-notice">{t("studio.settings.previewNotice")}</p>
       )}

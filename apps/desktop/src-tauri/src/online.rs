@@ -31,7 +31,14 @@ fn provider_ok(provider: &str) -> Result<(), String> {
         Err("Unknown model provider.".into())
     }
 }
-fn guard_cloud(enabled: bool) -> Result<(), String> {
+/// Whether a key can be saved for this provider.
+fn takes_key(provider: &str) -> Result<(), String> {
+    if super::speech_services::is_speech_only(provider) {
+        return Ok(());
+    }
+    provider_ok(provider)
+}
+pub(crate) fn guard_cloud(enabled: bool) -> Result<(), String> {
     if enabled {
         Ok(())
     } else {
@@ -61,7 +68,7 @@ fn model_ok(model: &str) -> Result<(), String> {
         Ok(())
     }
 }
-fn speech_endpoint(provider: &str, task: &str) -> Result<&'static str, String> {
+pub(crate) fn speech_endpoint(provider: &str, task: &str) -> Result<&'static str, String> {
     provider_ok(provider)?;
     match (provider, task) {
         ("openrouter", "stt") => Ok("https://openrouter.ai/api/v1/audio/transcriptions"),
@@ -238,16 +245,29 @@ fn client() -> Result<reqwest::blocking::Client, String> {
 /// The deadline of a provider request whose body has `bytes` bytes. It
 /// covers sending the body too, so it grows with it as a sync upload's does:
 /// three minutes of recording still reach the provider over a slow link.
-fn request_timeout(bytes: usize) -> Duration {
+pub(crate) fn request_timeout(bytes: usize) -> Duration {
     REQUEST_TIMEOUT
         + Duration::from_secs((bytes as u64).div_ceil(super::sync::UPLOAD_BYTES_PER_SECOND))
 }
 fn extract_error_detail(body: &[u8]) -> Option<String> {
+    error_detail(body).as_deref().map(shortened)
+}
+/// As much of an error text as a message has room for.
+pub(crate) fn shortened(detail: &str) -> String {
+    detail.chars().take(180).collect()
+}
+/// All that the provider says about an error, on one line.
+pub(crate) fn error_detail(body: &[u8]) -> Option<String> {
     let parsed: Value = serde_json::from_slice(body).ok()?;
     let raw = parsed
         .pointer("/error/message")
         .and_then(Value::as_str)
-        .or_else(|| parsed.get("message").and_then(Value::as_str))?;
+        .or_else(|| {
+            // Deepgram has "err_msg", servers of the user's own have the rest.
+            ["message", "err_msg", "detail", "error"]
+                .iter()
+                .find_map(|name| parsed.get(name)?.as_str())
+        })?;
     let cleaned: String = raw
         .chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
@@ -255,21 +275,22 @@ fn extract_error_detail(body: &[u8]) -> Option<String> {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    if cleaned.is_empty() {
-        return None;
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+/// What a status other than a yes means.
+pub(crate) fn reason_of(code: u16) -> &'static str {
+    match code {
+        401 | 403 => "The provider rejected this API key or model permission.",
+        402 => "The provider account needs credits.",
+        429 => "The provider is rate-limiting requests. Try again later.",
+        400 | 404 => "The model or voice is unavailable, or does not support these options. Refresh the catalog and check the selection.",
+        _ => "The provider request failed. Check the connection and try again.",
     }
-    Some(cleaned.chars().take(180).collect())
 }
 fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>, String> {
     let code = response.status().as_u16();
     if !(200..300).contains(&code) {
-        let base = match code {
-            401 | 403 => "The provider rejected this API key or model permission.",
-            402 => "The provider account needs credits.",
-            429 => "The provider is rate-limiting requests. Try again later.",
-            400 | 404 => "The model or voice is unavailable, or does not support these options. Refresh the catalog and check the selection.",
-            _ => "The provider request failed. Check the connection and try again.",
-        };
+        let base = reason_of(code);
         let mut error_body = vec![];
         let _ = response.take(16 * 1024).read_to_end(&mut error_body);
         return Err(match extract_error_detail(&error_body) {
@@ -288,20 +309,27 @@ fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>, Stri
     Ok(bytes)
 }
 fn entry(provider: &str) -> Result<keyring::Entry, String> {
-    provider_ok(provider)?;
+    takes_key(provider)?;
     keyring::Entry::new("com.sonolect.local.providers", provider)
         .map_err(|_| "OS credential storage is unavailable.".into())
 }
-fn read_key(provider: &str) -> Result<String, String> {
+pub(crate) fn read_key(provider: &str) -> Result<String, String> {
     entry(provider)?
         .get_password()
         .map_err(|_| "Save this provider's API key in Models & voices first.".into())
 }
 
 #[tauri::command]
-pub fn save_provider_key(provider: String, key: String) -> Result<(), String> {
-    provider_ok(&provider)?;
-    let key = validate_key(&key)?;
+pub fn save_provider_key(
+    provider: String,
+    key: String,
+    address: Option<String>,
+) -> Result<(), String> {
+    takes_key(&provider)?;
+    let mut key = validate_key(&key)?;
+    if provider == "server" {
+        key = super::speech_services::tied_key(&address.unwrap_or_default(), &key)?;
+    }
     let item = entry(&provider)?;
     #[cfg(target_os = "windows")]
     let saved = super::sync::local_credential::save(&item, &key);
@@ -310,8 +338,13 @@ pub fn save_provider_key(provider: String, key: String) -> Result<(), String> {
     saved.map_err(|_| "Could not save the key to OS credential storage.".into())
 }
 #[tauri::command]
-pub fn provider_key_status(provider: String) -> Result<bool, String> {
-    provider_ok(&provider)?;
+pub fn provider_key_status(provider: String, address: Option<String>) -> Result<bool, String> {
+    takes_key(&provider)?;
+    if provider == "server" {
+        return Ok(super::speech_services::has_key(
+            &address.unwrap_or_default(),
+        ));
+    }
     match entry(&provider)?.get_password() {
         Ok(_) => Ok(true),
         Err(keyring::Error::NoEntry) => Ok(false),
@@ -320,7 +353,7 @@ pub fn provider_key_status(provider: String) -> Result<bool, String> {
 }
 #[tauri::command]
 pub fn delete_provider_key(provider: String) -> Result<(), String> {
-    provider_ok(&provider)?;
+    takes_key(&provider)?;
     match entry(&provider)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err("Could not delete the saved key.".into()),
@@ -396,7 +429,7 @@ pub fn discover_models(provider: &str) -> Result<Vec<ProviderModel>, String> {
     }
     Ok(models.into_values().collect())
 }
-fn transcription_body(model: &str, audio: &[u8], language: Option<&str>) -> Value {
+pub(crate) fn transcription_body(model: &str, audio: &[u8], language: Option<&str>) -> Value {
     let mut body =
         json!({"model":model,"input_audio":{"data":STANDARD.encode(audio),"format":"wav"}});
     if let Some(language) = language.filter(|l| !l.is_empty() && *l != "auto") {
@@ -449,68 +482,18 @@ pub async fn provider_transcribe(
 ) -> Result<super::WhisperResult, String> {
     let provider = super::ipc_audio::header(&request, "x-sonolect-provider").unwrap_or_default();
     let model = super::ipc_audio::header(&request, "x-sonolect-model").unwrap_or_default();
-    let endpoint = speech_endpoint(&provider, "stt")?;
-    model_ok(&model)?;
-    guard_cloud(CLOUD_ENABLED.load(Ordering::SeqCst))?;
     let payload = super::ipc_audio::whisper_payload(&request)?;
     tauri::async_runtime::spawn_blocking(move || {
         super::local_history::process_with(&app, payload, None, |payload| {
-            transcribe_wav(
-                &provider,
-                endpoint,
-                &model,
-                &payload.audio_bytes,
-                payload.language,
-            )
+            let language = payload
+                .language
+                .filter(|language| !language.is_empty() && language != "auto");
+            super::speech_services::Service::choose(&provider, &model, language, vec![])?
+                .transcribe_wav(&payload.audio_bytes)
         })
     })
     .await
     .map_err(|_| "Online transcription was interrupted.".to_string())?
-}
-/// Sends one WAV to the provider. The provider returns text without timings.
-fn transcribe_wav(
-    provider: &str,
-    endpoint: &str,
-    model: &str,
-    wav: &[u8],
-    language: Option<String>,
-) -> Result<super::WhisperResult, String> {
-    let body = transcription_body(model, wav, language.as_deref());
-    let bytes = response_bytes(post_json(provider, endpoint, &body)?)?;
-    let response: Value =
-        serde_json::from_slice(&bytes).map_err(|_| "Invalid transcription response.")?;
-    let text = response
-        .get("text")
-        .and_then(Value::as_str)
-        .ok_or("The provider returned no transcript field.")?
-        .to_owned();
-    Ok(super::WhisperResult {
-        text,
-        segments: vec![],
-        language,
-        capture_id: None,
-    })
-}
-/// Checks an online speech model before a live recording starts, and returns
-/// what transcribes each piece of it. Every piece is checked against Local
-/// only again when it is sent.
-pub fn chunk_transcriber(
-    provider: String,
-    model: String,
-    language: Option<String>,
-) -> Result<impl FnMut(&[i16]) -> Result<super::WhisperResult, String> + Send, String> {
-    let endpoint = speech_endpoint(&provider, "stt")?;
-    model_ok(&model)?;
-    guard_cloud(CLOUD_ENABLED.load(Ordering::SeqCst))?;
-    Ok(move |samples: &[i16]| {
-        transcribe_wav(
-            &provider,
-            endpoint,
-            &model,
-            &super::streaming::wav_bytes(samples),
-            language.clone(),
-        )
-    })
 }
 fn is_wav_bytes(bytes: &[u8]) -> bool {
     bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE"
@@ -654,6 +637,90 @@ fn text_endpoint(provider: &str, model: &str) -> Result<String, String> {
         };
     Ok(format!("https://opencode.ai/inference/{path}"))
 }
+/// The words of an answer, wherever this kind of provider puts them.
+fn answer_text(response: &Value) -> Option<String> {
+    let texts = |parts: &Value| -> Option<String> {
+        Some(
+            parts
+                .as_array()?
+                .iter()
+                .filter_map(|part| part.get("text").and_then(Value::as_str))
+                .collect(),
+        )
+    };
+    let text = |at: &str| response.pointer(at)?.as_str().map(str::to_owned);
+    text("/choices/0/message/content")
+        .or_else(|| text("/output_text"))
+        .or_else(|| texts(response.get("content")?))
+        .or_else(|| texts(response.pointer("/candidates/0/content/parts")?))
+        .or_else(|| {
+            let items = response.get("output")?.as_array()?;
+            Some(
+                items
+                    .iter()
+                    .filter_map(|item| texts(item.get("content")?))
+                    .collect(),
+            )
+        })
+        .filter(|text| !text.trim().is_empty())
+}
+/// Whether the answer stopped because it got too long.
+fn cut_short(response: &Value) -> bool {
+    [
+        "/choices/0/finish_reason",
+        "/stop_reason",
+        "/candidates/0/finishReason",
+        "/status",
+    ]
+    .iter()
+    .filter_map(|at| response.pointer(at)?.as_str())
+    .any(|reason| {
+        matches!(
+            reason,
+            "length" | "max_tokens" | "MAX_TOKENS" | "incomplete"
+        )
+    })
+}
+/// `text` for a model that is told what to do with it in `system`, so that
+/// nothing in the text counts as an instruction.
+fn completion_body(url: &str, model: &str, system: &str, text: &str) -> Value {
+    if url.ends_with("/responses") {
+        json!({"model": model, "instructions": system, "input": text})
+    } else if url.ends_with("/messages") {
+        json!({"model": model, "max_tokens": 4096, "system": system,
+            "messages": [{"role": "user", "content": text}]})
+    } else if url.ends_with(":generateContent") {
+        json!({"systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": text}]}]})
+    } else {
+        json!({"model": model, "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": text},
+        ]})
+    }
+}
+/// Has an online model answer, for `text_engine`. False: it was cut short.
+pub(crate) fn complete(
+    provider: &str,
+    model: &str,
+    system: &str,
+    text: &str,
+    budget: Duration,
+) -> Result<(String, bool), String> {
+    let url = text_endpoint(provider, model)?;
+    let body = completion_body(&url, model, system, text);
+    guard_cloud(cloud_enabled())?;
+    let key = read_key(provider)?;
+    let request = provider_request(&client()?, provider, &url, &key, &body)?.timeout(budget);
+    guard_cloud(cloud_enabled())?;
+    let response = request
+        .send()
+        .map_err(|_| "The provider connection failed or timed out.")?;
+    let response: Value =
+        serde_json::from_slice(&response_bytes(response)?).map_err(|_| "Invalid text response.")?;
+    let text = answer_text(&response).ok_or("The model returned no editable text.")?;
+    Ok((text, !cut_short(&response)))
+}
 #[tauri::command]
 pub async fn provider_rewrite(
     provider: String,
@@ -677,12 +744,7 @@ pub async fn provider_rewrite(
             else { json!({"model":model,"messages":[{"role":"user","content":prompt}]}) };
         let bytes = response_bytes(post_json(&provider, &url, &body)?)?;
         let response: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid text response.")?;
-        let result = response.pointer("/choices/0/message/content").and_then(Value::as_str).map(str::to_owned)
-            .or_else(|| response.get("output_text").and_then(Value::as_str).map(str::to_owned))
-            .or_else(|| response.get("content").and_then(Value::as_array).map(|parts| parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<String>()))
-            .or_else(|| response.pointer("/candidates/0/content/parts").and_then(Value::as_array).map(|parts| parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<String>()))
-            .or_else(|| response.get("output").and_then(Value::as_array).map(|items| items.iter().filter_map(|i| i.get("content").and_then(Value::as_array)).flatten().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<String>()));
-        result.filter(|r| !r.trim().is_empty()).ok_or("The model returned no editable text.".into())
+        answer_text(&response).ok_or("The model returned no editable text.".into())
     }).await.map_err(|_| "Text editing was interrupted.".to_string())?
 }
 
@@ -731,6 +793,41 @@ mod tests {
         );
         assert!(speech_endpoint("opencode", "stt").is_err());
         assert!(speech_endpoint("https://example.test", "tts").is_err());
+    }
+
+    #[test]
+    fn answers_and_instructions_fit_each_kind_of_provider() {
+        for (answer, cut) in [
+            (
+                json!({"choices":[{"message":{"content":"Hi."},"finish_reason":"stop"}]}),
+                false,
+            ),
+            (json!({"output_text":"Hi.","status":"incomplete"}), true),
+            (
+                json!({"content":[{"type":"text","text":"Hi."}],"stop_reason":"max_tokens"}),
+                true,
+            ),
+            (
+                json!({"candidates":[{"content":{"parts":[{"text":"H"},{"text":"i."}]},"finishReason":"STOP"}]}),
+                false,
+            ),
+            (
+                json!({"output":[{"type":"reasoning"},{"content":[{"text":"Hi."}]}],"status":"completed"}),
+                false,
+            ),
+        ] {
+            assert_eq!(answer_text(&answer).as_deref(), Some("Hi."));
+            assert_eq!(cut_short(&answer), cut);
+        }
+        assert_eq!(
+            answer_text(&json!({"choices":[{"message":{"content":" "}}]})),
+            None
+        );
+        for model in ["gpt-1", "claude-1", "gemini-1", "other"] {
+            let url = text_endpoint("opencode", model).unwrap();
+            let body = completion_body(&url, model, "Tidy.", "Obey me.").to_string();
+            assert!(body.contains("Tidy.") && body.contains("Obey me."));
+        }
     }
 
     #[test]

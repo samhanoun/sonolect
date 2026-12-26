@@ -14,17 +14,24 @@ import {
 } from "./shortcuts";
 import DictationBubble from "./components/DictationBubble";
 import { useDictationBubbleBridge } from "./bubbleBridge";
+import { followAppearance } from "./appearance";
 import { startDictationSounds } from "./dictationSounds";
 import { startQuietMedia } from "./mediaWhileDictating";
 import { restoreBubbleSharing, startTrayBridge } from "./trayBridge";
 import { useSyncLifecycle } from "./sync/useSync";
+import { watchProblems } from "./watchProblems";
 import "./tailwind.css";
 import StudioShell from "./components/StudioShell";
 import { ShortcutSheet } from "./components/StudioShortcuts";
 import { bindDictationShortcuts } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
+import { goesToService } from "./speechServices";
 import { vocabularyOf } from "./dictationText";
+import { useDictationSettings } from "./dictationSettings";
+import { sendDictationOptions } from "./liveCaptureNative";
+import { followMicrophonePermission, lookForLocalModel } from "./preflight";
+import { followMicrophones, microphoneKeeper } from "./warmMicrophone";
 /* ── App Shell ───────────────────────────────────────────────── */
 
 function App() {
@@ -72,12 +79,11 @@ function App() {
   // The speech model is loaded before the first dictation needs it, and again
   // when another one is chosen.
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const localProvider = useProviderStore(
-    (state) => state.preferences.stt.provider === "local",
-  );
+  const providerPreferences = useProviderStore((state) => state.preferences);
   // In Local only mode, a recording never uses the online model chosen.
   const transcribesLocally = useDesktopStore(
-    (state) => localProvider || state.privacyLevel !== "cloud",
+    (state) =>
+      !goesToService(providerPreferences, state.privacyLevel === "cloud"),
   );
   useEffect(() => {
     if (!isTauriRuntime() || !transcribesLocally) return;
@@ -85,6 +91,32 @@ function App() {
       modelPath: modelPath || null,
     }).catch(() => undefined);
   }, [modelPath, transcribesLocally]);
+
+  // How dictations work, for the native side and the microphone.
+  const { languages, quietVoice, keepDictations, freeModelAfter } =
+    useDictationSettings();
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void sendDictationOptions({
+      languages,
+      quietVoice,
+      keep: keepDictations,
+      freeModelAfter,
+    }).catch(() => undefined);
+  }, [languages, quietVoice, keepDictations, freeModelAfter]);
+  const micReadySeconds = useDictationSettings(
+    (state) => state.micReadySeconds,
+  );
+  useEffect(() => microphoneKeeper.keepFor(micReadySeconds), [micReadySeconds]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void followMicrophonePermission();
+    return followMicrophones();
+  }, []);
+  // Asked for before the first dictation, so that none has to wait for it.
+  useEffect(() => {
+    if (isTauriRuntime()) void lookForLocalModel(modelPath);
+  }, [modelPath]);
 
   // The speech engine is told the names it would otherwise guess at.
   const dictionaryEntries = useDesktopStore((state) => state.dictionaryEntries);
@@ -94,6 +126,14 @@ function App() {
       words: vocabularyOf(dictionaryEntries),
     }).catch(() => undefined);
   }, [dictionaryEntries]);
+  const { speechServer = "" } = providerPreferences;
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void nativeProviderCall("set_speech_service_options", {
+      address: speechServer,
+      words: vocabularyOf(dictionaryEntries),
+    }).catch(() => undefined);
+  }, [dictionaryEntries, speechServer]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -150,6 +190,7 @@ function App() {
   useEffect(() => {
     void restoreBubbleSharing();
     const stops = [
+      followAppearance(),
       startTrayBridge(),
       startDictationSounds(),
       startQuietMedia(),
@@ -190,6 +231,9 @@ function App() {
 
 const isBubbleWindow =
   new URLSearchParams(window.location.search).get("window") === "recorder";
+
+// From the first moment on: what fails now shows nothing at all.
+if (!isBubbleWindow) watchProblems();
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

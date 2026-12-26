@@ -15,6 +15,7 @@ import {
 } from "../dictationSettings";
 import type { TapToLock } from "../holdOrTap";
 import { useT, type LocaleKeys } from "../i18n";
+import { askForSetting } from "../settingsPage";
 import {
   MOST_COMBINATIONS,
   SHORTCUT_ACTIONS,
@@ -25,9 +26,13 @@ import {
   shortcutRefusal,
   shortcutWarning,
   suggestShortcut,
+  transformOf,
+  transformUse,
   type ShortcutAction,
+  type ShortcutUse,
 } from "../shortcuts";
 import { useDesktopStore } from "../store/appStore";
+import { transformName } from "../transforms";
 import "../styles/keys.css";
 
 const LABELS: Record<ShortcutAction, LocaleKeys> = {
@@ -48,14 +53,26 @@ type Slot = { action: ShortcutAction; index: number };
 /** What is said about a row, or about all of them. */
 type Notice = { text: string; action?: ShortcutAction; suggest?: Slot };
 
-function useKeysText() {
+/** What a combination is used for, in words. */
+export function useShortcutName() {
+  const t = useT();
+  const own = useDictationSettings((state) => state.transforms);
+  return (use: ShortcutUse): string => {
+    const id = transformOf(use);
+    return id === undefined
+      ? t(LABELS[use as ShortcutAction])
+      : (transformName(id, own, t) ?? id);
+  };
+}
+
+export function useKeysText() {
   const t = useT();
   const names = shortcutKeyNames(t);
   return (accelerator: string) =>
     displayAccelerator(accelerator, isMacPlatform(), names);
 }
 
-function StateTag({ state }: { state: ShortcutState | undefined }) {
+export function StateTag({ state }: { state: ShortcutState | undefined }) {
   const t = useT();
   if (!state) return null;
   return (
@@ -69,9 +86,9 @@ function StateTag({ state }: { state: ShortcutState | undefined }) {
  * Calls `onKeys` with every combination pressed while `slot` waits for one.
  * The shortcuts do nothing meanwhile, and no key reaches the page.
  */
-function useRecordedKeys(
-  slot: Slot | null,
-  onKeys: (slot: Slot, accelerator: string) => Promise<void>,
+export function useRecordedKeys<Place extends { action: string }>(
+  slot: Place | null,
+  onKeys: (slot: Place, accelerator: string) => Promise<void>,
   onLeave: () => void,
 ) {
   const handlers = useRef({ onKeys, onLeave });
@@ -145,6 +162,7 @@ function useRecordedKeys(
 export function StudioShortcuts() {
   const t = useT();
   const keysText = useKeysText();
+  const nameOf = useShortcutName();
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const states = useDesktopStore((state) => state.shortcutStates);
   const tapToLock = useDictationSettings((state) => state.tapToLock);
@@ -198,7 +216,7 @@ export function StudioShortcuts() {
       : findShortcutConflict(config, action, accelerator);
     if (usedFor)
       return say(
-        t("studio.settings.shortcutConflict", { action: t(LABELS[usedFor]) }),
+        t("studio.settings.shortcutConflict", { action: nameOf(usedFor) }),
       );
     if (isTauriRuntime() && action !== "commandPalette") {
       const keys = keysText(accelerator);
@@ -432,7 +450,9 @@ export function StudioShortcuts() {
 function takesText(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
-    target.closest("input, textarea, [contenteditable]") !== null
+    target.closest("input, textarea, [contenteditable]") !== null &&
+    // For a moment, the field of a window that was just closed has the focus.
+    !target.closest("dialog:not([open])")
   );
 }
 
@@ -440,6 +460,7 @@ function takesText(target: EventTarget | null): boolean {
 export function ShortcutSheet() {
   const t = useT();
   const keysText = useKeysText();
+  const nameOf = useShortcutName();
   const open = useDesktopStore((state) => state.shortcutSheetOpen);
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const states = useDesktopStore((state) => state.shortcutStates);
@@ -471,9 +492,12 @@ export function ShortcutSheet() {
   }, [open]);
 
   const rowOf = (action: ShortcutAction, label = LABELS[action]) => ({
-    label,
+    label: t(label),
     keys: combinationsOf(shortcuts, action),
   });
+  const rewrites = Object.entries(shortcuts.transforms ?? {}).map(
+    ([id, keys]) => ({ label: nameOf(transformUse(id)), keys: [keys] }),
+  );
   const groups = [
     {
       title: isTauriRuntime()
@@ -489,22 +513,25 @@ export function ShortcutSheet() {
         ...(isTauriRuntime() ? [rowOf("cancel")] : []),
       ],
     },
+    ...(isTauriRuntime() && rewrites.length
+      ? [{ title: "studio.shortcuts.sheetRewrite" as const, rows: rewrites }]
+      : []),
     {
       title: "studio.shortcuts.sheetSonolect" as const,
       rows: [
         rowOf("commandPalette"),
-        { label: "studio.shortcuts.sheetShow" as const, keys: ["?"] },
+        { label: t("studio.shortcuts.sheetShow"), keys: ["?"] },
       ],
     },
     {
       title: "studio.shortcuts.sheetTranscript" as const,
       rows: [
         {
-          label: "studio.shortcuts.undo" as const,
+          label: t("studio.shortcuts.undo"),
           keys: ["CommandOrControl+Z"],
         },
         {
-          label: "studio.shortcuts.redo" as const,
+          label: t("studio.shortcuts.redo"),
           keys: ["CommandOrControl+Shift+Z", "CommandOrControl+Y"],
         },
       ],
@@ -534,7 +561,7 @@ export function ShortcutSheet() {
           <dl>
             {rows.map(({ label, keys }) => (
               <div key={label}>
-                <dt>{t(label)}</dt>
+                <dt>{label}</dt>
                 <dd>
                   {keys.map((accelerator) => (
                     <span key={accelerator}>
@@ -556,6 +583,7 @@ export function ShortcutSheet() {
           className="studio-button secondary"
           onClick={() => {
             close();
+            askForSetting("shortcuts");
             setActiveView("settings");
           }}
         >

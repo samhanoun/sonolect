@@ -118,3 +118,57 @@ Steps:
     - Open Sonolect twice: the first window comes to the front. Run `sonolect_desktop.exe --toggle` from a terminal twice: a dictation starts and ends. `--stop` without a running Sonolect says so, with exit code 3.
     - Switch on `Start with Windows` and sign in again: the tray icon is there, no window. Switched off in the Task Manager, the setting shows it.
     - Share the screen with the bubble hidden: you see it, the others do not.
+12. Clean-up by a text model, with Ollama running and a small model chosen in Settings:
+    - Dictate "um so we meet on Monday, no, Tuesday" into a chat: the text is clean, and says Tuesday. Note how long it takes from the end of the speech, with the speech model and the text model on the same graphics card.
+    - Dictate right after the start of the computer, while the model still loads: the text comes within about a second, without the clean-up, and the bubble says so.
+    - Press Esc while the bubble works: the text comes at once, as it was said.
+    - Dictate into a terminal and a code editor: nothing is cleaned up. In a browser, the tone follows the website.
+    - Close Ollama and dictate: the text of the writing rules is pasted, and the bubble says that the model did not answer.
+    - Sum up a real meeting, and check names, numbers and decisions against the transcript.
+13. Rewriting a selection, on Windows, with a shortcut set on the Transforms page:
+    - Select a sentence in Notepad, Word, a browser field and a chat, and press the shortcut: the new text takes its place, and Ctrl+Z brings the old one back. The clipboard holds what it held before.
+    - The same with nothing selected, in a terminal, and with Sonolect in front: nothing changes, and the bubble says why.
+    - Press Esc while it works: the selection stays.
+    - Go to another window while it works: you stay there, nothing is typed into it, the selection stays, and the new text is on the clipboard.
+14. A dictation that starts at once, and what can go wrong with one:
+    - Dictate twice in a row, starting to speak right at the key the second time: no word is missing. The system shows the microphone as in use for the time set in Settings, then no more.
+    - Go on speaking while the last dictation is transcribed: it becomes the next one.
+    - Unplug the microphone while speaking, mute it with its own switch, block it in the privacy settings of the system, and open it in another app: the bubble says what is wrong, and its button helps.
+    - Close the lid during a dictation and right after one: the first ends there and is pasted, and the next one works.
+    - Whisper with `I whisper or speak very softly` on: the words are there. In a silent room with it on, nothing is made up.
+    - Set `What stays of a dictation` to `Nothing`: the Library shows none of it.
+15. The library, Notes and Insights:
+    - Dictate into an app, then open the Library: it shows what was said and what was pasted, and the name of the app. `Copy` and `Paste again` work, and neither shows up in the clipboard history of Windows.
+    - Put the cursor in a note and dictate with the shortcut, then with the button of the page: the text goes in at the cursor, and Ctrl+Z takes it out.
+    - Type in a note and quit Sonolect right away: the last letters are there at the next start.
+    - Transcribe a recording again with another model, then put the old text back.
+    - Delete two recordings and press `Undo`; delete them again and quit within ten seconds: they are gone at the next start.
+16. Speech services, with a key of your own, under Models & voices, Speech to text:
+    - Press `Test`, then dictate two sentences: the text arrives, and Test shows how long the answer took.
+    - Cut the network half way through a dictation and go on speaking: the whole text arrives, the bubble says that the local model took over, and the Library shows it.
+    - Be offline before the dictation starts: the text arrives about as fast as with the local model alone.
+    - Save a wrong key and dictate: the bubble offers `Check the key`, and the recording can be transcribed again from the Library.
+    - Choose `Local only` with a server on this computer, then with the address of another one: the first works, the second is refused.
+    - Delete all data: the keys of all providers are gone from the Windows Credential Manager.
+17. The bubble, on Windows:
+    - Drag it while another app has the focus: it follows the pointer without flicker and glides to the nearest edge, and typing still goes to the other app.
+    - Do the same on a second screen with another scale, and dictate on each: the bubble is where it was left there. Unplug that screen while the bubble is on it: it comes back on the other one.
+    - With the bubble at the top, left and right, start a dictation: the large pill grows from the edge and never leaves the screen.
+    - Right-click it while the cursor is in a text field and choose `Paste last`: the text goes into that field. Close the menu with Esc and with a click beside it: the field has the focus again.
+    - Open the menu during a dictation, wait five seconds and close it: the dictation is complete.
+    - `Hide for an hour`, then `Show it again` in Settings.
+18. Appearance and the problem report:
+    - Choose the light theme, quit Sonolect and start it again: no dark flash, and the title bar is light. With `Like the system`, change the theme of Windows while Sonolect is open.
+    - End Sonolect in the task manager, start it again and open the problem report: it says that the last run did not end by itself.
+    - Dictate a sentence with a name in it, open a file with a name in its title and let a paste fail: none of these words are in the report.
+19. The first steps, with a Windows account where Sonolect was never used:
+    - Start Sonolect: the first steps open. The recommended model fits the computer.
+    - Start the download and go on: the percentage continues in the row of steps. Disconnect the network once: a reason and a way to try again appear.
+    - Microphone: test, speak, and see `Sonolect hears you.` Unplug the headset during a test: no freeze, and another microphone can be chosen.
+    - Shortcut: hold and release the keys shown. They light up, and nothing is recorded.
+    - First dictation: hold the keys, speak, release. The text lands in the practice field and in no other window, and the bubble behaves as usual.
+    - Close Sonolect in the middle of a step and start it again: it opens at the same step. Choose `Finish later` and restart: Home opens.
+    - With an existing profile (a model, a recording or saved settings), the first steps never open by themselves.
+20. The command palette and the settings search:
+    - Dictate once, click into a text editor, return to Sonolect, press Ctrl+K and choose `Paste last dictation`: the text arrives in the editor.
+    - With a screen reader: Ctrl+K, type, use the arrows. Each entry and the number of results are read out. In Settings, choose a search result: the setting gets the focus and is read out.

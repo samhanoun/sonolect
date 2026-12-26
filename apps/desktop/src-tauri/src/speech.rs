@@ -35,6 +35,8 @@ const FEWEST_VOICED: usize = 4;
 /// Measured: 0.01 to 0.52 for text invented from noise, 0.85 and more for
 /// whispered phrases.
 const SURE: f32 = 0.6;
+/// The same for whispered words, which it is less sure of.
+const SURE_OF_WHISPER: f32 = 0.45;
 /// The engine's timings are rough: a voice this near still counts.
 const MARGIN_MS: u64 = 500;
 /// Enough voice for the engine to detect its language. Measured: 15 to 20
@@ -115,6 +117,71 @@ pub fn has_voice(voiced: &[bool]) -> bool {
     voiced.iter().filter(|voiced| **voiced).count() >= FEWEST_VOICED
 }
 
+/// The bands a whisper is looked for in: the vowels are strongest in the low
+/// one, and "s", "f" and "t" in the high one.
+const WHISPER_SPLIT_HZ: f32 = 2_500.0;
+/// How far a whispered syllable is above the quiet around it (6 dB).
+const SYLLABLE: f32 = 4.0;
+/// A syllable takes from 60 ms, which no key or click does, to half a second,
+/// which every breath does.
+const SYLLABLE_FRAMES: std::ops::RangeInclusive<usize> = 3..=25;
+/// A word may be two syllables; two knocks may be as well.
+const FEWEST_SYLLABLES: usize = 3;
+/// How much the balance of the two bands changes from one syllable to the
+/// next, in decibels. A rustle or a fan sounds the same all along.
+const CHANGING: f32 = 3.0;
+
+/// Whether 16 kHz samples sound like whispered words: short bursts of noise,
+/// at the pace of syllables, whose sound changes from one to the next.
+pub fn has_whisper(samples: &[f32]) -> bool {
+    let above_rumble = without_rumble(samples);
+    let step = (-std::f32::consts::TAU * WHISPER_SPLIT_HZ / 16_000.0).exp();
+    let mut low = 0.0;
+    // The energy of each 20 ms in the low and in the high band.
+    let frames: Vec<(f32, f32)> = above_rumble
+        .as_chunks::<320>()
+        .0
+        .iter()
+        .map(|frame| {
+            frame.iter().fold((0.0, 0.0), |(lows, highs), sample| {
+                low = sample + step * (low - sample);
+                let high = sample - low;
+                (lows + low * low, highs + high * high)
+            })
+        })
+        .collect();
+    let mut levels: Vec<f32> = frames.iter().map(|(low, high)| low + high).collect();
+    let mut sorted = levels.clone();
+    sorted.sort_by(f32::total_cmp);
+    let Some(floor) = sorted.get(sorted.len() / 5) else {
+        return false;
+    };
+    let quiet = (floor * SYLLABLE).max(320.0 * FAINT * FAINT / 4.0);
+    // A last quiet frame ends a syllable at the very end.
+    levels.push(0.0);
+    let mut balances = vec![];
+    let mut run = 0;
+    for (index, level) in levels.iter().enumerate() {
+        if *level > quiet {
+            run += 1;
+            continue;
+        }
+        if SYLLABLE_FRAMES.contains(&run) {
+            let (lows, highs) = frames[index - run..index]
+                .iter()
+                .fold((0.0, 0.0), |sum, frame| (sum.0 + frame.0, sum.1 + frame.1));
+            balances.push(10.0 * (highs / lows.max(f32::MIN_POSITIVE)).log10());
+        }
+        run = 0;
+    }
+    if balances.len() < FEWEST_SYLLABLES {
+        return false;
+    }
+    let mean = balances.iter().sum::<f32>() / balances.len() as f32;
+    let spread = balances.iter().map(|b| (b - mean).powi(2)).sum::<f32>() / balances.len() as f32;
+    spread.sqrt() >= CHANGING
+}
+
 /// How well the language of some speech can be told from its sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LanguageClue {
@@ -140,8 +207,15 @@ pub fn language_clue(voiced: &[bool]) -> LanguageClue {
 
 /// Whether text that the engine places from `start_ms` to `end_ms` was made
 /// up: no voice is heard there, and the engine was not sure of it either.
-pub fn is_invented(voiced: &[bool], start_ms: u64, end_ms: u64, sureness: f32) -> bool {
-    if sureness >= SURE {
+/// With `whispered`, somebody whispers in the recording.
+pub fn is_invented(
+    voiced: &[bool],
+    whispered: bool,
+    start_ms: u64,
+    end_ms: u64,
+    sureness: f32,
+) -> bool {
+    if sureness >= if whispered { SURE_OF_WHISPER } else { SURE } {
         return false;
     }
     let end = (end_ms.saturating_add(MARGIN_MS) / FRAME_MS).min(voiced.len() as u64) as usize;
@@ -277,17 +351,58 @@ mod tests {
         let mut voiced = vec![false; 500];
         voiced[10..40].fill(true);
         assert!(
-            !is_invented(&voiced, 0, 1000, 0.2),
+            !is_invented(&voiced, false, 0, 1000, 0.2),
             "spoken, however unsure"
         );
         assert!(
-            is_invented(&voiced, 5000, 9000, 0.2),
+            is_invented(&voiced, false, 5000, 9000, 0.2),
             "\"Thank you.\" after it"
         );
-        assert!(!is_invented(&voiced, 5000, 9000, 0.9), "whispered");
+        assert!(!is_invented(&voiced, false, 5000, 9000, 0.9), "whispered");
         // Rough timings: just after the words, or past the end of the audio.
-        assert!(!is_invented(&voiced, 1100, 1400, 0.2));
-        assert!(is_invented(&voiced, 20_000, 30_000, 0.2));
+        assert!(!is_invented(&voiced, false, 1100, 1400, 0.2));
+        assert!(is_invented(&voiced, false, 20_000, 30_000, 0.2));
+    }
+
+    #[test]
+    fn whispered_text_may_be_a_little_less_sure() {
+        let voiced = vec![false; 500];
+        assert!(is_invented(&voiced, false, 0, 1000, 0.5));
+        assert!(!is_invented(&voiced, true, 0, 1000, 0.5));
+        assert!(is_invented(&voiced, true, 0, 1000, 0.3), "made up");
+    }
+
+    /// Bursts of noise, each through a filter that lets the low or the high
+    /// notes through.
+    fn bursts(length: usize, pause: usize, tones: &[f32]) -> Vec<f32> {
+        let mut sound = vec![];
+        let mut last = 0.0;
+        for (index, sample) in noise((length + pause) * 12).iter().enumerate() {
+            let tone = tones[index / (length + pause) % tones.len()];
+            last = last * tone + sample * (1.0 - tone);
+            let burst = index % (length + pause) < length;
+            sound.push(if burst { last * 0.03 } else { sample * 0.0003 });
+        }
+        sound
+    }
+
+    #[test]
+    fn hears_whispered_syllables_but_not_keys_breath_or_rustle() {
+        let whisper = bursts(2_400, 1_600, &[0.0, 0.8, 0.5]);
+        assert!(has_whisper(&whisper));
+        let soft: Vec<f32> = whisper.iter().map(|s| s * 0.3).collect();
+        assert!(has_whisper(&soft), "very soft");
+        let constant: Vec<f32> = noise(5 * SECOND).iter().map(|s| s * 0.02).collect();
+        for (name, sound) in [
+            ("keys", bursts(500, 3_000, &[0.0, 0.8, 0.5])),
+            ("breath", bursts(16_000, 8_000, &[0.0, 0.8, 0.5])),
+            ("rustle", bursts(2_400, 1_600, &[0.5])),
+            ("fan", constant),
+            ("silence", vec![0.0; SECOND]),
+            ("nothing", vec![]),
+        ] {
+            assert!(!has_whisper(&sound), "{name}");
+        }
     }
 
     #[test]

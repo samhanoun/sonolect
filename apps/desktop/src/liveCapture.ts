@@ -37,8 +37,25 @@ export type LiveCaptureSettings = {
   dictation?: boolean;
   /** Whether what is said goes into another app. It stays with the record. */
   intoApp?: boolean;
+  /** How long to go on when it ends in the middle of a word. */
+  tailMs?: number;
   /** "high" keeps a 48 kHz copy of a live recording; speech when absent. */
   quality?: CaptureQuality;
+};
+
+export const KEEP_DICTATIONS = ["all", "text", "nothing"] as const;
+/** What stays of a dictation into another app once its text is there. */
+export type KeepDictation = (typeof KEEP_DICTATIONS)[number];
+
+/** How dictations work, as the native side is told. */
+export type DictationOptions = {
+  /** The languages the user speaks; any when there are none. */
+  languages: string[];
+  /** Whispered or very soft speech. */
+  quietVoice: boolean;
+  keep: KeepDictation;
+  /** Minutes without use after which the model is freed; 0 for never. */
+  freeModelAfter: number;
 };
 
 /** The rate and channels of the pieces a high-quality recording sends. */
@@ -54,7 +71,17 @@ export type LiveCaptureNativeResult = {
   segments?: DesktopWhisperSegmentPayload[];
   language?: string;
   captureId?: string;
+  /** Why a part of it is missing: that part could not be transcribed. */
+  problem?: string;
+  /** The user wants no record of it, and there is none. */
+  notKept?: boolean;
+  /** The speech service did not answer, and the local model did the rest. */
+  tookOver?: boolean;
 };
+
+/** What a finished recording gives. */
+export type LiveCaptureResult = DesktopWhisperResult &
+  Pick<LiveCaptureNativeResult, "problem" | "notKept" | "tookOver">;
 
 /** The native side of a live recording. Replaced by a fake in tests. */
 export type LiveCaptureTransport = {
@@ -239,7 +266,7 @@ export class LiveCaptureSession {
    * Ends the recording and returns its transcript. Audio recorded before the
    * recorder stalled is still transcribed and kept.
    */
-  async finish(): Promise<DesktopWhisperResult> {
+  async finish(): Promise<LiveCaptureResult> {
     if (this.closed) throw new Error("This recording has already ended.");
     const rest = this.batcher.flush();
     if (rest) this.send(rest);
@@ -254,6 +281,9 @@ export class LiveCaptureSession {
         // The native side leaves the id out when the user deleted the note
         // while its last words were transcribed: there is nothing to open.
         ...(result.captureId ? { captureId: result.captureId } : {}),
+        ...(result.problem ? { problem: result.problem } : {}),
+        ...(result.notKept ? { notKept: true } : {}),
+        ...(result.tookOver ? { tookOver: true } : {}),
       };
     } finally {
       this.ended = true;
@@ -274,4 +304,21 @@ export class LiveCaptureSession {
       this.unlisten();
     }
   }
+}
+
+/** More than this, and telling them apart is a guess again. */
+export const MOST_LANGUAGES = 6;
+
+/** The languages of the user as they were saved: known ones, each once. */
+export function parseMyLanguages(
+  saved: unknown,
+  known: readonly string[],
+): string[] {
+  if (!Array.isArray(saved)) return [];
+  return [...new Set(saved)]
+    .filter(
+      (code): code is string =>
+        typeof code === "string" && code !== "auto" && known.includes(code),
+    )
+    .slice(0, MOST_LANGUAGES);
 }

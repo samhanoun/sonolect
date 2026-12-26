@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { kindOfApp } from "../appStyles";
+import { withSpokenNames } from "../codeNames";
 import {
   previewCanTranscribe,
   submitCapturedAudioCloud,
@@ -31,19 +33,37 @@ import {
   loadShortcuts,
   serializeShortcuts,
   withCombinations,
+  withTransformShortcut,
   type ShortcutAction,
   type ShortcutConfig,
 } from "../shortcuts";
 import {
   loadMicDeviceId,
+  microphoneProblem,
   openMicrophone,
   saveMicDeviceId,
+  useMicOrder,
 } from "../microphone";
 import {
+  microphoneKeeper,
+  type Ear,
+  type MicrophoneWish,
+} from "../warmMicrophone";
+import { watchCapture, type RunningWatchdog } from "../captureWatchdog";
+import {
+  clearNotice,
+  isKeyRefusal,
+  noticeFromWatchdog,
+  showNotice,
+} from "../dictationNotices";
+import { checkBeforehand, localModelReady } from "../preflight";
+import {
   captureQuality,
+  keepDictationResult,
   loadCaptureFormat,
   savedCaptureMetadata,
   type CaptureFormat,
+  type CaptureQuality,
 } from "../captureStorage";
 import {
   applySpeakerTurns,
@@ -71,7 +91,6 @@ import {
   type TranscriptUndoSnapshot,
 } from "../transcriptUndo";
 import {
-  composeDictation,
   normalizeDictionaryEntry,
   normalizeSnippet,
   polishDictation,
@@ -81,9 +100,18 @@ import {
 } from "../wisprWorkflow";
 import type { SnippetValues } from "../snippetVariables";
 import type { SpokenText } from "../dictationText";
-import { pasteDictation, rememberTarget } from "../pasteTarget";
+import { lastApp, pasteDictation, rememberTarget } from "../pasteTarget";
+import { practiceField } from "../practice";
 import { cursorAt, readCursorText, type DictationPlace } from "../appText";
 import { useDictationSettings } from "../dictationSettings";
+import {
+  CLEANUP_JOB,
+  cleanUpDictation,
+  cleanupFrom,
+  cleanupNote,
+  warmCleanup,
+} from "../cleanup";
+import { cancelTextTask } from "../textEngine";
 import { isTauriRuntime, type ShortcutState } from "../desktopNative";
 import { formatDuration } from "../lib/format";
 import {
@@ -97,6 +125,7 @@ import {
   useProviderStore,
   transcribeUsingProvider,
   setProviderMode,
+  usesSpeechService,
 } from "../providerSettings";
 import {
   loadCaptureSource,
@@ -108,6 +137,7 @@ import {
 } from "../liveCaptureNative";
 import { localizeNativeMessage } from "../nativeMessages";
 import { useNotesChanged } from "../notesChanged";
+import { noteForDictation } from "../scratchpad";
 
 export type PrivacyLevel = "local" | "cloud";
 export type RecordingState =
@@ -122,10 +152,13 @@ export type ViewId =
   | "speech"
   | "transcribe"
   | "library"
+  | "insights"
+  | "notes"
   | "home"
   | "settings"
   | "dictionary"
   | "snippets"
+  | "transforms"
   | "onboarding"
   | "team"
   | "meeting"
@@ -161,6 +194,8 @@ export type DesktopState = {
   activeView: ViewId;
   privacyLevel: PrivacyLevel;
   activeSessionId: string | null;
+  /** Counts the transcripts put in the editor: what belongs to one ends there. */
+  transcriptNumber: number;
   transcript: string;
   transcriptSegments: TranscriptSegment[];
   /**
@@ -204,6 +239,10 @@ export type DesktopState = {
     action: ShortcutAction,
     combinations: readonly string[],
   ) => void;
+  /** One combination for a transform, by its id, or none. */
+  setTransformShortcut: (id: string, accelerator?: string) => void;
+  /** Puts all of them in the place of those there are. */
+  setShortcuts: (config: ShortcutConfig) => void;
   resetShortcuts: () => void;
   setShortcutsSuspended: (suspended: boolean) => void;
   /** The list of shortcuts, over the whole window. */
@@ -238,6 +277,8 @@ export type DesktopState = {
   ) => void;
   /** Result of the last bubble/hotkey dictation, shown on the bubble. */
   dictationOutcome: DictationOutcome | undefined;
+  /** The dictation that waits was stopped: what was said so far is kept. */
+  finishQueuedCapture: () => void;
   toggleRecording: (source?: DictationSource) => void;
   startVoiceCapture: (
     source?: DictationSource,
@@ -368,8 +409,22 @@ const SHORTEST_CAPTURE_MS = 300;
  * There is no key to let go of: forgotten, it must not open the microphone
  * long after.
  */
-const QUEUE_EXPIRES_MS = 10_000;
+const QUEUE_EXPIRES_MS = 60_000;
 let queueTimer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * The microphone of the dictation that waits. It listens already: what is
+ * said while the last dictation is transcribed belongs to the next one.
+ */
+let queuedEar: Promise<Ear> | undefined;
+let queuedAt = 0;
+/** When that dictation was stopped, if it was: it ends once it has started. */
+let queuedStoppedAt: number | undefined;
+/** That microphone, for the dictation that starts now. */
+let earlyEar: Promise<Ear> | undefined;
+/** And while that one is starting: it may have been paused. */
+let openingEar: Promise<Ear> | undefined;
+/** Notices a muted microphone, and a dictation that was forgotten. */
+let watchdog: RunningWatchdog | undefined;
 /** Why the recorder stopped by itself (the four-hour limit, say). */
 let stallNotice: string | undefined;
 let discardCapture = false;
@@ -379,6 +434,8 @@ let captureGeneration = 0;
 let capturesStarted = 0;
 /** The window the last dictation was started for. */
 let dictationPlace: DictationPlace | undefined;
+/** Resolves once the text model of the last dictation is in memory. */
+let cleanupReady: ReturnType<typeof warmDictationModel> | undefined;
 /** The same for the dictation that waits: the paste before it changes windows. */
 let queuedPlace: DictationPlace | undefined;
 /** The app's own recording that was stopped last. */
@@ -413,27 +470,96 @@ function startQueuedCapture() {
     queueCapture,
     resetVoiceCapture,
     startVoiceCapture,
+    stopVoiceCapture,
   } = useDesktopStore.getState();
   if (!queuedCapture) return;
   const place = queuedPlace;
+  const ear = queuedEar;
+  const endedAt = queuedStoppedAt;
+  queuedEar = undefined;
   queueCapture(undefined);
   if (
     recordingState !== "completed" ||
     stallNotice ||
     dictationOutcome?.kind === "error" ||
     dictationOutcome?.kind === "copied"
-  )
+  ) {
+    letEarGo(ear);
     return;
+  }
   resetVoiceCapture();
+  earlyEar = ear;
   void startVoiceCapture(queuedCapture, startedByHold, place);
+  if (endedAt === undefined) return;
+  // The key was let go while it waited: it ends as soon as it has started.
+  stopVoiceCapture();
+  stoppedAt = endedAt;
 }
+
+/** The microphone the next recording wants, as the settings say. */
+const microphoneWish = (
+  source: DictationSource,
+  quality: CaptureQuality,
+): MicrophoneWish => ({
+  order: useMicOrder.getState().order,
+  quality,
+  quietVoice: isDictation(source) && useDictationSettings.getState().quietVoice,
+});
+
+/** Without a local model, the server of the app may take short recordings. */
+function recordsOnServer(): boolean {
+  const { privacyLevel, whisperConfig } = useDesktopStore.getState();
+  return (
+    privacyLevel === "cloud" &&
+    useProviderStore.getState().preferences.stt.provider === "local" &&
+    Boolean(API_URL) &&
+    localModelReady(whisperConfig.modelPath) === false
+  );
+}
+
+function letEarGo(ear: Promise<Ear> | undefined) {
+  void ear?.then((open) => open.release()).catch(() => undefined);
+}
+
+/** Listens along with a dictation, and ends one that cannot go on. */
+function watchDictation() {
+  stopWatching();
+  const { quietVoice, stopAfterSilence, longestDictation } =
+    useDictationSettings.getState();
+  watchdog = watchCapture(
+    { quietVoice, stopAfterSilence, longestMinutes: longestDictation },
+    (report) => {
+      if (noticeFromWatchdog(report))
+        useDesktopStore.getState().stopVoiceCapture();
+    },
+  );
+}
+
+function stopWatching() {
+  watchdog?.stop();
+  watchdog = undefined;
+}
+
+/** The dictation goes on past the time it may last. */
+export const keepDictating = () => watchdog?.goOn();
 
 /**
  * The window the user is in, and what stands around the cursor there. Nobody
  * waits for the answer: the microphone opens meanwhile.
  */
 function rememberPlace(): DictationPlace {
-  return { target: rememberTarget(), atStart: askCursor() };
+  const practice = practiceField();
+  if (practice)
+    return {
+      target: Promise.resolve(undefined),
+      atStart: Promise.resolve(undefined),
+      practice,
+    };
+  return {
+    target: rememberTarget(),
+    atStart: askCursor(),
+    note: noteForDictation(),
+  };
 }
 
 function askCursor() {
@@ -443,7 +569,7 @@ function askCursor() {
 
 /** When it stops: the user may have moved the cursor, or typed. */
 function askCursorAgain() {
-  if (dictationPlace)
+  if (dictationPlace && !dictationPlace.practice)
     dictationPlace = { ...dictationPlace, atStop: askCursor() };
 }
 
@@ -451,6 +577,7 @@ function askCursorAgain() {
 function endStart() {
   const next = startNext;
   startNext = undefined;
+  stopWatching();
   const { startVoiceCapture } = useDesktopStore.getState();
   useDesktopStore.setState({ recordingState: "idle" });
   if (next) void startVoiceCapture(next.source, next.byHold, next.place);
@@ -510,6 +637,24 @@ function stopLevelMeter() {
   levelListeners.forEach((listener) => listener(0));
 }
 
+const cloudAllowed = () => useDesktopStore.getState().privacyLevel === "cloud";
+
+/** Loads the text model while the user speaks. Nothing when it is not used. */
+async function warmDictationModel({
+  target,
+}: DictationPlace): Promise<string | undefined> {
+  const app = (await target)?.app;
+  return await warmCleanup(
+    { dictionary: useDesktopStore.getState().dictionaryEntries },
+    cleanupFrom(useDictationSettings.getState(), app, cloudAllowed),
+  );
+}
+
+/** The note in Sonolect a dictation goes into, instead of another app. */
+function noteOf(place: DictationPlace | undefined, where: "start" | "current") {
+  return where === "start" ? place?.note : noteForDictation();
+}
+
 /**
  * Pastes one bubble or hotkey dictation into the window it was started for, or
  * into the one in front if the user prefers that.
@@ -518,14 +663,46 @@ async function deliverDictation(
   spoken: SpokenText,
   place: DictationPlace | undefined,
 ): Promise<DictationOutcome> {
+  if (place?.practice) {
+    if (!spoken.text.trim()) return { kind: "empty" };
+    place.practice(spoken.text);
+    return { kind: "inserted", text: spoken.text };
+  }
   const { autoPaste, pasteWhere, keepOnClipboard, appRules } =
     useDictationSettings.getState();
+  const note = noteOf(place, pasteWhere);
+  if (note && spoken.text) {
+    note.insert(spoken.text);
+    return { kind: "inserted", text: spoken.text };
+  }
   return await pasteDictation(spoken, {
     target: pasteWhere === "start" ? (await place?.target)?.id : undefined,
     autoPaste,
     keepOnClipboard,
     rules: appRules,
   });
+}
+
+/** Keeps in the library what became of a dictation, and where it went. */
+async function keepResult(
+  captureId: string,
+  by: "model" | "rules",
+  outcome: DictationOutcome,
+  place: DictationPlace | undefined,
+) {
+  const { pasteWhere, cleanupLevel } = useDictationSettings.getState();
+  const app = noteOf(place, pasteWhere)
+    ? "Sonolect"
+    : (pasteWhere === "start" ? (await place?.target)?.app : await lastApp())
+        ?.name;
+  const kept = await keepDictationResult(
+    nativeProviderCall,
+    captureId,
+    outcome,
+    { app, writing: by === "model" ? cleanupLevel : "rules" },
+  );
+  // The library was read when the recording ended: once more, with the text.
+  if (kept) useNotesChanged.getState().bump();
 }
 
 /**
@@ -550,8 +727,12 @@ export async function completeCapture(
   const started = capturesStarted;
   // Before anything is waited for: the next dictation has its own.
   const place = dictationPlace;
+  const ready = cleanupReady;
   const { dictationSource } = useDesktopStore.getState();
-  const apart = dictationSource !== "app" && Boolean(api.captureId);
+  // One that is not to be kept leaves nothing in the Studio either.
+  const apart =
+    dictationSource !== "app" &&
+    (Boolean(api.captureId) || api.notKept === true);
   // Sent to a transcription job: no text yet, only the message saying so.
   const pending = api.status === "submitted";
   useDesktopStore.setState((state) => {
@@ -614,25 +795,41 @@ export async function completeCapture(
     (api.segments ?? []).map((segment) => segment.text).join(" ");
   const { dictionaryEntries, snippets, sttLanguage } =
     useDesktopStore.getState();
-  const { spokenEnter, spaceAfter, rules, pasteWhere } =
-    useDictationSettings.getState();
-  const outcome = await deliverDictation(
-    composeDictation(spoken, {
-      dictionary: dictionaryEntries,
-      snippets,
-      language: api.language ?? sttLanguage,
-      spokenEnter,
-      spaceAfter,
-      values: snippetValues(api.language ?? sttLanguage),
-      rules,
-      cursor: place && (await cursorAt(place, pasteWhere)),
-    }),
-    place,
+  const settings = useDictationSettings.getState();
+  const language = api.language ?? sttLanguage;
+  const app = (await place?.target)?.app;
+  const cleaned = await cleanUpDictation(
+    spoken,
+    withSpokenNames(
+      spoken,
+      {
+        dictionary: dictionaryEntries,
+        snippets,
+        language,
+        spokenEnter: settings.spokenEnter,
+        spaceAfter: settings.spaceAfter,
+        values: snippetValues(language),
+        rules: settings.rules,
+        cursor:
+          noteOf(place, settings.pasteWhere)?.cursor() ??
+          (place && (await cursorAt(place, settings.pasteWhere))),
+      },
+      kindOfApp(app, settings.appStyles.apps) === "code",
+    ),
+    { ...cleanupFrom(settings, app, cloudAllowed), ready },
   );
+  const outcome = await deliverDictation(cleaned, place);
+  if (api.captureId) void keepResult(api.captureId, cleaned.by, outcome, place);
+  // Without a word, they still say why.
+  if (outcome.kind !== "empty") clearNotice("muted", "silent");
+  // How the paste went matters more than why the text is as it was said.
+  const note = cleanupNote(cleaned, settings.translateTo, getT());
+  const shown =
+    note && outcome.kind === "inserted" ? { note, ...outcome } : outcome;
   // Not when the next recording has started meanwhile: that one would show
   // what became of this one.
   if (started === capturesStarted)
-    useDesktopStore.setState({ dictationOutcome: outcome });
+    useDesktopStore.setState({ dictationOutcome: shown });
 }
 
 const preferredAudioMimeTypes = [
@@ -883,6 +1080,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   privacyLevel:
     (loadSettings(SETTINGS_KEYS.privacyLevel) as PrivacyLevel) || "local",
   activeSessionId: restoredDraft?.activeSessionId ?? null,
+  transcriptNumber: 0,
   transcript: initialTranscriptSnapshot.transcript,
   transcriptSegments: initialTranscriptSnapshot.transcriptSegments,
   openedVersion: restoredVersion,
@@ -932,11 +1130,16 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
     set({ shortcuts: next });
   },
-  resetShortcuts: () => {
-    const next = defaultShortcuts();
+  setTransformShortcut: (id, accelerator) => {
+    const next = withTransformShortcut(get().shortcuts, id, accelerator);
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
     set({ shortcuts: next });
   },
+  setShortcuts: (config) => {
+    saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(config));
+    set({ shortcuts: config });
+  },
+  resetShortcuts: () => get().setShortcuts(defaultShortcuts()),
   setShortcutsSuspended: (suspended) => set({ shortcutsSuspended: suspended }),
   micDeviceId: loadMicDeviceId(),
   captureSource: loadCaptureSource(),
@@ -971,10 +1174,12 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       stopVoiceCapture();
       return;
     }
-    // A second press takes back the dictation that waits, also while the last
-    // one is being pasted.
-    if (get().queuedCapture) {
-      get().queueCapture(undefined);
+    // A second press stops the dictation that waits, also while the last one
+    // is being pasted. A third one goes on with it.
+    const waiting = get().queuedCapture;
+    if (waiting) {
+      if (queuedStoppedAt === undefined) get().finishQueuedCapture();
+      else get().queueCapture(waiting, { expires: true });
       return;
     }
     if (recordingState === "uploading") {
@@ -993,9 +1198,25 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     // one stopped by itself: the press was meant to stop it.
     const waits =
       source !== "app" && get().dictationSource !== "app" && !stallNotice;
-    // Letting the key go asks again for the one that waits already.
-    if (!waits || !source) queuedPlace = undefined;
-    else if (!get().queuedCapture) queuedPlace = rememberPlace();
+    if (!waits || !source) {
+      queuedPlace = undefined;
+      letEarGo(queuedEar);
+      queuedEar = undefined;
+    } else if (!get().queuedCapture) {
+      queuedPlace = rememberPlace();
+      queuedAt = Date.now();
+      if (isTauriRuntime() && !recordsOnServer()) {
+        queuedEar = microphoneKeeper.take(
+          microphoneWish(source, captureQuality(loadCaptureFormat())),
+        );
+        // What goes wrong is said when the dictation starts.
+        void queuedEar.catch(() => undefined);
+      }
+    }
+    // Asked for again after it was stopped, it goes on.
+    else if (queuedStoppedAt !== undefined)
+      void queuedEar?.then((ear) => ear.resume()).catch(() => undefined);
+    queuedStoppedAt = undefined;
     set({
       queuedCapture: waits ? source : undefined,
       ...(source ? { startedByHold: byHold } : {}),
@@ -1005,6 +1226,18 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         () => get().queueCapture(undefined),
         QUEUE_EXPIRES_MS,
       );
+  },
+  finishQueuedCapture: () => {
+    if (!get().queuedCapture || queuedStoppedAt !== undefined) return;
+    // Without a microphone that listens already, nothing was recorded either.
+    if (!queuedEar || Date.now() - queuedAt < SHORTEST_CAPTURE_MS) {
+      get().queueCapture(undefined);
+      return;
+    }
+    clearTimeout(queueTimer);
+    queuedStoppedAt = Date.now();
+    void queuedEar?.then((ear) => ear.pause()).catch(() => undefined);
+    set({ startedByHold: false });
   },
   startVoiceCapture: async (source = "app", byHold = false, remembered) => {
     const placeNow = () =>
@@ -1023,7 +1256,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         // the sound it already has.
         stoppedAt = undefined;
         muteOpeningStream(false);
+        void openingEar?.then((ear) => ear.resume()).catch(() => undefined);
         dictationPlace = placeNow();
+        cleanupReady = dictationPlace && warmDictationModel(dictationPlace);
       }
       set({
         dictationSource: source,
@@ -1036,6 +1271,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     capturesStarted += 1;
     startNext = undefined;
     dictationPlace = placeNow();
+    cleanupReady = dictationPlace && warmDictationModel(dictationPlace);
     set({
       dictationSource: source,
       dictationOutcome: undefined,
@@ -1091,9 +1327,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       });
       try {
         const stt = { ...useProviderStore.getState().preferences.stt };
-        const online =
-          stt.provider !== "local" && get().privacyLevel === "cloud";
-        if (online) await setProviderMode(true);
+        const cloud = get().privacyLevel === "cloud";
+        const online = usesSpeechService(cloud);
+        if (online) await setProviderMode(cloud);
         const format = loadCaptureFormat();
         const live = await recordSystemAudio(
           {
@@ -1156,6 +1392,15 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       modelPath: get().whisperConfig.modelPath,
     };
     const onlineChoice = { ...useProviderStore.getState().preferences.stt };
+    const online = usesSpeechService(
+      captureSettings.processingMode === "cloud",
+    );
+    const native = isTauriRuntime() && !recordsOnServer();
+    // The other way opens the microphone by itself.
+    const early = native ? earlyEar : undefined;
+    if (!native) letEarGo(earlyEar);
+    earlyEar = undefined;
+    openingEar = early;
     permissionCancelled = false;
     stoppedAt = undefined;
     openingSystemSound = false;
@@ -1170,37 +1415,79 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       liveTranscript: "",
     });
 
+    clearNotice();
+
     // Only the app's own recorder keeps a high-quality copy; the browser
     // preview records what MediaRecorder gives.
     const liveFormat = isTauriRuntime() ? loadCaptureFormat() : "wav";
+    const quality = captureQuality(liveFormat);
+    let ear: Ear | undefined;
     try {
-      const { stream, fellBack } = await openMicrophone(
-        get().micDeviceId,
-        undefined,
-        captureQuality(liveFormat),
-      );
-      if (fellBack) get().addToast("toast.micFellBack");
+      if (native) {
+        // Said now, not once the user has spoken for nothing.
+        const answer = await checkBeforehand(
+          { online, speech: onlineChoice },
+          captureSettings.modelPath,
+        );
+        if (!answer.ready) {
+          letEarGo(early);
+          showNotice(answer.problem);
+          set({
+            recordingState: "error",
+            voiceError: `notice.${answer.problem}`,
+          });
+          return;
+        }
+        if (answer.asks && isDictation(source)) {
+          // The question appears in the window, which may be hidden. The
+          // dictation still goes where the user was.
+          await dictationPlace?.target;
+          showNotice("micAsks");
+          await nativeProviderCall("bubble_open_main").catch(() => undefined);
+        }
+        ear = await (early ??
+          microphoneKeeper.take(microphoneWish(source, quality)));
+        clearNotice("micAsks");
+      }
+      const opened =
+        ear ??
+        (await openMicrophone(
+          useMicOrder.getState().order,
+          undefined,
+          quality,
+        ));
+      const { stream } = opened;
+      const letGo = () => {
+        if (ear) ear.release();
+        else stream.getTracks().forEach((track) => track.stop());
+      };
+      if (opened.fellBack) {
+        get().addToast("toast.micFellBack");
+        if (isDictation(source))
+          showNotice("micOther", {
+            name: opened.label || getT()("studio.mic.systemDefault"),
+          });
+      }
       // Stopped before the microphone opened, nothing was recorded.
-      if (permissionCancelled || stoppedAt !== undefined) {
-        stream.getTracks().forEach((track) => track.stop());
+      if (permissionCancelled || (stoppedAt !== undefined && !early)) {
+        letGo();
         endStart();
         return;
       }
       openingStream = stream;
-      const openedAt = Date.now();
-      if (isTauriRuntime()) {
+      const openedAt = early ? queuedAt : Date.now();
+      if (ear) {
         // The app's own recorder: no length limit short of four hours, the
         // audio goes to disk as it is spoken, and text arrives at each pause.
-        const online =
-          onlineChoice.provider !== "local" &&
-          captureSettings.processingMode === "cloud";
-        if (online) await setProviderMode(true);
+        if (online) await setProviderMode(get().privacyLevel === "cloud");
+        if (isDictation(source)) watchDictation();
         const live = await recordLive(
           stream,
           {
             language: captureSettings.language,
             modelPath: captureSettings.modelPath,
-            quality: captureQuality(liveFormat),
+            quality,
+            tailMs: useDictationSettings.getState().tailMs,
             intoApp: isDictation(source),
             ...(online
               ? { provider: onlineChoice.provider, model: onlineChoice.model }
@@ -1208,6 +1495,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           },
           {
             onPartial,
+            onLevel: (level) => {
+              watchdog?.hear(level);
+              // The last syllable still comes after the stop.
+              if (get().recordingState === "recording")
+                levelListeners.forEach((listener) =>
+                  listener(levelFromSamples([level])),
+                );
+            },
             // The recorder takes no more audio (four hours, say): keep what
             // was recorded and say why it stopped.
             onStalled: (message) => {
@@ -1215,6 +1510,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               get().stopVoiceCapture();
             },
           },
+          undefined,
+          ear.read,
         );
         if (
           permissionCancelled ||
@@ -1222,7 +1519,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             stoppedAt - openedAt < SHORTEST_CAPTURE_MS)
         ) {
           await live?.cancel().catch(() => undefined);
-          stream.getTracks().forEach((track) => track.stop());
+          letGo();
           endStart();
           return;
         }
@@ -1230,16 +1527,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           activeLive = live;
           activeLiveOnline = online;
           activeLiveFormat = liveFormat;
-          activeStream = stream;
           activeStartedAt = openedAt;
-          startLevelMeter(stream);
           set({ recordingState: "recording" });
           // The key was let go meanwhile: what was said until then counts.
           if (stoppedAt !== undefined) get().stopVoiceCapture();
           return;
         }
-        // The recorder could not start (no speech model yet, say). The
-        // short-recording path below explains what is missing.
+        // The webview gives no samples: it can still record by itself.
+        stopWatching();
       }
       const mimeType = supportedAudioMimeType();
       activeStream = stream;
@@ -1317,9 +1612,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           })
           .catch((error: unknown) => {
             if (generation !== captureGeneration) return;
+            get().queueCapture(undefined);
             set({
               recordingState: "error",
-              queuedCapture: undefined,
               voiceError:
                 error instanceof Error ? error.message : "error.sendFailed",
             });
@@ -1335,12 +1630,19 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       set({ recordingState: "recording" });
       if (stoppedAt !== undefined) get().stopVoiceCapture();
     } catch (error) {
+      stopWatching();
+      ear?.release();
       stopActiveStream();
       activeRecorder = undefined;
+      const problem = microphoneProblem(error);
+      if (problem) showNotice(problem);
       set({
         recordingState: "error",
-        voiceError:
-          error instanceof Error ? error.message : "error.micPermissionDenied",
+        voiceError: problem
+          ? `notice.${problem}`
+          : error instanceof Error
+            ? error.message
+            : "error.micPermissionDenied",
       });
     }
   },
@@ -1354,6 +1656,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       set({ startedByHold: false });
       return;
     }
+    stopWatching();
+    clearNotice("micAsks", "micOther", "endsSoon");
     if (activeLive) {
       const live = activeLive;
       activeLive = undefined;
@@ -1381,13 +1685,23 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               segments: result.segments,
               ...(result.language ? { language: result.language } : {}),
               ...(result.captureId ? { captureId: result.captureId } : {}),
+              ...(result.notKept ? { notKept: true } : {}),
               message: getT()(
-                online ? "voice.onlineModel" : "voice.localWhisper",
+                online && !result.tookOver
+                  ? "voice.onlineModel"
+                  : "voice.localWhisper",
               ),
             },
             savedCaptureMetadata(durationMs, format),
             "",
           );
+          if (result.problem) {
+            showNotice("partMissing");
+            get().addToast("notice.partMissing");
+          } else if (result.tookOver) {
+            showNotice("tookOver");
+            get().addToast("notice.tookOver");
+          }
           startQueuedCapture();
         })
         .catch((error: unknown) => {
@@ -1399,10 +1713,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           }
           const message =
             error instanceof Error ? error.message : String(error);
+          get().queueCapture(undefined);
+          if (isKeyRefusal(message)) showNotice("keyRefused");
           set({
             recordingState: "error",
             liveTranscript: "",
-            queuedCapture: undefined,
             // Unless nothing was recorded, the audio is saved and can be
             // transcribed again from the Library.
             voiceError:
@@ -1423,7 +1738,12 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   },
   cancelVoiceCapture: () => {
     const { recordingState } = get();
+    // Waiting for the clean-up: the text is pasted at once, without it.
+    if (recordingState === "completed" && !get().dictationOutcome)
+      void cancelTextTask(CLEANUP_JOB);
     get().queueCapture(undefined);
+    stopWatching();
+    clearNotice();
     if (recordingState === "requesting-permission") {
       permissionCancelled = true;
       startNext = undefined;
@@ -1529,6 +1849,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       };
       transcriptUndoStack.reset(next);
       set({
+        transcriptNumber: get().transcriptNumber + 1,
         activeSessionId: fallback.id,
         ...next,
         ...undoFlags(),
@@ -1549,6 +1870,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         };
         transcriptUndoStack.reset(next);
         set((state) => ({
+          transcriptNumber:
+            state.transcriptNumber +
+            (state.activeSessionId === detail.id ? 0 : 1),
           activeSessionId: detail.id,
           ...next,
           ...undoFlags(),
@@ -1574,6 +1898,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     };
     transcriptUndoStack.reset(next);
     set({
+      transcriptNumber: get().transcriptNumber + 1,
       activeSessionId: sessionId,
       ...next,
       ...undoFlags(),
@@ -1583,6 +1908,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   clearActiveSession: () => {
     clearTranscriptDraft();
     set((state) => ({
+      transcriptNumber: state.transcriptNumber + 1,
       activeSessionId: null,
       ...withUndoSnapshot(
         state,
@@ -1850,6 +2176,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             ? null
             : { id: capture.id, hlc: capture.hlc },
         ),
+        transcriptNumber: state.transcriptNumber + 1,
         activeSessionId: null,
       };
     }),

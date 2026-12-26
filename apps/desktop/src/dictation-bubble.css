@@ -22,6 +22,30 @@ html.bubble-window #root {
   justify-content: center;
 }
 
+/* The pill keeps to the edge of the screen its window sits on. How far it is
+   from the top of the window is known to bubble_place.rs. */
+html.bubble-window:is(
+    [data-edge="top"],
+    [data-edge="left"],
+    [data-edge="right"]
+  )
+  #root {
+  align-items: flex-start;
+}
+
+html.bubble-window[data-edge="left"] #root {
+  justify-content: flex-start;
+}
+
+html.bubble-window[data-edge="right"] #root {
+  justify-content: flex-end;
+}
+
+html.bubble-window.is-dragged,
+html.bubble-window.is-dragged * {
+  cursor: grabbing !important;
+}
+
 .bubble-stack {
   display: flex;
   flex-direction: column;
@@ -63,15 +87,28 @@ html.bubble-window #root {
 @keyframes bubble-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.94);
+    transform: translate(var(--from, 0, 6px)) scale(0.94);
   }
+}
+
+html[data-edge="top"] .bubble {
+  --from: 0, -6px;
+}
+
+html[data-edge="left"] .bubble {
+  --from: -6px, 0;
+}
+
+html[data-edge="right"] .bubble {
+  --from: 6px, 0;
 }
 
 /* ── Idle: tiny pill ─────────────────────────────────────────── */
 
 .bubble--idle {
   height: 30px;
-  margin-bottom: 5px;
+  /* At the sides as far in as the large pill. */
+  margin: 5px 8px;
   padding: 0 12px 0 4px;
   gap: 8px;
   cursor: pointer;
@@ -305,6 +342,7 @@ html.bubble-window #root {
 
 /* What went wrong and what to do about it: up to three lines. */
 .bubble--copied + .bubble__detail,
+.bubble--notice + .bubble__detail,
 .bubble--error + .bubble__detail {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -312,6 +350,16 @@ html.bubble-window #root {
   border-radius: 10px;
   white-space: normal;
   text-align: center;
+}
+
+/* The step that helps, on its own ground: any window can be behind it. */
+.bubble__help {
+  background: rgba(11, 18, 14, 0.92);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.bubble__help:hover {
+  background: rgba(38, 54, 44, 0.96);
 }
 
 @media (prefers-reduced-motion: reduce) {

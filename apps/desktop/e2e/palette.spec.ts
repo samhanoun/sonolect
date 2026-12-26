@@ -1,0 +1,252 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  emitNativeEvent,
+  installMockTauri,
+  nativeCalls,
+  type MockCapture,
+} from "./support/mockTauri";
+
+const capture = (over: Partial<MockCapture>): MockCapture => ({
+  id: "capture-1",
+  createdAtMs: Date.UTC(2026, 0, 15, 9, 30),
+  durationMs: 61_000,
+  transcript: "Ada Lovelace wrote the first program for a machine.",
+  error: null,
+  language: "en",
+  ...over,
+});
+
+async function open(
+  page: Page,
+  captures: MockCapture[] = [],
+  settings: Record<string, unknown> = {},
+) {
+  await installMockTauri(page, captures);
+  await page.addInitScript((settings) => {
+    Object.defineProperty(navigator, "platform", { get: () => "Win32" });
+    // The clipboard of the computer stays as it is.
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => undefined },
+    });
+    for (const [key, value] of Object.entries(settings))
+      window.localStorage.setItem(key, JSON.stringify(value));
+  }, settings);
+  await page.goto("/");
+  await expect(title(page)).toBeVisible();
+}
+
+const palette = (page: Page) => page.locator("dialog.studio-palette");
+const active = (page: Page) =>
+  palette(page).locator('[role="option"][aria-selected="true"]');
+const title = (page: Page) => page.getByRole("heading", { level: 1 }).first();
+
+/** Opens the palette, types and waits for the list to be that of `query`. */
+async function ask(page: Page, query: string) {
+  await page.keyboard.press("Control+k");
+  await expect(palette(page).getByRole("textbox")).toBeFocused();
+  await page.keyboard.type(query);
+}
+
+test.describe("Command palette", () => {
+  test("starts and stops a dictation without the mouse", async ({ page }) => {
+    await open(page);
+    await ask(page, "new dict");
+    await expect(active(page)).toContainText("New dictation");
+    // The field says which entry Enter would run.
+    await expect(palette(page).getByRole("textbox")).toHaveAttribute(
+      "aria-activedescendant",
+      (await active(page).getAttribute("id"))!,
+    );
+    await page.keyboard.press("Enter");
+    await expect(palette(page)).toBeHidden();
+    const dock = page.locator(".studio-recording-dock");
+    await expect(dock).toContainText("Listening");
+    await expect
+      .poll(async () => (await nativeCalls(page, "capture_append")).length)
+      .toBeGreaterThan(0);
+
+    // What was used last is offered before anything is typed.
+    await page.keyboard.press("Control+k");
+    await expect(active(page)).toContainText(/Stop/);
+    await page.keyboard.press("Enter");
+    await expect(dock).toContainText("Your words are ready");
+  });
+
+  test("changes a choice in a list of its own", async ({ page }) => {
+    await open(page);
+    await ask(page, "dictation language");
+    await page.keyboard.press("Enter");
+    await expect(
+      palette(page).getByRole("listbox", { name: "Dictation language" }),
+    ).toBeVisible();
+    // Esc goes back to everything first, and closes then.
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toBeVisible();
+    await expect(
+      palette(page).getByRole("group", { name: "Pages" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toBeHidden();
+
+    // A choice is also found directly.
+    await ask(page, "french dictation");
+    await expect(active(page)).toContainText("Français");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/^Dictation language: /)).toBeVisible();
+    expect(
+      await page.evaluate(() => localStorage.getItem("sonolect.sttLanguage")),
+    ).toBe("fr");
+  });
+
+  test("changes the language of the interface, and says so in it", async ({
+    page,
+  }) => {
+    await open(page);
+    await ask(page, "interface language fran");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+    await expect(page.getByText(/^Langue de l.interface/).last()).toBeVisible();
+  });
+
+  test("leads to a setting", async ({ page }) => {
+    await open(page);
+    await ask(page, "start with windows");
+    await page.keyboard.press("Enter");
+    const box = page.getByRole("checkbox", { name: /Start with Windows/ });
+    await expect(box).toBeInViewport();
+    await expect(box).toBeFocused();
+  });
+
+  test("opens a recording by what was said, among thousands", async ({
+    page,
+  }) => {
+    const many = Array.from({ length: 5000 }, (_, at) =>
+      capture({
+        id: `capture-${at}`,
+        createdAtMs: Date.UTC(2026, 0, 1) + at * 60_000,
+        transcript:
+          at === 77
+            ? "A long talk about gardens and the difference engine of Babbage."
+            : `Note ${at}. ${"Words that say nothing of interest. ".repeat(20)}`,
+      }),
+    );
+    await open(page, many);
+    await ask(page, "engine babbage");
+    await expect(active(page)).toContainText("difference engine");
+    await expect(palette(page).getByRole("option")).toHaveCount(1);
+    await expect(palette(page).getByText("1 result")).toBeVisible();
+    // A key press never waits for the thousands.
+    const slowest = await page.evaluate(async () => {
+      const field = document.querySelector<HTMLInputElement>(
+        ".studio-palette input",
+      )!;
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      let slowest = 0;
+      for (const query of ["n", "no", "not", "note", "note 4", "note 49"]) {
+        const from = performance.now();
+        set.call(field, query);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        slowest = Math.max(slowest, performance.now() - from);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return slowest;
+    });
+    expect(slowest).toBeLessThan(250);
+    await expect(
+      palette(page).getByText(/^The best \d+ results$/),
+    ).toBeVisible();
+    await palette(page).getByRole("textbox").fill("babbage");
+    await page.keyboard.press("Enter");
+    await expect(title(page)).toHaveText("Find your flow");
+    await expect(page.locator(".studio-editor")).toContainText(
+      "difference engine",
+    );
+  });
+
+  test("lands on a word and on a snippet", async ({ page }) => {
+    await open(page, [], {
+      "sonolect.dictionaryEntries": [
+        { id: "w1", spoken: "ada love lace", replacement: "Ada Lovelace" },
+      ],
+      "sonolect.snippets": [
+        { id: "s1", trigger: "my address", body: "ada@example.com" },
+      ],
+    });
+    await ask(page, "lovelace");
+    await page.keyboard.press("Enter");
+    const word = page.locator('[data-entry="w1"]');
+    await expect(word).toBeInViewport();
+    await expect(word).toHaveClass(/studio-found/);
+    // By its text as well as by its name.
+    await ask(page, "ada@example");
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-entry="s1"]')).toHaveClass(/studio-found/);
+  });
+
+  test("copies and pastes the last dictation", async ({ page }) => {
+    await open(page);
+    // There is none yet, so neither is offered.
+    await ask(page, "last dictation");
+    await expect(active(page)).not.toContainText("last dictation");
+    await page.keyboard.press("Escape");
+
+    const pastes = async () =>
+      (await nativeCalls(page, "insert_text_into_active_app")).length;
+    await page.evaluate(() => {
+      document.hasFocus = () => false;
+    });
+    const hold = (state: "down" | "up", atMs: number) =>
+      emitNativeEvent(page, "sonolect://shortcut", {
+        accelerator: "CommandOrControl+Win",
+        state,
+        atMs,
+      });
+    await hold("down", 1000);
+    await expect
+      .poll(async () => (await nativeCalls(page, "capture_append")).length)
+      .toBeGreaterThan(0);
+    await hold("up", 1900);
+    await expect.poll(pastes).toBe(1);
+
+    await ask(page, "copy last dictation");
+    await expect(active(page)).toContainText("Copy last dictation");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/copied/i).last()).toBeVisible();
+    // Through the native side, and nowhere else.
+    expect(await nativeCalls(page, "copy_text")).toHaveLength(1);
+    await ask(page, "paste last dictation");
+    await page.keyboard.press("Enter");
+    await expect.poll(pastes).toBe(2);
+  });
+
+  test("says that nothing fits, and keeps no word of it", async ({ page }) => {
+    await open(page);
+    await ask(page, "qqqq zzzz");
+    await expect(palette(page).getByRole("option")).toHaveCount(0);
+    await expect(palette(page)).toContainText("qqqq zzzz");
+    await page.keyboard.press("Enter");
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toBeHidden();
+    expect(
+      await page.evaluate(() => JSON.stringify(Object.entries(localStorage))),
+    ).not.toContain("qqqq");
+  });
+});
+
+test.describe("Command palette in French", () => {
+  test.use({ locale: "fr-FR" });
+  test("finds with and without accents", async ({ page }) => {
+    await open(page);
+    await ask(page, "reglages");
+    await expect(active(page)).toContainText("Réglages");
+    await palette(page).getByRole("textbox").fill("nouvelle dict");
+    await expect(active(page)).toContainText("Nouvelle dictée");
+    await expect(
+      palette(page).getByText(/\b(Settings|Library|Search|Recording)\b/),
+    ).toHaveCount(0);
+  });
+});

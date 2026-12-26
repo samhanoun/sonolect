@@ -104,9 +104,12 @@ describe("delete all my data", () => {
     assert.deepEqual(calls, [
       { command: "purge_local_captures", args: { olderThanDays: null } },
       { command: "reader_purge_books" },
-      { command: "delete_provider_key", args: { provider: "openrouter" } },
-      { command: "delete_provider_key", args: { provider: "opencode" } },
+      ...["openrouter", "opencode", "openai", "groq", "deepgram", "server"].map(
+        (provider) => ({ command: "delete_provider_key", args: { provider } }),
+      ),
       { command: "forget_ai_tools" },
+      { command: "diagnostics_clear" },
+      { command: "bubble_put", args: { edge: "bottom" } },
     ]);
   });
 
@@ -138,7 +141,12 @@ describe("delete all my data", () => {
 
     assert.equal(result.recordingsRemoved, 2);
     assert.deepEqual(result.problems, [problem]);
-    assert.equal(calls.length, 5);
+    // What comes after the documents is deleted all the same.
+    assert.equal(calls.at(-1)?.command, "bubble_put");
+    assert.ok(
+      calls.some(({ command }) => command === "delete_provider_key"),
+      "the keys are deleted",
+    );
     assert.equal(storage.data.size, 0);
   });
 
@@ -188,7 +196,17 @@ describe("delete all my data", () => {
     );
     assert.deepEqual(result.problems, []);
     assert.equal(order[0], "forget sync");
-    assert.equal(calls.length, 5);
+    assert.deepEqual(
+      [...new Set(calls.map(({ command }) => command))],
+      [
+        "purge_local_captures",
+        "reader_purge_books",
+        "delete_provider_key",
+        "forget_ai_tools",
+        "diagnostics_clear",
+        "bubble_put",
+      ],
+    );
     assert.equal(storage.data.size, 0);
   });
 
@@ -209,9 +227,11 @@ describe("delete all my data", () => {
       delete_provider_key: new Error("Could not delete the saved key."),
     });
     const result = await deleteAllLocalData(call, memoryStorage());
-    assert.deepEqual(result.problems, [
-      "API key (openrouter): Could not delete the saved key.",
-      "API key (opencode): Could not delete the saved key.",
-    ]);
+    assert.deepEqual(
+      result.problems,
+      ["openrouter", "opencode", "openai", "groq", "deepgram", "server"].map(
+        (provider) => `API key (${provider}): Could not delete the saved key.`,
+      ),
+    );
   });
 });

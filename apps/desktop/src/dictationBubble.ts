@@ -32,6 +32,8 @@ export type BubblePhase =
   | "idle"
   | "listening"
   | "transcribing"
+  /** A text model rewrites what is selected in the app in front. */
+  | "rewriting"
   | "inserted"
   | "copied"
   | "error"
@@ -39,6 +41,14 @@ export type BubblePhase =
   | "learned";
 
 export type DictationSource = "app" | "hotkey" | "bubble";
+
+/** The edge of the screen the bubble sits on. */
+export const BUBBLE_EDGES = ["bottom", "top", "left", "right"] as const;
+export type BubbleEdge = (typeof BUBBLE_EDGES)[number];
+
+export function isBubbleEdge(value: unknown): value is BubbleEdge {
+  return (BUBBLE_EDGES as readonly unknown[]).includes(value);
+}
 
 /**
  * What happened to the last bubble dictation once it was transcribed. `note`
@@ -62,6 +72,10 @@ export type BubbleState = {
   hotkey: string;
   /** Cancel shortcut shown in the cancel tooltip, e.g. "Esc" / "Échap". */
   cancelKey?: string;
+  /** It is about a selection that is rewritten, not about a dictation. */
+  rewrite?: boolean;
+  /** `detail` says that something is wrong. This helps, if anything does. */
+  notice?: { action?: string };
   /**
    * The interface language. The bubble is a window of its own, with its own
    * i18n store, so the main window tells it which language to speak.
@@ -72,18 +86,50 @@ export type BubbleState = {
    * or a global hotkey), not a recording made in the Studio.
    */
   dictation: boolean;
+  /** The pill sits on this side of its window. */
+  edge?: BubbleEdge;
+  /** Whether the bubble can be dragged somewhere else. */
+  movable?: boolean;
 };
 
 export type BubbleAction =
-  "toggle" | "finish" | "cancel" | "open-app" | "forget-words";
+  | "toggle"
+  | "finish"
+  | "cancel"
+  | "forget-words"
+  /** Does what the notice offers. */
+  | "notice"
+  /** The right click. */
+  | "menu"
+  /** The bubble follows the pointer, until one of the two others. */
+  | "drag"
+  | "drop"
+  | "drag-cancel"
+  /** Screens came or went, or the taskbar moved. */
+  | "screen-changed";
 
 const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "toggle",
   "finish",
   "cancel",
   "forget-words",
-  "open-app",
+  "notice",
+  "menu",
+  "drag",
+  "drop",
+  "drag-cancel",
+  "screen-changed",
 ];
+
+/** A hand that clicks moves less than this, in pixels. */
+const DRAG_DISTANCE = 4;
+
+export function isDrag(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) >= DRAG_DISTANCE;
+}
 
 export function isBubbleAction(value: unknown): value is BubbleAction {
   return (
@@ -118,15 +164,16 @@ export function bubblePhaseFor(
       // In-app captures land in the editor; the bubble just goes back to idle.
       if (source === "app") return "idle";
       // Transcribed, still pasting into the focused app.
-      if (!outcome) return "transcribing";
-      if (outcome.kind === "inserted") return "inserted";
-      if (outcome.kind === "copied") return "copied";
-      // A failure, or nothing heard: said, so it does not look like a paste
-      // that went missing.
-      return "error";
+      return outcome ? phaseOfOutcome(outcome) : "transcribing";
     default:
       return "idle";
   }
+}
+
+export function phaseOfOutcome({ kind }: DictationOutcome): BubblePhase {
+  // A failure, or nothing heard: said, so it does not look like a paste that
+  // went missing.
+  return kind === "inserted" || kind === "copied" ? kind : "error";
 }
 
 /** A dictation is pasted into the app in front; a Studio recording is not. */
@@ -139,10 +186,14 @@ export function isDictation(source: DictationSource): boolean {
  * with Esc or the bubble's ✕. Cancelling throws the audio away, and Esc is a
  * global shortcut that every other app loses while it is registered, so only
  * a dictation in progress qualifies. A recording made in the Studio can be
- * stopped from the bubble, never discarded.
+ * stopped from the bubble, never discarded. A rewrite can always be left: the
+ * selection then stays as it is.
  */
 export function canCancel(phase: BubblePhase, dictation: boolean): boolean {
-  return dictation && (phase === "listening" || phase === "transcribing");
+  return (
+    phase === "rewriting" ||
+    (dictation && (phase === "listening" || phase === "transcribing"))
+  );
 }
 
 const DETAIL_MAX = 64;
@@ -246,8 +297,8 @@ export function shouldShowBubble(
  * How long a finished state stays before idle. An error takes longer to read,
  * and a learned word can be taken back.
  */
-export function lingerMsFor(phase: BubblePhase): number {
-  return phase === "error" || phase === "learned" ? 7000 : 2200;
+export function lingerMsFor(phase: BubblePhase, notice = false): number {
+  return notice || phase === "error" || phase === "learned" ? 7000 : 2200;
 }
 
 /** A transcription shorter than this shows no timer: it would only flash. */
@@ -258,11 +309,17 @@ export const BUBBLE_IDLE_SIZE = { width: 132, height: 40 } as const;
 export const BUBBLE_ACTIVE_SIZE = { width: 300, height: 92 } as const;
 /** Room for three lines under the pill. */
 export const BUBBLE_ERROR_SIZE = { width: 300, height: 124 } as const;
+/** And for the button that helps. */
+export const BUBBLE_NOTICE_SIZE = { width: 300, height: 156 } as const;
 
-export function bubbleSizeFor(phase: BubblePhase): {
+export function bubbleSizeFor(
+  phase: BubblePhase,
+  notice = false,
+): {
   width: number;
   height: number;
 } {
+  if (notice) return BUBBLE_NOTICE_SIZE;
   if (phase === "idle") return BUBBLE_IDLE_SIZE;
   return phase === "error" ? BUBBLE_ERROR_SIZE : BUBBLE_ACTIVE_SIZE;
 }

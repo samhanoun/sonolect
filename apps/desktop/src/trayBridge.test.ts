@@ -1,10 +1,13 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { showBubbleAgain, useBubblePlace } from "./bubblePlace";
 import { useDictationSettings } from "./dictationSettings";
 import type { DictationOutcome, DictationSource } from "./dictationBubble";
 import type { Translator } from "./i18n";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
 import {
+  bubbleItems,
+  bubbleMenu,
   hideBubbleFromSharing,
   restoreBubbleSharing,
   startTrayBridge,
@@ -33,6 +36,8 @@ const facts = (change: Partial<TrayFacts> = {}): TrayFacts => ({
   micDeviceId: "",
   languages: LANGUAGES,
   language: "auto",
+  cleanupLevel: "off",
+  bubbleHidden: false,
   ...change,
 });
 
@@ -110,6 +115,40 @@ describe("tray: what it says", () => {
   });
 });
 
+describe("bubble: what a right click offers", () => {
+  it("has the choices of the tray, and its own", () => {
+    const now = facts({ hasLast: true, language: "fr", cleanupLevel: "light" });
+    const items = bubbleItems(now, t);
+    const ids = items.map((item) => (item.kind === "line" ? "-" : item.id));
+    assert.deepEqual(ids, [
+      "paste-last",
+      "copy-last",
+      "-",
+      "languages",
+      "microphones",
+      "cleanup",
+      "-",
+      "hide-bubble",
+      "settings",
+      "open",
+    ]);
+    const tray = trayView(now, t).items;
+    for (const id of ["paste-last", "languages", "microphones", "open"])
+      assert.deepEqual(find(items, id), find(tray, id), id);
+    const ticked = ["off", "light", "medium", "strong"].map((level) => {
+      const item = find(items, `cleanup:${level}`);
+      return item?.kind === "choice" && item.checked;
+    });
+    assert.deepEqual(ticked, [false, true, false, false]);
+  });
+
+  it("can be called back from the tray, while it is hidden only", () => {
+    assert.equal(find(trayView(facts(), t).items, "show-bubble"), undefined);
+    const hidden = trayView(facts({ bubbleHidden: true }), t);
+    assert.equal(action(hidden, "show-bubble").enabled, true);
+  });
+});
+
 const views: TrayView[] = [];
 const commands: string[] = [];
 const pasted: Array<Record<string, unknown>> = [];
@@ -130,6 +169,8 @@ const tauri = {
       listener = Number(args.handler);
       return listener;
     }
+    // The log has tests of its own.
+    if (command === "diagnostics_note") return undefined;
     if (command === refuses) {
       commands.push(command);
       throw "The bubble could not be hidden from screen sharing.";
@@ -307,6 +348,43 @@ describe("tray: what is chosen there", () => {
     choose("language:xx");
     choose("anything else");
     assert.deepEqual(asked, ["microphone desk", "microphone ", "language fr"]);
+  });
+
+  it("changes the clean-up, and opens the settings without a text model", async () => {
+    const before = useDictationSettings.getState();
+    useDictationSettings.setState({ cleanupLevel: "off", textModel: "a" });
+    choose("cleanup:medium");
+    choose("cleanup:everything");
+    await settle();
+    assert.equal(useDictationSettings.getState().cleanupLevel, "medium");
+    assert.deepEqual(asked, []);
+
+    useDictationSettings.setState({ textModel: "" });
+    choose("cleanup:off");
+    await settle();
+    assert.deepEqual(asked, [], "nothing is missing for that");
+    choose("cleanup:strong");
+    await settle();
+    assert.equal(useDictationSettings.getState().cleanupLevel, "strong");
+    assert.deepEqual(asked, ["view settings"]);
+    assert.deepEqual(commands, ["bubble_open_main"]);
+    useDictationSettings.setState(before);
+  });
+
+  it("puts the bubble away for an hour, and gets it back", async () => {
+    choose("hide-bubble");
+    assert.ok(useBubblePlace.getState().hiddenUntil! > Date.now() + 3_500_000);
+    assert.equal(action(latest(), "show-bubble").enabled, true);
+    choose("show-bubble");
+    assert.equal(useBubblePlace.getState().hiddenUntil, undefined);
+    assert.equal(find(latest().items, "show-bubble"), undefined);
+    showBubbleAgain();
+  });
+
+  it("gives the bubble its menu as things are now", () => {
+    lastText = "Hello";
+    const paste = find(bubbleMenu(), "paste-last");
+    assert.ok(paste?.kind === "action" && paste.enabled);
   });
 
   it("lists a microphone that is plugged in", async () => {
