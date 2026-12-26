@@ -31,7 +31,9 @@ import {
   DEFAULT_TOGGLE_SHORTCUT,
   isMacPlatform,
   isTauriRuntime,
+  registerShortcut,
 } from "./desktopNative";
+import { combinationsOf, shortcutKeyNames } from "./shortcuts";
 import { getLocale, getT, useI18nStore } from "./i18n";
 import { subscribeMicLevel, useDesktopStore } from "./store/appStore";
 
@@ -87,26 +89,25 @@ export function startDictationBubbleBridge(): () => void {
     let transcribingSince: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
     let lastShown: string | undefined;
-    let registeredCancelKey: string | null = null;
+    let cancelKeys = "";
+    let releaseCancelKeys: Array<() => Promise<unknown>> = [];
 
-    const setCancelShortcut = async (active: boolean, shortcut: string) => {
-      const target = active ? shortcut : null;
-      if (target === registeredCancelKey) return;
-      const previous = registeredCancelKey;
-      registeredCancelKey = target;
-      try {
-        const shortcuts = await import("@tauri-apps/plugin-global-shortcut");
-        if (previous) {
-          await shortcuts.unregister(previous).catch(() => undefined);
-        }
-        if (target) {
-          await shortcuts.register(target, (event) => {
-            if (event.state === "Pressed") cancelDictation();
-          });
-        }
-      } catch {
-        // Another app owns the cancel key; the ✕ button still cancels.
-      }
+    const setCancelShortcut = (shortcuts: string[]) => {
+      const wanted = shortcuts.join(" ");
+      if (wanted === cancelKeys) return;
+      cancelKeys = wanted;
+      releaseCancelKeys.forEach((release) => void release());
+      releaseCancelKeys = shortcuts.map((shortcut) => {
+        const registered = registerShortcut(shortcut, ({ state }) => {
+          if (state === "down") cancelDictation();
+        });
+        // When another app has the key, the settings say so and the ✕ button
+        // still cancels.
+        void registered.then(({ state }) =>
+          useDesktopStore.getState().setShortcutState(shortcut, state),
+        );
+        return () => registered.then(({ unregister }) => unregister());
+      });
     };
 
     const computePhase = (): BubblePhase => {
@@ -162,10 +163,7 @@ export function startDictationBubbleBridge(): () => void {
       // In the interface language as it is now: the bubble follows it.
       const t = getT();
       const mac = isMacPlatform();
-      const keyNames = {
-        Shift: t("studio.keys.shift"),
-        Escape: t("studio.keys.esc"),
-      };
+      const keyNames = shortcutKeyNames(t);
       const state: BubbleState = {
         phase,
         starting: st.recordingState === "requesting-permission",
@@ -192,9 +190,10 @@ export function startDictationBubbleBridge(): () => void {
       // The cancel key is taken from every other app while it is registered,
       // and it discards the audio: only for a dictation, never a Studio
       // recording, and never while the user is recording a new shortcut.
-      void setCancelShortcut(
-        canCancel(phase, dictation) && !st.shortcutsSuspended,
-        st.shortcuts.cancel,
+      setCancelShortcut(
+        canCancel(phase, dictation) && !st.shortcutsSuspended
+          ? combinationsOf(st.shortcuts, "cancel")
+          : [],
       );
 
       const size = bubbleSizeFor(phase);
@@ -316,7 +315,7 @@ export function startDictationBubbleBridge(): () => void {
     }
     cleanups.push(unlistenReady, unlistenAction, () => {
       clearTimeout(lingerTimer);
-      void setCancelShortcut(false, "");
+      setCancelShortcut([]);
     });
     push();
   })();

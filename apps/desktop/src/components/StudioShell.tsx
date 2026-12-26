@@ -27,6 +27,7 @@ import {
   liveTail,
 } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
+import { shortcutKeyNames } from "../shortcuts";
 import StudioModels from "./StudioModels";
 import {
   StudioOverview,
@@ -348,7 +349,13 @@ export default function StudioShell() {
           {recordingState === "recording"
             ? t("studio.dictation.stop")
             : t("studio.dictation.new")}
-          <kbd>{compactAccelerator(shortcuts.toggle, isMacPlatform())}</kbd>
+          <kbd>
+            {compactAccelerator(
+              shortcuts.toggle,
+              isMacPlatform(),
+              shortcutKeyNames(t),
+            )}
+          </kbd>
         </button>
         {navigationGroups.map((group) => (
           <div className="studio-nav-group" key={group.id}>
@@ -421,7 +428,11 @@ export default function StudioShell() {
             >
               <Search size={17} />
               <kbd>
-                {compactAccelerator(shortcuts.commandPalette, isMacPlatform())}
+                {compactAccelerator(
+                  shortcuts.commandPalette,
+                  isMacPlatform(),
+                  shortcutKeyNames(t),
+                )}
               </kbd>
             </button>
           </div>

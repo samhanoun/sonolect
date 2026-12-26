@@ -406,7 +406,7 @@ test.describe("Sonolect dictation in the browser preview", () => {
     );
     await dock.getByRole("button", { name: "Dismiss" }).click();
     await expect(dock).toHaveCount(0);
-    await page.keyboard.press("Control+Shift+V");
+    await page.keyboard.press("Control+Shift+Space");
     await expect(dock).toContainText(
       "The browser preview cannot transcribe speech.",
     );

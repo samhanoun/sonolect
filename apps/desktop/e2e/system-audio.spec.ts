@@ -14,6 +14,19 @@ function nav(page: Page, name: string) {
 
 const BUBBLE_ACTION = "sonolect://bubble/action";
 
+/** Shortcuts that every system has a hotkey for, as `pressShortcut` needs. */
+function useHotkeys(page: Page) {
+  return page.addInitScript(() =>
+    window.localStorage.setItem(
+      "sonolect.shortcuts",
+      JSON.stringify({
+        toggle: "CommandOrControl+Shift+M",
+        pushToTalk: "CommandOrControl+Shift+Space",
+      }),
+    ),
+  );
+}
+
 // The mocked desktop app records "this computer's sound" natively: a second
 // of audio every 100 ms, and one sentence for every three seconds of it.
 test.describe("recording this computer's sound", () => {
@@ -166,6 +179,7 @@ test.describe("recording this computer's sound", () => {
     page,
   }) => {
     await installMockTauri(page, [], { systemAudio: true });
+    await useHotkeys(page);
     await page.goto("/");
     await nav(page, "Settings").click();
     await page.getByLabel("Record from").selectOption("system");
@@ -189,6 +203,8 @@ test.describe("recording this computer's sound", () => {
           (await nativeCalls(page, "start_system_audio_capture")).length,
       )
       .toBe(2);
+    // Let go sooner, it would be a tap, which goes on listening.
+    await page.waitForTimeout(350);
     await pressShortcut(page, "hold", "Released", true);
     await expect
       .poll(async () => (await nativeCalls(page, "capture_finish")).length)
@@ -207,6 +223,7 @@ test.describe("recording this computer's sound", () => {
     page,
   }) => {
     await installMockTauri(page, [], { systemAudio: true });
+    await useHotkeys(page);
     await page.goto("/");
     await nav(page, "Settings").click();
     await page.getByLabel("Record from").selectOption("system");
@@ -229,6 +246,7 @@ test.describe("recording this computer's sound", () => {
     await expect
       .poll(async () => (await nativeCalls(page, "capture_append")).length)
       .toBeGreaterThan(sent);
+    await page.waitForTimeout(350);
     await pressShortcut(page, "hold", "Released", false);
     await expect.poll(pasted).toBe(2);
 

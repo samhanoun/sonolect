@@ -1,0 +1,248 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  emitNativeEvent,
+  installMockTauri,
+  nativeCalls,
+} from "./support/mockTauri";
+
+const TAKEN = "CommandOrControl+Shift+J";
+
+/** The app on Windows with these shortcuts saved; another app has `TAKEN`. */
+async function openOnWindows(page: Page, saved?: Record<string, string>) {
+  await installMockTauri(page, []);
+  await page.addInitScript(
+    ({ taken, saved }) => {
+      if (saved)
+        window.localStorage.setItem(
+          "sonolect.shortcuts",
+          JSON.stringify(saved),
+        );
+      Object.defineProperty(navigator, "platform", { get: () => "Win32" });
+      const internals = (
+        window as typeof window & {
+          __TAURI_INTERNALS__: {
+            invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
+          };
+        }
+      ).__TAURI_INTERNALS__;
+      const { invoke } = internals;
+      internals.invoke = async (command, ...rest) => {
+        const sent = (rest[0] ?? {}) as {
+          accelerators?: string[];
+          shortcuts?: string[];
+        };
+        const answer = await invoke(command, ...rest);
+        if (command === "shortcut_hook_set") return sent.accelerators;
+        if (
+          command === "plugin:global-shortcut|register" &&
+          sent.shortcuts?.includes(taken)
+        )
+          throw "HotKey already registered: HotKey";
+        return answer;
+      };
+    },
+    { taken: TAKEN, saved },
+  );
+  await page.goto("/");
+}
+
+async function openSettings(page: Page) {
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Settings" })
+    .first()
+    .click();
+}
+
+const row = (page: Page, name: string) => page.getByRole("group", { name });
+
+/** A key as a keyboard of another country sends it. */
+function pressKey(
+  page: Page,
+  key: string,
+  code: string,
+  held: { ctrlKey?: boolean; shiftKey?: boolean } = {},
+) {
+  return page.evaluate(
+    (init) => {
+      const options = { ...init, bubbles: true, cancelable: true };
+      document.body.dispatchEvent(new KeyboardEvent("keydown", options));
+      document.body.dispatchEvent(new KeyboardEvent("keyup", options));
+    },
+    { key, code, ...held },
+  );
+}
+
+function holdKey(page: Page, state: "down" | "up" | "cancelled", atMs: number) {
+  return emitNativeEvent(page, "sonolect://shortcut", {
+    accelerator: "CommandOrControl+Win",
+    state,
+    atMs,
+  });
+}
+
+test.describe("Shortcuts", () => {
+  test("a new install dictates with Ctrl+Win, held or tapped", async ({
+    page,
+  }) => {
+    await openOnWindows(page);
+    await openSettings(page);
+    const hold = row(page, "Hold to talk");
+    await expect(hold.locator("kbd")).toHaveText("Ctrl+Win");
+    await expect(hold).toContainText("Works");
+    const count = async (command: string) =>
+      (await nativeCalls(page, command)).length;
+
+    // Held: until it is let go.
+    await holdKey(page, "down", 1000);
+    const dock = page.locator(".studio-recording-dock");
+    await expect.poll(() => count("capture_append")).toBeGreaterThan(0);
+    await holdKey(page, "up", 1900);
+    await expect.poll(() => count("capture_finish")).toBe(1);
+
+    // Tapped: until the next press.
+    await expect(dock).toContainText("Your words are ready");
+    await holdKey(page, "down", 9000);
+    await holdKey(page, "up", 9100);
+    await expect.poll(() => count("capture_begin")).toBe(2);
+    await page.waitForTimeout(400);
+    expect(await count("capture_finish")).toBe(1);
+    await holdKey(page, "down", 12_000);
+    await holdKey(page, "up", 12_080);
+    await expect.poll(() => count("capture_finish")).toBe(2);
+  });
+
+  test("records the letter printed on the key, modifiers alone and a mouse button", async ({
+    page,
+  }) => {
+    await openOnWindows(page);
+    await openSettings(page);
+    const toggle = row(page, "Toggle recording");
+    const hold = row(page, "Hold to talk");
+
+    // Y on a QWERTZ keyboard is where Z is on a US one.
+    await toggle.getByRole("button", { name: /^Change/ }).click();
+    await pressKey(page, "Y", "KeyZ", { ctrlKey: true, shiftKey: true });
+    await expect(toggle.locator("kbd")).toHaveText("Ctrl+Shift+Y");
+    await expect(page.getByText("Shortcut updated.")).toBeVisible();
+
+    await hold.getByRole("button", { name: /^Change/ }).click();
+    await page.keyboard.down("ControlRight");
+    await page.keyboard.up("ControlRight");
+    await expect(hold.locator("kbd")).toHaveText("Right Ctrl");
+
+    await hold.getByRole("button", { name: /^Add another/ }).click();
+    await page.mouse.click(5, 5, { button: "middle" });
+    await expect(hold.locator("kbd")).toHaveText([
+      "Right Ctrl",
+      "Middle mouse button",
+    ]);
+    await expect(hold).toContainText("no longer does its usual work");
+    await hold.getByRole("button", { name: /^Remove Right Ctrl/ }).click();
+    await expect(hold.locator("kbd")).toHaveText("Middle mouse button");
+    // The button is gone: the focus stays in its row.
+    await expect(
+      hold.getByRole("button", { name: /^Change Middle/ }),
+    ).toBeFocused();
+
+    // Saved, for the next start.
+    const saved = await page.evaluate(() =>
+      window.localStorage.getItem("sonolect.shortcuts"),
+    );
+    expect(JSON.parse(saved ?? "{}")).toMatchObject({
+      toggle: "CommandOrControl+Shift+Y",
+      pushToTalk: "Middle Mouse",
+    });
+  });
+
+  test("keeps the shortcut when the new one is taken or refused", async ({
+    page,
+  }) => {
+    await openOnWindows(page);
+    await openSettings(page);
+    const toggle = row(page, "Toggle recording");
+    await toggle.getByRole("button", { name: /^Change/ }).click();
+    await page.keyboard.press("Control+Shift+J");
+    await expect(
+      page.getByText("Another app already uses Ctrl+Shift+J."),
+    ).toBeVisible();
+    await page.keyboard.press("F12");
+    await expect(page.getByText(/Windows keeps this/)).toBeVisible();
+    await page.keyboard.press("m");
+    await expect(page.getByText(/^Include Ctrl/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(toggle.locator("kbd")).toHaveText("Ctrl+Shift+M");
+    await expect(toggle.getByRole("button", { name: /^Change/ })).toBeFocused();
+
+    // One click takes the shortcut suggested instead.
+    await toggle.getByRole("button", { name: /^Change/ }).click();
+    await page.keyboard.press("Control+Shift+J");
+    await page
+      .getByRole("button", { name: "Use Ctrl+Shift+Space instead" })
+      .click();
+    await expect(toggle.locator("kbd")).toHaveText("Ctrl+Shift+Space");
+  });
+
+  test("says which shortcut another app has, and what the former one costs", async ({
+    page,
+  }) => {
+    await openOnWindows(page, {
+      toggle: TAKEN,
+      pushToTalk: "CommandOrControl+Shift+V",
+    });
+    await expect(
+      page.getByText(/Another app already uses Ctrl\+Shift\+J/),
+    ).toBeVisible();
+    await openSettings(page);
+    await expect(row(page, "Toggle recording")).toContainText(
+      "Taken by another app",
+    );
+    const hold = row(page, "Hold to talk");
+    await expect(hold.locator("kbd")).toHaveText("Ctrl+Shift+V");
+    await expect(hold).toContainText("Works");
+    await expect(hold).toContainText("Other apps use this combination too.");
+    await hold.getByRole("button", { name: "Use Ctrl+Win instead" }).click();
+    await expect(hold.locator("kbd")).toHaveText("Ctrl+Win");
+  });
+
+  test("a new install keeps its hold key after another setting is saved", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const saved = (key: string) =>
+      page.evaluate((name) => window.localStorage.getItem(name), key);
+    expect(await saved("sonolect.shortcuts")).toBeNull();
+    await openSettings(page);
+    const keys = await row(page, "Hold to talk").locator("kbd").innerText();
+    await page.getByLabel("Interface language").selectOption("fr");
+    expect(await saved("sonolect.locale")).toBe("fr");
+    await page.reload();
+    expect(keys).toBe("Ctrl+Shift+Space");
+    expect(
+      JSON.parse((await saved("sonolect.shortcuts")) ?? "{}"),
+    ).toMatchObject({ pushToTalk: "CommandOrControl+Shift+Space" });
+  });
+
+  test("lists all shortcuts with ?", async ({ page }) => {
+    await page.goto("/");
+    const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(page.getByRole("navigation").first()).toBeVisible();
+    await page.keyboard.press("?");
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText("Quick navigation");
+    await expect(sheet).toContainText("Ctrl+Shift+Z");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    // In a field, it is a question mark.
+    await page.keyboard.press("Control+k");
+    await page.getByRole("textbox").first().press("?");
+    await expect(sheet).toBeHidden();
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("?");
+    await sheet.getByRole("button", { name: /settings/ }).click();
+    await expect(sheet).toBeHidden();
+    await expect(row(page, "Hold to talk")).toBeVisible();
+  });
+});

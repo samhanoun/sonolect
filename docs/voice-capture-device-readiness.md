@@ -21,7 +21,7 @@ Steps:
 4. Speak a fixed phrase such as `Sonolect hardware readiness test, one two three.`
 5. Select `Stop`. Check that the dock goes through `Processing…` to `Your words are ready` and that the phrase appears in the editor. Check that the system's microphone indicator turns off.
 6. Open Library. Check that the recording is listed and plays back.
-7. Use the keyboard. Press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS) once to start and again to stop. Hold `Ctrl+Shift+V` (`Cmd+Shift+V` on macOS) to talk and release it to stop.
+7. Use the keyboard. Press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS) once to start and again to stop. Hold `Ctrl+Win` (`Cmd+Shift+Space` on macOS) to talk and release it to stop. Tap it to go on listening, and press it again to stop. The Start menu must stay closed, and `Ctrl+Win+Left` must still change the desktop without dictating.
 8. Select `Dismiss` on the dock and check that a second recording starts.
 9. Turn off microphone access for the app in the system privacy settings, then start a recording. Check that the dock shows `Recording needs attention` with a reason, instead of failing silently.
 
@@ -95,5 +95,5 @@ Steps:
 4. In the Library, press `Save audio` on both recordings. Each saves a `sonolect-recording-….opus` file that plays in another player. A recording made in speech quality saves a `.wav`.
 5. Start a long recording and end the app from the task manager. After relaunch, choose `Compress saved recordings` (or finish another recording): the leftover `{id}.hq.opus` becomes `{id}.opus`. The Library still plays the recording, from its WAV, which stays beside the Opus file because the crash cut the Opus file up to a second earlier; `Save audio` saves the Opus file. Pressing `Compress saved recordings` again says that every saved recording is already compressed, and answers at once.
 6. Dictation shortcuts, with Record from set to `This computer's sound`:
-   - With Sonolect in front, press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS): the dock says `Recording computer sound…`. Press it again to stop. Hold `Ctrl+Shift+V` (`Cmd+Shift+V` on macOS) for the same with hold-to-talk.
+   - With Sonolect in front, press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS): the dock says `Recording computer sound…`. Press it again to stop. Hold `Ctrl+Win` (`Cmd+Shift+Space` on macOS) for the same with hold-to-talk.
    - With another app in front, the same shortcuts open the microphone, and the text is pasted into that app.

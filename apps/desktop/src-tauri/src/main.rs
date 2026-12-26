@@ -13,6 +13,7 @@ mod bubble;
 mod compact_audio;
 mod fbank;
 mod graphics_card;
+mod input_hook;
 mod insertion;
 mod ipc_audio;
 mod local_engine;
@@ -425,6 +426,7 @@ fn main() {
             streaming::capture_finish,
             streaming::capture_cancel,
             insertion::insert_text_into_active_app,
+            input_hook::shortcut_hook_set,
             check_accessibility_permission,
             open_accessibility_settings,
             edge_tts_synthesize,

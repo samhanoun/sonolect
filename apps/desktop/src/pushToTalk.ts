@@ -1,4 +1,22 @@
-import type { DictationSource } from "./dictationBubble";
+import {
+  isMacPlatform,
+  isModifiersOnly,
+  isTauriRuntime,
+  registerShortcut,
+  type RegisteredShortcut,
+  type ShortcutPress,
+} from "./desktopNative";
+import { displayAccelerator, type DictationSource } from "./dictationBubble";
+import { useDictationSettings } from "./dictationSettings";
+import { createHoldOrTap } from "./holdOrTap";
+import { getT } from "./i18n";
+import {
+  combinationsOf,
+  matchesShortcutEvent,
+  matchesShortcutKeyUp,
+  shortcutKeyNames,
+  type ShortcutConfig,
+} from "./shortcuts";
 import { useDesktopStore } from "./store/appStore";
 
 /** The push-to-talk key went down. */
@@ -7,7 +25,7 @@ export function startPushToTalk(source: DictationSource): void {
   if (store.recordingState === "uploading") {
     // The last phrase is still being transcribed: this one starts right after
     // it, if the key is still held by then.
-    store.queueCapture(source);
+    store.queueCapture(source, { byHold: true });
     return;
   }
   if (
@@ -16,18 +34,166 @@ export function startPushToTalk(source: DictationSource): void {
   ) {
     store.resetVoiceCapture();
   }
-  void store.startVoiceCapture(source);
+  void store.startVoiceCapture(source, true);
 }
 
-/** The push-to-talk key was let go. */
+/** Whether the dictation the push-to-talk key started still runs, or waits. */
+function pushToTalkRuns(): boolean {
+  const { startedByHold, queuedCapture, recordingState } =
+    useDesktopStore.getState();
+  return (
+    startedByHold &&
+    (queuedCapture !== undefined ||
+      recordingState === "recording" ||
+      recordingState === "requesting-permission")
+  );
+}
+
+/** The push-to-talk key was let go. A dictation it did not start goes on. */
 export function stopPushToTalk(): void {
+  if (!pushToTalkRuns()) return;
   const { recordingState, queueCapture, stopVoiceCapture } =
     useDesktopStore.getState();
   queueCapture(undefined);
-  if (
-    recordingState === "recording" ||
-    recordingState === "requesting-permission"
-  ) {
-    stopVoiceCapture();
+  if (recordingState !== "uploading") stopVoiceCapture();
+}
+
+/** The dictation goes on, or waits, without the key. */
+function keepPushToTalk(): void {
+  const { queuedCapture, queueCapture } = useDesktopStore.getState();
+  if (queuedCapture)
+    queueCapture(queuedCapture, { byHold: true, expires: true });
+}
+
+/** The key was not meant to dictate: nothing of it is kept. */
+function discardPushToTalk(heldMs: number): void {
+  const { dictationSource, recordingState, queueCapture, cancelVoiceCapture } =
+    useDesktopStore.getState();
+  // Waiting for the last dictation, which goes on.
+  if (recordingState === "uploading") queueCapture(undefined);
+  // A recording of the Studio is never thrown away once it is under way.
+  else if (dictationSource === "app" && heldMs >= 1000) stopPushToTalk();
+  else cancelVoiceCapture();
+}
+
+/** Hotkey captures paste into the focused app, unless Sonolect itself has focus. */
+function hotkeySource(): "app" | "hotkey" {
+  return document.hasFocus() ? "app" : "hotkey";
+}
+
+/** The combinations the user was told about: once each, not at every try. */
+const reported = new Set<string>();
+
+function reportShortcut({ state }: RegisteredShortcut, accelerator: string) {
+  const { setShortcutState, addToast } = useDesktopStore.getState();
+  setShortcutState(accelerator, state);
+  if (state === "works") reported.delete(accelerator);
+  else if (!reported.has(accelerator)) {
+    reported.add(accelerator);
+    const t = getT();
+    addToast(
+      t(state === "taken" ? "toast.shortcutTaken" : "toast.shortcutFails", {
+        keys: displayAccelerator(
+          accelerator,
+          isMacPlatform(),
+          shortcutKeyNames(t),
+        ),
+      }),
+    );
   }
+}
+
+/**
+ * Takes the shortcuts that start and end a dictation, each by itself: one
+ * that another app has does not cost the others. Returns what lets them go.
+ */
+export function bindDictationShortcuts(config: ShortcutConfig): () => void {
+  const hold = createHoldOrTap({
+    start: () => startPushToTalk(hotkeySource()),
+    running: pushToTalkRuns,
+    keep: keepPushToTalk,
+    stop: stopPushToTalk,
+    discard: discardPushToTalk,
+    tapToLock: () => useDictationSettings.getState().tapToLock,
+    now: () => performance.now(),
+    later: (job, ms) => {
+      const timer = setTimeout(job, ms);
+      return () => clearTimeout(timer);
+    },
+  });
+  const toggle = (accelerator: string, { state }: ShortcutPress) => {
+    // Modifiers alone may turn into another shortcut until they are let go.
+    if (state !== (isModifiersOnly(accelerator) ? "up" : "down")) return;
+    hold.interrupt();
+    useDesktopStore.getState().toggleRecording(hotkeySource());
+  };
+  const wanted = [
+    ...combinationsOf(config, "toggle").map((accelerator) => ({
+      accelerator,
+      onPress: (press: ShortcutPress) => toggle(accelerator, press),
+    })),
+    ...combinationsOf(config, "pushToTalk").map((accelerator) => ({
+      accelerator,
+      onPress: (press: ShortcutPress) => hold.press(accelerator, press),
+    })),
+  ];
+  return isTauriRuntime() ? bindNative(wanted) : bindPreview(wanted);
+}
+
+type WantedShortcut = {
+  accelerator: string;
+  onPress: (press: ShortcutPress) => void;
+};
+
+function bindNative(wanted: readonly WantedShortcut[]): () => void {
+  const taken = new Map<string, RegisteredShortcut>();
+  let released = false;
+  let busy = false;
+  const take = async () => {
+    if (busy) return;
+    busy = true;
+    for (const { accelerator, onPress } of wanted) {
+      if (released) break;
+      if (taken.has(accelerator)) continue;
+      const shortcut = await registerShortcut(accelerator, onPress);
+      if (released) {
+        void shortcut.unregister();
+        break;
+      }
+      if (shortcut.state === "works") taken.set(accelerator, shortcut);
+      reportShortcut(shortcut, accelerator);
+    }
+    busy = false;
+  };
+  // The app that had a shortcut may have been closed since.
+  const again = () => void take();
+  window.addEventListener("focus", again);
+  void take();
+  return () => {
+    released = true;
+    window.removeEventListener("focus", again);
+    taken.forEach((shortcut) => void shortcut.unregister());
+  };
+}
+
+/** The browser preview has the keys of its own page only. */
+function bindPreview(wanted: readonly WantedShortcut[]): () => void {
+  const onKeyDown = (event: KeyboardEvent) => {
+    for (const { accelerator, onPress } of wanted) {
+      if (!matchesShortcutEvent(event, accelerator)) continue;
+      event.preventDefault();
+      if (!event.repeat) onPress({ state: "down", atMs: event.timeStamp });
+    }
+  };
+  const onKeyUp = (event: KeyboardEvent) => {
+    for (const { accelerator, onPress } of wanted)
+      if (matchesShortcutKeyUp(event, accelerator))
+        onPress({ state: "up", atMs: event.timeStamp });
+  };
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  return () => {
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
+  };
 }

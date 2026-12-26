@@ -1,0 +1,132 @@
+/* The shortcuts card of the settings, and the list of shortcuts. */
+.studio-keys-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--n-line);
+}
+.studio-keys-row h4,
+.studio-keys-row p {
+  margin: 0;
+}
+.studio-keys-row h4 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--n-text);
+}
+.studio-keys-row ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-keys-row li,
+.studio-keys-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.studio-keys-row > .studio-keys-more,
+.studio-keys-row > .studio-keys-status {
+  grid-column: 1 / -1;
+}
+.studio-keys-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--n-text-2);
+}
+.studio-keys-note.warn {
+  color: var(--n-warn);
+}
+.studio-keys-more .studio-keys-note {
+  margin-right: auto;
+}
+.studio-shell .studio-keys-row kbd,
+.studio-keys-sheet kbd {
+  font: 400 12px var(--n-mono);
+  color: var(--n-text);
+  border: 1px solid var(--n-line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.studio-keys-recording {
+  font-size: 12px;
+  color: var(--n-accent);
+  background: var(--n-accent-soft);
+  border: 1px solid currentcolor;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.studio-keys-card > label {
+  display: block;
+  margin-top: 16px;
+}
+.studio-keys-status {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--n-text);
+}
+/* Kept while empty, for screen readers, without the gap of a row. */
+.studio-keys-row > .studio-keys-status:empty {
+  margin-top: -8px;
+}
+.studio-keys-card > .studio-keys-status:not(:empty) {
+  margin-top: 14px;
+}
+
+.studio-keys-sheet {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 22px 24px;
+  font-family: "Segoe UI", sans-serif;
+  color: var(--n-text);
+  background: var(--n-surface);
+  border: 1px solid var(--n-line-strong);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 55%);
+}
+.studio-keys-sheet::backdrop {
+  background: rgb(5 8 6 / 60%);
+}
+.studio-keys-sheet header,
+.studio-keys-sheet dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.studio-keys-sheet h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.studio-keys-sheet h3 {
+  margin: 20px 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--n-text-2);
+}
+.studio-keys-sheet dl {
+  margin: 0;
+}
+.studio-keys-sheet dl > div {
+  padding: 8px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--n-line);
+}
+.studio-keys-sheet dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+}
+.studio-keys-sheet footer {
+  margin-top: 18px;
+}

@@ -318,9 +318,13 @@ export function displayAccelerator(
 /**
  * The short form for a small key cap: ⌘⇧M on macOS, "Ctrl ⇧ M" elsewhere.
  */
-export function compactAccelerator(accelerator: string, mac = false): string {
-  if (mac) return displayAccelerator(accelerator, true);
-  return displayAccelerator(accelerator, false, { Shift: "⇧" })
+export function compactAccelerator(
+  accelerator: string,
+  mac = false,
+  names: Record<string, string> = {},
+): string {
+  if (mac) return displayAccelerator(accelerator, true, names);
+  return displayAccelerator(accelerator, false, { ...names, Shift: "⇧" })
     .split("+")
     .join(" ");
 }

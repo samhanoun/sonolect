@@ -40,12 +40,15 @@ arboard = { version = "3.7", default-features = false }
 cpal = "0.18"
 # Sync key: written with CredWriteW so it stays on this computer.
 # Command-line modes: attached to the terminal they were started from.
+# Shortcuts that are no hotkeys (Ctrl+Win, Right Ctrl, mouse buttons): low-level hooks.
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Credentials",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
     "Win32_UI_Input_KeyboardAndMouse",

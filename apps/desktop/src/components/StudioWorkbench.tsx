@@ -23,11 +23,7 @@ import {
   useDesktopStore,
 } from "../store/appStore";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
-import {
-  acceleratorFromKeyboardEvent,
-  findShortcutConflict,
-  type ShortcutAction,
-} from "../shortcuts";
+import { shortcutKeyNames } from "../shortcuts";
 import {
   nativeProviderCall,
   setProviderMode,
@@ -38,6 +34,7 @@ import {
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioDictationSettings } from "./StudioDictationSettings";
+import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
@@ -337,7 +334,13 @@ export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
             {recordingState === "recording"
               ? t("studio.dictation.stop")
               : t("studio.dictation.start")}
-            <kbd>{compactAccelerator(shortcuts.toggle, isMacPlatform())}</kbd>
+            <kbd>
+              {compactAccelerator(
+                shortcuts.toggle,
+                isMacPlatform(),
+                shortcutKeyNames(t),
+              )}
+            </kbd>
           </button>
         </div>
         <SignalMeter live={recordingState === "recording"} />
@@ -1443,20 +1446,6 @@ const WHISPER_PRESET_LABELS: Record<string, LocaleKeys> = {
   "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
 };
 
-const SHORTCUT_LABELS: Record<ShortcutAction, LocaleKeys> = {
-  toggle: "studio.settings.shortcutToggle",
-  pushToTalk: "studio.settings.shortcutHold",
-  cancel: "studio.settings.shortcutCancel",
-  commandPalette: "studio.settings.shortcutNav",
-};
-
-const SHORTCUT_ORDER: readonly ShortcutAction[] = [
-  "toggle",
-  "pushToTalk",
-  "cancel",
-  "commandPalette",
-];
-
 export function StudioSettings({
   onLibraryChanged,
 }: {
@@ -1466,10 +1455,7 @@ export function StudioSettings({
   const t = useT();
   // The shortcuts are CommandOrControl: Cmd on macOS, Ctrl elsewhere.
   const mac = isMacPlatform();
-  const keyNames = {
-    Shift: t("studio.keys.shift"),
-    Escape: t("studio.keys.esc"),
-  };
+  const keyNames = shortcutKeyNames(t);
   const toggleKeys = displayAccelerator(state.shortcuts.toggle, mac, keyNames);
   const holdKeys = displayAccelerator(
     state.shortcuts.pushToTalk,
@@ -1485,68 +1471,6 @@ export function StudioSettings({
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(0),
     [message, setMessage] = useState("");
-  const [editingShortcut, setEditingShortcut] = useState<ShortcutAction | null>(
-    null,
-  );
-  const [shortcutNotice, setShortcutNotice] = useState("");
-
-  useEffect(() => {
-    if (!editingShortcut) return;
-    state.setShortcutsSuspended(true);
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (
-        editingShortcut !== "cancel" &&
-        event.key === "Escape" &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.shiftKey
-      ) {
-        setEditingShortcut(null);
-        setShortcutNotice("");
-        return;
-      }
-      if (
-        ["Control", "Shift", "Alt", "Meta", "OS", "AltGraph"].includes(
-          event.key,
-        )
-      ) {
-        return;
-      }
-      const candidate = acceleratorFromKeyboardEvent(event, {
-        allowSingleKey: editingShortcut === "cancel",
-      });
-      if (!candidate) {
-        setShortcutNotice(t("studio.settings.shortcutNeedModifier"));
-        return;
-      }
-      const conflict = findShortcutConflict(
-        useDesktopStore.getState().shortcuts,
-        editingShortcut,
-        candidate,
-      );
-      if (conflict) {
-        setShortcutNotice(
-          t("studio.settings.shortcutConflict", {
-            action: t(SHORTCUT_LABELS[conflict]),
-          }),
-        );
-        return;
-      }
-      useDesktopStore.getState().setShortcut(editingShortcut, candidate);
-      setEditingShortcut(null);
-      setShortcutNotice(t("studio.settings.shortcutSaved"));
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      useDesktopStore.getState().setShortcutsSuspended(false);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingShortcut, t]);
-
   useEffect(() => {
     let cancelled = false;
     if (isTauriRuntime()) {
@@ -1817,62 +1741,7 @@ export function StudioSettings({
       <MicrophoneSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />
-      <section className="studio-card">
-        <div className="studio-shortcut-header">
-          <h3>{t("studio.settings.shortcutsTitle")}</h3>
-          <button
-            type="button"
-            className="studio-button ghost"
-            onClick={() => {
-              setEditingShortcut(null);
-              state.resetShortcuts();
-              setShortcutNotice(t("studio.settings.shortcutResetDone"));
-            }}
-          >
-            {t("studio.settings.shortcutReset")}
-          </button>
-        </div>
-        {SHORTCUT_ORDER.map((action) => {
-          const isEditing = editingShortcut === action;
-          const display = displayAccelerator(
-            state.shortcuts[action],
-            mac,
-            keyNames,
-          );
-          return (
-            <div className="studio-workflow-row" key={action}>
-              <span>{t(SHORTCUT_LABELS[action])}</span>
-              <span className="studio-shortcut-controls">
-                {isEditing ? (
-                  <span className="studio-shortcut-recording" role="status">
-                    {t("studio.settings.shortcutPressKeys")}
-                  </span>
-                ) : (
-                  <kbd>{display}</kbd>
-                )}
-                <button
-                  type="button"
-                  className="studio-button secondary"
-                  onClick={() => {
-                    setShortcutNotice("");
-                    setEditingShortcut(isEditing ? null : action);
-                  }}
-                >
-                  {isEditing
-                    ? t("studio.settings.shortcutCancelEdit")
-                    : t("studio.settings.shortcutChange")}
-                </button>
-              </span>
-            </div>
-          );
-        })}
-        {shortcutNotice && (
-          <p role="status" className="studio-notice">
-            {shortcutNotice}
-          </p>
-        )}
-        <p className="studio-muted">{t("studio.settings.storageHint")}</p>
-      </section>
+      <StudioShortcuts />
       {message && (
         <p role="status" className="studio-notice">
           {message}

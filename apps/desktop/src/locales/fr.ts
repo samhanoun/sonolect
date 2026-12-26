@@ -552,7 +552,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.shortcutPressKeys": "Appuyez sur une combinaison…",
   "studio.settings.shortcutReset": "Réinitialiser",
   "studio.settings.shortcutNeedModifier":
-    "Incluez Ctrl/Cmd, Alt ou Maj (ou utilisez une touche F1–F12).",
+    "Incluez Ctrl/Cmd, Alt ou Maj (ou utilisez une touche F1–F24).",
   "studio.settings.shortcutConflict":
     "Ce raccourci est déjà utilisé pour «\u00a0{action}\u00a0». Choisissez une autre combinaison.",
   "studio.settings.shortcutSaved": "Raccourci mis à jour.",
@@ -1014,8 +1014,6 @@ export const fr: Record<LocaleKeys, string> = {
   "native.cannotCompress":
     "Impossible d'écrire l'audio compressé\u00a0: {reason}",
   "native.opusError": "Erreur Opus\u00a0: {reason}",
-  "toast.shortcutsUnavailable":
-    "Les raccourcis de dictée n'ont pas pu être activés. Une autre application les utilise peut-être déjà.",
   "error.importInProgress":
     "Un fichier audio est en cours de transcription. Réessayez une fois qu'elle est terminée.",
   "studio.source.label": "Enregistrer depuis",
@@ -1228,4 +1226,82 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.rules.finalStop.never": "Jamais",
   "studio.rules.moreFillers": "Retirer aussi",
   "studio.rules.moreFillers.placeholder": "en gros, du coup",
+  "studio.keys.space": "Espace",
+  "studio.keys.enter": "Entrée",
+  "studio.keys.backspace": "Retour arrière",
+  "studio.keys.delete": "Suppr",
+  "studio.keys.insert": "Inser",
+  "studio.keys.home": "Début",
+  "studio.keys.end": "Fin",
+  "studio.keys.pageUp": "Page préc.",
+  "studio.keys.pageDown": "Page suiv.",
+  "studio.keys.up": "Flèche haut",
+  "studio.keys.down": "Flèche bas",
+  "studio.keys.left": "Flèche gauche",
+  "studio.keys.right": "Flèche droite",
+  "studio.keys.leftCtrl": "Ctrl gauche",
+  "studio.keys.rightCtrl": "Ctrl droite",
+  "studio.keys.leftAlt": "Alt gauche",
+  "studio.keys.rightAlt": "Alt droite (AltGr)",
+  "studio.keys.capsLock": "Verr. Maj",
+  "studio.keys.middleMouse": "Bouton central de la souris",
+  "studio.keys.mouse": "Bouton {button} de la souris",
+  "studio.keys.numpad": "Pavé numérique {digit}",
+  "studio.shortcuts.holdOrTap":
+    "Maintenir pour parler, ou appuyer brièvement pour continuer sans tenir",
+  "studio.shortcuts.works": "Fonctionne",
+  "studio.shortcuts.taken": "Pris par une autre application",
+  "studio.shortcuts.impossible": "Impossible ici",
+  "studio.shortcuts.cancelWhen":
+    "Réservé à Sonolect seulement pendant une dictée.",
+  "studio.shortcuts.navWhen": "Fonctionne quand Sonolect est au premier plan.",
+  "studio.shortcuts.changeKeys": "Modifier {keys} ({action})",
+  "studio.shortcuts.remove": "Retirer",
+  "studio.shortcuts.removeKeys": "Retirer {keys} ({action})",
+  "studio.shortcuts.add": "En ajouter un",
+  "studio.shortcuts.addTo": "En ajouter un ({action})",
+  "studio.shortcuts.pressHint":
+    "Appuyez sur une combinaison ou une touche de fonction. Échap pour revenir.",
+  "studio.shortcuts.pressHintAlone":
+    "Appuyez sur une combinaison, une touche seule comme Ctrl droite, ou un bouton latéral de la souris. Échap pour revenir.",
+  "studio.shortcuts.trying": "Vérification de {keys}…",
+  "studio.shortcuts.keptTaken":
+    "Une autre application utilise déjà {keys}. Votre raccourci n’a pas changé.",
+  "studio.shortcuts.keptImpossible":
+    "{keys} ne peut pas servir sur cet ordinateur. Votre raccourci n’a pas changé.",
+  "studio.shortcuts.useInstead": "Utiliser plutôt {keys}",
+  "studio.shortcuts.refuseKey":
+    "Cette touche ne peut pas servir de raccourci ici. Essayez-en une autre.",
+  "studio.shortcuts.refuseReserved":
+    "Windows garde cette combinaison pour lui. Essayez-en une autre.",
+  "studio.shortcuts.warnApps":
+    "D’autres applications utilisent aussi cette combinaison. Elles ne la reçoivent plus tant que Sonolect est ouvert.",
+  "studio.shortcuts.warnMouse":
+    "Ce bouton ne fait plus son travail habituel, comme revenir à la page précédente, tant que Sonolect est ouvert.",
+  "studio.shortcuts.warnAlone":
+    "Cette touche sert aussi à d’autres raccourcis. Si une autre touche suit dans la seconde, rien n’est dicté.",
+  "studio.shortcuts.warnLanguage":
+    "Windows peut aussi changer la langue du clavier avec ces touches.",
+  "studio.shortcuts.warnAltGr":
+    "Sur beaucoup de claviers, ces touches écrivent un caractère, comme @ ou €. Elles ne le font plus tant que Sonolect est ouvert.",
+  "studio.shortcuts.tap":
+    "Si vous appuyez brièvement sur la touche à maintenir",
+  "studio.shortcuts.tap.tap": "Continuer d’écouter jusqu’au prochain appui",
+  "studio.shortcuts.tap.doubleTap": "Continuer d’écouter après deux appuis",
+  "studio.shortcuts.tap.off": "Ne rien faire de plus",
+  "studio.shortcuts.seeAll": "Voir tous les raccourcis",
+  "studio.shortcuts.sheetTitle": "Raccourcis clavier",
+  "studio.shortcuts.sheetClose": "Fermer",
+  "studio.shortcuts.sheetEverywhere": "Dictée, dans toutes les applications",
+  "studio.shortcuts.sheetPreview": "Dictée, sur cette page seulement",
+  "studio.shortcuts.sheetSonolect": "Dans Sonolect",
+  "studio.shortcuts.sheetTranscript": "Dans la transcription",
+  "studio.shortcuts.sheetShow": "Afficher cette liste",
+  "studio.shortcuts.undo": "Annuler la dernière modification",
+  "studio.shortcuts.redo": "Rétablir la modification",
+  "studio.shortcuts.sheetChange": "Les modifier dans les réglages",
+  "toast.shortcutTaken":
+    "Une autre application utilise déjà {keys}. Choisissez un autre raccourci dans les réglages.",
+  "toast.shortcutFails":
+    "{keys} ne fonctionne pas sur cet ordinateur. Choisissez un autre raccourci dans les réglages.",
 };

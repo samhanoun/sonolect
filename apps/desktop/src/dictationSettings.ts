@@ -1,5 +1,6 @@
 /** How dictation behaves, as the user set it. */
 import { create } from "zustand";
+import type { TapToLock } from "./holdOrTap";
 import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 import {
   DEFAULT_TEXT_RULES,
@@ -13,6 +14,8 @@ export type DictationSettings = {
    * is asked for: an Enter can send a message or run a command.
    */
   spokenEnter: boolean;
+  /** What a short press of the hold key does. */
+  tapToLock: TapToLock;
   /** Whether a dictation ends with a space, for the next one to follow. */
   spaceAfter: boolean;
   /** Who the user is, for the snippets that say so. Stays on this device. */
@@ -24,10 +27,16 @@ export type DictationSettings = {
 
 export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   spokenEnter: false,
+  tapToLock: "tap",
   spaceAfter: true,
   name: "",
   email: "",
   rules: DEFAULT_TEXT_RULES,
+};
+
+/** The settings that are one of a few words. */
+const CHOICES: Record<string, readonly unknown[] | undefined> = {
+  tapToLock: ["tap", "doubleTap", "off"] satisfies TapToLock[],
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */
@@ -41,11 +50,14 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
     // Damaged as a whole: the defaults.
   }
   // What is not of the kind it should be was not saved by this app.
+  const fits = (name: string, usual: unknown) =>
+    typeof saved[name] === typeof usual &&
+    (CHOICES[name]?.includes(saved[name]) ?? true);
   return {
     ...(Object.fromEntries(
       Object.entries(DEFAULT_DICTATION_SETTINGS).map(([name, usual]) => [
         name,
-        typeof saved[name] === typeof usual ? saved[name] : usual,
+        fits(name, usual) ? saved[name] : usual,
       ]),
     ) as DictationSettings),
     rules: parseTextRules(saved.rules),
