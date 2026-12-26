@@ -29,7 +29,7 @@ import {
   rewriteUsingProvider,
   transcribeUsingProvider,
 } from "../providerSettings";
-import { StudioCaptureSettings } from "./StudioCaptureSettings";
+import { KeepAndFree, MyLanguages, StartAndEnd } from "./StudioCaptureSettings";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioAiTools } from "./StudioAiTools";
@@ -39,17 +39,18 @@ import { StudioSoundSettings } from "./StudioSoundSettings";
 import { StudioAppearance } from "./StudioAppearance";
 import { StudioBubblePlace } from "./StudioBubblePlace";
 import { StudioDiagnostics } from "./StudioDiagnostics";
+import { FirstStepsCard } from "./StudioFirstRun";
 import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
 import { StudioCleanup } from "./StudioCleanup";
+import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
 import { StudioSummary } from "./StudioSummary";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
-import { SpeakerModelSettings } from "./StudioSpeakers";
-import { GraphicsCardSettings, useGraphicsCards } from "./StudioGraphicsCard";
+import { StudioLocalModel } from "./StudioLocalModel";
 import { segmentsToSave, singleCaptureId } from "../segmentEditor";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
@@ -759,7 +760,7 @@ export function StudioTranscribe({
 }
 
 /** "Deutsch (German)" in English, "Deutsch (allemand)" in French. */
-function dictationLanguageLabel(
+export function dictationLanguageLabel(
   language: (typeof STT_LANGUAGES)[number],
   locale: SupportedLocale,
 ) {
@@ -1002,20 +1003,6 @@ function PrivacyControls({
   );
 }
 
-type LocalModelPresetItem = {
-  id: string;
-  filename: string;
-  path: string;
-  sizeBytes: number;
-  installed: boolean;
-};
-
-const WHISPER_PRESET_LABELS: Record<string, LocaleKeys> = {
-  "base-q8_0": "studio.settings.whisperPresetBase",
-  "small-q8_0": "studio.settings.whisperPresetSmall",
-  "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
-};
-
 export function StudioSettings({
   onLibraryChanged,
 }: {
@@ -1035,103 +1022,96 @@ export function StudioSettings({
   const cancelKeys = displayAccelerator(state.shortcuts.cancel, mac, keyNames);
   const [bubbleVisibility, setBubbleVisibility] =
     useState<BubbleVisibility>(loadBubbleVisibility);
-  const [presets, setPresets] = useState<LocalModelPresetItem[]>([]);
-  const [selectedPreset, setSelectedPreset] = useState("base-q8_0");
-  const [model, setModel] = useState<{ ready: boolean; path: string }>(),
-    [busy, setBusy] = useState(false),
-    [progress, setProgress] = useState(0),
-    [message, setMessage] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    if (isTauriRuntime()) {
-      void nativeProviderCall<{ ready: boolean; path: string }>(
-        "local_model_status",
-        { modelPath: state.whisperConfig.modelPath || null },
-      )
-        .then((result) => {
-          if (!cancelled) setModel(result);
-        })
-        .catch((error) => {
-          if (!cancelled)
-            setMessage(error instanceof Error ? error.message : String(error));
-        });
-      void nativeProviderCall<LocalModelPresetItem[]>("list_local_models")
-        .then((items) => {
-          if (cancelled || !Array.isArray(items)) return;
-          setPresets(items);
-          const active = items.find(
-            (item) =>
-              item.path === state.whisperConfig.modelPath ||
-              item.id === state.whisperConfig.modelName,
-          );
-          if (active) setSelectedPreset(active.id);
-        })
-        .catch(() => undefined);
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [state.whisperConfig.modelPath, state.whisperConfig.modelName]);
-
-  const graphics = useGraphicsCards(state.whisperConfig.modelPath);
-  const activePresetItem = presets.find((item) => item.id === selectedPreset);
-  const presetAlreadyActive = Boolean(
-    activePresetItem?.installed &&
-    (state.whisperConfig.modelPath === activePresetItem.path ||
-      model?.path === activePresetItem.path),
+  const interfaceLanguage = (
+    <section className="studio-card" aria-labelledby="own-language">
+      <h3 id="own-language">{t("studio.settings.ownLanguage")}</h3>
+      <label>
+        {t("studio.settings.interfaceLanguage")}
+        <select
+          value={
+            (LAUNCH_LOCALES as readonly string[]).includes(state.locale)
+              ? state.locale
+              : "en"
+          }
+          onChange={(e) => state.setLocale(e.target.value as LaunchLocale)}
+        >
+          {LAUNCH_LOCALES.map((locale) => (
+            <option value={locale} key={locale} lang={locale}>
+              {LOCALE_NAMES[locale]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
   );
-  const presetInUse = presets.find((item) => item.path === model?.path);
-  const presetInUseLabel = presetInUse && WHISPER_PRESET_LABELS[presetInUse.id];
-  // A model file that is no preset goes by its name.
-  const modelInUse = presetInUseLabel
-    ? t(presetInUseLabel)
-    : (model?.path.split(/[\\/]/).at(-1) ?? "");
-  const useInstalledPreset = () => {
-    if (!activePresetItem?.installed) return;
-    state.setWhisperConfig({
-      ...state.whisperConfig,
-      modelName: activePresetItem.id,
-      modelPath: activePresetItem.path,
-      command: [],
-    });
-    setModel({ ready: true, path: activePresetItem.path });
-    setMessage(t("studio.settings.whisperSwitched"));
-  };
-  const install = async () => {
-    setBusy(true);
-    setMessage("");
-    let unlisten: (() => void) | undefined;
-    try {
-      const { listen } = await import("@tauri-apps/api/event");
-      unlisten = await listen<number>("local-model-progress", (event) =>
-        setProgress(event.payload),
-      );
-      const result = await nativeProviderCall<{ ready: boolean; path: string }>(
-        "download_local_model",
-        { preset: selectedPreset },
-      );
-      state.setWhisperConfig({
-        ...state.whisperConfig,
-        modelName: selectedPreset,
-        modelPath: result.path,
-        command: [],
-      });
-      setModel(result);
-      setPresets((prev) =>
-        prev.map((item) =>
-          item.id === selectedPreset
-            ? { ...item, installed: true, path: result.path }
-            : item,
-        ),
-      );
-      setMessage(t("studio.settings.modelDownloaded"));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      unlisten?.();
-      setBusy(false);
-    }
-  };
+  const spokenLanguage = (
+    <section className="studio-card" aria-labelledby="spoken-language">
+      <h3 id="spoken-language">{t("studio.tray.language")}</h3>
+      <label>
+        {t("studio.settings.dictationLanguage")}
+        <select
+          value={state.sttLanguage}
+          onChange={(e) => state.setSttLanguage(e.target.value)}
+        >
+          {STT_LANGUAGES.map((language) => (
+            <option value={language.code} key={language.code}>
+              {language.code === "auto"
+                ? t("studio.settings.languageAuto")
+                : dictationLanguageLabel(language, t.locale)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </section>
+  );
+  const processing = (
+    <section className="studio-card" aria-labelledby="processing">
+      <h3 id="processing">{t("studio.settings.onlineTitle")}</h3>
+      <label>
+        {t("studio.mode.label")}
+        <select
+          value={state.privacyLevel}
+          onChange={(e) =>
+            state.setPrivacyLevel(e.target.value as "local" | "cloud")
+          }
+        >
+          <option value="local">{t("studio.mode.local")}</option>
+          <option value="cloud">{t("studio.mode.cloud")}</option>
+        </select>
+      </label>
+      <p className="studio-muted">{t("studio.settings.modeHint")}</p>
+    </section>
+  );
+  const bubble = (
+    <section className="studio-card" aria-labelledby="bubble-settings">
+      <h3 id="bubble-settings">{t("studio.settings.bubbleTitle")}</h3>
+      <p className="studio-muted">
+        {t("studio.settings.bubbleHint", {
+          toggle: toggleKeys,
+          hold: holdKeys,
+          cancel: cancelKeys,
+        })}
+      </p>
+      <label>
+        {t("studio.settings.bubbleShow")}
+        <select
+          value={bubbleVisibility}
+          onChange={(e) => {
+            const next = e.target.value as BubbleVisibility;
+            setBubbleVisibility(next);
+            saveBubbleVisibility(next);
+          }}
+        >
+          <option value="dictating">
+            {t("studio.settings.bubbleDictating")}
+          </option>
+          <option value="always">{t("studio.settings.bubbleAlways")}</option>
+          <option value="off">{t("studio.settings.bubbleOff")}</option>
+        </select>
+      </label>
+      <StudioBubblePlace />
+    </section>
+  );
   return (
     <div className="studio-page">
       <div className="studio-page-heading">
@@ -1141,192 +1121,53 @@ export function StudioSettings({
           <p>{t("studio.settings.subtitle")}</p>
         </div>
       </div>
-      <div className="studio-grid two">
-        <section className="studio-card">
-          <div className="studio-card-heading">
-            <div className="studio-icon">
-              <Cpu size={25} />
-            </div>
-            <div>
-              <h3>{t("studio.settings.whisperTitle")}</h3>
-              <p>{t("studio.settings.whisperMeta")}</p>
-            </div>
-          </div>
-          <label>
-            {t("studio.settings.whisperPresetLabel")}
-            <select
-              value={selectedPreset}
-              disabled={busy}
-              onChange={(event) => setSelectedPreset(event.target.value)}
-            >
-              {(presets.length > 0
-                ? presets.map((item) => item.id)
-                : ["base-q8_0", "small-q8_0", "large-v3-turbo-q5_0"]
-              ).map((id) => (
-                <option key={id} value={id}>
-                  {t(
-                    WHISPER_PRESET_LABELS[id] ??
-                      "studio.settings.whisperPresetBase",
-                  )}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="studio-muted">
-            {presetAlreadyActive
-              ? t("studio.settings.whisperActive")
-              : model?.ready
-                ? t("studio.settings.modelInUse", { model: modelInUse })
-                : t("studio.settings.modelMissing")}
-          </p>
-          {selectedPreset === "large-v3-turbo-q5_0" &&
-            !mac &&
-            !graphics.inUse && (
-              <p className="studio-muted">{t("studio.settings.modelSlow")}</p>
-            )}
-          <div className="studio-editor-actions">
-            {activePresetItem?.installed && !presetAlreadyActive && (
-              <button
-                type="button"
-                className="studio-button secondary"
-                disabled={!isTauriRuntime() || busy}
-                onClick={useInstalledPreset}
-              >
-                {t("studio.settings.whisperUseInstalled")}
-              </button>
-            )}
-            <button
-              className="studio-button"
-              disabled={!isTauriRuntime() || busy}
-              onClick={() => void install()}
-            >
-              <Download size={15} />
-              {busy
-                ? t("studio.settings.downloading", { progress })
-                : activePresetItem?.installed ||
-                    (!activePresetItem && model?.ready)
-                  ? t("studio.settings.reinstall")
-                  : t("studio.settings.install")}
-            </button>
-          </div>
-          {busy && (
-            <progress max={100} value={progress} className="studio-progress" />
-          )}
-          <GraphicsCardSettings {...graphics} />
-          <details className="studio-details">
-            <summary>{t("studio.settings.existingModel")}</summary>
-            <label>
-              {t("studio.settings.modelPath")}
-              <input
-                value={state.whisperConfig.modelPath}
-                onChange={(e) =>
-                  state.setWhisperConfig({
-                    ...state.whisperConfig,
-                    modelPath: e.target.value,
-                  })
-                }
-              />
-            </label>
-          </details>
-          <SpeakerModelSettings />
-        </section>
-        <section className="studio-card">
-          <h3>{t("studio.settings.languageTitle")}</h3>
-          <label>
-            {t("studio.settings.interfaceLanguage")}
-            <select
-              value={
-                (LAUNCH_LOCALES as readonly string[]).includes(state.locale)
-                  ? state.locale
-                  : "en"
-              }
-              onChange={(e) => state.setLocale(e.target.value as LaunchLocale)}
-            >
-              {LAUNCH_LOCALES.map((locale) => (
-                <option value={locale} key={locale} lang={locale}>
-                  {LOCALE_NAMES[locale]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("studio.settings.dictationLanguage")}
-            <select
-              value={state.sttLanguage}
-              onChange={(e) => state.setSttLanguage(e.target.value)}
-            >
-              {STT_LANGUAGES.map((language) => (
-                <option value={language.code} key={language.code}>
-                  {language.code === "auto"
-                    ? t("studio.settings.languageAuto")
-                    : dictationLanguageLabel(language, t.locale)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t("studio.mode.label")}
-            <select
-              value={state.privacyLevel}
-              onChange={(e) =>
-                state.setPrivacyLevel(e.target.value as "local" | "cloud")
-              }
-            >
-              <option value="local">{t("studio.mode.local")}</option>
-              <option value="cloud">{t("studio.mode.cloud")}</option>
-            </select>
-          </label>
-          <p className="studio-muted">{t("studio.settings.modeHint")}</p>
-        </section>
-      </div>
-      <StudioAppearance />
-      <section className="studio-card" aria-labelledby="bubble-settings">
-        <h3 id="bubble-settings">{t("studio.settings.bubbleTitle")}</h3>
-        <p className="studio-muted">
-          {t("studio.settings.bubbleHint", {
-            toggle: toggleKeys,
-            hold: holdKeys,
-            cancel: cancelKeys,
-          })}
-        </p>
-        <label>
-          {t("studio.settings.bubbleShow")}
-          <select
-            value={bubbleVisibility}
-            onChange={(e) => {
-              const next = e.target.value as BubbleVisibility;
-              setBubbleVisibility(next);
-              saveBubbleVisibility(next);
-            }}
-          >
-            <option value="dictating">
-              {t("studio.settings.bubbleDictating")}
-            </option>
-            <option value="always">{t("studio.settings.bubbleAlways")}</option>
-            <option value="off">{t("studio.settings.bubbleOff")}</option>
-          </select>
-        </label>
-        <StudioBubblePlace />
-      </section>
-      <StudioDictationSettings />
-      <StudioPasteSettings />
-      <StudioSoundSettings />
-      <StudioStartupSettings />
-      <StudioWritingRules />
-      <StudioCleanup />
-      <MicrophoneSettings />
-      <StudioCaptureSettings />
-      <StudioSync />
-      <PrivacyControls onLibraryChanged={onLibraryChanged} />
-      <StudioSetup />
-      <StudioAiTools />
-      <StudioShortcuts />
-      <StudioDiagnostics />
-      {message && (
-        <p role="status" className="studio-notice">
-          {message}
-        </p>
-      )}
+      <StudioSettingsGroups
+        groups={{
+          dictation: (
+            <>
+              <StartAndEnd />
+              {spokenLanguage}
+              <MyLanguages />
+              <StudioPasteSettings />
+              <StudioDictationSettings />
+              {bubble}
+              <StudioSoundSettings />
+            </>
+          ),
+          microphone: <MicrophoneSettings />,
+          shortcuts: <StudioShortcuts />,
+          model: <StudioLocalModel />,
+          writing: (
+            <>
+              <StudioWritingRules />
+              <StudioCleanup />
+            </>
+          ),
+          tools: (
+            <>
+              <StudioAiTools />
+              <StudioSync />
+            </>
+          ),
+          privacy: (
+            <>
+              {processing}
+              <KeepAndFree />
+              <PrivacyControls onLibraryChanged={onLibraryChanged} />
+              <StudioSetup />
+            </>
+          ),
+          sonolect: (
+            <>
+              <StudioAppearance />
+              {interfaceLanguage}
+              <StudioStartupSettings />
+              <FirstStepsCard />
+              <StudioDiagnostics />
+            </>
+          ),
+        }}
+      />
       {!isTauriRuntime() && (
         <p className="studio-notice">{t("studio.settings.previewNotice")}</p>
       )}

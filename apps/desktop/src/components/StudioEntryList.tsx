@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ListChecks, Pencil, Search, Star, Trash2 } from "lucide-react";
+import { useEntryAsked } from "../entryAsked";
 import { useT } from "../i18n";
+import { lightUp } from "../lightUp";
 
 /** From this many entries on, the list can be searched. */
 const SEARCH_FROM = 8;
@@ -50,6 +52,29 @@ export function StudioEntryList({
     ...newest.filter((entry) => !entry.starred),
   ];
   const ticked = shown.filter((entry) => chosen?.has(entry.id));
+  // The command palette opened the page for one of them.
+  const asked = useEntryAsked((state) => state.id);
+  const list = useRef<HTMLElement>(null);
+  const place = shown.findIndex(({ id }) => id === asked);
+  useEffect(() => {
+    if (place < 0) {
+      // The search of this list may be what hides it.
+      if (query && entries.some(({ id }) => id === asked)) setQuery("");
+      return;
+    }
+    if (place >= rows) {
+      setRows(place + 1);
+      return;
+    }
+    useEntryAsked.setState({ id: null });
+    const row = list.current?.querySelector<HTMLElement>(
+      `[data-entry="${CSS.escape(shown[place]!.id)}"]`,
+    );
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    row.querySelector("button")?.focus({ preventScroll: true });
+    lightUp(row);
+  });
   const tick = (id: string) => {
     const next = new Set(chosen);
     if (!next.delete(id)) next.add(id);
@@ -78,7 +103,7 @@ export function StudioEntryList({
         </div>
       </div>
       {entries.length ? (
-        <section className="studio-card">
+        <section className="studio-card" ref={list}>
           {entries.length >= SEARCH_FROM && (
             <label className="studio-vocabulary-search">
               <Search size={14} aria-hidden="true" />
@@ -122,7 +147,11 @@ export function StudioEntryList({
             </div>
           )}
           {shown.slice(0, rows).map((entry) => (
-            <div className="studio-vocabulary-row" key={entry.id}>
+            <div
+              className="studio-vocabulary-row"
+              key={entry.id}
+              data-entry={entry.id}
+            >
               {chosen ? (
                 <input
                   type="checkbox"

@@ -82,9 +82,14 @@ async function* states(page: Page) {
   yield "a speech service";
   await page.keyboard.press("Control+k");
   await expect(page.locator(".studio-command")).toBeVisible();
-  yield "quick navigation";
+  yield "command palette";
   await page.keyboard.press("Escape");
   await pageButton(page, PAGES - 1).click();
+  await page
+    .getByRole("combobox", { name: "Search the settings" })
+    .fill("bubble");
+  yield "search in the settings";
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "See all shortcuts" }).click();
   await expect(page.locator(".studio-keys-sheet")).toBeVisible();
   yield "list of shortcuts";
@@ -101,6 +106,21 @@ async function* states(page: Page) {
   await expect(page.locator(".studio-recording-dock")).toBeVisible();
   await page.waitForTimeout(250);
   yield "a recording";
+}
+
+/** The first steps, from the settings to the practice field. */
+async function* firstSteps(page: Page) {
+  await pageButton(page, PAGES - 1).click();
+  await page
+    .getByRole("button", { name: "Go through the first steps" })
+    .click();
+  const steps = page.locator(".studio-first ol button");
+  await expect(steps).toHaveCount(5);
+  for (let position = 0; position < 5; position++) {
+    await steps.nth(position).click();
+    await page.waitForTimeout(250);
+    yield `step ${position + 1}`;
+  }
 }
 
 /** How far the studio is wider than its window, or a text than its card. */
@@ -121,6 +141,29 @@ for (const theme of ["dark", "light"]) {
       expect.soft(await faintThings(page), state).toEqual([]);
   });
 }
+
+for (const theme of ["dark", "light"])
+  test(`the first steps are easy to read in the ${theme} theme`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await openWith(page, { theme });
+    for await (const step of firstSteps(page))
+      expect.soft(await faintThings(page), step).toEqual([]);
+  });
+
+test("the first steps fit a small window with large texts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  await openWith(page, { textSize: "125", locale: "en" });
+  for await (const step of firstSteps(page)) {
+    const wider = await page
+      .locator(".studio-first")
+      .evaluate((all) => all.scrollWidth - all.clientWidth);
+    expect(wider, step).toBeLessThanOrEqual(1);
+  }
+});
 
 test("the settings change the look at once, and it is still so later", async ({
   page,

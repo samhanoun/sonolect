@@ -1,0 +1,168 @@
+/* The command palette: a field, the list it finds, and the keys to use. */
+
+.studio-command.studio-palette {
+  /* Near the top: the list grows and shrinks below the field. */
+  width: min(640px, calc(100vw / var(--n-zoom) - 48px));
+  max-width: none;
+  max-height: min(620px, calc(80vh / var(--n-zoom)));
+  margin: calc(11vh / var(--n-zoom)) auto auto;
+  overflow: hidden;
+}
+
+.studio-command.studio-palette[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.studio-command.studio-palette::backdrop {
+  background: var(--n-backdrop);
+}
+
+.studio-command > .studio-palette-field {
+  gap: 12px;
+  padding: 14px 14px 14px 20px;
+}
+
+.studio-palette-field > svg {
+  flex: none;
+  color: var(--n-text-3);
+}
+
+.studio-command .studio-palette-field > input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px !important;
+  font-weight: 400;
+}
+
+.studio-palette-field > .studio-icon-button {
+  flex: none;
+  padding: 8px;
+  border-color: transparent;
+  background: none;
+}
+
+.studio-palette-within {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-width: 50%;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 8px;
+  background: var(--n-raised);
+  color: var(--n-text);
+  font-size: 13px;
+}
+
+.studio-command > .studio-palette-list {
+  display: block;
+  min-height: 0;
+  padding: 6px 8px 10px;
+  border: 0;
+  overflow-y: auto;
+  scroll-padding: 40px 0 12px;
+}
+
+.studio-palette-list:not(:has([role="option"])) {
+  display: none;
+}
+
+.studio-shell .studio-palette-list [role="group"] > p {
+  padding: 12px 12px 6px;
+  color: var(--n-text-3);
+  font-size: 12px;
+}
+
+.studio-palette-option {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 12px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  color: var(--n-text-2);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.studio-palette-option[aria-selected="true"] {
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+
+.studio-palette-option > svg {
+  flex: none;
+  color: var(--n-text-3);
+}
+
+.studio-palette-option[aria-selected="true"] > svg:first-child {
+  color: var(--n-accent);
+}
+
+.studio-palette-option > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.studio-palette-option strong {
+  overflow: hidden;
+  color: var(--n-text);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-palette-option small {
+  overflow: hidden;
+  color: var(--n-text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-palette-option mark {
+  border-radius: 3px;
+  background: var(--n-accent-soft);
+  color: var(--n-accent);
+}
+
+.studio-palette-option em {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  max-width: 45%;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--n-text-3);
+  font-size: 12px;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-palette-option em:has(svg) {
+  color: var(--n-accent);
+}
+
+.studio-palette-option kbd {
+  flex: none;
+}
+
+.studio-palette-foot {
+  display: flex;
+  grid-row: 3;
+  align-items: center;
+  gap: 18px;
+  padding: 9px 20px;
+  border-top: 1px solid var(--n-line);
+  color: var(--n-text-3);
+  font-size: 12px;
+}
+
+.studio-palette-foot > [role="status"] {
+  margin-left: auto;
+}

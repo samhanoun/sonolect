@@ -10,6 +10,7 @@ import { displayAccelerator, type DictationSource } from "./dictationBubble";
 import { useDictationSettings } from "./dictationSettings";
 import { createHoldOrTap } from "./holdOrTap";
 import { getT } from "./i18n";
+import { practiceField } from "./practice";
 import { rewriteSelection } from "./selectionRewrite";
 import {
   combinationsOf,
@@ -77,9 +78,12 @@ function discardPushToTalk(heldMs: number): void {
   else cancelVoiceCapture();
 }
 
-/** Hotkey captures paste into the focused app, unless Sonolect itself has focus. */
+/**
+ * Hotkey captures paste into the focused app, unless Sonolect itself has
+ * focus. A field to practise in is like another app.
+ */
 function hotkeySource(): "app" | "hotkey" {
-  return document.hasFocus() ? "app" : "hotkey";
+  return document.hasFocus() && !practiceField() ? "app" : "hotkey";
 }
 
 /** The combinations the user was told about: once each, not at every try. */

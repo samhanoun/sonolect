@@ -161,3 +161,14 @@ Steps:
     - Choose the light theme, quit Sonolect and start it again: no dark flash, and the title bar is light. With `Like the system`, change the theme of Windows while Sonolect is open.
     - End Sonolect in the task manager, start it again and open the problem report: it says that the last run did not end by itself.
     - Dictate a sentence with a name in it, open a file with a name in its title and let a paste fail: none of these words are in the report.
+19. The first steps, with a Windows account where Sonolect was never used:
+    - Start Sonolect: the first steps open. The recommended model fits the computer.
+    - Start the download and go on: the percentage continues in the row of steps. Disconnect the network once: a reason and a way to try again appear.
+    - Microphone: test, speak, and see `Sonolect hears you.` Unplug the headset during a test: no freeze, and another microphone can be chosen.
+    - Shortcut: hold and release the keys shown. They light up, and nothing is recorded.
+    - First dictation: hold the keys, speak, release. The text lands in the practice field and in no other window, and the bubble behaves as usual.
+    - Close Sonolect in the middle of a step and start it again: it opens at the same step. Choose `Finish later` and restart: Home opens.
+    - With an existing profile (a model, a recording or saved settings), the first steps never open by themselves.
+20. The command palette and the settings search:
+    - Dictate once, click into a text editor, return to Sonolect, press Ctrl+K and choose `Paste last dictation`: the text arrives in the editor.
+    - With a screen reader: Ctrl+K, type, use the arrows. Each entry and the number of results are read out. In Settings, choose a search result: the setting gets the focus and is read out.

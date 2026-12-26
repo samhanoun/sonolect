@@ -7,6 +7,7 @@ import type { WatchdogReport } from "./captureWatchdog";
 import { getT, type LocaleKeys, type Translator } from "./i18n";
 import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
+import { askForSetting } from "./settingsPage";
 
 const TEXTS = {
   noModel: "notice.noModel",
@@ -178,6 +179,7 @@ export async function doNoticeAction(
       steps.open("models");
       break;
     case "chooseMicrophone":
+      askForSetting("microphone");
       steps.open("settings");
       break;
     case "openLibrary":
@@ -189,9 +191,10 @@ export async function doNoticeAction(
     case "openMicSettings":
       // Where the system has no such page to open, the settings of the app
       // say what to look for.
-      await call("open_microphone_settings").catch(() =>
-        steps.open("settings"),
-      );
+      await call("open_microphone_settings").catch(() => {
+        askForSetting("microphone");
+        steps.open("settings");
+      });
   }
   clearNotice();
 }
