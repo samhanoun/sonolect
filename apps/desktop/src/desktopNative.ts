@@ -1,13 +1,27 @@
 export const DEFAULT_TOGGLE_SHORTCUT = "CommandOrControl+Shift+M";
-export const DEFAULT_PUSH_TO_TALK_SHORTCUT = "CommandOrControl+Shift+V";
 
 type TauriWindow = Window & {
   __TAURI_INTERNALS__?: unknown;
 };
 
-export type NativeShortcutRegistration = {
-  enabled: boolean;
-  status: string;
+/**
+ * works: the key reaches Sonolect from any app. taken: another app has it.
+ * impossible: this computer cannot give it to an app at all.
+ */
+export type ShortcutState = "works" | "taken" | "impossible";
+
+export type ShortcutPress = {
+  /**
+   * cancelled: the keys turned out to be part of another shortcut (Ctrl+Win
+   * held, then an arrow key).
+   */
+  state: "down" | "up" | "cancelled";
+  /** When the key moved. Only compared within one shortcut. */
+  atMs: number;
+};
+
+export type RegisteredShortcut = {
+  state: ShortcutState;
   unregister: () => Promise<void>;
 };
 
@@ -20,14 +34,6 @@ export type NativeInsertionResult = {
    */
   method: "native-insert" | "clipboard-only" | "clipboard-fallback";
   status: string;
-};
-
-export type RegisterShortcutOptions = {
-  toggleShortcut?: string;
-  pushToTalkShortcut?: string;
-  onToggle: () => void;
-  onPushToTalkStart: () => void;
-  onPushToTalkStop: () => void;
 };
 
 export function isTauriRuntime(
@@ -46,100 +52,203 @@ export function isMacPlatform(
   return /Mac/i.test(nav?.platform ?? "");
 }
 
+/** Whether this runs on Windows, where keys can also be watched directly. */
+export function isWindowsPlatform(
+  nav: Pick<Navigator, "platform"> | undefined = globalThis.navigator,
+): boolean {
+  return /^Win/i.test(nav?.platform ?? "");
+}
+
+const KEY_NAMES = new Map(
+  [
+    ["CommandOrControl", "cmd", "command", "ctrl", "control"],
+    ["Shift"],
+    ["Alt", "option"],
+    ["Win"],
+    ["Left Ctrl"],
+    ["Right Ctrl"],
+    ["Left Alt"],
+    ["Right Alt"],
+    ["Space"],
+    ["Escape", "esc"],
+    ["Enter", "return"],
+    ["Caps Lock"],
+    ["Middle Mouse"],
+    ["Mouse 4"],
+    ["Mouse 5"],
+  ].flatMap(([name = "", ...aliases]) =>
+    [name, ...aliases].map((alias) => [withoutSpaces(alias), name] as const),
+  ),
+);
+
+function withoutSpaces(name: string): string {
+  return name.replaceAll(" ", "").toLowerCase();
+}
+
 export function normalizeShortcutAccelerator(shortcut: string): string {
   return shortcut
     .split("+")
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((part) => {
-      const lower = part.toLowerCase();
-      if (
-        lower === "cmd" ||
-        lower === "command" ||
-        lower === "ctrl" ||
-        lower === "control"
-      ) {
-        return "CommandOrControl";
-      }
-      if (lower === "shift") return "Shift";
-      if (lower === "alt" || lower === "option") return "Alt";
-      const keyAliases: Record<string, string> = {
-        space: "Space",
-        esc: "Escape",
-        escape: "Escape",
-        enter: "Enter",
-        return: "Enter",
-      };
-      if (keyAliases[lower]) return keyAliases[lower];
-      return part.length === 1 ? part.toUpperCase() : part;
-    })
+    .map(
+      (part) =>
+        KEY_NAMES.get(withoutSpaces(part)) ??
+        (part.length === 1 ? part.toUpperCase() : part),
+    )
     .join("+");
 }
 
-export async function registerNativeDictationShortcuts({
-  toggleShortcut = DEFAULT_TOGGLE_SHORTCUT,
-  pushToTalkShortcut = DEFAULT_PUSH_TO_TALK_SHORTCUT,
-  onToggle,
-  onPushToTalkStart,
-  onPushToTalkStop,
-}: RegisterShortcutOptions): Promise<NativeShortcutRegistration> {
-  if (!isTauriRuntime()) {
-    return {
-      enabled: false,
-      status: "Native shortcuts are available in the packaged desktop app.",
-      unregister: async () => undefined,
-    };
-  }
+const MODIFIERS = new Set(["CommandOrControl", "Shift", "Alt", "Win"]);
+const HOOK_ONLY =
+  /^(Win|(Left|Right) (Ctrl|Alt)|Caps Lock|Middle Mouse|Mouse [45])$/;
 
-  try {
-    const plugin = await import("@tauri-apps/plugin-global-shortcut");
-    const toggle = normalizeShortcutAccelerator(toggleShortcut);
-    const pushToTalk = normalizeShortcutAccelerator(pushToTalkShortcut);
-    const registered: string[] = [];
+/** Whether `accelerator` has no key besides Ctrl, Alt, Shift and Win. */
+export function isModifiersOnly(accelerator: string): boolean {
+  return normalizeShortcutAccelerator(accelerator)
+    .split("+")
+    .every((part) => MODIFIERS.has(part) || /^(Left|Right) /.test(part));
+}
 
-    try {
-      await plugin.unregister(toggle);
-    } catch {
-      // The shortcut may not have been registered by a previous app instance.
-    }
-    try {
-      await plugin.unregister(pushToTalk);
-    } catch {
-      // The shortcut may not have been registered by a previous app instance.
-    }
+/**
+ * Whether the system has no hotkey for `accelerator`, so that the keys must be
+ * watched one by one (input_hook.rs).
+ */
+export function needsHook(accelerator: string): boolean {
+  return (
+    isModifiersOnly(accelerator) ||
+    normalizeShortcutAccelerator(accelerator)
+      .split("+")
+      .some((part) => HOOK_ONLY.test(part))
+  );
+}
 
-    try {
-      await plugin.register(toggle, (event) => {
-        if (event.state === "Pressed") onToggle();
-      });
-      registered.push(toggle);
-      await plugin.register(pushToTalk, (event) => {
-        if (event.state === "Pressed") onPushToTalkStart();
-        if (event.state === "Released") onPushToTalkStop();
-      });
-      registered.push(pushToTalk);
-    } catch (error) {
-      await Promise.allSettled(
-        registered.map((accelerator) => plugin.unregister(accelerator)),
-      );
+/** Whether keys can be watched one by one here: the Windows app only. */
+export function hooksAvailable(): boolean {
+  return isTauriRuntime() && isWindowsPlatform();
+}
+
+const SHORTCUT_EVENT = "sonolect://shortcut";
+
+type PressListener = (press: ShortcutPress) => void;
+/** Who hears about each accelerator. The last to register it has it. */
+const listeners = new Map<string, PressListener>();
+let recordingShortcut = false;
+let hookNews: Promise<unknown> | undefined;
+
+/**
+ * One change of the shortcuts at a time: a shortcut let go and taken again at
+ * once must not end up let go.
+ */
+let lastChange: Promise<unknown> = Promise.resolve();
+function inOrder<T>(change: () => Promise<T>): Promise<T> {
+  const result = lastChange.then(change, change);
+  lastChange = result.catch(() => undefined);
+  return result;
+}
+
+/** Tells the native side which keys to watch, and returns those it does. */
+async function updateHook(): Promise<string[]> {
+  hookNews ??= import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen<ShortcutPress & { accelerator: string }>(
+        SHORTCUT_EVENT,
+        ({ payload }) => listeners.get(payload.accelerator)?.(payload),
+      ),
+    )
+    .catch((error: unknown) => {
+      // The next change of the shortcuts tries again.
+      hookNews = undefined;
       throw error;
-    }
+    });
+  await hookNews;
+  const { invoke } = await import("@tauri-apps/api/core");
+  const watched = await invoke<string[] | null>("shortcut_hook_set", {
+    accelerators: [...listeners.keys()].filter(needsHook),
+    recording: recordingShortcut,
+  });
+  return watched ?? [];
+}
 
-    return {
-      enabled: true,
-      status: `Global shortcuts registered: ${toggle} and ${pushToTalk}.`,
-      unregister: async () => {
-        await plugin.unregister(toggle);
-        await plugin.unregister(pushToTalk);
-      },
-    };
-  } catch (error) {
-    return {
-      enabled: false,
-      status: `Global shortcut registration failed: ${error instanceof Error ? error.message : "unknown error"}`,
-      unregister: async () => undefined,
-    };
+async function takeShortcut(accelerator: string): Promise<ShortcutState> {
+  if (needsHook(accelerator)) {
+    if (!hooksAvailable()) return "impossible";
+    return (await updateHook()).includes(accelerator) ? "works" : "impossible";
   }
+  const plugin = await import("@tauri-apps/plugin-global-shortcut");
+  // It may still be registered from before the page was reloaded.
+  await plugin.unregister(accelerator).catch(() => undefined);
+  await plugin.register(accelerator, (event) =>
+    listeners.get(accelerator)?.({
+      state: event.state === "Pressed" ? "down" : "up",
+      atMs: performance.now(),
+    }),
+  );
+  return "works";
+}
+
+async function letShortcutGo(accelerator: string): Promise<void> {
+  if (needsHook(accelerator)) {
+    if (hooksAvailable()) await updateHook();
+    return;
+  }
+  const plugin = await import("@tauri-apps/plugin-global-shortcut");
+  await plugin.unregister(accelerator);
+}
+
+/**
+ * Takes one shortcut for the whole computer and tells `onPress` about it.
+ * Never fails: the state says whether it works.
+ */
+export function registerShortcut(
+  shortcut: string,
+  onPress: PressListener,
+): Promise<RegisteredShortcut> {
+  const accelerator = normalizeShortcutAccelerator(shortcut);
+  return inOrder(async () => {
+    if (!isTauriRuntime())
+      return { state: "impossible", unregister: async () => undefined };
+    listeners.set(accelerator, onPress);
+    let state: ShortcutState;
+    try {
+      state = await takeShortcut(accelerator);
+    } catch (error) {
+      state = /already registered/i.test(String(error))
+        ? "taken"
+        : "impossible";
+    }
+    if (state !== "works") listeners.delete(accelerator);
+    return {
+      state,
+      unregister: () =>
+        inOrder(async () => {
+          // Registered again since then: it is not this one's to let go.
+          if (listeners.get(accelerator) !== onPress) return;
+          listeners.delete(accelerator);
+          await letShortcutGo(accelerator).catch(() => undefined);
+        }),
+    };
+  });
+}
+
+/** Whether `shortcut` could be taken now. It is let go at once. */
+export async function tryShortcut(shortcut: string): Promise<ShortcutState> {
+  const { state, unregister } = await registerShortcut(
+    shortcut,
+    () => undefined,
+  );
+  await unregister();
+  return state;
+}
+
+/**
+ * While a new shortcut is being recorded, the Windows key opens no menu over
+ * the window that waits for it.
+ */
+export function setRecordingShortcut(recording: boolean): Promise<void> {
+  return inOrder(async () => {
+    recordingShortcut = recording;
+    if (hooksAvailable()) await updateHook();
+  }).catch(() => undefined);
 }
 
 /**

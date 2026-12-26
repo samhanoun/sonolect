@@ -1,25 +1,42 @@
 import {
-  DEFAULT_PUSH_TO_TALK_SHORTCUT,
   DEFAULT_TOGGLE_SHORTCUT,
+  hooksAvailable,
+  isMacPlatform,
+  needsHook,
   normalizeShortcutAccelerator,
+  type ShortcutState,
 } from "./desktopNative";
+import type { LocaleKeys } from "./i18n";
+import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 
 export type ShortcutAction =
   "toggle" | "pushToTalk" | "cancel" | "commandPalette";
 
-export type ShortcutConfig = Record<ShortcutAction, string>;
+export type ShortcutConfig = Record<ShortcutAction, string> & {
+  /** More combinations that do the same, after the first one. */
+  also?: Partial<Record<ShortcutAction, string[]>>;
+};
 
 export const DEFAULT_CANCEL_SHORTCUT = "Escape";
 export const DEFAULT_COMMAND_PALETTE_SHORTCUT = "CommandOrControl+K";
+/**
+ * The hold key before Ctrl+Win could be one. Many apps paste without
+ * formatting with it, so new installs no longer get it.
+ */
+export const FORMER_PUSH_TO_TALK_SHORTCUT = "CommandOrControl+Shift+V";
+/** How many combinations one action can have. */
+export const MOST_COMBINATIONS = 3;
 
-export const DEFAULT_SHORTCUTS: ShortcutConfig = {
-  toggle: DEFAULT_TOGGLE_SHORTCUT,
-  pushToTalk: DEFAULT_PUSH_TO_TALK_SHORTCUT,
-  cancel: DEFAULT_CANCEL_SHORTCUT,
-  commandPalette: DEFAULT_COMMAND_PALETTE_SHORTCUT,
-};
+export function defaultShortcuts(hooks = hooksAvailable()): ShortcutConfig {
+  return {
+    toggle: DEFAULT_TOGGLE_SHORTCUT,
+    pushToTalk: hooks ? "CommandOrControl+Win" : "CommandOrControl+Shift+Space",
+    cancel: DEFAULT_CANCEL_SHORTCUT,
+    commandPalette: DEFAULT_COMMAND_PALETTE_SHORTCUT,
+  };
+}
 
-const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
+export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   "toggle",
   "pushToTalk",
   "cancel",
@@ -35,145 +52,242 @@ const MODIFIER_KEYS = new Set([
   "AltGraph",
 ]);
 
-function normalizeSingle(raw: unknown, fallback: string): string {
-  if (typeof raw !== "string") return fallback;
+function normalizeSingle(raw: unknown): string {
+  if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 80) return fallback;
-  const normalized = normalizeShortcutAccelerator(trimmed);
-  return normalized || fallback;
+  return trimmed.length > 80 ? "" : normalizeShortcutAccelerator(trimmed);
 }
 
+/** Every combination that does `action`, the main one first. */
+export function combinationsOf(
+  config: ShortcutConfig,
+  action: ShortcutAction,
+): string[] {
+  return [config[action], ...(config.also?.[action] ?? [])];
+}
+
+/** `config` with these combinations for `action`; without any, unchanged. */
+export function withCombinations(
+  config: ShortcutConfig,
+  action: ShortcutAction,
+  combinations: readonly unknown[],
+): ShortcutConfig {
+  const [first, ...more] = [
+    ...new Set(combinations.map(normalizeSingle).filter(Boolean)),
+  ].slice(0, MOST_COMBINATIONS);
+  if (!first) return config;
+  const { also: before, ...single } = config;
+  const also = { ...before };
+  delete also[action];
+  if (more.length) also[action] = more;
+  return {
+    ...single,
+    [action]: first,
+    ...(Object.keys(also).length ? { also } : {}),
+  };
+}
+
+/** Reads saved shortcuts; what is damaged or missing gets its default. */
 export function parseShortcuts(raw: string | null): ShortcutConfig {
-  if (!raw) return { ...DEFAULT_SHORTCUTS };
+  let config = defaultShortcuts();
+  let saved: Partial<Record<ShortcutAction, unknown>> & { also?: unknown };
   try {
-    const parsed = JSON.parse(raw) as Partial<Record<ShortcutAction, unknown>>;
-    if (!parsed || typeof parsed !== "object") return { ...DEFAULT_SHORTCUTS };
-    return {
-      toggle: normalizeSingle(parsed.toggle, DEFAULT_SHORTCUTS.toggle),
-      pushToTalk: normalizeSingle(
-        parsed.pushToTalk,
-        DEFAULT_SHORTCUTS.pushToTalk,
-      ),
-      cancel: normalizeSingle(parsed.cancel, DEFAULT_SHORTCUTS.cancel),
-      commandPalette: normalizeSingle(
-        parsed.commandPalette,
-        DEFAULT_SHORTCUTS.commandPalette,
-      ),
-    };
+    saved = (JSON.parse(raw ?? "null") ?? {}) as typeof saved;
   } catch {
-    return { ...DEFAULT_SHORTCUTS };
+    return config;
   }
+  const also = (saved.also ?? {}) as Partial<Record<ShortcutAction, unknown>>;
+  for (const action of SHORTCUT_ACTIONS) {
+    const more = also[action];
+    config = withCombinations(config, action, [
+      saved[action],
+      ...(Array.isArray(more) ? (more as unknown[]) : []),
+    ]);
+  }
+  return config;
 }
 
 export function serializeShortcuts(config: ShortcutConfig): string {
-  return JSON.stringify({
-    toggle: normalizeSingle(config.toggle, DEFAULT_SHORTCUTS.toggle),
-    pushToTalk: normalizeSingle(
-      config.pushToTalk,
-      DEFAULT_SHORTCUTS.pushToTalk,
-    ),
-    cancel: normalizeSingle(config.cancel, DEFAULT_SHORTCUTS.cancel),
-    commandPalette: normalizeSingle(
-      config.commandPalette,
-      DEFAULT_SHORTCUTS.commandPalette,
-    ),
-  });
-}
-
-type KeyLike = Pick<
-  KeyboardEvent,
-  "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"
->;
-
-function mainKeyFromCode(code: string): string | null {
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
-  if (/^F([1-9]|1[0-2])$/.test(code)) return code;
-  const map: Record<string, string> = {
-    Space: "Space",
-    Escape: "Escape",
-    Enter: "Enter",
-    Tab: "Tab",
-    Backspace: "Backspace",
-    Delete: "Delete",
-    ArrowUp: "Up",
-    ArrowDown: "Down",
-    ArrowLeft: "Left",
-    ArrowRight: "Right",
-    Home: "Home",
-    End: "End",
-    PageUp: "PageUp",
-    PageDown: "PageDown",
-    Insert: "Insert",
-  };
-  return map[code] ?? null;
-}
-
-function mainKeyFromKey(key: string): string | null {
-  if (!key || MODIFIER_KEYS.has(key)) return null;
-  if (key === " ") return "Space";
-  if (key.length === 1) return key.toUpperCase();
-  const map: Record<string, string> = {
-    esc: "Escape",
-    escape: "Escape",
-    enter: "Enter",
-    return: "Enter",
-    tab: "Tab",
-    backspace: "Backspace",
-    delete: "Delete",
-    arrowup: "Up",
-    arrowdown: "Down",
-    arrowleft: "Left",
-    arrowright: "Right",
-    home: "Home",
-    end: "End",
-    pageup: "PageUp",
-    pagedown: "PageDown",
-    insert: "Insert",
-  };
-  const lower = key.toLowerCase();
-  if (map[lower]) return map[lower];
-  if (/^f([1-9]|1[0-2])$/.test(lower)) return lower.toUpperCase();
-  return null;
-}
-
-function mainKeyOf(event: Pick<KeyboardEvent, "key" | "code">): string | null {
-  if (event.code) {
-    const fromCode = mainKeyFromCode(event.code);
-    if (fromCode) return fromCode;
-  }
-  return mainKeyFromKey(event.key);
-}
-
-function isFunctionKey(key: string): boolean {
-  return /^F([1-9]|1[0-2])$/.test(key);
+  return JSON.stringify(config);
 }
 
 /**
- * Turns a keyboard event into a normalized Tauri accelerator string, or `null`
- * if the press is modifier-only or lacks a required modifier.
+ * The shortcuts to start with. Someone who used Sonolect before the hold key
+ * changed keeps the one they know, also if they never touched the settings.
+ */
+export function loadShortcuts(): ShortcutConfig {
+  const saved = loadSettings(SETTINGS_KEYS.shortcuts);
+  if (saved) return parseShortcuts(saved);
+  const usedBefore = Object.values(SETTINGS_KEYS).some(
+    (key) => loadSettings(key) !== null,
+  );
+  const config = defaultShortcuts();
+  if (usedBefore) config.pushToTalk = FORMER_PUSH_TO_TALK_SHORTCUT;
+  return config;
+}
+
+/**
+ * Saves the shortcuts this install started with, once it is used: with other
+ * settings saved and no shortcuts, the next start would take it for one from
+ * before the hold key changed. Not earlier, so that nothing is left on the
+ * computer after "Delete all my data".
+ */
+export function keepShortcuts(config: ShortcutConfig): void {
+  if (loadSettings(SETTINGS_KEYS.shortcuts) === null)
+    saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(config));
+}
+
+type Modifiers = Pick<
+  KeyboardEvent,
+  "ctrlKey" | "metaKey" | "altKey" | "shiftKey"
+>;
+type KeyLike = Modifiers & Pick<KeyboardEvent, "key" | "code">;
+
+const NAMED_KEYS: Readonly<Record<string, string>> = {
+  " ": "Space",
+  Escape: "Escape",
+  Enter: "Enter",
+  Tab: "Tab",
+  Backspace: "Backspace",
+  Delete: "Delete",
+  Insert: "Insert",
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+  Home: "Home",
+  End: "End",
+  PageUp: "PageUp",
+  PageDown: "PageDown",
+  CapsLock: "Caps Lock",
+};
+
+/**
+ * The letter printed on the key, which is also how Windows knows it. The
+ * place of the key (its code) would name another letter on an AZERTY or
+ * QWERTZ keyboard.
+ */
+function letterOf(event: KeyLike, mac: boolean): string | null {
+  const place = /^Key([A-Z])$/.exec(event.code)?.[1] ?? null;
+  // macOS takes shortcuts by the place of the key.
+  if (mac && place) return place;
+  if (/^[a-z]$/i.test(event.key)) return event.key.toUpperCase();
+  // A Greek or Cyrillic keyboard, or the sign that AltGr types with a letter.
+  const other = /^\p{L}$/u.test(event.key) || (event.ctrlKey && event.altKey);
+  return other ? place : null;
+}
+
+function mainKeyOf(event: KeyLike, mac = isMacPlatform()): string | null {
+  if (MODIFIER_KEYS.has(event.key)) return null;
+  const digit = /^Digit(\d)$/.exec(event.code)?.[1];
+  if (digit) return digit;
+  // With Num Lock off these are arrows and the like.
+  if (/^Numpad\d$/.test(event.code) && /^\d$/.test(event.key))
+    return event.code;
+  if (event.code === "Space") return "Space";
+  if (/^F([1-9]|1\d|2[0-4])$/.test(event.key)) return event.key;
+  return (
+    letterOf(event, mac) ??
+    NAMED_KEYS[event.key] ??
+    // Such as a comma. Not "Dead" or "Unidentified", which name no key.
+    ([...event.key].length === 1 ? event.key.toUpperCase() : null)
+  );
+}
+
+/** Signs that are the same key for Windows whatever the keyboard. */
+const SIGNS = /^[,.-]$/;
+
+function modifiersOf(event: Modifiers, mac: boolean): string[] {
+  // Without a Mac, the Windows key is a modifier of its own.
+  const primary = event.ctrlKey || (mac && event.metaKey);
+  return [
+    ...(primary ? ["CommandOrControl"] : []),
+    ...(event.altKey ? ["Alt"] : []),
+    ...(event.shiftKey ? ["Shift"] : []),
+    ...(event.metaKey && !mac ? ["Win"] : []),
+  ];
+}
+
+/**
+ * The accelerator of the keys pressed, or `null` for a modifier alone and for
+ * a key no shortcut can have.
  */
 export function acceleratorFromKeyboardEvent(
   event: KeyLike,
-  options: { allowSingleKey?: boolean } = {},
+  mac = isMacPlatform(),
 ): string | null {
-  if (MODIFIER_KEYS.has(event.key)) return null;
-  const key = mainKeyOf(event);
-  if (!key) return null;
+  const key = mainKeyOf(event, mac);
+  if (!key || (key.length === 1 && !/[A-Z\d]/.test(key) && !SIGNS.test(key)))
+    return null;
+  return [...modifiersOf(event, mac), key].join("+");
+}
 
-  const modifiers: string[] = [];
-  if (event.ctrlKey || event.metaKey) modifiers.push("CommandOrControl");
-  if (event.altKey) modifiers.push("Alt");
-  if (event.shiftKey) modifiers.push("Shift");
+/** The keys that can be a shortcut by themselves, and their name in a group. */
+const HELD_KEYS: Readonly<Record<string, readonly [string, string]>> = {
+  ControlLeft: ["Left Ctrl", "CommandOrControl"],
+  ControlRight: ["Right Ctrl", "CommandOrControl"],
+  AltLeft: ["Left Alt", "Alt"],
+  AltRight: ["Right Alt", "Alt"],
+  ShiftLeft: ["Shift", "Shift"],
+  ShiftRight: ["Shift", "Shift"],
+  MetaLeft: ["Win", "Win"],
+  MetaRight: ["Win", "Win"],
+};
+const HELD_ORDER = ["CommandOrControl", "Alt", "Shift", "Win"];
+const MOUSE_BUTTONS: Readonly<Record<number, string>> = {
+  1: "Middle Mouse",
+  3: "Mouse 4",
+  4: "Mouse 5",
+};
 
-  if (modifiers.length === 0) {
-    const allowed =
-      isFunctionKey(key) ||
-      (options.allowSingleKey === true && key === "Escape");
-    if (!allowed) return null;
-  }
+/**
+ * Turns the keys pressed while a shortcut is recorded into an accelerator:
+ * at once for a key with its modifiers, on release for modifiers alone.
+ * `null` as long as nothing is complete, "" for a key no shortcut can have.
+ */
+export function createShortcutRecorder(mac = isMacPlatform()) {
+  const held = new Set<string>();
+  const finish = (accelerator: string | null) => {
+    held.clear();
+    return accelerator ?? "";
+  };
+  return {
+    down(event: KeyLike): string | null {
+      // Some keyboards send left Ctrl before each AltGr: nobody pressed it.
+      if (event.key === "AltGraph") held.delete("ControlLeft");
+      if (HELD_KEYS[event.code]) {
+        held.add(event.code);
+        return null;
+      }
+      // What keeps the Start menu closed is no key of the keyboard.
+      if (event.key === "Unidentified") return null;
+      return finish(acceleratorFromKeyboardEvent(event, mac));
+    },
+    up(event: Pick<KeyLike, "code">): string | null {
+      if (!held.has(event.code)) return null;
+      const names = [...held].flatMap((code) => HELD_KEYS[code] ?? []);
+      if (names.length === 2) return finish(names[0] ?? null);
+      return finish(
+        HELD_ORDER.filter((name) => names.includes(name)).join("+"),
+      );
+    },
+    button(event: Modifiers & Pick<MouseEvent, "button">): string | null {
+      const button = MOUSE_BUTTONS[event.button];
+      if (!button) return null;
+      return finish([...modifiersOf(event, mac), button].join("+"));
+    },
+    /** The window lost the focus: the releases go somewhere else. */
+    clear: () => held.clear(),
+  };
+}
 
-  return normalizeShortcutAccelerator([...modifiers, key].join("+"));
+/** The same text for the same keys, in whatever order they were written. */
+function sameKeys(accelerator: string): string {
+  return normalizeShortcutAccelerator(accelerator)
+    .toLowerCase()
+    .split("+")
+    .sort()
+    .join("+");
 }
 
 /** Returns the conflicting action if another action already uses `candidate`. */
@@ -182,74 +296,193 @@ export function findShortcutConflict(
   action: ShortcutAction,
   candidate: string,
 ): ShortcutAction | null {
-  const normalized = normalizeShortcutAccelerator(candidate).toLowerCase();
-  for (const other of SHORTCUT_ACTIONS) {
-    if (other === action) continue;
-    if (
-      normalizeShortcutAccelerator(config[other]).toLowerCase() === normalized
-    ) {
-      return other;
-    }
+  return (
+    SHORTCUT_ACTIONS.find(
+      (other) =>
+        other !== action &&
+        combinationsOf(config, other).some(
+          (used) => sameKeys(used) === sameKeys(candidate),
+        ),
+    ) ?? null
+  );
+}
+
+const keySet = (...accelerators: string[]) =>
+  new Set(accelerators.map(sameKeys));
+
+/** Windows acts on these itself, whatever an app asks for. */
+const WINDOWS_KEEPS = keySet(
+  // Kept for debuggers.
+  "F12",
+  "Ctrl+Alt+Delete",
+  "Ctrl+Alt+Tab",
+  "Ctrl+Escape",
+  "Ctrl+Shift+Escape",
+  "Alt+Tab",
+  "Alt+Shift+Tab",
+  "Alt+Escape",
+  "Alt+F4",
+  ...["D", "F4", "Left", "Right", "Enter", "Space"].map(
+    (key) => `Ctrl+Win+${key}`,
+  ),
+  ...["C", "F", "M", "N", "O", "Q", "S", "V"].map((key) => `Ctrl+Win+${key}`),
+  ...["C", "M", "R", "S", "T", "V"].map((key) => `Shift+Win+${key}`),
+  ...["Left", "Right", "Up", "Down"].map((key) => `Shift+Win+${key}`),
+  ...["B", "D", "G", "K", "M", "R", "Up", "Down"].map(
+    (key) => `Alt+Win+${key}`,
+  ),
+);
+
+/** Apps commonly use these, so they would lose them. */
+const APPS_USE = keySet(
+  "F1",
+  "F2",
+  "F3",
+  "F5",
+  "F11",
+  ...[..."ABCFIJKNPSTVZ"].map((key) => `Ctrl+Shift+${key}`),
+);
+
+/**
+ * Why `action` cannot have `accelerator`: the text to show, or `null`. The
+ * rules are the ones of this computer.
+ */
+export function shortcutRefusal(
+  accelerator: string,
+  action: ShortcutAction,
+  windows = hooksAvailable(),
+): LocaleKeys | null {
+  if (!accelerator) return "studio.shortcuts.refuseKey";
+  const parts = normalizeShortcutAccelerator(accelerator).split("+");
+  const key = parts.find((part) => !HELD_ORDER.includes(part));
+  // Both keys of a kind, or Shift: needed all the time.
+  if (parts.length === 1 && !key && accelerator !== "Win")
+    return "studio.settings.shortcutNeedModifier";
+  if (needsHook(accelerator)) {
+    // The palette opens in this window only, where nothing watches the keys.
+    if (action === "commandPalette" || !windows)
+      return "studio.shortcuts.refuseKey";
+  } else if (
+    !parts.some((part) => part !== "Shift" && HELD_ORDER.includes(part)) &&
+    !/^F\d+$/.test(key ?? "") &&
+    !(action === "cancel" && accelerator === "Escape")
+  ) {
+    // The key would no longer type anything.
+    return "studio.settings.shortcutNeedModifier";
   }
+  const winAndKey = parts.length === 2 && parts[0] === "Win" && key;
+  return windows && (winAndKey || WINDOWS_KEEPS.has(sameKeys(accelerator)))
+    ? "studio.shortcuts.refuseReserved"
+    : null;
+}
+
+/** What to know about a shortcut that can be used all the same, or `null`. */
+export function shortcutWarning(
+  accelerator: string,
+  action: ShortcutAction,
+): LocaleKeys | null {
+  // These take no key from the other apps, or only while dictating.
+  if (action === "commandPalette" || action === "cancel") return null;
+  const keys = normalizeShortcutAccelerator(accelerator);
+  if (/^(Middle Mouse|Mouse [45])$/.test(keys))
+    return "studio.shortcuts.warnMouse";
+  if (/^(Left Ctrl|Left Alt|Right Alt|Win)$/.test(keys))
+    return "studio.shortcuts.warnAlone";
+  if (/^(CommandOrControl|Alt)\+Shift$/.test(keys))
+    return "studio.shortcuts.warnLanguage";
+  if (/^CommandOrControl\+Alt\+[A-Z\d]$/.test(keys))
+    return "studio.shortcuts.warnAltGr";
+  if (
+    /^CommandOrControl\+[A-Z\d]$/.test(keys) ||
+    APPS_USE.has(sameKeys(accelerator))
+  )
+    return "studio.shortcuts.warnApps";
   return null;
 }
 
-function parseAccelerator(accelerator: string): {
-  primary: boolean;
-  alt: boolean;
-  shift: boolean;
-  key: string;
-} {
-  const parts = normalizeShortcutAccelerator(accelerator)
-    .split("+")
-    .filter(Boolean);
-  let primary = false;
-  let alt = false;
-  let shift = false;
-  let key = "";
-  for (const part of parts) {
-    const lower = part.toLowerCase();
-    if (
-      lower === "commandorcontrol" ||
-      lower === "control" ||
-      lower === "cmd"
-    ) {
-      primary = true;
-    } else if (lower === "alt") {
-      alt = true;
-    } else if (lower === "shift") {
-      shift = true;
-    } else {
-      key = lower;
-    }
-  }
-  return { primary, alt, shift, key };
+const SUGGESTIONS: Record<ShortcutAction, readonly string[]> = {
+  toggle: [DEFAULT_TOGGLE_SHORTCUT, "CommandOrControl+Shift+Space", "F9", "F8"],
+  pushToTalk: [
+    "CommandOrControl+Win",
+    "Right Ctrl",
+    "CommandOrControl+Shift+Space",
+    "F9",
+  ],
+  cancel: [DEFAULT_CANCEL_SHORTCUT, "CommandOrControl+Alt+Backspace", "F8"],
+  commandPalette: [DEFAULT_COMMAND_PALETTE_SHORTCUT],
+};
+
+/** A combination for `action` that is not in use and not known to fail. */
+export function suggestShortcut(
+  config: ShortcutConfig,
+  action: ShortcutAction,
+  states: Readonly<Record<string, ShortcutState>>,
+  hooks = hooksAvailable(),
+): string | undefined {
+  return SUGGESTIONS[action].find(
+    (candidate) =>
+      (hooks || !needsHook(candidate)) &&
+      (states[candidate] ?? "works") === "works" &&
+      !combinationsOf(config, action).includes(candidate) &&
+      !findShortcutConflict(config, action, candidate),
+  );
+}
+
+/** What the keys are called in the interface language, for `displayAccelerator`. */
+export function shortcutKeyNames(
+  t: (key: LocaleKeys, params?: Record<string, string | number>) => string,
+): Record<string, string> {
+  const names: Record<string, string> = {
+    Shift: t("studio.keys.shift"),
+    Escape: t("studio.keys.esc"),
+    Space: t("studio.keys.space"),
+    Enter: t("studio.keys.enter"),
+    Backspace: t("studio.keys.backspace"),
+    Delete: t("studio.keys.delete"),
+    Insert: t("studio.keys.insert"),
+    Home: t("studio.keys.home"),
+    End: t("studio.keys.end"),
+    PageUp: t("studio.keys.pageUp"),
+    PageDown: t("studio.keys.pageDown"),
+    Up: t("studio.keys.up"),
+    Down: t("studio.keys.down"),
+    Left: t("studio.keys.left"),
+    Right: t("studio.keys.right"),
+    "Left Ctrl": t("studio.keys.leftCtrl"),
+    "Right Ctrl": t("studio.keys.rightCtrl"),
+    "Left Alt": t("studio.keys.leftAlt"),
+    "Right Alt": t("studio.keys.rightAlt"),
+    "Caps Lock": t("studio.keys.capsLock"),
+    "Middle Mouse": t("studio.keys.middleMouse"),
+    "Mouse 4": t("studio.keys.mouse", { button: 4 }),
+    "Mouse 5": t("studio.keys.mouse", { button: 5 }),
+  };
+  for (let digit = 0; digit <= 9; digit += 1)
+    names[`Numpad${digit}`] = t("studio.keys.numpad", { digit });
+  return names;
 }
 
 export function matchesShortcutEvent(
   event: KeyLike,
   accelerator: string,
 ): boolean {
-  const expected = parseAccelerator(accelerator);
-  if (!expected.key) return false;
-  const pressedPrimary = event.ctrlKey || event.metaKey;
-  if (
-    pressedPrimary !== expected.primary ||
-    event.altKey !== expected.alt ||
-    event.shiftKey !== expected.shift
-  ) {
-    return false;
-  }
-  const pressedKey = mainKeyOf(event)?.toLowerCase();
-  return pressedKey === expected.key;
+  const mac = isMacPlatform();
+  const key = mainKeyOf(event, mac);
+  return (
+    key !== null &&
+    sameKeys([...modifiersOf(event, mac), key].join("+")) ===
+      sameKeys(accelerator)
+  );
 }
 
+/** Whether the main key of `accelerator` was let go, with or without its modifiers. */
 export function matchesShortcutKeyUp(
-  event: Pick<KeyboardEvent, "key" | "code">,
+  event: KeyLike,
   accelerator: string,
 ): boolean {
-  const expected = parseAccelerator(accelerator);
-  if (!expected.key) return false;
-  const releasedKey = mainKeyOf(event)?.toLowerCase();
-  return releasedKey === expected.key;
+  const released = mainKeyOf(event);
+  return (
+    released !== null &&
+    normalizeShortcutAccelerator(accelerator).split("+").at(-1) === released
+  );
 }

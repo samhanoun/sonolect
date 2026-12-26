@@ -545,7 +545,7 @@ export const en = {
   "studio.settings.shortcutPressKeys": "Press keys…",
   "studio.settings.shortcutReset": "Reset defaults",
   "studio.settings.shortcutNeedModifier":
-    "Include Ctrl/Cmd, Alt, or Shift (or use a function key F1–F12).",
+    "Include Ctrl/Cmd, Alt, or Shift (or use a function key F1–F24).",
   "studio.settings.shortcutConflict":
     "That shortcut is already used for {action}. Choose a different key combination.",
   "studio.settings.shortcutSaved": "Shortcut updated.",
@@ -957,8 +957,6 @@ export const en = {
   "native.invalidCompressed": "Invalid compressed audio.",
   "native.cannotCompress": "Cannot write compressed audio: {reason}",
   "native.opusError": "Opus error: {reason}",
-  "toast.shortcutsUnavailable":
-    "The dictation shortcuts could not be set up. Another app may already use them.",
   "error.importInProgress":
     "An audio file is being transcribed. Record again once it has finished.",
   "studio.source.label": "Record from",
@@ -1149,6 +1147,82 @@ export const en = {
   "studio.rules.finalStop.never": "Never",
   "studio.rules.moreFillers": "Also leave out",
   "studio.rules.moreFillers.placeholder": "basically, you know",
+  "studio.keys.space": "Space",
+  "studio.keys.enter": "Enter",
+  "studio.keys.backspace": "Backspace",
+  "studio.keys.delete": "Delete",
+  "studio.keys.insert": "Insert",
+  "studio.keys.home": "Home",
+  "studio.keys.end": "End",
+  "studio.keys.pageUp": "Page Up",
+  "studio.keys.pageDown": "Page Down",
+  "studio.keys.up": "Up arrow",
+  "studio.keys.down": "Down arrow",
+  "studio.keys.left": "Left arrow",
+  "studio.keys.right": "Right arrow",
+  "studio.keys.leftCtrl": "Left Ctrl",
+  "studio.keys.rightCtrl": "Right Ctrl",
+  "studio.keys.leftAlt": "Left Alt",
+  "studio.keys.rightAlt": "Right Alt (AltGr)",
+  "studio.keys.capsLock": "Caps Lock",
+  "studio.keys.middleMouse": "Middle mouse button",
+  "studio.keys.mouse": "Mouse button {button}",
+  "studio.keys.numpad": "Number pad {digit}",
+  "studio.shortcuts.holdOrTap": "Hold to talk, or tap to keep listening",
+  "studio.shortcuts.works": "Works",
+  "studio.shortcuts.taken": "Taken by another app",
+  "studio.shortcuts.impossible": "Not possible here",
+  "studio.shortcuts.cancelWhen":
+    "Taken from other apps only while you dictate.",
+  "studio.shortcuts.navWhen": "Works while Sonolect is in front.",
+  "studio.shortcuts.changeKeys": "Change {keys} ({action})",
+  "studio.shortcuts.remove": "Remove",
+  "studio.shortcuts.removeKeys": "Remove {keys} ({action})",
+  "studio.shortcuts.add": "Add another",
+  "studio.shortcuts.addTo": "Add another shortcut ({action})",
+  "studio.shortcuts.pressHint":
+    "Press a combination or a function key. Esc goes back.",
+  "studio.shortcuts.pressHintAlone":
+    "Press a combination, a single key such as Right Ctrl, or a side button of the mouse. Esc goes back.",
+  "studio.shortcuts.trying": "Checking {keys}…",
+  "studio.shortcuts.keptTaken":
+    "Another app already uses {keys}. Your shortcut has not changed.",
+  "studio.shortcuts.keptImpossible":
+    "{keys} cannot be used on this computer. Your shortcut has not changed.",
+  "studio.shortcuts.useInstead": "Use {keys} instead",
+  "studio.shortcuts.refuseKey":
+    "This key cannot be a shortcut here. Try another one.",
+  "studio.shortcuts.refuseReserved":
+    "Windows keeps this combination for itself. Try another one.",
+  "studio.shortcuts.warnApps":
+    "Other apps use this combination too. They no longer get it while Sonolect is open.",
+  "studio.shortcuts.warnMouse":
+    "This button no longer does its usual work, such as going back a page, while Sonolect is open.",
+  "studio.shortcuts.warnAlone":
+    "You also need this key for other shortcuts. When another key follows within a second, nothing is dictated.",
+  "studio.shortcuts.warnLanguage":
+    "Windows may also change the keyboard language with these keys.",
+  "studio.shortcuts.warnAltGr":
+    "On many keyboards these keys type a character, such as @ or €. They no longer do while Sonolect is open.",
+  "studio.shortcuts.tap": "When you only tap the hold key",
+  "studio.shortcuts.tap.tap": "Keep listening until the next press",
+  "studio.shortcuts.tap.doubleTap": "Keep listening after two taps",
+  "studio.shortcuts.tap.off": "Do nothing more",
+  "studio.shortcuts.seeAll": "See all shortcuts",
+  "studio.shortcuts.sheetTitle": "Keyboard shortcuts",
+  "studio.shortcuts.sheetClose": "Close",
+  "studio.shortcuts.sheetEverywhere": "Dictation, in every app",
+  "studio.shortcuts.sheetPreview": "Dictation, on this page only",
+  "studio.shortcuts.sheetSonolect": "In Sonolect",
+  "studio.shortcuts.sheetTranscript": "In the transcript",
+  "studio.shortcuts.sheetShow": "Show this list",
+  "studio.shortcuts.undo": "Undo",
+  "studio.shortcuts.redo": "Redo",
+  "studio.shortcuts.sheetChange": "Change them in the settings",
+  "toast.shortcutTaken":
+    "Another app already uses {keys}. Choose another shortcut in the settings.",
+  "toast.shortcutFails":
+    "{keys} does not work on this computer. Choose another shortcut in the settings.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

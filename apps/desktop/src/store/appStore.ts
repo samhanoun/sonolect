@@ -26,9 +26,11 @@ import {
   clearTranscriptDraft,
 } from "../persistence";
 import {
-  DEFAULT_SHORTCUTS,
-  parseShortcuts,
+  defaultShortcuts,
+  keepShortcuts,
+  loadShortcuts,
   serializeShortcuts,
+  withCombinations,
   type ShortcutAction,
   type ShortcutConfig,
 } from "../shortcuts";
@@ -84,6 +86,7 @@ import {
   insertTextIntoActiveApp,
   isTauriRuntime,
   restoreDictationTarget,
+  type ShortcutState,
 } from "../desktopNative";
 import { formatDuration } from "../lib/format";
 import {
@@ -200,9 +203,19 @@ export type DesktopState = {
   setWhisperConfig: (config: WhisperConfig) => void;
   shortcuts: ShortcutConfig;
   shortcutsSuspended: boolean;
-  setShortcut: (action: ShortcutAction, accelerator: string) => void;
+  /** Whether each combination works, by accelerator. Empty until tried. */
+  shortcutStates: Readonly<Record<string, ShortcutState>>;
+  setShortcutState: (accelerator: string, state: ShortcutState) => void;
+  /** The combinations that do `action`, the main one first. */
+  setShortcut: (
+    action: ShortcutAction,
+    combinations: readonly string[],
+  ) => void;
   resetShortcuts: () => void;
   setShortcutsSuspended: (suspended: boolean) => void;
+  /** The list of shortcuts, over the whole window. */
+  shortcutSheetOpen: boolean;
+  setShortcutSheetOpen: (open: boolean) => void;
   /** The microphone that records; empty for the system default. */
   micDeviceId: string;
   /** What the Studio's record button records. Dictation uses the microphone. */
@@ -220,11 +233,23 @@ export type DesktopState = {
   queuedCapture?: DictationSource | undefined;
   /** A start that was cancelled, and ends once the microphone has answered. */
   startCancelled?: boolean;
-  queueCapture: (source: DictationSource | undefined) => void;
+  /**
+   * Whether the hold key started the capture that runs or waits: letting it
+   * go ends no other one.
+   */
+  startedByHold: boolean;
+  /** `expires`: nobody holds a key for it, so it does not wait for long. */
+  queueCapture: (
+    source: DictationSource | undefined,
+    options?: { byHold?: boolean; expires?: boolean },
+  ) => void;
   /** Result of the last bubble/hotkey dictation, shown on the bubble. */
   dictationOutcome: DictationOutcome | undefined;
   toggleRecording: (source?: DictationSource) => void;
-  startVoiceCapture: (source?: DictationSource) => Promise<void>;
+  startVoiceCapture: (
+    source?: DictationSource,
+    byHold?: boolean,
+  ) => Promise<void>;
   stopVoiceCapture: () => void;
   /** Stop listening and throw the audio away (bubble ✕ / Esc). */
   cancelVoiceCapture: () => void;
@@ -319,6 +344,10 @@ let activeStartedAt = 0;
 let captureTimer: ReturnType<typeof setTimeout> | undefined;
 let cloudAbort: AbortController | undefined;
 let permissionCancelled = false;
+/** Whether the recording that is starting takes the sound of the computer. */
+let openingSystemSound = false;
+/** Asked for while a start that is thrown away was still going on. */
+let startNext: { source: DictationSource; byHold: boolean } | undefined;
 /** When a recording that was still starting was stopped: it ends once it has. */
 let stoppedAt: number | undefined;
 /** The microphone of a recording that is still starting. */
@@ -373,6 +402,7 @@ function discardCancelledCapture(captureId: string | undefined) {
 function startQueuedCapture() {
   const {
     queuedCapture,
+    startedByHold,
     recordingState,
     dictationOutcome,
     queueCapture,
@@ -389,7 +419,16 @@ function startQueuedCapture() {
   )
     return;
   resetVoiceCapture();
-  void startVoiceCapture(queuedCapture);
+  void startVoiceCapture(queuedCapture, startedByHold);
+}
+
+/** A start ended without a recording. */
+function endStart() {
+  const next = startNext;
+  startNext = undefined;
+  const { startVoiceCapture } = useDesktopStore.getState();
+  useDesktopStore.setState({ recordingState: "idle" });
+  if (next) void startVoiceCapture(next.source, next.byHold);
 }
 
 type LevelListener = (level: number) => void;
@@ -864,17 +903,20 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveSettings(SETTINGS_KEYS.whisperConfig, serializeWhisperConfig(config));
     set({ whisperConfig: config });
   },
-  shortcuts: parseShortcuts(loadSettings(SETTINGS_KEYS.shortcuts)),
+  shortcuts: loadShortcuts(),
   shortcutsSuspended: false,
-  setShortcut: (action, accelerator) => {
-    const next = parseShortcuts(
-      serializeShortcuts({ ...get().shortcuts, [action]: accelerator }),
-    );
+  shortcutStates: {},
+  setShortcutState: (accelerator, state) =>
+    set({ shortcutStates: { ...get().shortcutStates, [accelerator]: state } }),
+  shortcutSheetOpen: false,
+  setShortcutSheetOpen: (open) => set({ shortcutSheetOpen: open }),
+  setShortcut: (action, combinations) => {
+    const next = withCombinations(get().shortcuts, action, combinations);
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
     set({ shortcuts: next });
   },
   resetShortcuts: () => {
-    const next = { ...DEFAULT_SHORTCUTS };
+    const next = defaultShortcuts();
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
     set({ shortcuts: next });
   },
@@ -897,7 +939,10 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       stopVoiceCapture,
       resetVoiceCapture,
     } = get();
-    if (recordingState === "requesting-permission" && stoppedAt !== undefined) {
+    if (
+      recordingState === "requesting-permission" &&
+      (stoppedAt !== undefined || get().startCancelled)
+    ) {
       // Stopped, and pressed again before it had started.
       void startVoiceCapture(source);
       return;
@@ -916,11 +961,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       return;
     }
     if (recordingState === "uploading") {
-      get().queueCapture(source);
-      queueTimer = setTimeout(
-        () => get().queueCapture(undefined),
-        QUEUE_EXPIRES_MS,
-      );
+      get().queueCapture(source, { expires: true });
       return;
     }
     if (recordingState === "completed" || recordingState === "error") {
@@ -928,29 +969,55 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     }
     void startVoiceCapture(source);
   },
-  queueCapture: (source) => {
+  startedByHold: false,
+  queueCapture: (source, { byHold = false, expires = false } = {}) => {
     clearTimeout(queueTimer);
     // Only a dictation waits, only behind another dictation, and not when that
     // one stopped by itself: the press was meant to stop it.
     const waits =
       source !== "app" && get().dictationSource !== "app" && !stallNotice;
-    set({ queuedCapture: waits ? source : undefined });
+    set({
+      queuedCapture: waits ? source : undefined,
+      ...(source ? { startedByHold: byHold } : {}),
+    });
+    if (expires)
+      queueTimer = setTimeout(
+        () => get().queueCapture(undefined),
+        QUEUE_EXPIRES_MS,
+      );
   },
-  startVoiceCapture: async (source = "app") => {
+  startVoiceCapture: async (source = "app", byHold = false) => {
+    keepShortcuts(get().shortcuts);
     if (get().recordingState === "requesting-permission") {
-      // Asked for again before it had stopped: the same start goes on, with
-      // the sound it already has.
-      stoppedAt = undefined;
-      muteOpeningStream(false);
+      const cancelled = get().startCancelled;
+      if (stoppedAt === undefined && !cancelled) return;
+      if (cancelled || (openingSystemSound && source !== "app")) {
+        // What was cancelled does not come back, and the sound of the computer
+        // is no dictation: a new start follows once this one has ended.
+        permissionCancelled = true;
+        startNext = { source, byHold };
+      } else {
+        // Asked for again before it had stopped: the same start goes on, with
+        // the sound it already has.
+        stoppedAt = undefined;
+        muteOpeningStream(false);
+      }
+      set({
+        dictationSource: source,
+        startedByHold: byHold,
+        startCancelled: false,
+      });
       return;
     }
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
     capturesStarted += 1;
+    startNext = undefined;
     set({
       dictationSource: source,
       dictationOutcome: undefined,
       queuedCapture: undefined,
       startCancelled: false,
+      startedByHold: byHold,
     });
     // Live text that arrives after this recording was cancelled is dropped.
     const generation = captureGeneration;
@@ -999,6 +1066,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     ) {
       permissionCancelled = false;
       stoppedAt = undefined;
+      openingSystemSound = true;
+      openingStream = undefined;
       stallNotice = undefined;
       discardCapture = false;
       cloudAbort = new AbortController();
@@ -1035,7 +1104,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         );
         if (permissionCancelled || stoppedAt !== undefined) {
           await live.cancel().catch(() => undefined);
-          set({ recordingState: "idle" });
+          endStart();
           return;
         }
         activeLive = live;
@@ -1076,6 +1145,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     const onlineChoice = { ...useProviderStore.getState().preferences.stt };
     permissionCancelled = false;
     stoppedAt = undefined;
+    openingSystemSound = false;
     openingStream = undefined;
     stallNotice = undefined;
     discardCapture = false;
@@ -1100,7 +1170,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       // Stopped before the microphone opened, nothing was recorded.
       if (permissionCancelled || stoppedAt !== undefined) {
         stream.getTracks().forEach((track) => track.stop());
-        set({ recordingState: "idle" });
+        endStart();
         return;
       }
       openingStream = stream;
@@ -1139,7 +1209,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         ) {
           await live?.cancel().catch(() => undefined);
           stream.getTracks().forEach((track) => track.stop());
-          set({ recordingState: "idle" });
+          endStart();
           return;
         }
         if (live) {
@@ -1264,7 +1334,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     clearTimeout(captureTimer);
     if (get().recordingState === "requesting-permission") {
       stoppedAt ??= Date.now();
+      startNext = undefined;
       muteOpeningStream(true);
+      set({ startedByHold: false });
       return;
     }
     if (activeLive) {
@@ -1338,7 +1410,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     get().queueCapture(undefined);
     if (recordingState === "requesting-permission") {
       permissionCancelled = true;
-      set({ startCancelled: true });
+      startNext = undefined;
+      muteOpeningStream(true);
+      set({ startCancelled: true, startedByHold: false });
       return;
     }
     if (recordingState === "recording" && activeLive) {

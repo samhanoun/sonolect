@@ -6,17 +6,19 @@ import {
   whenSaveFails,
 } from "./persistence";
 import { transcriptUndoAction } from "./transcriptUndo";
+import { isTauriRuntime } from "./desktopNative";
 import {
-  isTauriRuntime,
-  registerNativeDictationShortcuts,
-} from "./desktopNative";
-import { matchesShortcutEvent, matchesShortcutKeyUp } from "./shortcuts";
+  combinationsOf,
+  keepShortcuts,
+  matchesShortcutEvent,
+} from "./shortcuts";
 import DictationBubble from "./components/DictationBubble";
 import { useDictationBubbleBridge } from "./bubbleBridge";
 import { useSyncLifecycle } from "./sync/useSync";
 import "./tailwind.css";
 import StudioShell from "./components/StudioShell";
-import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
+import { ShortcutSheet } from "./components/StudioShortcuts";
+import { bindDictationShortcuts } from "./pushToTalk";
 import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
 import { vocabularyOf } from "./dictationText";
@@ -24,17 +26,11 @@ import { vocabularyOf } from "./dictationText";
 
 const TRAY_TOGGLE_DICTATION_EVENT = "sonolect://tray/toggle-dictation";
 
-/** Hotkey captures paste into the focused app, unless Sonolect itself has focus. */
-function hotkeySource(): "app" | "hotkey" {
-  return document.hasFocus() ? "app" : "hotkey";
-}
-
 function App() {
   useDictationBubbleBridge();
   // Note sync runs in the main window only, and only in a build that has it.
   useSyncLifecycle();
   const setCommandOpen = useDesktopStore((state) => state.setCommandOpen);
-  const toggleRecording = useDesktopStore((state) => state.toggleRecording);
   const loadTranscriptHistory = useDesktopStore(
     (state) => state.loadTranscriptHistory,
   );
@@ -102,7 +98,9 @@ function App() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         !shortcutsSuspended &&
-        matchesShortcutEvent(event, shortcuts.commandPalette)
+        combinationsOf(shortcuts, "commandPalette").some((accelerator) =>
+          matchesShortcutEvent(event, accelerator),
+        )
       ) {
         event.preventDefault();
         setCommandOpen(true);
@@ -117,91 +115,36 @@ function App() {
         if (undo === "redo") redoTranscriptEdit();
         else undoTranscriptEdit();
       }
-      // Browser preview shortcuts follow the user's customized bindings.
-      if (
-        !isTauriRuntime() &&
-        !shortcutsSuspended &&
-        matchesShortcutEvent(event, shortcuts.toggle)
-      ) {
-        event.preventDefault();
-        toggleRecording();
-      }
-      if (
-        !isTauriRuntime() &&
-        !shortcutsSuspended &&
-        matchesShortcutEvent(event, shortcuts.pushToTalk) &&
-        !event.repeat
-      ) {
-        event.preventDefault();
-        const { recordingState: rs } = useDesktopStore.getState();
-        if (rs === "idle" || rs === "completed" || rs === "error") {
-          if (rs === "completed" || rs === "error") {
-            useDesktopStore.getState().resetVoiceCapture();
-          }
-          void useDesktopStore.getState().startVoiceCapture();
-        }
-      }
       if (event.key === "Escape") {
         setCommandOpen(false);
       }
     };
 
-    const handleKeyUp = (event: KeyboardEvent) => {
-      if (
-        !isTauriRuntime() &&
-        !shortcutsSuspended &&
-        matchesShortcutKeyUp(event, shortcuts.pushToTalk)
-      ) {
-        const { recordingState: rs } = useDesktopStore.getState();
-        if (rs === "recording" || rs === "requesting-permission") {
-          useDesktopStore.getState().stopVoiceCapture();
-        }
-      }
-    };
-
     window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-    };
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     shortcuts,
     shortcutsSuspended,
     setCommandOpen,
-    toggleRecording,
     undoTranscriptEdit,
     redoTranscriptEdit,
   ]);
 
   useEffect(() => {
     if (shortcutsSuspended) return;
-    let cancelled = false;
-    let unregister: (() => Promise<void>) | undefined;
+    return bindDictationShortcuts(shortcuts);
+  }, [shortcuts, shortcutsSuspended]);
 
-    void registerNativeDictationShortcuts({
-      toggleShortcut: shortcuts.toggle,
-      pushToTalkShortcut: shortcuts.pushToTalk,
-      onToggle: () =>
-        useDesktopStore.getState().toggleRecording(hotkeySource()),
-      onPushToTalkStart: () => startPushToTalk(hotkeySource()),
-      onPushToTalkStop: stopPushToTalk,
-    }).then((registration) => {
-      if (cancelled) {
-        void registration.unregister();
-        return;
-      }
-      unregister = registration.unregister;
-      if (!registration.enabled && isTauriRuntime()) {
-        useDesktopStore.getState().addToast("toast.shortcutsUnavailable");
-      }
-    });
-
+  useEffect(() => {
+    // Before what is clicked saves a setting of its own.
+    const keep = () => keepShortcuts(useDesktopStore.getState().shortcuts);
+    const events = ["click", "keydown", "input"];
+    const once = { capture: true, once: true };
+    for (const event of events) window.addEventListener(event, keep, once);
     return () => {
-      cancelled = true;
-      if (unregister) void unregister();
+      for (const event of events) window.removeEventListener(event, keep, once);
     };
-  }, [shortcuts.toggle, shortcuts.pushToTalk, shortcutsSuspended]);
+  }, []);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -245,7 +188,12 @@ function App() {
     openedVersion,
   ]);
 
-  return <StudioShell />;
+  return (
+    <>
+      <StudioShell />
+      <ShortcutSheet />
+    </>
+  );
 }
 
 /* ── Mount ───────────────────────────────────────────────────── */

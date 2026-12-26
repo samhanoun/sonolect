@@ -452,6 +452,8 @@ export async function installMockTauri(
                     next: 0,
                   });
                 return null;
+              case "shortcut_hook_set":
+                return args.accelerators;
               case "insert_text_into_active_app":
                 return {
                   ok: true,

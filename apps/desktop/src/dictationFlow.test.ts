@@ -229,7 +229,40 @@ describe("a dictation from the key press to the paste", () => {
       assert.equal(count("capture_begin"), 1);
       assert.equal(openMicrophones, 1);
       state().cancelVoiceCapture();
+      await waitFor("the end", () => count("capture_cancel") === 1);
     }
+  });
+
+  it("starts anew when the key is pressed again after a cancel", async () => {
+    hold("capture_begin");
+    start();
+    await waitFor("the recorder", () => count("capture_begin") === 1);
+    const first = microphone;
+    state().cancelVoiceCapture();
+    assert.equal(first.enabled, false, "silent once cancelled");
+    startPushToTalk("hotkey");
+    release("capture_begin");
+    await waitFor("the next one", () => count("capture_begin") === 2);
+    await recording();
+    assert.equal(count("capture_cancel"), 1, "the first one is thrown away");
+    assert.notEqual(microphone, first);
+    assert.equal(openMicrophones, 1);
+    state().cancelVoiceCapture();
+    await waitFor("the end", () => count("capture_cancel") === 2);
+  });
+
+  it("forgets the next one when it is cancelled too", async () => {
+    hold("capture_begin");
+    start();
+    await waitFor("the recorder", () => count("capture_begin") === 1);
+    state().cancelVoiceCapture();
+    startPushToTalk("hotkey");
+    state().cancelVoiceCapture();
+    release("capture_begin");
+    await waitFor("the end", () => state().recordingState === "idle");
+    await pause(50);
+    assert.equal(count("capture_begin"), 1);
+    assert.equal(openMicrophones, 0);
   });
 
   it("says what is wrong when the recorder cannot start for a phrase", async () => {
