@@ -74,6 +74,7 @@ import {
   splitTranscriptSegment,
   textToSegments,
   type SavedCaptureSegment,
+  type SpeakerTurn,
   type TranscriptSegment,
 } from "../segmentEditor";
 import { withWord } from "../dictionaryForms";
@@ -354,6 +355,8 @@ export type DesktopState = {
     /** Asked when the turns come back: true leaves the segments as they are. */
     cancelled?: () => boolean;
   }) => Promise<SpeakerDetectionResult>;
+  /** Writes who speaks when into the open transcript, as one undo step. */
+  labelSpeakers: (turns: SpeakerTurn[], replaceTyped?: boolean) => void;
   /** Renames a speaker on every segment, as one undo step. */
   renameSpeakerEverywhere: (from: string, to: string) => void;
   clearSegmentSelection: () => void;
@@ -2112,6 +2115,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (!turns.length) return { status: "silent" };
     // Another recording may have been opened while the audio was read.
     if (open() !== id) return { status: "stale" };
+    get().labelSpeakers(turns, replaceTyped);
+    return {
+      status: "labelled",
+      speakers: new Set(turns.map((turn) => turn.speaker)).size,
+    };
+  },
+  labelSpeakers: (turns, replaceTyped = false) => {
     const t = getT();
     set((state) => {
       const labelled = applySpeakerTurns(
@@ -2123,6 +2133,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           // A detection run before the language changed gave these.
           otherLabels: (number) =>
             inEveryLocale("studio.speakers.label", { number }),
+          everybody: inEveryLocale("studio.call.others"),
         },
       );
       if (
@@ -2136,10 +2147,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         syncSegments(labelled, state.selectedSegmentIds),
       );
     });
-    return {
-      status: "labelled",
-      speakers: new Set(turns.map((turn) => turn.speaker)).size,
-    };
   },
   renameSpeakerEverywhere: (from, to) =>
     set((state) => {

@@ -13,6 +13,7 @@ import {
   FileAudio,
   FileDown,
   Pause,
+  NotebookPen,
   Pencil,
   Play,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { create } from "zustand";
+import { notesChangedInLibrary } from "../callStore";
 import { rememberAudioless } from "../captureAudio";
 import {
   captureAudioFilename,
@@ -76,6 +78,9 @@ import { useTranscriptImport } from "./StudioTranscriptImport";
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+/** The native side keeps as much. */
+const LONGEST_NOTES = 100_000;
 
 /** Work on the library that goes on when its page is left. */
 const useLibraryWork = create<{
@@ -192,6 +197,7 @@ const FILTER_NAMES: Record<LibraryFilter, LocaleKeys> = {
   all: "studio.library.filterAll",
   dictations: "studio.library.filterDictations",
   recordings: "studio.library.filterRecordings",
+  calls: "studio.library.filterCalls",
   files: "studio.library.filterFiles",
   favourites: "studio.library.filterFavourites",
   failed: "studio.library.filterFailed",
@@ -204,6 +210,7 @@ const SORT_NAMES: Record<LibrarySort, LocaleKeys> = {
 const KIND_NAMES = {
   dictation: "studio.library.kindDictation",
   recording: "studio.library.kindRecording",
+  call: "studio.library.kindCall",
   file: "studio.library.kindFile",
 } as const satisfies Record<string, LocaleKeys>;
 const FORMAT_NAMES: Record<TranscriptExportFormat, LocaleKeys> = {
@@ -436,6 +443,56 @@ function TitleForm({
   );
 }
 
+/** What the user wrote down during a call. */
+function NotesForm({
+  capture,
+  onDone,
+}: {
+  capture: SavedCapture;
+  /** Without notes when they stay as they are. */
+  onDone: (ownNotes?: string) => void;
+}) {
+  const t = useT();
+  const [notes, setNotes] = useState(capture.ownNotes ?? "");
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  return (
+    <form
+      className="studio-library-panel"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onDone(notes.trim());
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onDone();
+      }}
+    >
+      <label className="studio-library-own-notes-field">
+        {t("studio.call.notes")}
+        <textarea
+          ref={field}
+          rows={6}
+          value={notes}
+          maxLength={LONGEST_NOTES}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </label>
+      <div className="studio-library-panel-buttons">
+        <button className="studio-button">
+          {t("studio.library.saveNotes")}
+        </button>
+        <button
+          type="button"
+          className="studio-button ghost"
+          onClick={() => onDone()}
+        >
+          {t("studio.common.cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function FormatButtons<Format extends TranscriptExportFormat>({
   formats,
   onChoose,
@@ -470,6 +527,14 @@ function exportOne(capture: SavedCapture, format: TranscriptExportFormat) {
     transcript: shownText(capture),
     segments: segmentsFromCapture(capture),
     ...(capture.title ? { title: capture.title } : {}),
+    ...(capture.ownNotes
+      ? {
+          notes: {
+            heading: getT()("studio.call.notes"),
+            text: capture.ownNotes,
+          },
+        }
+      : {}),
   });
   saveTextFile(
     captureAudioFilename(capture.createdAtMs, "audio/wav").replace(
@@ -481,7 +546,7 @@ function exportOne(capture: SavedCapture, format: TranscriptExportFormat) {
   );
 }
 
-type Panel = "" | "title" | "retry" | "export";
+type Panel = "" | "title" | "notes" | "retry" | "export";
 type Playback = { playing: boolean; positionMs: number };
 
 const CaptureCard = memo(function CaptureCard({
@@ -526,9 +591,15 @@ const CaptureCard = memo(function CaptureCard({
     onClick: () => setPanel(panel === kind ? "" : kind),
   });
 
-  const change = async (details: { title?: string; pinned?: boolean }) => {
+  const change = async (details: {
+    title?: string;
+    pinned?: boolean;
+    ownNotes?: string;
+  }) => {
     try {
       await updateCaptureDetails(nativeProviderCall, capture.id, details);
+      if (details.ownNotes !== undefined)
+        notesChangedInLibrary(capture.id, details.ownNotes);
     } catch (error) {
       sayInLibrary(localizeNativeMessage(messageOf(error), t));
     }
@@ -626,6 +697,25 @@ const CaptureCard = memo(function CaptureCard({
         say={sayInLibrary}
         refresh={refresh}
       />
+      {panel === "notes" ? (
+        <NotesForm
+          capture={capture}
+          onDone={(ownNotes) => {
+            setPanel("");
+            if (ownNotes !== undefined && ownNotes !== (capture.ownNotes ?? ""))
+              void change({ ownNotes });
+          }}
+        />
+      ) : (
+        capture.ownNotes && (
+          <div className="studio-library-own-notes">
+            <h4>{t("studio.call.notes")}</h4>
+            <p dir="auto">
+              <Highlighted text={capture.ownNotes} terms={terms} />
+            </p>
+          </div>
+        )
+      )}
       {capture.error && (
         <p className="studio-muted">
           {localizeNativeMessage(capture.error, t)}
@@ -687,6 +777,16 @@ const CaptureCard = memo(function CaptureCard({
           <Pencil size={14} aria-hidden="true" />
           {t(capture.title ? "studio.library.rename" : "studio.library.nameIt")}
         </button>
+        {(captureKind(capture) === "call" || capture.ownNotes) && (
+          <button type="button" className="studio-link" {...opener("notes")}>
+            <NotebookPen size={14} aria-hidden="true" />
+            {t(
+              capture.ownNotes
+                ? "studio.library.editNotes"
+                : "studio.library.addNotes",
+            )}
+          </button>
+        )}
         <button
           type="button"
           className="studio-link"
@@ -894,10 +994,17 @@ export function StudioLibrary({
   const exportChosen = (format: JointFormat) => {
     saveTextFile(
       `sonolect-recordings.${format}`,
-      joinCaptures(chosen, format, (capture) =>
-        [capture.title, new Date(capture.createdAtMs).toLocaleString(t.locale)]
-          .filter(Boolean)
-          .join(" · "),
+      joinCaptures(
+        chosen,
+        format,
+        (capture) =>
+          [
+            capture.title,
+            new Date(capture.createdAtMs).toLocaleString(t.locale),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        t("studio.call.notes"),
       ),
       format === "json" ? "application/json" : "text/plain;charset=utf-8",
     );

@@ -85,7 +85,16 @@ export type DictationSettings = CleanupSettings & {
   keepDictations: KeepDictation;
   /** Minutes without use after which the speech model is freed; 0 for never. */
   freeModelAfter: number;
+  /** Whether Sonolect asks to record when another app begins a call. */
+  callReminder: boolean;
+  /** Ends a call after so many minutes. */
+  longestCall: number;
+  /** The user has read that others may have to agree to be recorded. */
+  callAgreementRead: boolean;
 };
+
+/** In minutes. The recorder takes no more than the last one. */
+export const CALL_LENGTHS = [30, 60, 120, 180, 240] as const;
 
 export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   spokenEnter: false,
@@ -125,6 +134,9 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   languages: [],
   keepDictations: "all",
   freeModelAfter: 0,
+  callReminder: false,
+  longestCall: 120,
+  callAgreementRead: false,
 };
 
 /** The settings that are one of a few words. */
@@ -138,6 +150,7 @@ const CHOICES: Record<string, readonly unknown[] | undefined> = {
   mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],
   keepDictations: KEEP_DICTATIONS,
   bubbleText: BUBBLE_TEXTS,
+  longestCall: CALL_LENGTHS,
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */

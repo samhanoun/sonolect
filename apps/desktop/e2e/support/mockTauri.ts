@@ -14,6 +14,7 @@ export type MockCapture = {
     endMs: number;
     text: string;
     speaker?: string;
+    track?: string;
   }[];
   /** False for a note that came through sync: it has no recording here. */
   hasAudio?: boolean;
@@ -24,7 +25,9 @@ export type MockCapture = {
   /** A pinned recording is never deleted by the retention setting. */
   pinned?: boolean;
   /** What only this computer knows, as local_history.rs keeps it. */
-  kind?: "dictation" | "recording" | "file";
+  kind?: "dictation" | "recording" | "file" | "call";
+  /** What the user wrote during a call. */
+  ownNotes?: string;
   addedAtMs?: number;
   finalText?: string;
   finalIsOlder?: boolean;
@@ -56,6 +59,7 @@ export type HeldCommand =
   | "download_speaker_model"
   | "detect_speakers"
   | "capture_finish"
+  | "call_finish"
   | "transcribe_audio"
   | "audio_file_transcribe"
   | "reader_save_book"
@@ -107,6 +111,9 @@ export type MockReader = {
   /** The voice fails on the sentences that hold this text. */
   failOn?: string;
 };
+
+/** The call that is recorded here: there is one at a time. */
+export const CALL_ID = "1700000000009-1";
 
 /** An audio or video file on the user's computer. */
 export type MockFile = { id: string; name: string; sizeBytes: number };
@@ -212,6 +219,10 @@ const toneOpus = readFileSync(
  * is a computer where Sonolect was never used. A download reports its
  * progress. With `keepSettings`, the settings survive a reload of the page.
  *
+ * A call is recorded as `CALL_ID` until it is stopped. What is heard, and the
+ * levels, come from the test with `emitNativeEvent` ("capture-partial" and
+ * "call-state"); at the end the call has the segments that were sent.
+ *
  * A search for updates finds `update`, or that this is the newest version.
  *
  * The dictation shortcuts register with the global-shortcut plugin as they
@@ -304,6 +315,7 @@ export async function installMockTauri(
       models,
       keepSettings,
       update,
+      callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
         window.localStorage.clear();
@@ -392,6 +404,19 @@ export async function installMockTauri(
         | undefined;
       /** The one that was cancelled last, while that can be undone. */
       let cancelled: typeof live;
+      /** The call that is recorded, with what was heard so far. */
+      let call:
+        | {
+            segments: NonNullable<MockCapture["segments"]>;
+            notes: string;
+            startedAt: number;
+            longestMinutes: number;
+            provider: string | undefined;
+          }
+        | undefined;
+      /** Its last words were not waited for. */
+      let callGivenUp = false;
+      const INTERRUPTED = "Processing was interrupted. Retry this recording.";
       /** The audio files the page knows of. */
       const fileNames = new Map(pickedFiles.map(({ id, name }) => [id, name]));
       const cancelledFiles = new Set<string>();
@@ -639,6 +664,12 @@ export async function installMockTauri(
           if (event === "audio-files-dropped")
             for (const { id, name } of (payload as { files: MockFile[] }).files)
               fileNames.set(id, name);
+          const heard = payload as {
+            captureId?: string;
+            segments: NonNullable<MockCapture["segments"]>;
+          };
+          if (event === "capture-partial" && heard.captureId === callId)
+            call?.segments.push(...heard.segments);
           emit(event, payload);
         },
         // The user adds one in the settings of the system.
@@ -692,6 +723,18 @@ export async function installMockTauri(
               live.bytes += (pcm.length / channels / rate) * 16000;
               hear(false);
               return Math.round(live.bytes / 32);
+            }
+            if (command === "call_append") {
+              const pcm = args as unknown as Uint8Array;
+              calls.push({
+                command,
+                args: {
+                  capture: options?.headers?.["x-sonolect-capture"],
+                  bytes: pcm.length,
+                },
+              });
+              if (!call) throw "This recording is no longer in progress.";
+              return 0;
             }
             if (command === "transcribe_audio") {
               const audio = args as unknown as Uint8Array;
@@ -783,12 +826,86 @@ export async function installMockTauri(
                 };
               }
               case "capture_cancel":
+                // The last words of a call are not waited for.
+                if (args.id === callId) {
+                  callGivenUp = true;
+                  release("call_finish");
+                  return true;
+                }
                 cancelled = args.undo ? live : undefined;
                 live = undefined;
                 return cancelled !== undefined;
               case "capture_cancel_over":
                 cancelled = undefined;
                 return null;
+              case "call_begin":
+                if (!recorder)
+                  throw "Install the local speech model in Settings first.";
+                call = {
+                  segments: [],
+                  notes: "",
+                  startedAt: Date.now(),
+                  longestMinutes: args.longestMinutes as number,
+                  provider: args.provider as string | undefined,
+                };
+                callGivenUp = false;
+                return callId;
+              case "call_may_last":
+                if (!call) throw "This recording is no longer in progress.";
+                // As the native side: a limit that is over changes nothing.
+                if (
+                  (args.longestMinutes as number) * 60_000 >
+                  Date.now() - call.startedAt
+                )
+                  call.longestMinutes = args.longestMinutes as number;
+                return call.longestMinutes;
+              case "call_in_progress":
+                return call
+                  ? {
+                      captureId: callId,
+                      elapsedMs: Date.now() - call.startedAt,
+                      segments: call.segments,
+                      ownNotes: call.notes,
+                      longestMinutes: call.longestMinutes,
+                      provider: call.provider ?? null,
+                    }
+                  : null;
+              case "call_notes": {
+                const saved = library.find(({ id }) => id === args.id);
+                if (call) call.notes = args.notes as string;
+                else if (saved) saved.ownNotes = args.notes as string;
+                return null;
+              }
+              case "call_cancel":
+                call = undefined;
+                return null;
+              case "call_finish": {
+                const ended = call;
+                if (!ended) throw "This recording is no longer in progress.";
+                call = undefined;
+                await halfway(command);
+                const text = ended.segments
+                  .map((segment) => segment.text)
+                  .join("\n");
+                library.unshift({
+                  id: callId,
+                  createdAtMs: ended.startedAt,
+                  durationMs: ended.segments.at(-1)?.endMs ?? 1000,
+                  transcript: text || null,
+                  error: callGivenUp ? INTERRUPTED : null,
+                  language: "en",
+                  segments: ended.segments,
+                  kind: "call",
+                  ...(ended.notes ? { ownNotes: ended.notes } : {}),
+                });
+                if (callGivenUp) throw INTERRUPTED;
+                return {
+                  captureId: callId,
+                  text,
+                  segments: ended.segments,
+                  language: "en",
+                };
+              }
               case "last_dictation":
                 return (
                   library.find(({ finalText }) => finalText)?.finalText ?? null
@@ -1066,6 +1183,8 @@ export async function installMockTauri(
                 if (typeof args.title === "string") capture.title = args.title;
                 if (typeof args.pinned === "boolean")
                   capture.pinned = args.pinned;
+                if (typeof args.ownNotes === "string")
+                  capture.ownNotes = args.ownNotes;
                 return null;
               }
               case "save_dictation_result": {
@@ -1451,6 +1570,7 @@ export async function installMockTauri(
       models: options.models ?? ["base-q8_0"],
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
+      callId: CALL_ID,
     },
   );
 }

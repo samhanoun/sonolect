@@ -64,6 +64,12 @@ describe("the index of the settings", () => {
       );
   });
 
+  it("finds the shortcut for calls, which only the app has", () => {
+    assert.ok(search(en, "record a call").includes("shortcuts.call"));
+    const web = settingsHere({ windows: false, app: false, sync: false });
+    assert.ok(!web.some(({ id }) => id === "shortcuts.call"));
+  });
+
   it("leaves out what this computer does not have", () => {
     const here = settingsHere({ windows: false, app: false, sync: false });
     assert.ok(!here.some(({ id }) => id.startsWith("windows")));

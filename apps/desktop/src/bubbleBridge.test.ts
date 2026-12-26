@@ -10,6 +10,8 @@ import {
   showBubbleAgain,
   useBubblePlace,
 } from "./bubblePlace";
+import { useCall } from "./callStore";
+import { SILENT_SIDE } from "./calls";
 import {
   BUBBLE_ACTION_EVENT,
   BUBBLE_STATE_EVENT,
@@ -210,6 +212,72 @@ describe("bubble bridge: cancelling", () => {
     bubbleSends("finish");
     assert.equal(asked.stop, 1);
     assert.equal(asked.cancel, 0);
+  });
+
+  it("shows a call with its time, never its text, and stops it", async () => {
+    const startedAt = Date.now() - 65_000;
+    useCall.setState({
+      phase: "recording",
+      captureId: "9-1",
+      startedAt,
+      you: { ...SILENT_SIDE, heard: true },
+      others: { ...SILENT_SIDE, heard: true },
+      segments: [{ id: "1", text: "A secret plan.", startMs: 0, endMs: 900 }],
+    });
+    await settle();
+    let shown = lastBubbleState();
+    assert.equal(shown.phase, "call");
+    assert.equal(shown.startedAt, startedAt);
+    assert.equal(shown.detail, null);
+    assert.ok(!JSON.stringify(shown).includes("secret"));
+    // Levels come five times a second: the bubble has no use for them.
+    const sent = invocations.length;
+    useCall.setState({ elapsedMs: 66_000 });
+    await settle();
+    assert.equal(invocations.length, sent);
+
+    // One side is silent.
+    useCall.setState({ you: { ...SILENT_SIDE, deadMs: 20_000 } });
+    await settle();
+    assert.equal(lastBubbleState().detail, "You: nothing is heard");
+
+    // A dictation comes first, and the call is back after it.
+    capture("hotkey", "recording");
+    await settle();
+    assert.equal(lastBubbleState().phase, "listening");
+    assert.equal(escapeHeld, true);
+    capture("hotkey", "idle");
+    await settle();
+    assert.equal(lastBubbleState().phase, "call");
+    assert.equal(escapeHeld, false);
+
+    useCall.setState({ silence: "asking" });
+    await settle();
+    shown = lastBubbleState();
+    assert.deepEqual(shown.notice, { action: "Keep recording" });
+    bubbleSends("notice");
+    assert.equal(useCall.getState().silence, "goesOn");
+    // Neither ✕ nor Esc ends a call.
+    bubbleSends("cancel");
+    assert.equal(useCall.getState().phase, "recording");
+    bubbleSends("call-stop");
+    await settle();
+    assert.ok(invocations.some(({ cmd }) => cmd === "call_finish"));
+    useCall.setState({ phase: "idle", silence: "no" });
+  });
+
+  it("asks whether to record a call, and lets it be", async () => {
+    useCall.setState({ phase: "idle", noticed: "Meetings" });
+    await settle();
+    const shown = lastBubbleState();
+    assert.equal(shown.phase, "callNoticed");
+    assert.equal(shown.detail, "Meetings uses the microphone.");
+    assert.deepEqual(shown.notice, { action: "Record it" });
+    bubbleSends("cancel");
+    await settle();
+    assert.equal(useCall.getState().noticed, undefined);
+    assert.equal(useCall.getState().phase, "idle");
+    assert.equal(lastBubbleState().phase, "idle");
   });
 
   it("takes Esc for a dictation, and Esc cancels it", async () => {

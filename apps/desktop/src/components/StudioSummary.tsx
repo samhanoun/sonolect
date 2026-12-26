@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, FileInput, ListChecks, X } from "lucide-react";
 import { useDictationSettings } from "../dictationSettings";
 import { languageName, useT, type LocaleKeys } from "../i18n";
@@ -36,9 +36,12 @@ const JOB = "summary";
 export function StudioSummary({
   transcript,
   onInsert,
+  children,
 }: {
   transcript: string;
   onInsert?: (text: string) => void;
+  /** More to choose before it starts. */
+  children?: ReactNode;
 }) {
   const t = useT();
   const { textModel } = useDictationSettings();
@@ -140,6 +143,7 @@ export function StudioSummary({
           </select>
         </label>
       </div>
+      {children}
       <div className="studio-textai-actions">
         {progress ? (
           <button

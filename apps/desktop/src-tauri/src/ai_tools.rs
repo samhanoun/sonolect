@@ -67,6 +67,8 @@ struct Record {
     language: Option<String>,
     source: Option<String>,
     segments: Vec<Segment>,
+    /// A call that still goes on.
+    in_progress: Option<bool>,
     extra: Extra,
 }
 
@@ -206,7 +208,10 @@ fn library(folder: &Path, settings: &AiTools) -> Vec<Record> {
                 .is_some_and(|extension| extension == "json")
         })
         .filter_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
-        .filter(|record: &Record| {
+        // This program is another one than Sonolect itself: only the record
+        // says that a call goes on.
+        .filter(|record: &Record| record.in_progress != Some(true))
+        .filter(|record| {
             !record.text().is_empty() && (settings.dictations || record.kind() == Some("recording"))
         })
         .collect();
@@ -893,6 +898,37 @@ mod tests {
                 named("9000-1", json!("dictation")),
             ]
         );
+    }
+
+    /// The record says so itself: this program is not the one that records.
+    #[test]
+    fn a_call_that_goes_on_is_not_there_yet() {
+        let folder = library_with(&AiTools {
+            enabled: true,
+            dictations: true,
+        });
+        let mut record = crate::streaming::begun("9100-1", 9_100, None, None, Some(false));
+        record.transcript = Some("A plum.".into());
+        let look = |record: &crate::local_history::Capture| {
+            let path = folder.path().join("captures/9100-1.json");
+            fs::write(path, serde_json::to_vec(record).unwrap()).unwrap();
+            let found = use_tool(
+                folder.path(),
+                "search_recordings",
+                json!({ "query": "plum" }),
+            );
+            let recent = use_tool(folder.path(), "recent_recordings", json!({}));
+            let read = use_tool(folder.path(), "read_recording", json!({ "id": "9100-1" }));
+            (
+                found["structuredContent"]["found"] == 1,
+                ids(&recent).contains(&"9100-1"),
+                read["isError"] != true,
+            )
+        };
+        record.local.in_progress = Some(true);
+        assert_eq!(look(&record), (false, false, false));
+        record.local.in_progress = None;
+        assert_eq!(look(&record), (true, true, true));
     }
 
     #[test]

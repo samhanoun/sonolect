@@ -827,7 +827,10 @@ fn detect_saved<P: VoicePrint>(
     report: &mut dyn FnMut(u32),
 ) -> Result<Vec<SpeakerTurn>, String> {
     let _hold = compact_audio::hold(id);
-    let path = compact_audio::audio_file(directory, id).ok_or(compact_audio::GONE)?;
+    // In a call, the voices to tell apart are on the side of the others.
+    let path = streaming::calls::others_file(directory, id)
+        .or_else(|| compact_audio::audio_file(directory, id))
+        .ok_or(compact_audio::GONE)?;
     let recording = Recording::open(&path)?;
     let print = load()?;
     detect(&recording, &print, speakers, threads(), cancel, report)

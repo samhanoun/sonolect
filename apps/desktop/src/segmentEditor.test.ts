@@ -544,6 +544,66 @@ describe("detected speakers", () => {
     ]);
   });
 
+  /** The user speaks third; the others have one name for all of them. */
+  const call = (others = "Others"): TranscriptSegment[] =>
+    meeting().map((segment, index) => ({
+      ...segment,
+      ...(index === 2
+        ? { track: "you", speaker: "You" }
+        : { track: "others", speaker: others }),
+    }));
+  const everybody = ["Others", "Les autres"];
+
+  it("tells the others in a call apart, and leaves the user alone", () => {
+    const options = { everybody };
+    assert.deepEqual(
+      speakers(applySpeakerTurns(call(), turns, label, options)),
+      ["Speaker 1", "Speaker 1", "You", "Speaker 2", "Speaker 2"],
+    );
+    // Also in a call that was made in another language.
+    assert.deepEqual(typedSpeakerNames(call("Les autres"), label, options), []);
+    // One voice only: "Others" is as good as "Speaker 1", and says more.
+    const single = [{ startMs: 0, endMs: 10_000, speaker: 1 }];
+    assert.deepEqual(
+      speakers(applySpeakerTurns(call(), single, label, options)),
+      ["Others", "Others", "You", "Others", "Others"],
+    );
+  });
+
+  it("keeps a name typed in a call, and one that only looks generic", () => {
+    const list = call();
+    list[0] = assignSpeakerLabel(list[0]!, "Ada");
+    assert.deepEqual(typedSpeakerNames(list, label, { everybody }), ["Ada"]);
+    assert.equal(
+      speakers(applySpeakerTurns(list, turns, label, { everybody }))[1],
+      "Ada",
+    );
+    // In an ordinary recording, somebody typed it.
+    const typed = meeting();
+    typed[0] = assignSpeakerLabel(typed[0]!, "Others");
+    assert.deepEqual(typedSpeakerNames(typed, label, { everybody }), [
+      "Others",
+    ]);
+  });
+
+  it("keeps the side of a call through saving and loading", () => {
+    const saved = segmentsToSave(call());
+    assert.deepEqual(
+      saved.map(({ track }) => track),
+      ["others", "others", "you", "others", "others"],
+    );
+    const loaded = segmentsFromCapture({
+      id: "30-1",
+      durationMs: 10_000,
+      transcript: "One. Two. Three. Four. Five.",
+      segments: saved,
+    });
+    assert.equal(loaded[2]?.track, "you");
+    // Two sides in one paragraph have none.
+    const merged = mergeTranscriptSegments(call(), "m2", "m3");
+    assert.equal(merged.find(({ id }) => id === "m2")?.track, undefined);
+  });
+
   it("treats the labels of an earlier detection as its own", () => {
     // Detected once with three speakers, now with two.
     const earlier = applySpeakerTurns(

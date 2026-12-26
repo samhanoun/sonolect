@@ -477,6 +477,9 @@ mod quiet {
 }
 
 #[cfg(target_os = "windows")]
+pub use windows_sound::WindowsSound;
+
+#[cfg(target_os = "windows")]
 mod windows_sound {
     use super::quiet::{AppSound, Sound};
     use std::collections::{HashMap, HashSet};
@@ -551,12 +554,7 @@ mod windows_sound {
             let parents = parents();
             let ours = |process: u32| descends(process, std::process::id(), &parents);
             // An app that listens to the microphone too is in a call.
-            let calls: HashSet<u32> = sessions(eCapture)
-                .iter()
-                .filter(|session| is_active(session))
-                .filter_map(process)
-                .filter(|process| !ours(*process))
-                .collect();
+            let calls = on_the_microphone(&ours);
             sessions(eRender)
                 .iter()
                 .filter(|session| is_active(session) && !is_system(session))
@@ -590,6 +588,25 @@ mod windows_sound {
                     > 0
             };
             give_back(&|found| found == sound) || give_back(&|found| found.app == sound.app)
+        }
+    }
+
+    /// The processes that have a microphone open, without those that are
+    /// `ours`.
+    fn on_the_microphone(ours: &dyn Fn(u32) -> bool) -> HashSet<u32> {
+        sessions(eCapture)
+            .iter()
+            .filter(|session| is_active(session))
+            .filter_map(process)
+            .filter(|process| !ours(*process))
+            .collect()
+    }
+
+    impl WindowsSound {
+        /// The processes of other apps that listen to a microphone right now.
+        pub fn listeners(&self) -> HashSet<u32> {
+            let parents = parents();
+            on_the_microphone(&|process| descends(process, std::process::id(), &parents))
         }
     }
 
@@ -748,7 +765,7 @@ mod windows_sound {
         #[test]
         fn can_look_at_this_computer() {
             let sound = WindowsSound::new();
-            let _ = (sound.playing(), sound.audible());
+            let _ = (sound.playing(), sound.audible(), sound.listeners());
             assert!(parents().contains_key(&std::process::id()));
         }
     }

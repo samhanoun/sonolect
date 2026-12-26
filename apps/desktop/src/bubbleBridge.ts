@@ -50,6 +50,14 @@ import {
   useDictationNotice,
   type DictationNotice,
 } from "./dictationNotices";
+import {
+  callGoesOn,
+  dismissNoticed,
+  startCall,
+  stopCall,
+  useCall,
+} from "./callStore";
+import { sideProblem } from "./calls";
 import { useDictationSettings } from "./dictationSettings";
 import { getLocale, getT, useI18nStore } from "./i18n";
 import { liveTextOf } from "./liveText";
@@ -91,6 +99,51 @@ export function saveBubbleVisibility(visibility: BubbleVisibility): void {
   showBubbleAgain();
   visibilityListeners.forEach((listener) => listener(visibility));
 }
+
+/** What the bubble shows of a call, while no dictation needs it. */
+export function callPhaseNow(): BubblePhase | undefined {
+  const { phase, noticed } = useCall.getState();
+  if (phase === "recording") return "call";
+  if (phase === "finishing") return "callEnding";
+  return phase !== "starting" && noticed !== undefined
+    ? "callNoticed"
+    : undefined;
+}
+
+/** The side of the call that is not heard, by its name. */
+function silentSide(): string | undefined {
+  const { you, others, micProblem, othersProblem } = useCall.getState();
+  const t = getT();
+  if (micProblem || sideProblem("you", you)) return t("studio.call.you");
+  return othersProblem || sideProblem("others", others)
+    ? t("studio.call.others")
+    : undefined;
+}
+
+/** What the bubble says about a call: a question, or who is not heard. */
+export function callLine(phase: BubblePhase): {
+  detail: string | null;
+  action?: string;
+} {
+  const t = getT();
+  const { silence, noticed } = useCall.getState();
+  if (phase === "callNoticed")
+    return {
+      detail: noticed ? t("bubble.callNoticed", { app: noticed }) : null,
+      action: t("bubble.callRecord"),
+    };
+  if (phase !== "call") return { detail: null };
+  if (silence === "asking")
+    return { detail: t("studio.call.quiet"), action: t("studio.call.goesOn") };
+  const name = silentSide();
+  return { detail: name ? t("bubble.callSideSilent", { name }) : null };
+}
+
+const CALL_PHASES: ReadonlySet<BubblePhase> = new Set([
+  "call",
+  "callEnding",
+  "callNoticed",
+]);
 
 const FINISHED: ReadonlySet<BubblePhase> = new Set([
   "inserted",
@@ -170,7 +223,7 @@ export function startDictationBubbleBridge(): () => void {
         words !== dismissedWords
       )
         return "learned";
-      return over ? "idle" : phase;
+      return over || phase === "idle" ? (callPhaseNow() ?? "idle") : phase;
     };
 
     /** What is wrong with the dictation the bubble is about, if anything. */
@@ -216,6 +269,7 @@ export function startDictationBubbleBridge(): () => void {
 
     /** The line under the pill. */
     const computeDetail = (phase: BubblePhase): string | null => {
+      if (CALL_PHASES.has(phase)) return callLine(phase).detail;
       const st = useDesktopStore.getState();
       const t = getT();
       const notice = noticeNow(phase);
@@ -282,8 +336,12 @@ export function startDictationBubbleBridge(): () => void {
       const mac = isMacPlatform();
       const keyNames = shortcutKeyNames(t);
       const { rewrite } = useSelectionRewrite.getState();
-      const notice = noticeNow(phase);
-      const action = notice && noticeActionLabel(notice, t);
+      const inCall = CALL_PHASES.has(phase);
+      const dictationNotice = noticeNow(phase);
+      const action = inCall
+        ? callLine(phase).action
+        : dictationNotice && noticeActionLabel(dictationNotice, t);
+      const notice = inCall ? action !== undefined : dictationNotice;
       const live =
         dictation &&
         !notice &&
@@ -299,9 +357,11 @@ export function startDictationBubbleBridge(): () => void {
             ? startedAt
             : phase === "transcribing"
               ? transcribingSince
-              : rewrite?.state === "working"
-                ? rewrite.since
-                : null,
+              : phase === "call"
+                ? useCall.getState().startedAt
+                : rewrite?.state === "working"
+                  ? rewrite.since
+                  : null,
         detail: computeDetail(phase),
         hotkey: displayAccelerator(
           st.shortcuts.toggle || DEFAULT_TOGGLE_SHORTCUT,
@@ -415,6 +475,18 @@ export function startDictationBubbleBridge(): () => void {
       }),
     );
 
+    // Its levels come five times a second: only what is shown counts.
+    let callShown = "";
+    cleanups.push(
+      useCall.subscribe(({ startedAt: began }) => {
+        const phase = callPhaseNow();
+        const now = JSON.stringify([phase, began, phase && callLine(phase)]);
+        if (now === callShown) return;
+        callShown = now;
+        push();
+      }),
+    );
+
     // A change of interface language reaches the bubble at once.
     cleanups.push(useI18nStore.subscribe(() => push()));
 
@@ -474,7 +546,14 @@ export function startDictationBubbleBridge(): () => void {
           case "undo-cancel":
             store.undoCancel();
             return;
+          case "call-stop":
+            void stopCall();
+            return;
           case "cancel":
+            if (computePhase() === "callNoticed") {
+              dismissNoticed();
+              return;
+            }
             if (computePhase() === "cancelled") {
               store.forgetCancelled();
               return;
@@ -504,9 +583,12 @@ export function startDictationBubbleBridge(): () => void {
             showAgain();
             return;
           case "notice": {
+            const phase = computePhase();
+            if (phase === "call") return callGoesOn();
+            if (phase === "callNoticed") return void startCall();
             const { notice } = useDictationNotice.getState();
             if (!notice?.action) return;
-            if (FINISHED.has(computePhase())) dismissedGeneration = generation;
+            if (FINISHED.has(phase)) dismissedGeneration = generation;
             void doNoticeAction(notice.action, {
               open: (page) => {
                 store.setActiveView(page);

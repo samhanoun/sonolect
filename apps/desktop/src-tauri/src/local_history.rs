@@ -72,7 +72,7 @@ pub struct Capture {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Local {
-    /// "dictation", "recording" or "file". Older records do not say.
+    /// "dictation", "recording", "file" or "call". Older records do not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// When a transcript from a file of another app came in: it can be much
@@ -105,6 +105,24 @@ pub struct Local {
     /// The text before the recording was last transcribed again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Previous>,
+    /// What the user wrote down during a call, or added to it later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_notes: Option<String>,
+    /// What the two sides of a call are called in its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sides: Option<Sides>,
+    /// A call that still goes on, or whose last words are being written down:
+    /// what is there is no finished note yet. A crash leaves it behind, until
+    /// the next start (see `Library::end_calls`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_progress: Option<bool>,
+}
+
+/// The names of the two sides of a call, in the language it was recorded in.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Sides {
+    pub you: String,
+    pub others: String,
 }
 
 /// A text that another one took the place of.
@@ -122,6 +140,10 @@ pub struct Previous {
 }
 
 impl Local {
+    pub(super) fn is_in_progress(&self) -> bool {
+        self.in_progress == Some(true)
+    }
+
     /// The transcript no longer says what was pasted.
     fn transcript_changed(&mut self) {
         if self.final_text.is_some() {
@@ -153,6 +175,15 @@ impl Library {
             captures: directory(app)?,
             sync: super::sync::folder(app),
         })
+    }
+
+    /// The recordings in `captures`, on a device that does not sync.
+    #[cfg(test)]
+    pub(super) fn at(captures: &Path) -> Self {
+        Self {
+            captures: captures.to_owned(),
+            sync: None,
+        }
     }
 
     /// Saves a change made on this device. While sync is on it gets a new
@@ -259,6 +290,13 @@ fn changed_here(app: &tauri::AppHandle, library: &Library) {
     }
 }
 
+/// The same after `capture` was saved. A call that goes on is not sent yet.
+fn saved_here(app: &tauri::AppHandle, library: &Library, capture: &Capture) {
+    if !capture.local.is_in_progress() {
+        changed_here(app, library);
+    }
+}
+
 /// Saves a recording made or changed on this device.
 pub(super) fn write_record(app: &tauri::AppHandle, capture: &mut Capture) -> Result<(), String> {
     let library = Library::open(app)?;
@@ -266,7 +304,7 @@ pub(super) fn write_record(app: &tauri::AppHandle, capture: &mut Capture) -> Res
         let _records = lock();
         library.save_local(capture)?;
     }
-    changed_here(app, &library);
+    saved_here(app, &library, capture);
     Ok(())
 }
 
@@ -280,7 +318,7 @@ pub(super) fn write_record_if_kept(
     let library = Library::open(app)?;
     let kept = library.save_if_kept(capture)?;
     if kept {
-        changed_here(app, &library);
+        saved_here(app, &library, capture);
     }
     Ok(kept)
 }
@@ -291,12 +329,16 @@ impl Library {
     /// note, or all their data, while it was transcribed. A deleted note
     /// does not come back, and its delete still reaches the other devices.
     /// Returns whether it was saved.
-    fn save_if_kept(&self, capture: &mut Capture) -> Result<bool, String> {
+    pub(super) fn save_if_kept(&self, capture: &mut Capture) -> Result<bool, String> {
         let _records = lock();
         let path = self.captures.join(format!("{}.json", capture.id));
         // Only a record known to be gone counts as deleted.
         if matches!(path.try_exists(), Ok(false)) {
             return Ok(false);
+        }
+        // Written down while the last words were transcribed.
+        if let Some(saved) = read_record(&self.captures, &capture.id) {
+            capture.local.own_notes = saved.local.own_notes;
         }
         self.save_local(capture)?;
         Ok(true)
@@ -333,6 +375,54 @@ impl Library {
             store(&self.captures, &record)?;
         }
         Ok(Some((outcome, changed)))
+    }
+
+    /// Saves what the user wrote down in a call. Notes never bring back a
+    /// call that was deleted: they arrive some moments after they were
+    /// written.
+    pub(super) fn save_own_notes(&self, id: &str, notes: Option<String>) -> Result<(), String> {
+        valid_id(id)?;
+        self.change(id, || None, |record| record.local.own_notes = notes)?
+            .map(drop)
+            .ok_or_else(|| NOT_IN_LIBRARY.into())
+    }
+
+    /// The calls among `ids` that still say they go on although they do not,
+    /// because of a crash or a disk that was full, are notes like any other
+    /// from now on, as long as their sound. `goes_on` is asked under the
+    /// lock: a call is known to go on before its record is there. Returns how
+    /// many there were.
+    pub(super) fn end_calls(&self, ids: &[String], goes_on: impl Fn(&str) -> bool) -> usize {
+        ids.iter()
+            .filter(|id| {
+                read_record(&self.captures, id).is_some_and(|record| record.local.is_in_progress())
+            })
+            .filter(|id| {
+                let ended = self.change(
+                    id,
+                    || None,
+                    |record| {
+                        let over = !goes_on(id);
+                        if over {
+                            record.local.in_progress = None;
+                            let length = super::streaming::calls::length_ms(&self.captures, id);
+                            record.duration_ms = record.duration_ms.max(length);
+                        }
+                        over
+                    },
+                );
+                matches!(ended, Ok(Some((true, _))))
+            })
+            .count()
+    }
+}
+
+/// See `Library::end_calls`.
+pub(super) fn end_calls(app: &tauri::AppHandle, ids: &[String], goes_on: impl Fn(&str) -> bool) {
+    if let Ok(library) = Library::open(app) {
+        if library.end_calls(ids, goes_on) > 0 {
+            changed_here(app, &library);
+        }
     }
 }
 
@@ -402,16 +492,33 @@ pub(super) fn read_record(directory: &Path, id: &str) -> Option<Capture> {
     serde_json::from_slice(&data).ok()
 }
 
-/// The files a recording can have besides its record: its audio as WAV, as
-/// Opus and as a high-quality Opus copy made while recording (`hq.opus`), and
-/// what an interruption can leave half written.
-const RECORDING_FILES: [&str; 5] = ["wav", "opus", "hq.opus", "opus.tmp", "json.tmp"];
+/// The sound of a recording: as WAV, as Opus and as a high-quality Opus copy
+/// made while recording (`hq.opus`). A call has each of its sides as well.
+/// Then what an interruption can leave half written.
+pub(super) const SOUND_FILES: [&str; 11] = [
+    "wav",
+    "opus",
+    "hq.opus",
+    "opus.tmp",
+    "mix.tmp",
+    "you.wav",
+    "you.opus",
+    "you.opus.tmp",
+    "others.wav",
+    "others.opus",
+    "others.opus.tmp",
+];
+
+/// The files a recording can have besides its record.
+fn recording_files() -> impl Iterator<Item = &'static str> {
+    SOUND_FILES.into_iter().chain(["json.tmp"])
+}
 
 /// Removes a recording's files: its audio, their leftovers and its record,
 /// the record last, so a recording that could not be removed whole stays in
 /// the library.
 fn delete_recording(directory: &Path, id: &str) -> Result<(), String> {
-    for extension in RECORDING_FILES.into_iter().chain(["json"]) {
+    for extension in recording_files().chain(["json"]) {
         let path = directory.join(format!("{id}.{extension}"));
         if path.exists() {
             fs::remove_file(path).map_err(|e| e.to_string())?;
@@ -592,9 +699,17 @@ fn list_directory(
         let stem = name.trim_end_matches(".json");
         captures.push(Listed {
             capture: capture.clone(),
-            has_audio: ["wav", "opus"]
-                .iter()
-                .any(|extension| names.contains(&format!("{stem}.{extension}"))),
+            // A call that a crash cut short has only its two sides yet.
+            has_audio: [
+                "wav",
+                "opus",
+                "you.wav",
+                "you.opus",
+                "others.wav",
+                "others.opus",
+            ]
+            .iter()
+            .any(|extension| names.contains(&format!("{stem}.{extension}"))),
         });
     }
     // What is deleted leaves the memory too.
@@ -675,6 +790,7 @@ pub async fn read_local_capture_audio(
     let read = audio_read(format.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         let directory = directory(&app)?;
+        super::streaming::calls::mix_if_missing(&directory, &id)?;
         match read {
             AudioRead::Wav => super::compact_audio::read_for_playback(&directory, &id, false),
             AudioRead::Ogg => super::compact_audio::read_for_playback(&directory, &id, true),
@@ -880,6 +996,14 @@ pub fn update_local_capture(
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_APP_CHARS: usize = 120;
+/// More than anybody types during a call.
+const MAX_NOTES_CHARS: usize = 100_000;
+
+/// What somebody wrote down, or nothing when it is empty.
+pub(super) fn written_notes(text: &str) -> Option<String> {
+    let text = text.trim_end();
+    (!text.is_empty()).then(|| text.chars().take(MAX_NOTES_CHARS).collect())
+}
 
 /// One line without control characters, or nothing when none is left.
 fn one_line(text: &str, longest: usize) -> Option<String> {
@@ -1031,6 +1155,7 @@ pub fn update_capture_details(
     id: String,
     title: Option<String>,
     pinned: Option<bool>,
+    own_notes: Option<String>,
 ) -> Result<(), String> {
     valid_id(&id)?;
     let library = Library::open(&app)?;
@@ -1044,6 +1169,9 @@ pub fn update_capture_details(
                 }
                 if let Some(pinned) = pinned {
                     record.pinned = pinned.then_some(true);
+                }
+                if let Some(notes) = &own_notes {
+                    record.local.own_notes = written_notes(notes);
                 }
             },
         )?
@@ -1149,18 +1277,28 @@ pub fn purge_local_captures(
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis() as u64;
-    // Under the records lock, so a save that checks the note still exists
-    // (save_if_kept) cannot bring one back between the check and the write.
-    let removed = {
-        let _records = lock();
-        let directory = directory(&app)?;
-        with_shelf(|shelf| purge_directory(&directory, older_than_days, now_ms, shelf))?
-    };
+    let removed = purge(&directory(&app)?, older_than_days, now_ms)?;
     if older_than_days.is_none() {
         let _notes = lock_notes();
         purge_notes(&notes_directory(&app)?)?;
     }
     Ok(removed)
+}
+
+/// Deletes from `directory`. When everything goes, a call that is recorded
+/// ends first, and what it has heard is forgotten.
+pub(super) fn purge(
+    directory: &Path,
+    older_than_days: Option<u32>,
+    now_ms: u64,
+) -> Result<u32, String> {
+    if older_than_days.is_none() {
+        super::streaming::calls::forget_all();
+    }
+    // Under the records lock, so a save that checks the note still exists
+    // (save_if_kept) cannot bring one back between the check and the write.
+    let _records = lock();
+    with_shelf(|shelf| purge_directory(directory, older_than_days, now_ms, shelf))
 }
 
 fn purge_directory(
@@ -1193,7 +1331,7 @@ fn purge_directory(
                         .map(|capture| capture.local.added_at_ms.unwrap_or(capture.created_at_ms));
                     match created {
                         Some(created) if created < cutoff_ms => {
-                            for extension in RECORDING_FILES {
+                            for extension in recording_files() {
                                 let _ =
                                     fs::remove_file(directory.join(format!("{id}.{extension}")));
                             }
@@ -1242,6 +1380,26 @@ pub async fn compress_local_captures(
     .await
     .map_err(|e| e.to_string())?
 }
+/// Whether there is a sound to transcribe. A call is transcribed from its two
+/// sides: what is made of them to be played is no more than a help here, and
+/// a disk that is full must not keep the text away.
+fn can_be_transcribed(directory: &Path, id: &str) -> Result<(), String> {
+    use super::streaming::calls;
+    let mixed = calls::mix_if_missing(directory, id);
+    if calls::has_sides(directory, id) {
+        if let Err(error) = mixed {
+            super::diagnostics::line("call not mixed")
+                .error(&error)
+                .write();
+        }
+        return Ok(());
+    }
+    mixed?;
+    super::compact_audio::audio_file(directory, id)
+        .map(drop)
+        .ok_or_else(|| super::compact_audio::GONE.into())
+}
+
 /// Transcribes a saved recording again with the local engine. Recordings of
 /// any length are handled chunk by chunk, with the same live text events as a
 /// recording in progress.
@@ -1258,9 +1416,7 @@ pub async fn retry_local_capture(
     tauri::async_runtime::spawn_blocking(move || {
         // A synced note has no audio here: there is nothing to transcribe,
         // and its text stays as it is.
-        if super::compact_audio::audio_file(&directory(&app)?, &id).is_none() {
-            return Err(super::compact_audio::GONE.into());
-        }
+        can_be_transcribed(&directory(&app)?, &id)?;
         super::streaming::retranscribe(&app, &id, model_path, language, provider, model)
     })
     .await
@@ -1397,9 +1553,10 @@ pub enum Applied {
 }
 
 /// The notes that take part in sync: those with a transcript (a recording
-/// that failed has nothing to sync yet), except the recording in progress.
+/// that failed has nothing to sync yet), except the recording in progress and
+/// a call that a crash cut short a moment ago.
 fn syncable(capture: &Capture, live: &[String]) -> bool {
-    capture.transcript.is_some() && !live.contains(&capture.id)
+    capture.transcript.is_some() && !capture.local.is_in_progress() && !live.contains(&capture.id)
 }
 
 /// The record saved as `{id}.json`, when it really is that note: where file
@@ -1617,7 +1774,20 @@ mod tests {
     }
 
     /// Every kind of file a recording can leave, besides its record.
-    const EVERY_KIND: [&str; 5] = ["wav", "opus", "hq.opus", "opus.tmp", "json.tmp"];
+    const EVERY_KIND: [&str; 12] = [
+        "wav",
+        "opus",
+        "hq.opus",
+        "opus.tmp",
+        "json.tmp",
+        "mix.tmp",
+        "you.wav",
+        "you.opus",
+        "you.opus.tmp",
+        "others.wav",
+        "others.opus",
+        "others.opus.tmp",
+    ];
 
     fn every_file(directory: &std::path::Path, id: &str) {
         for extension in EVERY_KIND {
@@ -1721,7 +1891,7 @@ mod tests {
             1
         );
         assert!(files_of(directory, "1-1").is_empty());
-        assert_eq!(files_of(directory, "2-1").len(), 6);
+        assert_eq!(files_of(directory, "2-1").len(), SOUND_FILES.len() + 2);
     }
 
     #[test]
@@ -1751,7 +1921,7 @@ mod tests {
         }
         delete_recording(directory, "1-1").unwrap();
         assert!(files_of(directory, "1-1").is_empty());
-        assert_eq!(files_of(directory, "2-1").len(), 6);
+        assert_eq!(files_of(directory, "2-1").len(), SOUND_FILES.len() + 2);
         // Nothing left to delete is not an error.
         delete_recording(directory, "1-1").unwrap();
     }
@@ -2042,6 +2212,30 @@ mod tests {
         assert_eq!(saved.transcript.as_deref(), Some("Transcribed elsewhere"));
         assert_eq!(saved.error, failed.error);
         assert_eq!(audio_files(directory, "5-1"), vec!["wav"]);
+    }
+
+    #[test]
+    fn a_call_that_goes_on_takes_no_part_in_sync() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let mut call = synced("2000-1", "So far.", hlc(1, 0, "a"));
+        let ids = |live: &[String]| -> Vec<String> {
+            sync_summaries(folder, live)
+                .unwrap()
+                .into_iter()
+                .map(|note| note.id)
+                .collect()
+        };
+        call.local.in_progress = Some(true);
+        store(folder, &call).unwrap();
+        // Also right after a crash, when nothing is recorded.
+        assert_eq!(ids(&[]), Vec::<String>::new());
+        assert!(!syncable(&call, &[]));
+        call.local.in_progress = None;
+        store(folder, &call).unwrap();
+        assert_eq!(ids(&[]), ["2000-1"]);
+        // Its last words are being written down.
+        assert_eq!(ids(&["2000-1".into()]), Vec::<String>::new());
     }
 
     #[test]
@@ -2596,6 +2790,23 @@ mod tests {
         );
         assert_eq!(failed.unwrap_err(), "The model is missing.");
         assert!(files_of(&notes.captures, "63-1").is_empty());
+    }
+
+    #[test]
+    fn a_call_is_transcribed_from_its_sides_when_it_cannot_be_mixed() {
+        use super::super::streaming::{calls, wav_bytes};
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let gone = Err(crate::compact_audio::GONE.to_owned());
+        assert_eq!(can_be_transcribed(folder, "1-1"), gone);
+        fs::write(folder.join("1-1.you.wav"), wav_bytes(&[100; 16_000])).unwrap();
+        // As a disk that is full: the sound to play cannot be written.
+        fs::create_dir(folder.join("1-1.mix.tmp")).unwrap();
+        assert!(calls::mix_if_missing(folder, "1-1").is_err());
+        assert_eq!(can_be_transcribed(folder, "1-1"), Ok(()));
+        // Any other recording needs its sound.
+        fs::write(folder.join("1-2.wav"), wav_bytes(&[100; 16_000])).unwrap();
+        assert_eq!(can_be_transcribed(folder, "1-2"), Ok(()));
     }
 
     #[test]

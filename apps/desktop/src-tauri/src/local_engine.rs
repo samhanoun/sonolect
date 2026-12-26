@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs,
     io::{Cursor, ErrorKind, Read},
     path::{Path, PathBuf},
@@ -14,6 +14,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard, Once, OnceLock,
     },
+    thread,
     time::{Duration, Instant, SystemTime},
 };
 use tauri::{Emitter, Manager};
@@ -330,11 +331,33 @@ fn lock_engine() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
 /// preview makes way for them.
 static WANTED: AtomicUsize = AtomicUsize::new(0);
 
-fn lock_for_work() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
-    WANTED.fetch_add(1, Ordering::SeqCst);
-    let engine = lock_engine();
-    WANTED.fetch_sub(1, Ordering::SeqCst);
-    engine
+fn lock_for_work(
+    gives_way: fn() -> bool,
+    stop: Stop<'_>,
+) -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
+    let take = || {
+        WANTED.fetch_add(1, Ordering::SeqCst);
+        let engine = lock_engine();
+        WANTED.fetch_sub(1, Ordering::SeqCst);
+        engine
+    };
+    take_in_turn(take, gives_way, stop)
+}
+
+/// Takes what others wait for as well. Somebody who gives way asks again once
+/// it is there: a dictation can have begun while it waited in line, and would
+/// then wait for this one too.
+fn take_in_turn<T>(take: impl Fn() -> T, gives_way: fn() -> bool, stop: Stop<'_>) -> T {
+    loop {
+        let taken = take();
+        if !gives_way() || stop() {
+            return taken;
+        }
+        drop(taken);
+        while gives_way() && !stop() {
+            thread::sleep(super::streaming::WAY_CHECK);
+        }
+    }
 }
 
 /// Asks an engine that may look for graphics cards: the one that is loaded, or
@@ -534,9 +557,10 @@ fn transcribe_with(
     model_path: &Path,
     samples: &[f32],
     heard: &Heard,
+    gives_way: fn() -> bool,
     stop: Stop<'_>,
 ) -> Result<WhisperResult, String> {
-    let mut engine = lock_for_work()?;
+    let mut engine = lock_for_work(gives_way, stop)?;
     if stop() {
         return Err(Failure::Stopped.into_text());
     }
@@ -1130,11 +1154,22 @@ impl Heard {
 
 thread_local! {
     static GIVEN_UP: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
+    static GIVES_WAY: Cell<fn() -> bool> = const { Cell::new(to_nobody) };
+}
+
+fn to_nobody() -> bool {
+    false
 }
 
 /// Whatever this thread transcribes from now on stops when `given_up` is set.
 pub fn stop_with(given_up: Arc<AtomicBool>) {
     GIVEN_UP.set(Some(given_up));
+}
+
+/// Whatever this thread transcribes from now on waits while `gives_way` says
+/// that somebody else goes first.
+pub fn give_way_while(gives_way: fn() -> bool) {
+    GIVES_WAY.set(gives_way);
 }
 
 /// Whether the engine knows a language by this code.
@@ -1164,7 +1199,13 @@ pub fn transcribe_samples(
             .is_some_and(|given_up| given_up.load(Ordering::SeqCst))
     };
     let samples = at_least_shortest(samples);
-    transcribe_with(model_path, &samples, &heard.with_expected_words(), &stop)
+    transcribe_with(
+        model_path,
+        &samples,
+        &heard.with_expected_words(),
+        GIVES_WAY.get(),
+        &stop,
+    )
 }
 
 /// The likeliest of the languages `among` which the speech must be. It costs
@@ -1409,6 +1450,42 @@ mod tests {
         assert_eq!(likeliest(&among(&["xx"]), chances), None);
         assert_eq!(likeliest(&[], chances), None);
         assert!(knows_language("fr") && !knows_language("xx") && !knows_language("f\0r"));
+    }
+
+    #[test]
+    fn who_gives_way_does_not_take_the_engine_before_a_dictation() {
+        static DICTATING: AtomicBool = AtomicBool::new(false);
+        let engine = Arc::new(Mutex::new(()));
+        let (taken, takes) = std::sync::mpsc::channel();
+        // One side of a call is in the engine, the other waits in line.
+        let at_work = engine.lock().unwrap();
+        let waiting = thread::spawn({
+            let engine = Arc::clone(&engine);
+            move || {
+                let take = || {
+                    let guard = engine.lock().unwrap();
+                    taken.send(()).unwrap();
+                    guard
+                };
+                let _guard = take_in_turn(take, || DICTATING.load(Ordering::SeqCst), &|| false);
+                assert!(!DICTATING.load(Ordering::SeqCst), "it went first");
+            }
+        });
+        thread::sleep(Duration::from_millis(50));
+        // Somebody begins to dictate at this moment.
+        DICTATING.store(true, Ordering::SeqCst);
+        drop(at_work);
+        // It is its turn, and it lets go at once.
+        takes.recv().unwrap();
+        let dictation = engine.lock().unwrap();
+        assert!(!waiting.is_finished());
+        drop(dictation);
+        DICTATING.store(false, Ordering::SeqCst);
+        waiting.join().unwrap();
+        assert!(takes.recv().is_ok());
+        // Given up meanwhile: it does not wait for the end of the dictation.
+        DICTATING.store(true, Ordering::SeqCst);
+        take_in_turn(|| (), || DICTATING.load(Ordering::SeqCst), &|| true);
     }
 
     #[test]

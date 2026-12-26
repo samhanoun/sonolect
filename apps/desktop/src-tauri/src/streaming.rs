@@ -11,7 +11,7 @@
 //! text appears while the user is still speaking.
 use serde::{Deserialize, Serialize};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs::{self, File},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -37,6 +37,8 @@ use super::{
     WhisperResult, WhisperSegment,
 };
 
+/// A call, with what the user says and what the others say apart.
+pub mod calls;
 /// Brings back a dictation that was cancelled a moment ago.
 pub mod cancelled;
 
@@ -293,7 +295,7 @@ impl From<usize> for Pace {
 }
 
 /// How often a recording that gives way looks whether it can go on.
-const WAY_CHECK: Duration = Duration::from_millis(50);
+pub const WAY_CHECK: Duration = Duration::from_millis(50);
 
 /// Told about the segments of each chunk as soon as it is transcribed.
 pub type PartialSink = Box<dyn Fn(&[WhisperSegment]) + Send>;
@@ -330,6 +332,8 @@ thread_local! {
     /// What was said before the piece this thread transcribes. Beside the
     /// `Transcriber`, since only the local engine makes use of it.
     static BEFORE: RefCell<Option<Before>> = const { RefCell::new(None) };
+    /// The sample of the recording at which that piece begins.
+    static PIECE_AT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Everything heard so far, with timings on the recording's own clock.
@@ -384,6 +388,7 @@ impl Transcript {
             .and_then(|said| said.before(chunk.start_sample, &chunk.samples));
         let follows = before.is_some();
         BEFORE.set(before);
+        PIECE_AT.set(chunk.start_sample);
         match self.transcribe_piece(&chunk.samples) {
             Ok(result) => {
                 self.failed = 0;
@@ -631,6 +636,8 @@ impl Recorder {
         let says = Arc::clone(&said);
         let worker = thread::spawn(move || {
             super::local_engine::stop_with(Arc::clone(&cancelled));
+            // The engine asks once more when it is this recording's turn.
+            super::local_engine::give_way_while(gives_way);
             let mut transcript = Transcript {
                 said: says,
                 ..Transcript::new(transcribe, on_partial)
@@ -1304,7 +1311,7 @@ pub fn forget_old_failures(app: &tauri::AppHandle) {
 
 /// Removes the sound of a recording whose text is kept.
 fn remove_sound(directory: &Path, id: &str) {
-    for extension in ["wav", "opus", "hq.opus"] {
+    for extension in local_history::SOUND_FILES {
         let _ = fs::remove_file(directory.join(format!("{id}.{extension}")));
     }
 }
@@ -1331,6 +1338,8 @@ enum Source {
     Device,
     /// A file, which can wait.
     File,
+    /// Both sides of a call. They are kept in `calls`, not in `LIVE`.
+    Call,
 }
 
 /// What a command answers when its recording has ended or was replaced.
@@ -1356,7 +1365,8 @@ fn dictating() -> bool {
 
 /// Whether anything is recorded or transcribed.
 pub fn is_busy() -> bool {
-    LIVE.lock().is_ok_and(|live| !live.is_empty())
+    calls::is_on()
+        || LIVE.lock().is_ok_and(|live| !live.is_empty())
         || FINISHING
             .lock()
             .is_ok_and(|finishing| !finishing.is_empty())
@@ -1626,6 +1636,7 @@ fn finished(
 ) -> Result<WhisperResult, String> {
     record.duration_ms = outcome.duration_ms;
     record.language = outcome.language.clone().or(record.language.take());
+    record.local.in_progress = None;
     match outcome.error {
         Some(error) => {
             // Keep what was understood before the failure; retry redoes it all.
@@ -1907,8 +1918,9 @@ pub fn live_quality(id: &str) -> Option<Quality> {
     })
 }
 
-/// The IDs of the recordings in progress, of those that end without a trace
-/// and of those that were cancelled: the library does not know them.
+/// The IDs of the recordings in progress, of those that end without a trace,
+/// of calls whose last words are being written down and of dictations that
+/// were cancelled: the library does not know them.
 pub fn live_ids() -> Vec<String> {
     let mut ids: Vec<String> = LIVE
         .lock()
@@ -1923,6 +1935,7 @@ pub fn live_ids() -> Vec<String> {
         );
     }
     ids.extend(cancelled::ids());
+    ids.extend(calls::ids());
     ids
 }
 
@@ -1998,6 +2011,7 @@ fn note_end(source: Source, outcome: &Outcome, waited: Duration) {
         Source::Dictation => "dictation",
         Source::Device => "recording",
         Source::File => "file",
+        Source::Call => "call",
     };
     let done = line(what)
         .number("speech_ms", outcome.duration_ms)
@@ -2164,9 +2178,22 @@ pub fn retranscribe(
     let had_record = local_history::read_record(&directory, id).is_some();
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
-    let (transcribe, took_over) =
-        transcriber(app, language.clone(), model_path, provider, model, false)?;
-    let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
+    let (outcome, took_over) = if calls::has_sides(&directory, id) {
+        calls::transcribe_again(
+            app,
+            &directory,
+            id,
+            language.clone(),
+            model_path,
+            provider,
+            model,
+        )?
+    } else {
+        let (transcribe, took_over) =
+            transcriber(app, language.clone(), model_path, provider, model, false)?;
+        let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
+        (outcome, took_over)
+    };
     // Read again now: a change that came through sync while this ran stays.
     local_history::change_record(
         app,

@@ -81,10 +81,14 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   quietVoice: "switches",
   languages: "switches",
   typingSpeed: "switches",
+  callReminder: "switches",
+  longestCall: "switches",
   // What a computer keeps and holds open is decided there.
   micReadySeconds: null,
   keepDictations: null,
   freeModelAfter: null,
+  // Who uses that computer has not read it.
+  callAgreementRead: null,
   hideBubbleFromSharing: null,
   name: null,
   email: null,

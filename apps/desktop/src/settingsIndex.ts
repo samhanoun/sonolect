@@ -213,6 +213,27 @@ export const SETTINGS: readonly SettingEntry[] = [
     },
   ),
   ...card(
+    "dictation",
+    "calls",
+    "studio.callSettings.title",
+    { words: ["studio.words.calls"] },
+    {
+      longest: [
+        "studio.callSettings.longest",
+        {
+          words: ["studio.callSettings.longest.effect", "studio.words.calls"],
+        },
+      ],
+      reminder: [
+        "studio.callSettings.reminder",
+        {
+          words: ["studio.callSettings.reminder.effect", "studio.words.calls"],
+          needs: "windows",
+        },
+      ],
+    },
+  ),
+  ...card(
     "microphone",
     "microphone",
     "studio.mic.title",
@@ -245,6 +266,13 @@ export const SETTINGS: readonly SettingEntry[] = [
         { words: ["studio.words.shortcuts"] },
       ],
       tap: ["studio.shortcuts.tap"],
+      call: [
+        "studio.tray.recordCall",
+        {
+          words: ["studio.words.shortcuts", "studio.words.calls"],
+          needs: "app",
+        },
+      ],
     },
   ),
   ...card(

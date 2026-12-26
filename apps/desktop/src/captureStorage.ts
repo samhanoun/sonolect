@@ -16,7 +16,7 @@ import { countWords } from "./insights";
 import type { SavedCaptureSegment } from "./segmentEditor";
 import type { CaptureVersion } from "./store/appStore";
 
-export type CaptureKind = "dictation" | "recording" | "file";
+export type CaptureKind = "dictation" | "recording" | "file" | "call";
 
 /** A saved recording as `list_local_captures` lists it. */
 export type SavedCapture = {
@@ -61,6 +61,8 @@ export type SavedCapture = {
   writing?: string;
   /** How many words `finalText` has. */
   words?: number;
+  /** What the user wrote down during a call. */
+  ownNotes?: string;
   /** The speech service did not answer, and the local model wrote it down. */
   tookOver?: boolean;
   /** The text before the recording was last transcribed again. */
@@ -121,11 +123,14 @@ export async function keepDictationResult(
   }
 }
 
-/** Names a recording or marks it as a favourite. An empty title removes it. */
+/**
+ * Names a recording, marks it as a favourite or changes the notes of a call.
+ * An empty title or note removes it.
+ */
 export function updateCaptureDetails(
   call: NativeCall,
   id: string,
-  details: { title?: string; pinned?: boolean },
+  details: { title?: string; pinned?: boolean; ownNotes?: string },
 ): Promise<void> {
   return call<void>("update_capture_details", { id, ...details });
 }

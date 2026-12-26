@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Mic,
   NotebookPen,
+  Phone,
   Search,
   Settings2,
   ShieldCheck,
@@ -34,6 +35,7 @@ import {
 } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
 import { liveTextOf } from "../liveText";
+import { followLibrary } from "../callStore";
 import { followFiles } from "../fileQueue";
 import { useFirstRun, useFirstStart } from "../firstRun";
 import { shortcutKeyNames } from "../shortcuts";
@@ -47,6 +49,7 @@ import {
   StudioTranscribe,
   StudioSettings,
 } from "./StudioWorkbench";
+import { StudioCall } from "./StudioCall";
 import { StudioInsights } from "./StudioInsights";
 import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
 import { StudioScratchpad } from "./StudioScratchpad";
@@ -83,6 +86,12 @@ const navigation: {
     id: "transcribe",
     label: "studio.nav.transcribe",
     Icon: AudioLines,
+    group: "workspace",
+  },
+  {
+    id: "meeting",
+    label: "studio.nav.calls",
+    Icon: Phone,
     group: "workspace",
   },
   {
@@ -305,6 +314,7 @@ export default function StudioShell() {
     useDesktopStore.getState();
   const t = useT();
   const { captures, refresh, error } = useSavedCaptures();
+  useEffect(() => followLibrary(captures), [captures]);
   // A long library would leave the next page scrolled to its middle.
   useLayoutEffect(() => {
     main.current?.scrollTo(0, 0);
@@ -330,6 +340,7 @@ export default function StudioShell() {
   const pages: Partial<Record<ViewId, React.ReactNode>> = {
     home: <StudioOverview captures={captures} />,
     transcribe: <StudioTranscribe captures={captures} onSaved={refresh} />,
+    meeting: <StudioCall captures={captures} />,
     speech: <StudioSpeech />,
     library: (
       <StudioLibrary captures={captures} refresh={refresh} error={error} />
