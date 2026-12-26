@@ -274,6 +274,9 @@ function inColumns(segments: Segment[], depth = 0): Segment[][] {
   return groups;
 }
 
+/** No page in columns has more: these are the labels of a plan. */
+const MOST_ROWS = 5_000;
+
 /** Rows `start` to `end` (excluded) have text on both sides of `x`. */
 type Gutter = { x: number; start: number; end: number };
 
@@ -281,7 +284,7 @@ function findGutter(
   segments: readonly Segment[],
   rows: readonly Row[],
 ): Gutter | undefined {
-  if (rows.length < COLUMN_ROWS) return undefined;
+  if (rows.length < COLUMN_ROWS || rows.length > MOST_ROWS) return undefined;
   const size = commonSize(segments.flatMap((segment) => segment.pieces));
   const left = Math.min(...segments.map((one) => one.x));
   const right = Math.max(...segments.map((one) => one.end));
@@ -367,9 +370,15 @@ function columnLines(segments: readonly Segment[]): Line[] {
 /** Where most lines start; with few lines, where the first of them does. */
 function commonLeft(lines: readonly Line[], size: number): number {
   const starts = lines.map((line) => line.x).sort((a, b) => a - b);
-  for (const start of starts) {
-    const same = starts.filter((one) => Math.abs(one - start) < size * 0.3);
-    if (same.length >= Math.max(2, starts.length * 0.25)) return start;
+  const near = size * 0.3;
+  const enough = Math.max(2, starts.length * 0.25);
+  // The starts near this one are those from `first` until `end`.
+  let first = 0;
+  let end = 0;
+  for (const [at, start] of starts.entries()) {
+    while (first < at && start - (starts[first] ?? 0) >= near) first += 1;
+    while (end < starts.length && (starts[end] ?? 0) - start < near) end += 1;
+    if (end - first >= enough) return start;
   }
   return starts[0] ?? 0;
 }

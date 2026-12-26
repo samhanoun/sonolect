@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import { readEpub } from "./epub";
+import type { MarkupElement } from "./markup";
 import type { ImportProgress } from "./steps";
 import { failsWith, outline } from "./testing/expectations";
 import { makeZip, type ZipPart } from "./testing/makeZip";
@@ -303,6 +304,90 @@ describe("an EPUB that is not as expected", () => {
     assert.deepEqual(outline(found), ["# Un", "Ma s\u0153ur & l\u00e9o."]);
   });
 
+  it("finds its chapters at anchors on bold words, and leaves notes out", async () => {
+    const found = await read({
+      chapters: {
+        "un.xhtml":
+          '<html><body><p><b id="a">Le départ</b></p><p>Le roi<small epub:type="noteref"><a href="#n1">1</a></small> parla.<br></p><p><b id="b">La route</b></p><p>Texte <i epub:type="pagebreak">12</i>deux.</p></body></html>',
+      },
+      items:
+        '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
+      spineAttributes: 'toc="ncx"',
+      files: {
+        "OEBPS/toc.ncx": `<ncx><navMap>${["a", "b"]
+          .map(
+            (id) =>
+              `<navPoint><navLabel><text>${id === "a" ? "Le départ" : "La route"}</text></navLabel><content src="un.xhtml#${id}"/></navPoint>`,
+          )
+          .join("")}</navMap></ncx>`,
+      },
+    });
+    assert.deepEqual(outline(found), [
+      "# Le départ",
+      "Le roi parla.",
+      "# La route",
+      "Texte deux.",
+    ]);
+    assert.deepEqual(found.chapters, [
+      { title: "Le départ", block: 0 },
+      { title: "La route", block: 2 },
+    ]);
+  });
+
+  it("is written in capitals, well-formed or not", async () => {
+    const text =
+      '<HTML><HEAD><TITLE>Mon livre</TITLE><STYLE TYPE="text/css">P { margin: 0 }</STYLE></HEAD><BODY><H1>Un</H1><P>Il pleuvait.</P><P>Il sortit.</P></BODY></HTML>';
+    for (const chapter of [text, text.replace("sortit.</P>", "sortit.")]) {
+      const found = await read({ chapters: { "un.xhtml": chapter } });
+      assert.deepEqual(outline(found), ["# Un", "Il pleuvait.", "Il sortit."]);
+    }
+  });
+
+  it("has a comment with brackets before its declarations", async () => {
+    const found = await read({
+      chapters: {
+        "un.xhtml": page("<p>A&nbsp;B</p>").replace(
+          "<!DOCTYPE html>",
+          `<!-- made by [Tool] ${"x".repeat(3_000)} -->\n<!DOCTYPE html [<!ENTITY nbsp "&#160;">]>`,
+        ),
+      },
+    });
+    assert.deepEqual(outline(found), ["A B"]);
+  });
+
+  it("asks a tag with thousands of attributes for few of them", async () => {
+    let asked = 0;
+    const attributes = new Proxy(
+      Array.from({ length: 20_000 }, (_, at) => ({
+        name: `a${at}`,
+        localName: `a${at}`,
+        value: "",
+      })),
+      {
+        get(list, at) {
+          if (/^\d+$/.test(String(at))) asked += 1;
+          return Reflect.get(list, at) as unknown;
+        },
+      },
+    );
+    const found = await readEpub(
+      epub({ chapters: { "un.xhtml": page("Texte.") } }),
+      {
+        ...testParsers,
+        parseXml: (text) => {
+          const root = testParsers.parseXml(text);
+          return root && text.includes("<body>")
+            ? ({ ...root, attributes } as MarkupElement)
+            : root;
+        },
+      },
+      never,
+      () => undefined,
+    );
+    assert.deepEqual(outline(found), ["Texte."]);
+    assert.ok(asked > 0 && asked < 1_000, `${asked} were asked for`);
+  });
+
   it("is refused unread when it hides its attributes", async () => {
     const parsers = {
       parseXml: (text: string) =>
@@ -339,7 +424,7 @@ describe("an EPUB that is not as expected", () => {
     );
     assert.doesNotMatch(html, /<\/?[bi][\s/>]/i);
     // The words stay whole, and what only starts the same is left alone.
-    assert.match(html, /<p>Un mot<br>et<body2><\/body2>/);
+    assert.match(html, /<p>Un <span id="1">mot<br>et<body2><\/body2>/);
     assert.equal(found.blocks.at(-1)?.text, "Fin");
   });
 
