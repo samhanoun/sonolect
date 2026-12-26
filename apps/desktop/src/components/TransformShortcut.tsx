@@ -1,20 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { hooksAvailable, isTauriRuntime, tryShortcut } from "../desktopNative";
-import { useT } from "../i18n";
-import {
-  findShortcutConflict,
-  shortcutRefusal,
-  shortcutWarning,
-  transformUse,
-} from "../shortcuts";
+import { transformUse } from "../shortcuts";
 import { useDesktopStore } from "../store/appStore";
 import type { TransformId } from "../transforms";
-import {
-  StateTag,
-  useKeysText,
-  useRecordedKeys,
-  useShortcutName,
-} from "./StudioShortcuts";
+import { OptionalShortcut } from "./OptionalShortcut";
 
 /** The shortcut that rewrites a selection with the transform `id`. */
 export function TransformShortcut({
@@ -24,146 +11,17 @@ export function TransformShortcut({
   id: TransformId;
   name: string;
 }) {
-  const t = useT();
-  const keysText = useKeysText();
-  const nameOf = useShortcutName();
   const accelerator = useDesktopStore(
     (state) => state.shortcuts.transforms?.[id],
   );
-  const state = useDesktopStore((store) =>
-    accelerator ? store.shortcutStates[accelerator] : undefined,
-  );
-  const { setShortcutState, setTransformShortcut } = useDesktopStore.getState();
-  const [slot, setSlot] = useState<{ action: string } | null>(null);
-  const [notice, setNotice] = useState("");
-  const button = useRef<HTMLButtonElement>(null);
-  /** Tells an answer for the keys of now from one that was left since. */
-  const attempt = useRef(0);
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    // The button comes back, and the focus with it.
-    if (!slot && wasOpen.current) button.current?.focus();
-    wasOpen.current = slot !== null;
-  }, [slot]);
-  useEffect(
-    () => () => {
-      attempt.current += 1;
-    },
-    [],
-  );
-
-  const edit = (open: boolean) => {
-    attempt.current += 1;
-    setSlot(open ? { action: transformUse(id) } : null);
-    setNotice("");
-  };
-  const choose = async (_: unknown, wanted: string) => {
-    const use = transformUse(id);
-    const refusal = shortcutRefusal(wanted, use);
-    if (refusal) return setNotice(t(refusal));
-    const usedFor = findShortcutConflict(
-      useDesktopStore.getState().shortcuts,
-      use,
-      wanted,
-    );
-    if (usedFor)
-      return setNotice(
-        t("studio.settings.shortcutConflict", { action: nameOf(usedFor) }),
-      );
-    if (isTauriRuntime()) {
-      const keys = keysText(wanted);
-      const mine = (attempt.current += 1);
-      setNotice(t("studio.shortcuts.trying", { keys }));
-      const works = await tryShortcut(wanted);
-      if (mine !== attempt.current) return;
-      setShortcutState(wanted, works);
-      if (works !== "works")
-        return setNotice(
-          t(
-            works === "taken"
-              ? "studio.shortcuts.keptTaken"
-              : "studio.shortcuts.keptImpossible",
-            { keys },
-          ),
-        );
-    }
-    setTransformShortcut(id, wanted);
-    setSlot(null);
-    setNotice(t("studio.settings.shortcutSaved"));
-  };
-  useRecordedKeys(slot, choose, () => edit(false));
-
-  const warning = accelerator && shortcutWarning(accelerator, transformUse(id));
   return (
-    <div className="studio-textai-keys">
-      <div>
-        {slot ? (
-          <>
-            <span className="studio-keys-recording">
-              {t("studio.settings.shortcutPressKeys")}
-            </span>
-            <button
-              type="button"
-              className="studio-button ghost"
-              onClick={() => edit(false)}
-            >
-              {t("studio.settings.shortcutCancelEdit")}
-            </button>
-          </>
-        ) : accelerator ? (
-          <>
-            {state !== "works" && <StateTag state={state} />}
-            <kbd>{keysText(accelerator)}</kbd>
-            <button
-              ref={button}
-              type="button"
-              className="studio-button secondary"
-              aria-label={t("studio.shortcuts.changeKeys", {
-                keys: keysText(accelerator),
-                action: name,
-              })}
-              onClick={() => edit(true)}
-            >
-              {t("studio.settings.shortcutChange")}
-            </button>
-            <button
-              type="button"
-              className="studio-button ghost"
-              aria-label={t("studio.shortcuts.removeKeys", {
-                keys: keysText(accelerator),
-                action: name,
-              })}
-              onClick={() => {
-                edit(false);
-                setTransformShortcut(id);
-              }}
-            >
-              {t("studio.shortcuts.remove")}
-            </button>
-          </>
-        ) : (
-          <button
-            ref={button}
-            type="button"
-            className="studio-button ghost"
-            aria-label={t("studio.transforms.shortcuts.setFor", { name })}
-            onClick={() => edit(true)}
-          >
-            {t("studio.transforms.shortcuts.set")}
-          </button>
-        )}
-      </div>
-      {/* Always there, so that a screen reader says what appears. */}
-      <small role="status">
-        {notice ||
-          (slot &&
-            t(
-              hooksAvailable()
-                ? "studio.shortcuts.pressHintAlone"
-                : "studio.shortcuts.pressHint",
-            )) ||
-          (warning && t(warning))}
-      </small>
-    </div>
+    <OptionalShortcut
+      use={transformUse(id)}
+      name={name}
+      accelerator={accelerator}
+      onChange={(keys) =>
+        useDesktopStore.getState().setTransformShortcut(id, keys)
+      }
+    />
   );
 }

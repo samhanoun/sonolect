@@ -37,6 +37,9 @@ use super::{
     WhisperResult, WhisperSegment,
 };
 
+/// Brings back a dictation that was cancelled a moment ago.
+pub mod cancelled;
+
 pub const SAMPLE_RATE: u64 = 16_000;
 /// Four hours, the longest session the product promises.
 pub const MAX_SAMPLES: u64 = 4 * 3600 * SAMPLE_RATE;
@@ -1024,8 +1027,23 @@ pub fn transcribe_file(
     transcribe: Transcriber,
     on_partial: PartialSink,
 ) -> Result<Outcome, String> {
+    transcribe_saved(audio_path, SILENCE_RMS, transcribe, on_partial)
+}
+
+/// The same, with the level under which a frame is `silence`.
+fn transcribe_saved(
+    audio_path: &Path,
+    silence: f32,
+    transcribe: Transcriber,
+    on_partial: PartialSink,
+) -> Result<Outcome, String> {
+    let chunker = Chunker {
+        silence,
+        ..Chunker::for_file()
+    };
     if compact_audio::is_compressed(audio_path) {
-        return transcribe_samples(compact_audio::open(audio_path)?, transcribe, on_partial);
+        let samples = compact_audio::open(audio_path)?;
+        return transcribe_samples(samples, chunker, transcribe, on_partial);
     }
     // Counts the last seconds of a recording cut off by a crash, which its
     // header was not brought up to date with.
@@ -1042,6 +1060,7 @@ pub fn transcribe_file(
         reader
             .into_samples::<i16>()
             .map(|sample| sample.map_err(|e| format!("Invalid WAV audio: {e}"))),
+        chunker,
         transcribe,
         on_partial,
     )
@@ -1049,11 +1068,11 @@ pub fn transcribe_file(
 
 fn transcribe_samples(
     samples: impl Iterator<Item = Result<i16, String>>,
+    mut chunker: Chunker,
     transcribe: Transcriber,
     on_partial: PartialSink,
 ) -> Result<Outcome, String> {
     let mut transcript = Transcript::new(transcribe, on_partial);
-    let mut chunker = Chunker::for_file();
     let mut block = Vec::with_capacity(SAMPLE_RATE as usize);
     let mut total = 0u64;
     for sample in samples {
@@ -1888,8 +1907,8 @@ pub fn live_quality(id: &str) -> Option<Quality> {
     })
 }
 
-/// The IDs of the recordings in progress, and of those that end without a
-/// trace: the library does not know them.
+/// The IDs of the recordings in progress, of those that end without a trace
+/// and of those that were cancelled: the library does not know them.
 pub fn live_ids() -> Vec<String> {
     let mut ids: Vec<String> = LIVE
         .lock()
@@ -1903,6 +1922,7 @@ pub fn live_ids() -> Vec<String> {
                 .map(|finishing| finishing.id.clone()),
         );
     }
+    ids.extend(cancelled::ids());
     ids
 }
 
@@ -1933,6 +1953,17 @@ struct Finishing {
     keep: Keep,
     /// Ends its transcription.
     abandoned: Arc<AtomicBool>,
+    stage: Stage,
+}
+
+/// How far a recording that ends has come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Transcribing,
+    /// Cancelled, and may be brought back: nothing of it is saved now.
+    Cancelled,
+    /// Its text is there. It is too late to cancel it.
+    Saving,
 }
 
 static FINISHING: Mutex<Vec<Finishing>> = Mutex::new(Vec::new());
@@ -1948,6 +1979,7 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finishe
                 source: live.source,
                 keep: live.keep,
                 abandoned: Arc::clone(&live.audio.recorder.abandoned),
+                stage: Stage::Transcribing,
             });
         }
         let result = finish_live(&app, live);
@@ -1981,8 +2013,8 @@ fn note_end(source: Source, outcome: &Outcome, waited: Duration) {
 fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
     // `_hold` lasts until the record is written.
     let Live {
-        id,
-        mut record,
+        id: _,
+        record,
         audio,
         hold: _hold,
         source,
@@ -1994,6 +2026,40 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
         line("recording lost").error(error).write();
     })?;
     note_end(source, &outcome, asked.elapsed());
+    conclude(app, record, outcome, source, keep, &took_over)
+}
+
+/// Saves the record of a recording that ended, unless the user deleted it
+/// meanwhile. Returns whether it was saved.
+fn save_for_the_library(
+    app: &tauri::AppHandle,
+    record: &mut local_history::Capture,
+    keep: Keep,
+) -> Result<bool, String> {
+    if keep != Keep::Nothing {
+        return local_history::write_record_if_kept(app, record);
+    }
+    // Nothing of it is on the disk until something goes wrong. Without its
+    // text, it is not sent to the other devices either.
+    record.transcript = None;
+    record.segments.clear();
+    local_history::write_record(app, record)?;
+    Ok(true)
+}
+
+/// Saves what came of a recording, as much of it as the user keeps.
+fn conclude(
+    app: &tauri::AppHandle,
+    mut record: local_history::Capture,
+    outcome: Outcome,
+    source: Source,
+    keep: Keep,
+    took_over: &TookOver,
+) -> Result<Finished, String> {
+    let id = record.id.clone();
+    if !cancelled::can_be_saved(&id) {
+        return Err(INTERRUPTED.into());
+    }
     if outcome.duration_ms == 0 {
         local_history::discard(app, &id)?;
         return Err("No audio was recorded.".into());
@@ -2024,12 +2090,7 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
         }
         return result;
     }
-    if keep == Keep::Nothing {
-        // Without its text, it is not sent to the other devices either.
-        record.transcript = None;
-        record.segments.clear();
-        local_history::write_record(app, &mut record)?;
-    } else if !local_history::write_record_if_kept(app, &mut record)? {
+    if !save_for_the_library(app, &mut record, keep)? {
         // Taken from LIVE, the note is listed, so the user can delete it
         // while its last words are transcribed. It then stays deleted.
         if let Ok(done) = &mut result {
@@ -2051,17 +2112,40 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
 /// finished only skips what is still to be transcribed, so that the next
 /// dictation does not wait for it; `capture_finish` then says that it was
 /// interrupted.
+///
+/// With `undo`, a dictation stays on this computer for some seconds, unknown
+/// to the library, so that it can be brought back (see `cancelled`). Returns
+/// whether it does.
 #[tauri::command(async)]
-pub fn capture_cancel(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    if let Ok(finishing) = FINISHING.lock() {
-        if let Some(finishing) = finishing.iter().find(|finishing| finishing.id == id) {
-            finishing.abandoned.store(true, Ordering::SeqCst);
-            return Ok(());
+pub fn capture_cancel(
+    app: tauri::AppHandle,
+    id: String,
+    undo: Option<bool>,
+) -> Result<bool, String> {
+    let undo = undo == Some(true);
+    if let Ok(mut finishing) = FINISHING.lock() {
+        if let Some(finishing) = finishing.iter_mut().find(|finishing| finishing.id == id) {
+            let kept = undo
+                && finishing.stage == Stage::Transcribing
+                && cancelled::keep(&app, &id, finishing.keep);
+            if kept {
+                finishing.stage = Stage::Cancelled;
+            }
+            // One whose text is there already is left to end by itself.
+            if kept || !undo {
+                finishing.abandoned.store(true, Ordering::SeqCst);
+            }
+            return Ok(kept);
         }
     }
     let live = take_live(&id)?;
+    if undo && live.source == Source::Dictation && cancelled::keep(&app, &id, live.keep) {
+        live.audio.abandon();
+        return Ok(true);
+    }
     live.audio.cancel();
-    local_history::discard(&app, &live.id)
+    local_history::discard(&app, &live.id)?;
+    Ok(false)
 }
 
 /// Transcribes a saved recording again, in chunks, whatever its length.

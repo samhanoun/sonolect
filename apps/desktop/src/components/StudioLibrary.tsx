@@ -72,6 +72,7 @@ import {
 } from "../transcriptExport";
 import { Highlighted, StudioCaptureText, type Say } from "./StudioCaptureText";
 import { useCapturePlayer } from "./StudioSegments";
+import { useTranscriptImport } from "./StudioTranscriptImport";
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -518,6 +519,7 @@ const CaptureCard = memo(function CaptureCard({
     ? made.toLocaleString(t.locale)
     : made.toLocaleTimeString(t.locale, { hour: "2-digit", minute: "2-digit" });
   const audio = capture.hasAudio !== false;
+  const imported = capture.addedAtMs !== undefined;
   const text = shownText(capture);
   const opener = (kind: Panel) => ({
     "aria-expanded": panel === kind,
@@ -561,9 +563,13 @@ const CaptureCard = memo(function CaptureCard({
         <span className="studio-library-meta">
           {[
             when,
-            timeSpan(capture.durationMs, t.locale),
-            (capture.kind || capture.extra?.dictated) &&
-              t(KIND_NAMES[captureKind(capture)]),
+            // A text without times does not say how long it took.
+            (capture.durationMs > 0 || !imported) &&
+              timeSpan(capture.durationMs, t.locale),
+            imported
+              ? t("studio.library.kindImported")
+              : (capture.kind || capture.extra?.dictated) &&
+                t(KIND_NAMES[captureKind(capture)]),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -630,7 +636,7 @@ const CaptureCard = memo(function CaptureCard({
           {t("studio.library.conflictOf", { date: originalDate })}
         </p>
       )}
-      {!audio && (
+      {!audio && !imported && (
         <p className="studio-muted">
           {cameThroughSync(capture)
             ? t("studio.library.noAudio")
@@ -808,6 +814,7 @@ export function StudioLibrary({
   const retrying = useLibraryWork((state) => state.retrying);
   const sortId = useId();
   const player = useCapturePlayer();
+  const importing = useTranscriptImport(captures, refresh);
 
   // Typing stays quick: the list follows as fast as it can be drawn.
   const searched = useDeferredValue(query);
@@ -928,15 +935,19 @@ export function StudioLibrary({
           <h1>{t("studio.library.title")}</h1>
           <p>{t("studio.library.subtitle")}</p>
         </div>
-        <button
-          type="button"
-          className="studio-button secondary"
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-          {t("studio.common.refresh")}
-        </button>
+        <div className="studio-form-buttons">
+          {importing.button}
+          <button
+            type="button"
+            className="studio-button secondary"
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            {t("studio.common.refresh")}
+          </button>
+        </div>
       </div>
+      {importing.card}
       <input
         className="studio-search"
         type="search"

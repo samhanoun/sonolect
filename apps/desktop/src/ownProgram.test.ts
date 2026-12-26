@@ -22,6 +22,18 @@ describe("a program of the user's own", () => {
     assert.deepEqual(answer, { spoken: spoken(" See you at 12:00. ") });
   });
 
+  it("leaves the cursor at the end of a text it has changed", async () => {
+    const text = { ...spoken("Dear , thank you"), cursorAt: 5 };
+    const ask = (what: string) => () =>
+      Promise.resolve({ how: "text", what } as const);
+    assert.deepEqual(await throughOwnProgram(text, {}, ask(text.text)), {
+      spoken: text,
+    });
+    assert.deepEqual(await throughOwnProgram(text, {}, ask("Hello, thanks")), {
+      spoken: spoken("Hello, thanks"),
+    });
+  });
+
   it("leaves the text alone when there is none, or when it fails", async () => {
     const text = spoken("See you at noon. ");
     const ask = (answer: OwnAnswer | null) => () => Promise.resolve(answer);

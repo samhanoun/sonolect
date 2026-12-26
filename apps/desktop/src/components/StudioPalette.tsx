@@ -17,11 +17,13 @@ import {
   Palette,
   Quote,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings2,
   Sparkles,
   Square,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
@@ -40,6 +42,7 @@ import {
   useDictationSettings,
 } from "../dictationSettings";
 import { askForEntry } from "../entryAsked";
+import { askForImport, type ImportKind } from "../importAsked";
 import { openFirstSteps } from "../firstRun";
 import {
   createTextSearch,
@@ -78,7 +81,8 @@ import { askForSetting } from "../settingsPage";
 import { shortcutKeyNames } from "../shortcuts";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore, type ViewId } from "../store/appStore";
-import { cancellable, rememberLast, type LastDictation } from "../trayBridge";
+import { rememberLast, type LastDictation } from "../lastDictation";
+import { cancellable } from "../trayBridge";
 import { lookForUpdate, openUpdates, updatesHere } from "../updates";
 import { useSettingEntries } from "./StudioSettingsGroups";
 import { saveSetup } from "./StudioSetup";
@@ -115,6 +119,12 @@ const SECTIONS: Record<SectionId, LocaleKeys | null> = {
   best: null,
   words: "studio.palette.words",
   recordings: "studio.palette.recordings",
+};
+
+const IMPORT_PAGES: Record<ImportKind, ViewId> = {
+  words: "dictionary",
+  snippets: "snippets",
+  transcripts: "library",
 };
 
 /** How long the recordings may be prepared before the next key is handled. */
@@ -188,6 +198,7 @@ function useCommands(
       micDeviceId: state.micDeviceId,
       locale: state.locale,
       shortcuts: state.shortcuts,
+      cancelled: state.cancelled,
     })),
   );
   const { cleanupLevel, languages } = useDictationSettings();
@@ -241,6 +252,14 @@ function useCommands(
           if (cancellable()) store().cancelVoiceCapture();
         },
       },
+      Boolean(state.cancelled) && {
+        id: "do:undo-cancel",
+        kind: "action",
+        title: t("studio.tray.undoCancel"),
+        words: t("studio.palette.undoCancel.words"),
+        Icon: RotateCcw,
+        run: () => store().undoCancel(),
+      },
       Boolean(last?.text()) &&
         isTauriRuntime() && {
           id: "do:paste-last",
@@ -248,6 +267,7 @@ function useCommands(
           title: t("studio.tray.pasteLast"),
           words: t("studio.palette.paste.words"),
           hint: t("studio.palette.paste.where"),
+          keys: state.shortcuts.pasteLast && keys(state.shortcuts.pasteLast),
           Icon: CornerDownLeft,
           run: async () => {
             const outcome = await last!.paste();
@@ -261,6 +281,7 @@ function useCommands(
         kind: "action",
         title: t("studio.tray.copyLast"),
         words: t("studio.palette.paste.words"),
+        keys: state.shortcuts.copyLast && keys(state.shortcuts.copyLast),
         Icon: Copy,
         run: async () =>
           store().addToast(
@@ -405,6 +426,21 @@ function useCommands(
         Icon: Download,
         run: saveSetup,
       },
+      ...(["words", "snippets", "transcripts"] as const).map(
+        (kind) =>
+          (kind !== "transcripts" || isTauriRuntime()) &&
+          ({
+            id: `do:import-${kind}`,
+            kind: "action",
+            title: t(`studio.palette.import.${kind}`),
+            words: t("studio.palette.import.words.also"),
+            Icon: Upload,
+            run: () => {
+              askForImport(kind);
+              store().setActiveView(IMPORT_PAGES[kind]);
+            },
+          } satisfies Command),
+      ),
       isTauriRuntime() && {
         id: "do:first-steps",
         kind: "action",

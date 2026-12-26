@@ -22,7 +22,7 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
     GetClipboardFormatNameW, GetClipboardOwner, GetClipboardSequenceNumber, GetOpenClipboardWindow,
-    OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Memory::{
@@ -99,6 +99,8 @@ pub struct Saved {
     formats: Vec<(u32, Vec<u8>)>,
     /// It held nothing, as opposed to nothing that can be kept.
     was_empty: bool,
+    /// The app that copied it keeps it out of the clipboard history.
+    private: bool,
 }
 
 /// Who read the offered text.
@@ -124,6 +126,8 @@ struct State {
     read_at: Option<Instant>,
     /// When to give back what is owed.
     due: Option<Instant>,
+    /// What Sonolect has put back was private. Its own marks hide that.
+    private: bool,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
@@ -134,6 +138,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     taken: Taken::No,
     read_at: None,
     due: None,
+    private: false,
 });
 static CHANGED: Condvar = Condvar::new();
 
@@ -327,6 +332,31 @@ fn name_of(format: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&name[..length]))
 }
 
+/// Whether a mark says that the text is a secret: 0 stands for "no" where a
+/// mark is a question, and the others count by being there.
+fn is_private_mark(name: &str, value: Option<&[u8]>) -> bool {
+    let is = |known: &str| known.eq_ignore_ascii_case(name);
+    if is(MARKS[0]) || is(MARKS[1]) {
+        value.is_some_and(|value| value.iter().take(4).all(|byte| *byte == 0))
+    } else {
+        is(MARKS[2]) || is(MARKS[3])
+    }
+}
+
+/// Whether the app that copied what is on the open clipboard, a password
+/// manager say, wants to keep it out of other hands.
+fn is_private() -> bool {
+    MARKS.iter().any(|mark| {
+        let name = wide(mark);
+        // SAFETY: the name is a live, null-terminated string.
+        let format = unsafe { RegisterClipboardFormatW(name.as_ptr()) };
+        // SAFETY: takes a number and only looks.
+        format != 0
+            && unsafe { IsClipboardFormatAvailable(format) } != 0
+            && is_private_mark(mark, read_format(format, 64).as_deref())
+    })
+}
+
 /// Everything on the open clipboard that can be put back later.
 fn save() -> Saved {
     let mut formats = Vec::new();
@@ -348,6 +378,7 @@ fn save() -> Saved {
     let mut saved = Saved {
         formats: Vec::new(),
         was_empty: formats.is_empty(),
+        private: is_private(),
     };
     for format in to_keep(&formats, name_of) {
         if Instant::now() >= until {
@@ -439,6 +470,7 @@ fn offer_now(
         taken: Taken::No,
         read_at: None,
         due: None,
+        private: false,
     };
     let offered = write_offer();
     // Late: an app was slow to hand over its copy, and nobody waits any more.
@@ -455,6 +487,7 @@ fn offer_now(
 fn put_back(saved: &Saved) {
     if saved.was_empty || !saved.formats.is_empty() {
         write_all(&saved.formats);
+        lock(&STATE).private = saved.private;
     }
 }
 
@@ -528,6 +561,7 @@ fn hand_over(window: HWND) {
         let mut state = lock(&STATE);
         state.owed = None;
         state.due = None;
+        state.private = false;
         text_bytes(&state.text)
     };
     if is_ours(window) {
@@ -692,13 +726,45 @@ pub fn copy(text: &str) -> Result<(), String> {
     ask(move |window, _| {
         let _open = Open::wait(window)?;
         stop_timer(window);
-        lock(&STATE).owed = None;
+        {
+            let mut state = lock(&STATE);
+            state.owed = None;
+            state.private = false;
+        }
         if write_all(&[(TEXT, text)]) {
             Ok(())
         } else {
             Err("The clipboard could not be written.".to_owned())
         }
     })?
+}
+
+/// A longer text is not what somebody means to say with a snippet.
+const LONGEST_TEXT: usize = 20_000;
+
+/// The text the user has copied, also while a dictation stands in its place.
+/// Nothing when there is no text, a very long one or a private one.
+pub fn text() -> Option<String> {
+    let (private, bytes) = ask(|window, _| {
+        let _open = Open::wait(window).ok()?;
+        let ours = is_ours(window);
+        let state = lock(&STATE);
+        if let Some(owed) = state.owed.as_ref().filter(|_| ours) {
+            let text = owed.formats.iter().find(|(format, _)| *format == TEXT);
+            return text.map(|(_, bytes)| (owed.private, bytes.clone()));
+        }
+        let private = if ours { state.private } else { is_private() };
+        // Reading may ask this thread for the text, which needs the state.
+        drop(state);
+        if private {
+            return None;
+        }
+        // With room for the zero at the end.
+        read_format(TEXT, MOST_BYTES).map(|bytes| (false, bytes))
+    })
+    .ok()??;
+    let text = text_of(&bytes);
+    (!private && !text.trim().is_empty() && text.chars().count() <= LONGEST_TEXT).then_some(text)
 }
 
 /// Before Sonolect ends: the user's clipboard must not go with it.
@@ -1054,6 +1120,56 @@ mod tests {
             for mark in MARKS {
                 assert!(read(window, format(mark)).is_some(), "{mark}");
             }
+        });
+    }
+
+    #[test]
+    fn a_snippet_gets_the_text_the_user_copied() {
+        with_window(|window| {
+            user_copies(&[text("mine\r\ntwice")]);
+            assert_eq!(super::text().as_deref(), Some("mine\ntwice"));
+            // Also while a dictation stands there, and after it.
+            offer("dictated", own()).unwrap();
+            keys_go_out();
+            read_text(window);
+            assert_eq!(super::text().as_deref(), Some("mine\ntwice"));
+            give_back();
+            assert!(wait_until(
+                || read_text(window).is_some_and(|text| text.starts_with("mine"))
+            ));
+            assert_eq!(super::text().as_deref(), Some("mine\ntwice"));
+            // A dictation the user wanted there is theirs too.
+            copy("last dictation").unwrap();
+            assert_eq!(super::text().as_deref(), Some("last dictation"));
+            // No text, and too much of it.
+            user_copies(&[(u32::from(CF_DIB), vec![1; 64])]);
+            assert_eq!(super::text(), None);
+            user_copies(&[text(&"a".repeat(LONGEST_TEXT + 1))]);
+            assert_eq!(super::text(), None);
+        });
+    }
+
+    #[test]
+    fn a_password_is_never_read_also_after_a_dictation() {
+        with_window(|window| {
+            let no = 0u32.to_ne_bytes().to_vec();
+            let yes = 1u32.to_ne_bytes().to_vec();
+            for (mark, value) in MARKS.into_iter().zip([&no, &no, &yes, &yes]) {
+                user_copies(&[text("hunter2"), (format(mark), value.clone())]);
+                assert_eq!(super::text(), None, "{mark}");
+                offer("dictated", own()).unwrap();
+                assert_eq!(super::text(), None, "{mark}");
+                keys_go_out();
+                read_text(window);
+                give_back();
+                assert!(wait_until(
+                    || read_text(window).as_deref() == Some("hunter2")
+                ));
+                assert_eq!(super::text(), None, "{mark}");
+            }
+            // An app that only says that its text may be kept.
+            user_copies(&[text("fine"), (format(MARKS[0]), yes)]);
+            assert_eq!(super::text().as_deref(), Some("fine"));
         });
     }
 

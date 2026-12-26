@@ -77,14 +77,19 @@ const DAY_MS = 86_400_000;
  * them, so they are not counted here.
  */
 export function countExpiredCaptures(
-  captures: readonly { createdAtMs: number; pinned?: boolean | undefined }[],
+  captures: readonly {
+    createdAtMs: number;
+    addedAtMs?: number | undefined;
+    pinned?: boolean | undefined;
+  }[],
   days: RetentionDays,
   nowMs = Date.now(),
 ): number {
   if (days === 0) return 0;
   const cutoffMs = nowMs - days * DAY_MS;
   return captures.filter(
-    (capture) => capture.pinned !== true && capture.createdAtMs < cutoffMs,
+    ({ pinned, createdAtMs, addedAtMs = createdAtMs }) =>
+      pinned !== true && addedAtMs < cutoffMs,
   ).length;
 }
 

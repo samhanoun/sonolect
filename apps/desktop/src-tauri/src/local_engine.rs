@@ -1205,6 +1205,9 @@ fn run(
         // Dots or a dash on their own are not words either.
         if !text.contains(char::is_alphanumeric)
             || speech::is_invented(&voiced, whispered, start_ms, end_ms, sureness(&segment))
+            || heard.words.as_deref().is_some_and(|expected| {
+                !whispered && speech::is_echo(expected, &text, &voiced, start_ms, end_ms)
+            })
         {
             continue;
         }

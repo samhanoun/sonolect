@@ -74,6 +74,8 @@ describe("capture retention", () => {
       { createdAtMs: now - 10 * day },
       { createdAtMs: now - 2 * day },
       { createdAtMs: now - 3 * day, pinned: true },
+      // From a file of another app: kept from the day it came in.
+      { createdAtMs: now - 300 * day, addedAtMs: now - 60_000 },
       { createdAtMs: now - day + 1 },
       { createdAtMs: now - 60_000 },
     ];

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   AlertCircle,
   BookPlus,
@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   Mic,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -53,6 +54,7 @@ const PHASE_LABELS: Record<BubblePhase, LocaleKeys> = {
   inserted: "bubble.phase.inserted",
   copied: "bubble.phase.copied",
   error: "bubble.phase.error",
+  cancelled: "bubble.phase.cancelled",
   learned: "bubble.phase.learned",
 };
 
@@ -69,6 +71,18 @@ const openMenu = (event: MouseEvent) => {
   event.preventDefault();
   void send("menu");
 };
+
+/** A line that gets shorter while a cancelled dictation can come back. */
+function TimeLeft({ until }: { until: number }) {
+  const left = useMemo(() => Math.max(0, until - Date.now()), [until]);
+  return (
+    <span
+      className="bubble__left"
+      style={{ animationDuration: `${left}ms` }}
+      aria-hidden="true"
+    />
+  );
+}
 
 /** Rendered inside the always-on-top "recorder" window. */
 export default function DictationBubble() {
@@ -265,6 +279,7 @@ export default function DictationBubble() {
               )}
               {phase === "error" && <AlertCircle size={15} strokeWidth={2.2} />}
               {phase === "learned" && <BookPlus size={15} strokeWidth={2.2} />}
+              {phase === "cancelled" && <Trash2 size={14} strokeWidth={2.2} />}
               {t(label)}
             </span>
           )}
@@ -299,9 +314,18 @@ export default function DictationBubble() {
           >
             {t("studio.common.undo")}
           </button>
+        ) : phase === "cancelled" ? (
+          <button
+            type="button"
+            className="bubble__undo"
+            onClick={() => void send("undo-cancel")}
+          >
+            {t("bubble.bringBack")}
+          </button>
         ) : (
           <span className="bubble__spacer" />
         )}
+        {phase === "cancelled" && <TimeLeft until={state.until ?? 0} />}
       </div>
       {state.detail && (
         <p

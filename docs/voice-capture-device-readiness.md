@@ -187,3 +187,13 @@ Steps:
 23. A program of your own (Settings, Writing and clean-up), on Windows:
     - Choose a PowerShell script that changes a word, try it, then dictate that word into another app.
     - Rename the script and dictate again: the text is pasted as it was said, and the bubble says why.
+24. Bringing back a cancelled dictation, on Windows:
+    - Press Esc while speaking, click into another app, then press `Undo` in the bubble: the text goes into the first window. Do the same while the text is being made.
+    - Press Esc and wait eight seconds: no file of that dictation is left in the recordings folder. Again, and quit at once: it is gone. Again, and end Sonolect in the task manager: it is gone after the next start. Repeat with `What stays of a dictation` on `Nothing`.
+25. The last dictation, the clipboard and the cursor in snippets, on Windows:
+    - Set the shortcut for `Paste the last dictation`, restart Sonolect and press it in a text editor: the text arrives. In a Sonolect window the bubble says to put the cursor in another app.
+    - Copy a sentence and say a snippet with `{{clipboard}}`: it is pasted, the clipboard is as before, and the Library shows `{{clipboard}}`. Copy a password from a password manager and say it again: the password is not pasted.
+    - Say a snippet with `{{cursor}}` in a text editor, a browser, a code editor and a terminal: the cursor stands in its place in the first two and, on one line, in the third. In the terminal it stays at the end.
+26. Words and imports:
+    - With ten words in the dictionary, record ten seconds of silence with a local model: none of the words appear. Then say three of them quickly: all three are there.
+    - Import a real export of each app you can get (Wispr Flow, OpenWhispr, Otter, Zoom), and compare the preview with the file.

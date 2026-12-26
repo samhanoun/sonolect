@@ -231,7 +231,8 @@ export function notePreview(text: string): string {
 export type NoteField = {
   hasFocus: () => boolean;
   cursor: () => CursorText;
-  insert: (text: string) => void;
+  /** With the cursor at `cursorAt` in the text, or else after it. */
+  insert: (text: string, cursorAt?: number) => void;
 };
 
 let field: NoteField | undefined;

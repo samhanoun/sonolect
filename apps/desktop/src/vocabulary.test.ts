@@ -13,16 +13,24 @@ describe("the dictionary and the snippets", () => {
     state().addDictionaryEntry("", " Sonolect ");
     state().addDictionaryEntry("sono let", "Sonolect");
     state().addDictionaryEntry("", " ");
-    assert.deepEqual(
-      state().dictionaryEntries.map(({ spoken, replacement }) => [
-        spoken,
+    // One word, one entry: the second way to hear it joins the first.
+    const forms = () =>
+      state().dictionaryEntries.map(({ spoken, replacement, heard }) => [
         replacement,
-      ]),
-      [
-        ["Sonolect", "Sonolect"],
-        ["sono let", "Sonolect"],
-      ],
+        spoken,
+        ...(heard ?? []),
+      ]);
+    assert.deepEqual(forms(), [["Sonolect", "Sonolect", "sono let"]]);
+    const { id } = state().dictionaryEntries[0]!;
+    state().setDictionaryEntries(
+      state().dictionaryEntries.map((entry) => ({ ...entry, starred: true })),
     );
+    state().addDictionaryEntry("sonnet lect", "Sonolect", id, [
+      "Sono Let",
+      "sono let",
+    ]);
+    assert.deepEqual(forms(), [["Sonolect", "sonnet lect", "Sono Let"]]);
+    assert.equal(state().dictionaryEntries[0]!.starred, true);
   });
 
   it("has one meaning for what is said the same way", () => {

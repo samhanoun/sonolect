@@ -1,6 +1,13 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { fillSnippet, unknownVariables } from "./snippetVariables";
+import {
+  asksForClipboard,
+  fillSnippet,
+  stepsBack,
+  takeCursor,
+  unknownVariables,
+} from "./snippetVariables";
+import { composeDictation, polishDictation } from "./wisprWorkflow";
 
 const now = new Date(2026, 2, 5, 14, 7);
 const english = { now, language: "en-GB", name: "Ada Lovelace" };
@@ -39,6 +46,66 @@ describe("the variables of a snippet", () => {
       fillSnippet("{{name}}", { ...english, name: "{{email}}", email: "x" }),
       "{{email}}",
     );
+  });
+
+  it("puts in what was copied, to the letter", () => {
+    assert.equal(asksForClipboard(["{{name}}", "see {{ Clipboard }}"]), true);
+    assert.equal(asksForClipboard(["{{name}}", "clipboard"]), false);
+    const copied = { ...english, clipboard: "one\r\n{{name}} \uE002two" };
+    assert.equal(fillSnippet("<{{clipboard}}>", copied), "<one\n{{name}} two>");
+    // Nothing there, and nobody looked.
+    assert.equal(
+      fillSnippet("<{{clipboard}}>", { ...english, clipboard: "" }),
+      "<>",
+    );
+    assert.equal(fillSnippet("{{clipboard}}", english), "{{clipboard}}");
+  });
+
+  it("says where the cursor goes, and how to get there", () => {
+    const options = {
+      snippets: [
+        {
+          id: "1",
+          trigger: "my link",
+          body: "[{{cursor}}](https://a.b){{cursor}}",
+        },
+      ],
+      values: english,
+    };
+    const said = composeDictation("see my link", options);
+    assert.equal(said.text, "See [](https://a.b)");
+    assert.equal(said.cursorAt, 5);
+    assert.equal(stepsBack(said.text, 5), 14);
+    assert.equal(composeDictation("see it", options).cursorAt, undefined);
+    // With the space for the next dictation, and in the Studio, without any.
+    const spaced = composeDictation("see my link", {
+      ...options,
+      spaceAfter: true,
+    });
+    assert.equal(stepsBack(spaced.text, spaced.cursorAt!), 15);
+    assert.equal(
+      polishDictation("see my link", options),
+      "See [](https://a.b)",
+    );
+    assert.equal(
+      fillSnippet("a{{cursor}}b", { ...english, cursor: "|" }),
+      "a|b",
+    );
+    assert.deepEqual(takeCursor("plain"), { text: "plain" });
+  });
+
+  it("leaves the cursor at the end where a key press is not a character", () => {
+    assert.equal(stepsBack("été", 1), 2);
+    assert.equal(stepsBack("a\nb", 0), 3);
+    assert.equal(stepsBack("ab", 2), undefined);
+    for (const text of [
+      "e\u0301",
+      "\u{1F469}\u200D\u{1F4BB}",
+      "\u{1F1EB}\u{1F1F7}",
+      "שלום",
+    ])
+      assert.equal(stepsBack(text, 0), undefined, text);
+    assert.equal(stepsBack("\u{1F600}!", 0), 2);
   });
 
   it("names what stands for nothing", () => {

@@ -75,6 +75,10 @@ pub struct Local {
     /// "dictation", "recording" or "file". Older records do not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// When a transcript from a file of another app came in: it can be much
+    /// older, and is kept as long as what was recorded here on that day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at_ms: Option<u64>,
     /// The text as it left Sonolect: after the rules, the dictionary, the
     /// snippets and the clean-up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -608,6 +612,34 @@ pub fn list_local_captures(app: tauri::AppHandle) -> Result<Vec<Listed>, String>
     let live = super::streaming::live_ids();
     with_shelf(|shelf| list_directory(&directory, &live, shelf))
 }
+
+/// The text of the last dictation, to paste or copy it again after a restart.
+/// Not the whole library, which can be large.
+#[tauri::command(async)]
+pub fn last_dictation(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let live = super::streaming::live_ids();
+    let captures = with_shelf(|shelf| list_directory(&directory(&app)?, &live, shelf))?;
+    Ok(last_text(captures))
+}
+
+fn last_text(newest_first: Vec<Listed>) -> Option<String> {
+    let last = newest_first
+        .into_iter()
+        .map(|listed| listed.capture)
+        .find(|capture| {
+            capture
+                .local
+                .final_text
+                .as_deref()
+                .is_some_and(|text| !text.trim().is_empty())
+        })?;
+    // The user has corrected it since, in the Studio.
+    let corrected = last.local.final_is_older == Some(true);
+    last.transcript
+        .filter(|text| corrected && !text.trim().is_empty())
+        .or(last.local.final_text)
+}
+
 /// How the audio of a recording is asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum AudioRead {
@@ -921,6 +953,76 @@ pub fn save_dictation_result(
     dictation_ended(&Library::open(&app)?, &id, result)
 }
 
+/// A transcript that was made somewhere else.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transcript {
+    title: String,
+    created_at_ms: u64,
+    #[serde(default)]
+    duration_ms: u64,
+    #[serde(default)]
+    language: Option<String>,
+    transcript: String,
+    #[serde(default)]
+    segments: Vec<super::WhisperSegment>,
+}
+
+/// How many files are taken in at once.
+const MOST_TRANSCRIPTS: usize = 500;
+
+/// Puts them into the library as recordings without a sound: all of them, or
+/// none when one cannot be saved. Returns their ids, in the same order.
+fn add_transcripts(library: &Library, added: Vec<Transcript>) -> Result<Vec<String>, String> {
+    if added.len() > MOST_TRANSCRIPTS {
+        return Err("These are too many files for one time.".into());
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?;
+    let mut records = Vec::with_capacity(added.len());
+    for (index, added) in added.into_iter().enumerate() {
+        let (transcript, segments) = validated_edit(added.transcript, added.segments)?;
+        // Named like the recordings made here. No two of them are the same.
+        let id = format!("{}-{}", now.as_nanos() + index as u128, std::process::id());
+        let mut begun =
+            super::streaming::begun(&id, added.created_at_ms, added.language, Some(""), None);
+        begun.local.added_at_ms = Some(now.as_millis() as u64);
+        // Another app may have made it from a dictation, and nobody can tell.
+        begun.extra.remove("dictated");
+        records.push(Capture {
+            title: one_line(&added.title, MAX_TITLE_CHARS),
+            duration_ms: added.duration_ms,
+            transcript: Some(transcript),
+            segments,
+            error: None,
+            ..begun
+        });
+    }
+    let _records = lock();
+    for (index, record) in records.iter_mut().enumerate() {
+        if let Err(error) = library.save_local(record) {
+            for record in &records[..=index] {
+                let _ = delete_recording(&library.captures, &record.id);
+            }
+            return Err(error);
+        }
+    }
+    Ok(records.into_iter().map(|record| record.id).collect())
+}
+
+/// Adds transcripts from files of other apps to the library.
+#[tauri::command(async)]
+pub fn add_local_transcripts(
+    app: tauri::AppHandle,
+    transcripts: Vec<Transcript>,
+) -> Result<Vec<String>, String> {
+    let library = Library::open(&app)?;
+    let ids = add_transcripts(&library, transcripts)?;
+    changed_here(&app, &library);
+    Ok(ids)
+}
+
 /// Names a recording (an empty title takes the name away) or marks it as a
 /// favourite, which the retention setting keeps. Both sync with the note.
 #[tauri::command(async)]
@@ -1088,7 +1190,7 @@ fn purge_directory(
                         .read(&name, &entry)
                         // Pinned notes are kept, as on the phone.
                         .filter(|capture| capture.pinned != Some(true))
-                        .map(|capture| capture.created_at_ms);
+                        .map(|capture| capture.local.added_at_ms.unwrap_or(capture.created_at_ms));
                     match created {
                         Some(created) if created < cutoff_ms => {
                             for extension in RECORDING_FILES {
@@ -1451,6 +1553,67 @@ mod tests {
             captures: directory.into(),
             sync: None,
         }
+    }
+
+    #[test]
+    fn transcripts_of_other_apps_join_the_library_without_a_sound() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        let given = |json: serde_json::Value| serde_json::from_value::<Transcript>(json).unwrap();
+        let old = given(serde_json::json!({
+            "title": "Team\nmeeting",
+            "createdAtMs": 1_000,
+            "durationMs": 4_000,
+            "language": "fr",
+            "transcript": "Hello. Good morning.",
+            "segments": [
+                { "text": "Hello.", "startMs": 0, "endMs": 1_000, "speaker": " Ada " },
+                { "text": "Good morning.", "startMs": 1_000, "endMs": 4_000 },
+            ],
+        }));
+        let plain = given(serde_json::json!({
+            "title": "Notes",
+            "createdAtMs": 2_000,
+            "transcript": "One line.",
+        }));
+        let ids = add_transcripts(&notes, vec![old, plain]).unwrap();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
+        let saved = read_record(folder.path(), &ids[0]).unwrap();
+        assert_eq!(saved.title.as_deref(), Some("Team meeting"));
+        assert_eq!((saved.created_at_ms, saved.duration_ms), (1_000, 4_000));
+        assert_eq!(saved.segments[0].speaker.as_deref(), Some("Ada"));
+        assert_eq!(saved.error, None);
+        assert_eq!(saved.local.kind.as_deref(), Some("file"));
+        // AI tools get it only with the dictations.
+        assert!(!saved.extra.contains_key("dictated"));
+        let listed = list_directory(folder.path(), &[], &mut Shelf::default()).unwrap();
+        assert!(listed.iter().all(|listed| !listed.has_audio));
+
+        // An old one stays as long as what was recorded on the day it came.
+        let now = saved.local.added_at_ms.unwrap();
+        let day = 86_400_000;
+        let keep = |now| purge_directory(folder.path(), Some(30), now, &mut Shelf::default());
+        assert_eq!(keep(now + 29 * day), Ok(0));
+        assert_eq!(keep(now + 31 * day), Ok(2));
+    }
+
+    #[test]
+    fn transcripts_come_in_all_together_or_not_at_all() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        let good = || Transcript {
+            transcript: "Fine.".into(),
+            ..Default::default()
+        };
+        let too_long = Transcript {
+            transcript: "a".repeat(MAX_EDIT_TRANSCRIPT_BYTES + 1),
+            ..Default::default()
+        };
+        assert!(add_transcripts(&notes, vec![good(), too_long]).is_err());
+        let many = (0..=MOST_TRANSCRIPTS).map(|_| good()).collect();
+        assert!(add_transcripts(&notes, many).is_err());
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
     }
 
     /// Every kind of file a recording can leave, besides its record.
@@ -2556,6 +2719,37 @@ mod tests {
             writing: Some("rules".into()),
             words: Some(2),
         }
+    }
+
+    #[test]
+    fn the_last_dictation_is_known_after_a_restart() {
+        let listed = |id: &str, transcript: &str, local| Listed {
+            capture: Capture {
+                id: id.into(),
+                transcript: Some(transcript.into()),
+                local,
+                ..Default::default()
+            },
+            has_audio: true,
+        };
+        let pasted = |text: &str, final_is_older| Local {
+            final_text: Some(text.into()),
+            final_is_older,
+            ..Default::default()
+        };
+        // Not a recording of the Studio, nor a dictation without a word.
+        let list = |older| {
+            vec![
+                listed("4-1", "a meeting", Local::default()),
+                listed("3-1", "", pasted(" ", None)),
+                listed("2-1", "hello adda", pasted("Hello Ada.", older)),
+                listed("1-1", "before", pasted("Before.", None)),
+            ]
+        };
+        assert_eq!(last_text(list(None)).as_deref(), Some("Hello Ada."));
+        // Corrected in the Studio since.
+        assert_eq!(last_text(list(Some(true))).as_deref(), Some("hello adda"));
+        assert_eq!(last_text(vec![]), None);
     }
 
     #[test]

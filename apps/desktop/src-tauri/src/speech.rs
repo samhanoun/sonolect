@@ -218,15 +218,97 @@ pub fn is_invented(
     if sureness >= if whispered { SURE_OF_WHISPER } else { SURE } {
         return false;
     }
+    !has_voice(around(voiced, start_ms, end_ms))
+}
+
+/// The frames from `start_ms` to `end_ms`, and a little on both sides.
+fn around(voiced: &[bool], start_ms: u64, end_ms: u64) -> &[bool] {
     let end = (end_ms.saturating_add(MARGIN_MS) / FRAME_MS).min(voiced.len() as u64) as usize;
     let start = ((start_ms.saturating_sub(MARGIN_MS) / FRAME_MS) as usize).min(end);
-    !has_voice(&voiced[start..end])
+    &voiced[start..end]
+}
+
+/// From so many words on, the order of the list gives an echo away.
+const ECHO_WORDS: usize = 3;
+/// Nobody says a word with less voice than this (100 ms). A single word has 15
+/// frames and more.
+const FRAMES_PER_WORD: usize = 5;
+
+fn words_of(text: &str) -> Vec<String> {
+    text.split(|letter: char| !letter.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether `text` only repeats the words the engine was told to expect,
+/// although nobody said them. It does so in a pause, and is sure of them then.
+/// With enough voice for that many words, they were said.
+pub fn is_echo(expected: &str, text: &str, voiced: &[bool], start_ms: u64, end_ms: u64) -> bool {
+    let words = words_of(text);
+    let heard = around(voiced, start_ms, end_ms)
+        .iter()
+        .filter(|voiced| **voiced)
+        .count();
+    let enough = if words.len() < ECHO_WORDS {
+        FEWEST_VOICED
+    } else {
+        words.len() * FRAMES_PER_WORD
+    };
+    if words.is_empty() || heard >= enough {
+        return false;
+    }
+    let expected = words_of(expected);
+    // The longest stretch of the text that stands like that in the list.
+    let longest = (0..words.len())
+        .flat_map(|start| {
+            let words = &words[start..];
+            expected.iter().enumerate().map(move |(at, _)| (words, at))
+        })
+        .map(|(words, at)| {
+            words
+                .iter()
+                .zip(&expected[at..])
+                .take_while(|(word, expected)| word == expected)
+                .count()
+        })
+        .max()
+        .unwrap_or(0);
+    // The engine may begin or end it with a word of its own.
+    longest * 4 >= words.len() * 3
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::f32::consts::TAU;
+
+    #[test]
+    fn expected_words_that_nobody_said_are_an_echo() {
+        let list = "Kubernetes, Ada Lovelace, Grafana, Sonolect.";
+        // Two seconds, with this many frames of voice in the middle.
+        let voice = |frames: usize| {
+            let mut voiced = vec![false; 100];
+            voiced[40..40 + frames].fill(true);
+            voiced
+        };
+        let echo = |text: &str, frames| is_echo(list, text, &voice(frames), 0, 2000);
+        assert!(echo("Kubernetes, Ada Lovelace, Grafana, Sonolect.", 0));
+        assert!(echo("ada lovelace grafana", 14));
+        assert!(echo("And Ada Lovelace, Grafana.", 5));
+        assert!(echo("Grafana.", 3));
+        // Said, or not from the list.
+        assert!(!echo("Grafana.", 5));
+        assert!(!echo("Ada Lovelace, Grafana.", 45));
+        assert!(!echo("Thank you very much.", 3));
+        assert!(!echo("Grafana and Kubernetes are down again.", 0));
+        assert!(!echo("...", 0));
+        // The voice of the sentence before does not count for the next one.
+        let mut voiced = vec![true; 100];
+        voiced.extend(vec![false; 200]);
+        assert!(is_echo(list, "Ada Lovelace, Grafana.", &voiced, 4000, 6000));
+        assert!(!is_echo(list, "Ada Lovelace, Grafana.", &voiced, 0, 2000));
+    }
 
     const SECOND: usize = 16_000;
 

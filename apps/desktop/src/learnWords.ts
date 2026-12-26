@@ -1,5 +1,6 @@
 /** Finds the words to remember in what the user corrected. */
 import { applyKnownWords, foldWord, isEveryday } from "./dictationText";
+import { formsOf } from "./dictionaryForms";
 import type { DictionaryEntry } from "./wisprWorkflow";
 
 export type LearnedWord = Pick<DictionaryEntry, "spoken" | "replacement">;
@@ -154,7 +155,7 @@ export function wordsToLearn(
   if (!changes) return [];
   const changed = changes.reduce((sum, { from }) => sum + from.length, 0);
   if (from.length > 6 && changed > from.length / 2) return [];
-  const has = new Set(known.map(({ spoken }) => spoken.toLowerCase()));
+  const has = new Set(known.flatMap(formsOf).map((form) => form.toLowerCase()));
   const found = new Map<string, LearnedWord>();
   const part = within === undefined ? undefined : wordsOf(within);
   const places = part && placesOf(part, from);

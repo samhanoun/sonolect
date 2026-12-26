@@ -210,6 +210,24 @@ test("what acts by itself is said before it is loaded", () => {
   assert.deepEqual([warned.enter, warned.method], [false, true]);
 });
 
+test("a snippet from a file that reads the clipboard is told, and not those there", () => {
+  const quote = { id: "q", trigger: "my quote", body: "“{{clipboard}}”" };
+  const link = { id: "l", trigger: "my link", body: "<{{ Clipboard }}>" };
+  const sign = { id: "s", trigger: "sign", body: "Ada" };
+  const warned = (snippets: Setup["snippets"], there: Setup["snippets"]) => {
+    const now = { ...BARE, snippets: there };
+    return setupWarnings(read(file({ ...FULL, snippets }), now), there)
+      .clipboard;
+  };
+  assert.deepEqual(warned([quote, sign], []), ["my quote"]);
+  // One that was harmless until now.
+  assert.deepEqual(warned([{ ...sign, body: "{{clipboard}}" }], [sign]), [
+    "sign",
+  ]);
+  assert.deepEqual(warned([quote, link], [quote]), ["my link"]);
+  assert.deepEqual(warned([quote, sign], [quote]), []);
+});
+
 test("a file takes no shortcut that could not be recorded", () => {
   const now: Setup = {
     ...BARE,
@@ -226,6 +244,9 @@ test("a file takes no shortcut that could not be recorded", () => {
   assert.equal(both?.also, undefined);
   const own = loaded({ transforms: { own: "B", other: "F9" } });
   assert.deepEqual(own?.transforms, { other: "F9" });
+  const last = loaded({ pasteLast: "Alt+Shift+Z", copyLast: "C" });
+  assert.equal(last?.pasteLast, "Alt+Shift+Z");
+  assert.equal(last && "copyLast" in last, false);
   // F7 stays for the first one, so it cannot be had for the second.
   assert.equal(loaded({ toggle: "A", pushToTalk: "F7" }), undefined);
 });

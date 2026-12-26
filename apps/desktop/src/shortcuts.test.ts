@@ -16,10 +16,12 @@ import {
   shortcutKeyNames,
   shortcutRefusal,
   shortcutWarning,
+  suggestExtra,
   suggestShortcut,
   transformOf,
   transformUse,
   withCombinations,
+  withExtraShortcut,
   withTransformShortcut,
 } from "./shortcuts";
 import { SETTINGS_KEYS } from "./persistence";
@@ -168,6 +170,32 @@ describe("editable shortcuts helpers", () => {
     config = withTransformShortcut(config, "polish", undefined);
     config = withTransformShortcut(config, "my-own", "");
     assert.equal("transforms" in config, false);
+  });
+
+  it("gives the last dictation a combination only when it is asked for", () => {
+    assert.equal("pasteLast" in DEFAULTS, false);
+    assert.equal(suggestExtra(DEFAULTS, "pasteLast", {}), "Alt+Shift+Z");
+    const config = withExtraShortcut(DEFAULTS, "pasteLast", "alt + shift + z");
+    assert.equal(config.pasteLast, "Alt+Shift+Z");
+    assert.deepEqual(parseShortcuts(serializeShortcuts(config)), config);
+    assert.equal(
+      findShortcutConflict(config, "copyLast", "Alt+Shift+Z"),
+      "pasteLast",
+    );
+    // Another one when that is taken.
+    assert.equal(
+      suggestExtra(DEFAULTS, "copyLast", { "Alt+Shift+X": "taken" }),
+      "CommandOrControl+Alt+Shift+X",
+    );
+    assert.deepEqual(
+      withExtraShortcut(config, "pasteLast", undefined),
+      DEFAULTS,
+    );
+    // Damaged, or used for something else.
+    const parsed = parseShortcuts(
+      JSON.stringify({ ...DEFAULTS, pasteLast: 7, copyLast: DEFAULTS.toggle }),
+    );
+    assert.deepEqual(parsed, DEFAULTS);
   });
 
   it("drops a transform's combination that is damaged or in use", () => {

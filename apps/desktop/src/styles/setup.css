@@ -8,6 +8,10 @@
   padding-top: 18px;
   border-top: 1px solid var(--n-line);
 }
+/* The grid has its own gaps. */
+.studio-setup > .studio-notice {
+  margin-block: 2px !important;
+}
 .studio-setup h4 {
   margin: 0;
   color: var(--n-text);

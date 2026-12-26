@@ -11,6 +11,8 @@ function nav(page: Page, name: string) {
 }
 
 const BUBBLE_ACTION = "sonolect://bubble/action";
+/** As in cancelledDictation.ts. */
+const UNDO_CANCEL_MS = 7_000;
 
 /** Bytes of audio the recorder has received so far. */
 async function recordedBytes(page: Page) {
@@ -126,7 +128,8 @@ test.describe("dictation with the app's recorder", () => {
     await expect(dock).toContainText("Processing…");
 
     // Cancel takes the place of Stop a moment later. The dictation it
-    // cancels leaves the library too, once the recorder is done with it.
+    // cancels leaves the library too, once the recorder is done with it and
+    // nobody took the cancel back.
     await dock.getByRole("button", { name: "Cancel" }).click();
     await expect(dock).toHaveCount(0);
     expect(await nativeCalls(page, "delete_local_capture")).toEqual([]);
@@ -135,6 +138,7 @@ test.describe("dictation with the app's recorder", () => {
     await expect
       .poll(
         async () => (await nativeCalls(page, "delete_local_capture")).length,
+        { timeout: UNDO_CANCEL_MS + 5000 },
       )
       .toBe(1);
     await expect
@@ -155,7 +159,19 @@ test.describe("dictation with the app's recorder", () => {
 
     await emitNativeEvent(page, BUBBLE_ACTION, "cancel");
     await expect(dock).toHaveCount(0);
-    expect(await nativeCalls(page, "capture_cancel")).toHaveLength(1);
+    await expect
+      .poll(async () =>
+        (await nativeCalls(page, "capture_cancel")).map(({ args }) => args),
+      )
+      .toEqual([{ id: expect.any(String), undo: true }]);
+    // Kept for as long as it can be brought back, and no longer.
+    await expect
+      .poll(
+        async () => (await nativeCalls(page, "capture_cancel_over")).length,
+        { timeout: UNDO_CANCEL_MS + 5000 },
+      )
+      .toBe(1);
+    expect(await nativeCalls(page, "capture_cancel_undo")).toEqual([]);
     expect(await nativeCalls(page, "capture_finish")).toEqual([]);
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
     await nav(page, "Transcribe").click();
@@ -183,15 +199,21 @@ test.describe("dictation with the app's recorder", () => {
     await emitNativeEvent(page, BUBBLE_ACTION, "cancel");
     await expect(dock).toHaveCount(0);
 
-    // The native side saves it anyway; the app then deletes it.
+    // The native side saves it anyway. It is not in the Library meanwhile,
+    // and deleted when nobody took the cancel back.
     await releaseNative(page, "capture_finish");
+    await nav(page, "Library").click();
+    await expect(page.locator(".studio-empty")).toBeVisible();
+    await expect(page.getByText("Part 1.")).toHaveCount(0);
     const [finish] = await nativeCalls(page, "capture_finish");
     const { id } = finish!.args as { id: string };
     await expect
-      .poll(async () =>
-        (await nativeCalls(page, "delete_local_capture")).map(
-          (call) => call.args,
-        ),
+      .poll(
+        async () =>
+          (await nativeCalls(page, "delete_local_capture")).map(
+            (call) => call.args,
+          ),
+        { timeout: UNDO_CANCEL_MS + 5000 },
       )
       .toEqual([{ id }]);
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);

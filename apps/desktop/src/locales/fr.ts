@@ -266,6 +266,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.kindDictation": "Dictée",
   "studio.library.kindRecording": "Enregistrement",
   "studio.library.kindFile": "Fichier",
+  "studio.library.kindImported": "Transcription importée",
   "studio.library.today": "Aujourd’hui",
   "studio.library.yesterday": "Hier",
   "studio.library.showMore": "Afficher la suite",
@@ -861,6 +862,29 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.emptyBody":
     "Vos enregistrements apparaîtront ici après une dictée ou un import audio dans l'application de bureau.",
   "studio.library.createFirst": "Créer votre premier enregistrement",
+  "studio.transcripts.import": "Importer des transcriptions",
+  "studio.transcripts.import.effect":
+    "Texte, Markdown, sous-titres (SRT, VTT) et JSON, de Sonolect et d’autres applications",
+  "studio.transcripts.preview": "Transcriptions à ajouter",
+  "studio.transcripts.files.one": "{count} fichier",
+  "studio.transcripts.files.other": "{count} fichiers",
+  "studio.transcripts.found.one": "{count} transcription",
+  "studio.transcripts.found.other": "{count} transcriptions",
+  "studio.transcripts.add.one": "Ajouter {count} transcription",
+  "studio.transcripts.add.other": "Ajouter {count} transcriptions",
+  "studio.transcripts.added.one":
+    "{count} transcription ajoutée à votre bibliothèque.",
+  "studio.transcripts.added.other":
+    "{count} transcriptions ajoutées à votre bibliothèque.",
+  "studio.transcripts.dateOfFile": "{date} (date du fichier)",
+  "studio.transcripts.speakers.one": "{count} intervenant",
+  "studio.transcripts.speakers.other": "{count} intervenants",
+  "studio.transcripts.noTimes": "sans minutage",
+  "studio.transcripts.problem.empty": "est vide.",
+  "studio.transcripts.problem.unknown":
+    "ne contient aucune transcription lisible par Sonolect.",
+  "studio.transcripts.problem.long": "est trop long pour la bibliothèque.",
+  "studio.transcripts.problem.unreadable": "n’a pas pu être lu.",
   "studio.library.retryNeeded": "À relancer",
   "studio.library.savedOnDevice": "Enregistré sur l'appareil",
   "studio.library.noTranscript": "Pas encore de transcription.",
@@ -889,7 +913,14 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dictionary.replacementPlaceholder": "Comme il doit s'écrire",
   "studio.dictionary.hint":
     "Le mot seul suffit le plus souvent. Si autre chose apparaît encore à sa place, modifiez l'entrée et ajoutez-le.",
-  "studio.dictionary.heardAs": "aussi quand «\u00a0{spoken}\u00a0» est entendu",
+  "studio.dictionary.heardAs": "aussi quand {forms} est entendu",
+  "studio.dictionary.form": "«\u00a0{form}\u00a0»",
+  "studio.dictionary.removeForm": "Retirer «\u00a0{form}\u00a0»",
+  "studio.dictionary.oneMoreForm": "Une autre",
+  "studio.dictionary.files":
+    "Séparez plusieurs formes par une virgule. «\u00a0Importer\u00a0» lit aussi une simple liste, un tableau et les dictionnaires de Wispr Flow, OpenFlow et OpenWhispr.",
+  "studio.dictionary.column.word": "Ce qu’il faut écrire",
+  "studio.dictionary.column.heard": "Ce qui est entendu à la place",
   "studio.dictionary.add": "Ajouter le mot",
   "studio.dictionary.listTitle": "Dictionnaire personnel",
   "studio.snippets.title": "Dites-en moins, écrivez-en plus",
@@ -901,6 +932,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.snippets.bodyPlaceholder": "Votre texte réutilisable",
   "studio.snippets.add": "Ajouter l'extrait",
   "studio.snippets.listTitle": "Vos extraits",
+  "studio.snippets.files":
+    "«\u00a0Importer\u00a0» lit aussi les extraits de Wispr Flow et un tableau à deux colonnes.",
+  "studio.snippets.column.trigger": "Ce que vous dites",
+  "studio.snippets.column.body": "Ce qui est écrit",
   "studio.snippets.hint":
     "Choisissez des mots que vous ne diriez pas autrement\u00a0: ils sont remplacés partout où vous les dites. Le texte est inséré exactement comme il est écrit ici.",
   "studio.spoken.title": "À dire pendant la dictée",
@@ -1507,6 +1542,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.segments.approx": "Horodatage estimé",
   "studio.segments.saveToLibrary": "Enregistrer dans la bibliothèque",
   "studio.segments.saved": "Enregistré dans votre bibliothèque.",
+  "studio.segments.learned.one":
+    "{words} est maintenant dans votre dictionnaire.",
+  "studio.segments.learned.other":
+    "Maintenant dans votre dictionnaire\u00a0: {words}.",
   "studio.segments.savedWithCopy":
     "Enregistré. Cet enregistrement avait changé sur un autre appareil entre-temps\u00a0: cette version est conservée comme copie de conflit dans votre bibliothèque.",
   "studio.library.listen": "Écouter",
@@ -1721,7 +1760,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.vocab.imported.one": "{count} entrée importée.",
   "studio.vocab.imported.other": "{count} entrées importées.",
   "studio.vocab.file.tooLarge":
-    "Ce fichier dépasse 3 Mo. Divisez-le en fichiers plus petits.",
+    "Ce fichier dépasse 10\u00a0Mo. Divisez-le en fichiers plus petits.",
   "studio.vocab.file.nothing":
     "Aucune entrée trouvée dans {name}. Mettez un mot par ligne, ou deux colonnes\u00a0: ce qui est dit, puis ce qu’il faut écrire.",
   "studio.vocab.file.unreadable": "Impossible de lire {name}.",
@@ -1738,6 +1777,20 @@ export const fr: Record<LocaleKeys, string> = {
     "{count} laissées de côté, la liste est pleine",
   "studio.vocab.file.take.one": "Ajouter {count} entrée",
   "studio.vocab.file.take.other": "Ajouter {count} entrées",
+  "studio.vocab.file.state.new": "Nouvelle",
+  "studio.vocab.file.state.changed": "Change la vôtre",
+  "studio.vocab.file.state.same": "Déjà présente",
+  "studio.vocab.file.state.left": "Liste pleine",
+  "studio.vocab.file.tickAll.one": "Prendre {count} entrée",
+  "studio.vocab.file.tickAll.other": "Tout prendre ({count})",
+  "studio.vocab.file.search": "Rechercher dans le fichier",
+  "studio.vocab.file.empty": "Rien trouvé dans ces colonnes.",
+  "studio.vocab.file.plain": "Convertir la mise en forme web en texte simple",
+  "studio.vocab.file.columnNamed": "Colonne {number}\u00a0: {text}",
+  "studio.vocab.file.columnOf":
+    "Colonne {number}, commence par «\u00a0{text}\u00a0»",
+  "studio.vocab.file.noColumn": "Pas dans ce fichier",
+  "studio.vocab.file.heading": "La première ligne nomme les colonnes",
   "studio.snippets.variables": "Se remplit tout seul\u00a0:",
   "studio.snippets.preview": "Collé maintenant\u00a0: {text}",
   "studio.snippets.unknown":
@@ -1750,6 +1803,16 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.snippets.variable.name": "Mon nom",
   "studio.snippets.variable.firstName": "Mon prénom",
   "studio.snippets.variable.email": "Mon e-mail",
+  "studio.snippets.variable.clipboard": "Ce que j’ai copié",
+  "studio.snippets.variable.cursor": "Curseur ici",
+  "studio.snippets.clipboardHint":
+    "Ce que vous avez copié n’est lu que lorsque vous dites l’extrait, et jamais s’il vient d’un gestionnaire de mots de passe. Le texte est collé, mais pas conservé\u00a0: votre bibliothèque montre seulement où il était.",
+  "studio.snippets.cursorHint":
+    "Le curseur va à sa place dans la plupart des applications. Dans un terminal, il reste à la fin.",
+  "studio.snippets.warnClipboard.one":
+    "L’extrait «\u00a0{name}\u00a0» colle ce que vous avez copié en dernier. Lisez-le avant de l’ajouter\u00a0: il pourrait mettre quelque chose de privé dans un message.",
+  "studio.snippets.warnClipboard.other":
+    "{count} extraits collent ce que vous avez copié en dernier. Lisez-les avant de les ajouter\u00a0: ils pourraient mettre quelque chose de privé dans un message.",
   "studio.snippets.you": "À propos de vous",
   "studio.snippets.you.hint":
     "Pour les extraits qui contiennent votre nom ou votre e-mail. Gardé sur cet appareil.",
@@ -1837,6 +1900,11 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.shortcuts.keptImpossible":
     "{keys} ne peut pas servir sur cet ordinateur. Votre raccourci n’a pas changé.",
   "studio.shortcuts.useInstead": "Utiliser plutôt {keys}",
+  "studio.shortcuts.use": "Utiliser {keys}",
+  "studio.shortcuts.useFor": "Utiliser {keys} ({action})",
+  "studio.shortcuts.pasteLast.what":
+    "Encore une fois, dans l’application au premier plan. Même après un redémarrage.",
+  "studio.shortcuts.copyLast.what": "Pour la coller vous-même, où vous voulez.",
   "studio.shortcuts.refuseKey":
     "Cette touche ne peut pas servir de raccourci ici. Essayez-en une autre.",
   "studio.shortcuts.refuseReserved":
@@ -1973,7 +2041,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Au milieu d’une phrase, une dictée commence par une minuscule et met une seule espace. Le texte autour du curseur est lu sur cet appareil et jamais enregistré. Les éditeurs de code et les terminaux ne sont pas interrogés.",
   "studio.dictationSettings.learnWords": "Apprendre les mots que vous corrigez",
   "studio.dictationSettings.learnWords.effect":
-    "Corrigez un nom dans la demi-minute après une dictée, et il entre dans votre dictionnaire. Vous le voyez aussitôt et pouvez l’annuler. Seul le mot est enregistré.",
+    "Corrigez un nom dans la demi-minute qui suit une dictée, ou dans une transcription que vous enregistrez dans la bibliothèque\u00a0: il entre dans votre dictionnaire. Vous le voyez aussitôt et pouvez l’annuler. Seul le mot est conservé.",
   "studio.ownProgram.title": "Votre propre programme",
   "studio.ownProgram.hint":
     "Pour les personnes qui écrivent des scripts\u00a0: chaque dictée passe par votre programme avant d’être collée. Il tourne sur cet ordinateur avec vos droits\u00a0: choisissez-en un en qui vous avez confiance.",
@@ -2014,7 +2082,7 @@ export const fr: Record<LocaleKeys, string> = {
     "L’outil peut envoyer ce qu’il lit à son propre service en ligne, même si Sonolect ne travaille que sur cet ordinateur.",
   "studio.aiTools.dictations": "Les dictées aussi",
   "studio.aiTools.dictations.effect":
-    "Ce que vous avez dicté dans d’autres applications\u00a0: messages, e-mails, documents. Les anciens enregistrements et les notes vocales du téléphone en font partie, car ils n’indiquent pas ce qu’ils sont.",
+    "Ce que vous avez dicté dans d’autres applications\u00a0: messages, e-mails, documents. Les anciens enregistrements, les transcriptions importées et les notes vocales du téléphone en font partie, car rien n’indique ce qu’ils sont.",
   "studio.aiTools.configure":
     "Mettez ceci dans la configuration de votre outil d’IA\u00a0:",
   "studio.aiTools.copied": "Configuration copiée.",
@@ -2029,6 +2097,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.stop": "Arrêter la dictée",
   "studio.tray.stopRecording": "Arrêter l’enregistrement",
   "studio.tray.cancel": "Annuler la dictée",
+  "studio.tray.undoCancel": "Rétablir la dictée annulée",
   "studio.tray.pasteLast": "Coller la dernière dictée",
   "studio.tray.copyLast": "Copier la dernière dictée",
   "studio.tray.copied": "La dernière dictée a été copiée, pas collée.",
@@ -2415,6 +2484,13 @@ export const fr: Record<LocaleKeys, string> = {
     "Sélectionnez d’abord un texte, puis appuyez sur le raccourci.",
   "bubble.rewrite.here":
     "Le raccourci sert dans les autres applications. Dans Sonolect, utilisez la page Transformations.",
+  "bubble.phase.cancelled": "Dictée annulée",
+  "bubble.bringBack": "Rétablir",
+  "bubble.last.none": "Il n’y a pas encore de dictée à coller.",
+  "bubble.last.here":
+    "Placez le curseur dans l’application voulue, puis refaites le raccourci.",
+  "bubble.snippet.nothingCopied":
+    "Rien de copié que l’extrait puisse utiliser.",
   "studio.setup.title": "Votre configuration",
   "studio.setup.hint":
     "Enregistrez vos mots, extraits, règles d’écriture, transformations, raccourcis et réglages dans un seul fichier, puis chargez-le sur un autre ordinateur. Vos enregistrements, clés API, nom et l’adresse de votre modèle de texte n’y sont pas.",
@@ -2539,6 +2615,12 @@ export const fr: Record<LocaleKeys, string> = {
     "enregistrer, enregistrement, démarrer, arrêter, voix",
   "studio.palette.paste.words": "encore, insérer, presse-papiers",
   "studio.palette.paste.where": "dans l’application utilisée avant",
+  "studio.palette.undoCancel.words": "annuler, récupérer, échap",
+  "studio.palette.import.words": "Importer des mots",
+  "studio.palette.import.snippets": "Importer des extraits",
+  "studio.palette.import.transcripts": "Importer des transcriptions",
+  "studio.palette.import.words.also":
+    "fichier ouvrir csv json srt vtt txt liste Wispr Flow OpenWhispr OpenFlow Otter",
   "studio.palette.cleanupNeedsModel":
     "La retouche a besoin d’un modèle de texte. Vous pouvez en choisir un ici.",
   "studio.palette.setting": "Réglage",

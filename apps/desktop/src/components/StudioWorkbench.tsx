@@ -70,6 +70,7 @@ import {
   type SavedCapture,
 } from "../captureStorage";
 import { STT_LANGUAGES } from "../sttLanguages";
+import { learnFromTranscript } from "../wordLearning";
 import { loadBubbleVisibility, saveBubbleVisibility } from "../bubbleBridge";
 import {
   compactAccelerator,
@@ -326,8 +327,11 @@ function isCapturing(recordingState: string) {
 }
 
 export function StudioTranscribe({
+  captures = [],
   onSaved,
 }: {
+  /** The library, with each recording as it was before it is saved. */
+  captures?: readonly SavedCapture[];
   onSaved: () => Promise<void>;
 }) {
   const state = useDesktopStore();
@@ -439,6 +443,10 @@ export function StudioTranscribe({
     useState<TranscriptExportFormat>("txt");
   const [view, setView] = useState<"text" | "segments">("text");
   const player = useCapturePlayer();
+  /** The words the last save put in the dictionary. */
+  const [learned, setLearned] =
+    useState<ReturnType<typeof learnFromTranscript>>();
+  useEffect(() => setLearned(undefined), [state.transcriptNumber]);
   // An edited transcript can go back to the one recording it came from.
   const libraryCaptureId = isTauriRuntime()
     ? singleCaptureId(state.transcriptSegments)
@@ -446,6 +454,8 @@ export function StudioTranscribe({
   const saveToLibrary = async () => {
     if (!libraryCaptureId) return;
     setBusy(true);
+    setLearned(undefined);
+    const before = captures.find(({ id }) => id === libraryCaptureId);
     try {
       // The version the editor opened: if sync changed the recording since,
       // the save keeps that version as a conflict copy.
@@ -468,6 +478,13 @@ export function StudioTranscribe({
           ? t("studio.segments.savedWithCopy")
           : t("studio.segments.saved"),
       );
+      if (before)
+        setLearned(
+          learnFromTranscript(before, {
+            transcript: state.transcript,
+            segments: state.transcriptSegments,
+          }),
+        );
       await onSaved();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -675,6 +692,25 @@ export function StudioTranscribe({
                 message || player.error || t.message(state.voiceError ?? "")
               }
             />
+          )}
+          {learned && (
+            <p role="status" className="studio-notice studio-undoable">
+              {t.count("studio.segments.learned", learned.words.length, {
+                words: learned.words
+                  .map((form) => t("studio.dictionary.form", { form }))
+                  .join(", "),
+              })}
+              <button
+                type="button"
+                className="studio-button secondary"
+                onClick={() => {
+                  learned.undo();
+                  setLearned(undefined);
+                }}
+              >
+                {t("studio.common.undo")}
+              </button>
+            </p>
           )}
         </section>
         <aside className="studio-editor-tools">

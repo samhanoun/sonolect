@@ -260,6 +260,7 @@ export const en = {
   "studio.library.kindDictation": "Dictation",
   "studio.library.kindRecording": "Recording",
   "studio.library.kindFile": "File",
+  "studio.library.kindImported": "Imported transcript",
   "studio.library.today": "Today",
   "studio.library.yesterday": "Yesterday",
   "studio.library.showMore": "Show more",
@@ -835,6 +836,28 @@ export const en = {
   "studio.library.emptyBody":
     "Your recordings will appear here after you dictate or import audio in the desktop app.",
   "studio.library.createFirst": "Create your first recording",
+  "studio.transcripts.import": "Import transcripts",
+  "studio.transcripts.import.effect":
+    "Text, Markdown, subtitles (SRT, VTT) and JSON, from Sonolect and other apps",
+  "studio.transcripts.preview": "Transcripts to add",
+  "studio.transcripts.files.one": "{count} file",
+  "studio.transcripts.files.other": "{count} files",
+  "studio.transcripts.found.one": "{count} transcript",
+  "studio.transcripts.found.other": "{count} transcripts",
+  "studio.transcripts.add.one": "Add {count} transcript",
+  "studio.transcripts.add.other": "Add {count} transcripts",
+  "studio.transcripts.added.one": "{count} transcript added to your library.",
+  "studio.transcripts.added.other":
+    "{count} transcripts added to your library.",
+  "studio.transcripts.dateOfFile": "{date} (date of the file)",
+  "studio.transcripts.speakers.one": "{count} speaker",
+  "studio.transcripts.speakers.other": "{count} speakers",
+  "studio.transcripts.noTimes": "no times",
+  "studio.transcripts.problem.empty": "is empty.",
+  "studio.transcripts.problem.unknown":
+    "holds no transcript that Sonolect can read.",
+  "studio.transcripts.problem.long": "is too long for the library.",
+  "studio.transcripts.problem.unreadable": "could not be read.",
   "studio.library.retryNeeded": "Retry needed",
   "studio.library.savedOnDevice": "Saved on device",
   "studio.library.noTranscript": "No transcript yet.",
@@ -862,7 +885,14 @@ export const en = {
   "studio.dictionary.replacementPlaceholder": "As it should be written",
   "studio.dictionary.hint":
     "The word alone is usually enough. If something else still appears in its place, edit the entry and add it.",
-  "studio.dictionary.heardAs": "also when it hears “{spoken}”",
+  "studio.dictionary.heardAs": "also when it hears {forms}",
+  "studio.dictionary.form": "“{form}”",
+  "studio.dictionary.removeForm": "Remove “{form}”",
+  "studio.dictionary.oneMoreForm": "Another one",
+  "studio.dictionary.files":
+    "Several forms are separated with a comma. Import also reads a plain list, a table, and the dictionaries of Wispr Flow, OpenFlow and OpenWhispr.",
+  "studio.dictionary.column.word": "What to write",
+  "studio.dictionary.column.heard": "What is heard instead",
   "studio.dictionary.add": "Add word",
   "studio.dictionary.listTitle": "Personal dictionary",
   "studio.snippets.title": "Say less, write more",
@@ -874,6 +904,10 @@ export const en = {
   "studio.snippets.bodyPlaceholder": "Your reusable text",
   "studio.snippets.add": "Add snippet",
   "studio.snippets.listTitle": "Your snippets",
+  "studio.snippets.files":
+    "Import also reads the snippets of Wispr Flow, and a table with two columns.",
+  "studio.snippets.column.trigger": "What you say",
+  "studio.snippets.column.body": "What is written",
   "studio.snippets.hint":
     "Pick words you would not say otherwise: they are replaced wherever you say them. The text goes in exactly as written here.",
   "studio.spoken.title": "Say it while you dictate",
@@ -1430,6 +1464,8 @@ export const en = {
   "studio.segments.approx": "Estimated time",
   "studio.segments.saveToLibrary": "Save to library",
   "studio.segments.saved": "Saved to your library.",
+  "studio.segments.learned.one": "{words} is in your dictionary now.",
+  "studio.segments.learned.other": "In your dictionary now: {words}.",
   "studio.segments.savedWithCopy":
     "Saved. This recording had changed on another device meanwhile: that version is kept as a conflict copy in your library.",
   "studio.library.listen": "Listen",
@@ -1617,7 +1653,7 @@ export const en = {
   "studio.vocab.imported.one": "{count} entry imported.",
   "studio.vocab.imported.other": "{count} entries imported.",
   "studio.vocab.file.tooLarge":
-    "This file is larger than 3 MB. Split it into smaller ones.",
+    "This file is larger than 10 MB. Split it into smaller ones.",
   "studio.vocab.file.nothing":
     "No entries found in {name}. Use one word a line, or two columns: what is said, then what to write.",
   "studio.vocab.file.unreadable": "{name} could not be read.",
@@ -1633,6 +1669,19 @@ export const en = {
   "studio.vocab.file.left.other": "{count} left out, the list is full",
   "studio.vocab.file.take.one": "Add {count} entry",
   "studio.vocab.file.take.other": "Add {count} entries",
+  "studio.vocab.file.state.new": "New",
+  "studio.vocab.file.state.changed": "Changes yours",
+  "studio.vocab.file.state.same": "Already there",
+  "studio.vocab.file.state.left": "List is full",
+  "studio.vocab.file.tickAll.one": "Take {count}",
+  "studio.vocab.file.tickAll.other": "Take all {count}",
+  "studio.vocab.file.search": "Search this file",
+  "studio.vocab.file.empty": "Nothing found in these columns.",
+  "studio.vocab.file.plain": "Turn web formatting into plain text",
+  "studio.vocab.file.columnNamed": "Column {number}: {text}",
+  "studio.vocab.file.columnOf": "Column {number}, starts with “{text}”",
+  "studio.vocab.file.noColumn": "Not in this file",
+  "studio.vocab.file.heading": "The first line names the columns",
   "studio.snippets.variables": "Fills itself in:",
   "studio.snippets.preview": "Pasted now, it reads: {text}",
   "studio.snippets.unknown":
@@ -1645,6 +1694,16 @@ export const en = {
   "studio.snippets.variable.name": "My name",
   "studio.snippets.variable.firstName": "My first name",
   "studio.snippets.variable.email": "My email",
+  "studio.snippets.variable.clipboard": "What I copied last",
+  "studio.snippets.variable.cursor": "Cursor goes here",
+  "studio.snippets.clipboardHint":
+    "What you copied is read only when you say the snippet, and never when a password manager put it there. It is pasted, but not kept: your library shows only where it stood.",
+  "studio.snippets.cursorHint":
+    "The cursor goes to its place in most apps. In a terminal it stays at the end.",
+  "studio.snippets.warnClipboard.one":
+    "The snippet “{name}” pastes whatever you copied last. Read it before you add it: it could put something private in a message.",
+  "studio.snippets.warnClipboard.other":
+    "{count} snippets paste whatever you copied last. Read them before you add them: they could put something private in a message.",
   "studio.snippets.you": "About you",
   "studio.snippets.you.hint":
     "For snippets that hold your name or email. Kept on this device.",
@@ -1730,6 +1789,11 @@ export const en = {
   "studio.shortcuts.keptImpossible":
     "{keys} cannot be used on this computer. Your shortcut has not changed.",
   "studio.shortcuts.useInstead": "Use {keys} instead",
+  "studio.shortcuts.use": "Use {keys}",
+  "studio.shortcuts.useFor": "Use {keys} ({action})",
+  "studio.shortcuts.pasteLast.what":
+    "Again, in the app in front. After a restart too.",
+  "studio.shortcuts.copyLast.what": "To paste it yourself, where you want.",
   "studio.shortcuts.refuseKey":
     "This key cannot be a shortcut here. Try another one.",
   "studio.shortcuts.refuseReserved":
@@ -1859,7 +1923,7 @@ export const en = {
     "In the middle of a sentence, a dictation starts with a small letter and sets one space. The text around the cursor is read on this device and never saved. Code editors and terminals are not asked.",
   "studio.dictationSettings.learnWords": "Learn the words you correct",
   "studio.dictationSettings.learnWords.effect":
-    "Correct a name within half a minute of a dictation, and it goes in your dictionary. You see it when it happens, and can undo it. Only the word is saved.",
+    "Correct a name within half a minute of a dictation, or in a transcript that you save to your library, and it goes in your dictionary. You see it when it happens, and can undo it. Only the word is saved.",
   "studio.ownProgram.title": "Your own program",
   "studio.ownProgram.hint":
     "For people who write scripts: each dictation goes through a program of yours before it is pasted. It runs on this computer with your rights, so choose only one you trust.",
@@ -1898,7 +1962,7 @@ export const en = {
     "The tool may send what it reads to its own online service, also when Sonolect works on this computer only.",
   "studio.aiTools.dictations": "Dictations too",
   "studio.aiTools.dictations.effect":
-    "What you dictated into other apps: messages, emails, documents. Older recordings and voice notes from the phone belong here too, because they do not say what they are.",
+    "What you dictated into other apps: messages, emails, documents. Older recordings, imported transcripts and voice notes from the phone belong here too, because they do not say what they are.",
   "studio.aiTools.configure": "Put this in the configuration of your AI tool:",
   "studio.aiTools.copied": "Configuration copied.",
   "studio.aiTools.used": "Last requests",
@@ -1912,6 +1976,7 @@ export const en = {
   "studio.tray.stop": "Stop dictation",
   "studio.tray.stopRecording": "Stop recording",
   "studio.tray.cancel": "Cancel dictation",
+  "studio.tray.undoCancel": "Bring back the cancelled dictation",
   "studio.tray.pasteLast": "Paste last dictation",
   "studio.tray.copyLast": "Copy last dictation",
   "studio.tray.copied": "The last dictation was copied, not pasted.",
@@ -2281,6 +2346,12 @@ export const en = {
   "bubble.rewrite.nothing": "Select a text first, then press the shortcut.",
   "bubble.rewrite.here":
     "The shortcut works in other apps. In Sonolect, use the Transforms page.",
+  "bubble.phase.cancelled": "Cancelled",
+  "bubble.bringBack": "Undo",
+  "bubble.last.none": "There is no dictation to paste yet.",
+  "bubble.last.here":
+    "Put the cursor in the app where the text belongs, then press the shortcut again.",
+  "bubble.snippet.nothingCopied": "Nothing copied that the snippet could use.",
   "studio.setup.title": "Your setup",
   "studio.setup.hint":
     "Save your words, snippets, writing rules, transforms, shortcuts and settings in one file, and load it on another computer. Recordings, API keys, your name and the address of your text model are not in it.",
@@ -2396,6 +2467,12 @@ export const en = {
   "studio.palette.dictate.words": "record, recording, start, stop, voice",
   "studio.palette.paste.words": "again, insert, clipboard",
   "studio.palette.paste.where": "in the app you used before",
+  "studio.palette.undoCancel.words": "undo, restore, escape",
+  "studio.palette.import.words": "Import words",
+  "studio.palette.import.snippets": "Import snippets",
+  "studio.palette.import.transcripts": "Import transcripts",
+  "studio.palette.import.words.also":
+    "file open csv json srt vtt txt list Wispr Flow OpenWhispr OpenFlow Otter",
   "studio.palette.cleanupNeedsModel":
     "The clean-up needs a text model. You can choose one here.",
   "studio.palette.setting": "Setting",

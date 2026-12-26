@@ -42,6 +42,11 @@ export type DictationPlace = {
   note?: NoteField | undefined;
   /** A field of Sonolect takes the text instead, to try a dictation in. */
   practice?: (text: string) => void;
+  /**
+   * It was cancelled and brought back. The click on Undo may have led
+   * elsewhere, so it goes where it was started, whatever is in front.
+   */
+  broughtBack?: boolean;
 };
 
 /**

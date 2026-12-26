@@ -10,6 +10,7 @@ import { displayAccelerator, type DictationSource } from "./dictationBubble";
 import { useDictationSettings } from "./dictationSettings";
 import { createHoldOrTap } from "./holdOrTap";
 import { getT } from "./i18n";
+import { repeatLast } from "./lastDictation";
 import { practiceField } from "./practice";
 import { rewriteSelection } from "./selectionRewrite";
 import {
@@ -75,7 +76,7 @@ function discardPushToTalk(heldMs: number): void {
   if (recordingState === "uploading") queueCapture(undefined);
   // A recording of the Studio is never thrown away once it is under way.
   else if (dictationSource === "app" && heldMs >= 1000) stopPushToTalk();
-  else cancelVoiceCapture();
+  else cancelVoiceCapture({ undo: false });
 }
 
 /**
@@ -144,6 +145,24 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
       accelerator,
       onPress: (press: ShortcutPress) => hold.press(accelerator, press),
     })),
+    ...(isTauriRuntime()
+      ? [
+          { accelerator: config.pasteLast, what: "paste" as const },
+          { accelerator: config.copyLast, what: "copy" as const },
+        ]
+      : []
+    ).flatMap(({ accelerator, what }) =>
+      accelerator
+        ? [
+            {
+              accelerator,
+              onPress: (press: ShortcutPress) => {
+                if (pressed(accelerator, press)) void repeatLast(what);
+              },
+            },
+          ]
+        : [],
+    ),
     // The preview in a browser sees no other app.
     ...(isTauriRuntime() ? Object.entries(config.transforms ?? {}) : []).map(
       ([id, accelerator]) => ({

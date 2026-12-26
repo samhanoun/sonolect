@@ -94,6 +94,7 @@ pub fn init(start: Start) -> TauriPlugin<Wry> {
             if !beside {
                 with_windows::repair();
                 crate::media::after_crash(app);
+                crate::streaming::cancelled::after_crash(app);
             }
             if let Some(word) = word {
                 command_line::obey(app, word);
@@ -107,6 +108,7 @@ pub fn init(start: Start) -> TauriPlugin<Wry> {
             RunEvent::Exit => {
                 one_copy::release();
                 crate::media::before_exit();
+                crate::streaming::cancelled::before_exit(app);
             }
             _ => {}
         })

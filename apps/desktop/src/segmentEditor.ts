@@ -324,6 +324,9 @@ export function segmentsFromCapture(capture: {
   const saved = (capture.segments ?? []).filter((segment) =>
     segment.text.trim(),
   );
+  // A transcript from a file may say who spoke and not when.
+  const untimed =
+    saved.length > 1 && saved.every(({ startMs, endMs }) => !startMs && !endMs);
   if (saved.length)
     return saved.map((segment, index) => {
       const startMs = Math.max(0, Math.round(segment.startMs));
@@ -333,6 +336,7 @@ export function segmentsFromCapture(capture: {
         startMs,
         endMs: Math.max(startMs, Math.round(segment.endMs)),
         captureId: capture.id,
+        ...(untimed ? { approx: true } : {}),
       };
       const speaker = segment.speaker?.trim();
       if (speaker) next.speaker = speaker;
