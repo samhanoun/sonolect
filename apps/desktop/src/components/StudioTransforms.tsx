@@ -373,6 +373,8 @@ function Own({
                   changeDictationSettings({
                     transforms: transforms.filter(({ id }) => id !== own.id),
                   });
+                  // Its keys go back to the other apps.
+                  useDesktopStore.getState().setTransformShortcut(own.id);
                   setMessage(
                     t("studio.transforms.own.deleted", { name: own.name }),
                   );

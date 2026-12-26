@@ -31,6 +31,7 @@ import {
   loadShortcuts,
   serializeShortcuts,
   withCombinations,
+  withTransformShortcut,
   type ShortcutAction,
   type ShortcutConfig,
 } from "../shortcuts";
@@ -214,6 +215,8 @@ export type DesktopState = {
     action: ShortcutAction,
     combinations: readonly string[],
   ) => void;
+  /** One combination for a transform, by its id, or none. */
+  setTransformShortcut: (id: string, accelerator?: string) => void;
   resetShortcuts: () => void;
   setShortcutsSuspended: (suspended: boolean) => void;
   /** The list of shortcuts, over the whole window. */
@@ -965,6 +968,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   setShortcutSheetOpen: (open) => set({ shortcutSheetOpen: open }),
   setShortcut: (action, combinations) => {
     const next = withCombinations(get().shortcuts, action, combinations);
+    saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
+    set({ shortcuts: next });
+  },
+  setTransformShortcut: (id, accelerator) => {
+    const next = withTransformShortcut(get().shortcuts, id, accelerator);
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
     set({ shortcuts: next });
   },

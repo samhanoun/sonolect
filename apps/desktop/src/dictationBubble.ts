@@ -32,6 +32,8 @@ export type BubblePhase =
   | "idle"
   | "listening"
   | "transcribing"
+  /** A text model rewrites what is selected in the app in front. */
+  | "rewriting"
   | "inserted"
   | "copied"
   | "error"
@@ -62,6 +64,8 @@ export type BubbleState = {
   hotkey: string;
   /** Cancel shortcut shown in the cancel tooltip, e.g. "Esc" / "Échap". */
   cancelKey?: string;
+  /** It is about a selection that is rewritten, not about a dictation. */
+  rewrite?: boolean;
   /**
    * The interface language. The bubble is a window of its own, with its own
    * i18n store, so the main window tells it which language to speak.
@@ -118,15 +122,16 @@ export function bubblePhaseFor(
       // In-app captures land in the editor; the bubble just goes back to idle.
       if (source === "app") return "idle";
       // Transcribed, still pasting into the focused app.
-      if (!outcome) return "transcribing";
-      if (outcome.kind === "inserted") return "inserted";
-      if (outcome.kind === "copied") return "copied";
-      // A failure, or nothing heard: said, so it does not look like a paste
-      // that went missing.
-      return "error";
+      return outcome ? phaseOfOutcome(outcome) : "transcribing";
     default:
       return "idle";
   }
+}
+
+export function phaseOfOutcome({ kind }: DictationOutcome): BubblePhase {
+  // A failure, or nothing heard: said, so it does not look like a paste that
+  // went missing.
+  return kind === "inserted" || kind === "copied" ? kind : "error";
 }
 
 /** A dictation is pasted into the app in front; a Studio recording is not. */
@@ -139,10 +144,14 @@ export function isDictation(source: DictationSource): boolean {
  * with Esc or the bubble's ✕. Cancelling throws the audio away, and Esc is a
  * global shortcut that every other app loses while it is registered, so only
  * a dictation in progress qualifies. A recording made in the Studio can be
- * stopped from the bubble, never discarded.
+ * stopped from the bubble, never discarded. A rewrite can always be left: the
+ * selection then stays as it is.
  */
 export function canCancel(phase: BubblePhase, dictation: boolean): boolean {
-  return dictation && (phase === "listening" || phase === "transcribing");
+  return (
+    phase === "rewriting" ||
+    (dictation && (phase === "listening" || phase === "transcribing"))
+  );
 }
 
 const DETAIL_MAX = 64;

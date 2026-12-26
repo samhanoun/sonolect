@@ -1632,6 +1632,14 @@ export const en = {
   "native.textNoOllama": "Ollama is not installed on this computer.",
   "native.textOllamaStart":
     "Ollama could not be started. Open it yourself, then look again.",
+  "studio.transforms.shortcuts.set": "Set a shortcut",
+  "studio.transforms.shortcuts.setFor": "Set a shortcut ({name})",
+  "studio.shortcuts.sheetRewrite": "Rewrite the selected text, in every app",
+  "bubble.phase.rewriting": "Rewriting",
+  "bubble.phase.notRewritten": "Couldn't rewrite",
+  "bubble.rewrite.nothing": "Select a text first, then press the shortcut.",
+  "bubble.rewrite.here":
+    "The shortcut works in other apps. In Sonolect, use the Transforms page.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

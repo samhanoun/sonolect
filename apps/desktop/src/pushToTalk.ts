@@ -10,6 +10,7 @@ import { displayAccelerator, type DictationSource } from "./dictationBubble";
 import { useDictationSettings } from "./dictationSettings";
 import { createHoldOrTap } from "./holdOrTap";
 import { getT } from "./i18n";
+import { rewriteSelection } from "./selectionRewrite";
 import {
   combinationsOf,
   matchesShortcutEvent,
@@ -104,8 +105,9 @@ function reportShortcut({ state }: RegisteredShortcut, accelerator: string) {
 }
 
 /**
- * Takes the shortcuts that start and end a dictation, each by itself: one
- * that another app has does not cost the others. Returns what lets them go.
+ * Takes the shortcuts that start and end a dictation or rewrite a selection,
+ * each by itself: one that another app has does not cost the others. Returns
+ * what lets them go.
  */
 export function bindDictationShortcuts(config: ShortcutConfig): () => void {
   const hold = createHoldOrTap({
@@ -121,9 +123,11 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
       return () => clearTimeout(timer);
     },
   });
-  const toggle = (accelerator: string, { state }: ShortcutPress) => {
-    // Modifiers alone may turn into another shortcut until they are let go.
-    if (state !== (isModifiersOnly(accelerator) ? "up" : "down")) return;
+  /** Modifiers alone may turn into another shortcut until they are let go. */
+  const pressed = (accelerator: string, { state }: ShortcutPress) =>
+    state === (isModifiersOnly(accelerator) ? "up" : "down");
+  const toggle = (accelerator: string, press: ShortcutPress) => {
+    if (!pressed(accelerator, press)) return;
     hold.interrupt();
     useDesktopStore.getState().toggleRecording(hotkeySource());
   };
@@ -136,6 +140,15 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
       accelerator,
       onPress: (press: ShortcutPress) => hold.press(accelerator, press),
     })),
+    // The preview in a browser sees no other app.
+    ...(isTauriRuntime() ? Object.entries(config.transforms ?? {}) : []).map(
+      ([id, accelerator]) => ({
+        accelerator,
+        onPress: (press: ShortcutPress) => {
+          if (pressed(accelerator, press)) void rewriteSelection(id);
+        },
+      }),
+    ),
   ];
   return isTauriRuntime() ? bindNative(wanted) : bindPreview(wanted);
 }

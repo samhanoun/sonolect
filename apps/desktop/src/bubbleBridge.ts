@@ -22,6 +22,7 @@ import {
   isDictation,
   lingerMsFor,
   parseBubbleVisibility,
+  phaseOfOutcome,
   previewDetail,
   shouldShowBubble,
   type BubblePhase,
@@ -36,6 +37,11 @@ import {
 } from "./desktopNative";
 import { combinationsOf, shortcutKeyNames } from "./shortcuts";
 import { getLocale, getT, useI18nStore } from "./i18n";
+import {
+  cancelSelectionRewrite,
+  closeSelectionRewrite,
+  useSelectionRewrite,
+} from "./selectionRewrite";
 import { subscribeMicLevel, useDesktopStore } from "./store/appStore";
 import {
   forgetLearnedWords,
@@ -124,6 +130,12 @@ export function startDictationBubbleBridge(): () => void {
         st.dictationOutcome,
         st.dictationSource,
       );
+      // Behind a dictation in progress, before one that is over.
+      const { rewrite } = useSelectionRewrite.getState();
+      if (rewrite && phase !== "listening" && phase !== "transcribing")
+        return rewrite.state === "working"
+          ? "rewriting"
+          : phaseOfOutcome(rewrite.outcome);
       const over = FINISHED.has(phase) && dismissedGeneration === generation;
       const { words } = useLearnedWords.getState();
       if (
@@ -139,7 +151,9 @@ export function startDictationBubbleBridge(): () => void {
     // taken and released asynchronously, and the bubble window only sends requests.
     const cancelDictation = () => {
       const st = useDesktopStore.getState();
-      if (canCancel(computePhase(), isDictation(st.dictationSource))) {
+      const phase = computePhase();
+      if (phase === "rewriting") cancelSelectionRewrite();
+      else if (canCancel(phase, isDictation(st.dictationSource))) {
         st.cancelVoiceCapture();
       }
     };
@@ -148,6 +162,9 @@ export function startDictationBubbleBridge(): () => void {
     const computeDetail = (phase: BubblePhase): string | null => {
       const st = useDesktopStore.getState();
       const t = getT();
+      const { rewrite } = useSelectionRewrite.getState();
+      if (phase === "rewriting")
+        return rewrite?.state === "working" ? rewrite.name : null;
       if (phase === "listening" || phase === "transcribing") {
         if (phase === "transcribing" && st.queuedCapture) {
           return t("bubble.queued");
@@ -167,7 +184,7 @@ export function startDictationBubbleBridge(): () => void {
         );
       return bubbleDetailFor(
         phase,
-        st.dictationOutcome,
+        rewrite?.state === "over" ? rewrite.outcome : st.dictationOutcome,
         st.voiceError,
         t,
         displayAccelerator("CommandOrControl+V", isMacPlatform()),
@@ -183,6 +200,7 @@ export function startDictationBubbleBridge(): () => void {
       const t = getT();
       const mac = isMacPlatform();
       const keyNames = shortcutKeyNames(t);
+      const { rewrite } = useSelectionRewrite.getState();
       const state: BubbleState = {
         phase,
         starting: st.recordingState === "requesting-permission",
@@ -191,7 +209,9 @@ export function startDictationBubbleBridge(): () => void {
             ? startedAt
             : phase === "transcribing"
               ? transcribingSince
-              : null,
+              : rewrite?.state === "working"
+                ? rewrite.since
+                : null,
         detail: computeDetail(phase),
         hotkey: displayAccelerator(
           st.shortcuts.toggle || DEFAULT_TOGGLE_SHORTCUT,
@@ -201,6 +221,7 @@ export function startDictationBubbleBridge(): () => void {
         cancelKey: displayAccelerator(st.shortcuts.cancel, mac, keyNames),
         locale: getLocale(),
         dictation,
+        rewrite: rewrite?.state === "over",
       };
       void emitTo(BUBBLE_WINDOW_LABEL, BUBBLE_STATE_EVENT, state).catch(
         () => undefined,
@@ -234,6 +255,7 @@ export function startDictationBubbleBridge(): () => void {
         lingerTimer = setTimeout(() => {
           dismissedGeneration = lingerFor;
           if (phase === "learned") dismissedWords = words;
+          closeSelectionRewrite();
           push();
         }, lingerMsFor(phase));
       }
@@ -261,6 +283,7 @@ export function startDictationBubbleBridge(): () => void {
           (st.recordingState === "error" && previousState !== "error")
         ) {
           generation += 1;
+          closeSelectionRewrite();
         }
         if (st.recordingState !== previousState) {
           if (st.recordingState === "recording") startedAt = Date.now();
@@ -273,6 +296,13 @@ export function startDictationBubbleBridge(): () => void {
 
     cleanups.push(startWordLearning());
     cleanups.push(useLearnedWords.subscribe(() => push()));
+    cleanups.push(
+      useSelectionRewrite.subscribe(({ rewrite }) => {
+        // What the bubble still said about the last dictation is over.
+        if (rewrite?.state === "working") dismissedGeneration = generation;
+        push();
+      }),
+    );
 
     // A change of interface language reaches the bubble at once.
     cleanups.push(useI18nStore.subscribe(() => push()));
@@ -311,6 +341,7 @@ export function startDictationBubbleBridge(): () => void {
             else if (phase === "transcribing") return;
             else {
               dismissedGeneration = generation;
+              closeSelectionRewrite();
               store.toggleRecording("bubble");
             }
             return;
@@ -325,6 +356,7 @@ export function startDictationBubbleBridge(): () => void {
             if (FINISHED.has(computePhase()) || computePhase() === "learned") {
               dismissedGeneration = generation;
               dismissedWords = useLearnedWords.getState().words;
+              closeSelectionRewrite();
               push();
               return;
             }

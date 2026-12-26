@@ -3,6 +3,7 @@ import {
   emitNativeEvent,
   installMockTauri,
   nativeCalls,
+  pressShortcut,
   type MockTextModel,
 } from "./support/mockTauri";
 
@@ -20,6 +21,7 @@ async function open(
   await installMockTauri(page, [], {
     transcribeAudio: heard,
     recorder: false,
+    selection: "can you send me the the report on tuesday",
     textModels: models,
     textAnswer: answer,
   });
@@ -115,6 +117,38 @@ test.describe("Text model", () => {
     expect(JSON.stringify(request?.args)).toContain(
       "Turn it into a message for a customer.",
     );
+  });
+
+  test("rewrites the selection in another app with a shortcut", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
+    );
+    await open(page, {});
+    await go(page, "Transforms");
+    const card = page.getByRole("region", { name: "Shortcuts", exact: true });
+    await card.getByRole("button", { name: "Set a shortcut (Polish)" }).click();
+    await expect(card.getByText("Press keys…")).toBeVisible();
+    await page.keyboard.press("Control+Shift+M");
+    await expect(card).toContainText(
+      "That shortcut is already used for Toggle recording",
+    );
+    await page.keyboard.press("Control+Alt+F9");
+    await expect(card.locator("kbd")).toHaveText("Ctrl+Alt+F9");
+
+    await pressShortcut(page, "transform", "Pressed", false);
+    await expect
+      .poll(async () => {
+        const calls = await nativeCalls(page, "insert_text_into_active_app");
+        return calls.map(({ args }) => args);
+      })
+      .toMatchObject([
+        { text: cleaned, pressEnter: false, options: { target: 7 } },
+      ]);
+
+    await card.getByRole("button", { name: /^Remove Ctrl\+Alt\+F9/ }).click();
+    await expect(card.locator("kbd")).toHaveCount(0);
   });
 
   test("sums up a transcript and adds the summary to it", async ({ page }) => {
