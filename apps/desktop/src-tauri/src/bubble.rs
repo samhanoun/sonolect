@@ -5,6 +5,7 @@
 //! away from the app the user is dictating into. These commands size it and
 //! pin it bottom-centre on the monitor under the mouse pointer.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::plugin::TauriPlugin;
 use tauri::{
     AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, RunEvent, Runtime, WebviewWindow,
@@ -70,10 +71,45 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<(), String
     }
     if !window.is_visible().unwrap_or(false) {
         window.show().map_err(|e| e.to_string())?;
+        // Some versions of Windows forget it while the window is hidden.
+        if HIDDEN_FROM_SHARING.load(Ordering::Relaxed) {
+            let _ = hide_from_sharing(&window, true);
+        }
     }
     // Some window managers drop the flag while the window is hidden.
     let _ = window.set_always_on_top(true);
     Ok(())
+}
+
+static HIDDEN_FROM_SHARING: AtomicBool = AtomicBool::new(false);
+
+/// Keeps the bubble out of screen sharing, recordings and screenshots, or
+/// lets it be seen there again. Windows 10 before version 2004 shows a black
+/// box in its place.
+#[tauri::command]
+pub fn bubble_hide_from_sharing(app: AppHandle, on: bool) -> Result<(), String> {
+    hide_from_sharing(&bubble_window(&app)?, on)?;
+    HIDDEN_FROM_SHARING.store(on, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Tauri can do this too, but does not say when Windows refuses.
+#[cfg(target_os = "windows")]
+fn hide_from_sharing(window: &WebviewWindow, on: bool) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    };
+    let affinity = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    let handle = window.hwnd().map_err(|e| e.to_string())?;
+    // SAFETY: the bubble is a window of this process and is never closed.
+    let done = unsafe { SetWindowDisplayAffinity(handle.0.cast(), affinity) } != 0;
+    done.then_some(())
+        .ok_or_else(|| "Windows did not let Sonolect change who sees the bubble.".to_owned())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn hide_from_sharing(window: &WebviewWindow, on: bool) -> Result<(), String> {
+    window.set_content_protected(on).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

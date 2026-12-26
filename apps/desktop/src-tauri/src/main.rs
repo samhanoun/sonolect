@@ -14,6 +14,7 @@ mod audio_file;
 mod bubble;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
+mod command_line;
 mod compact_audio;
 mod cursor_text;
 mod fbank;
@@ -25,12 +26,14 @@ mod ipc_audio;
 mod local_engine;
 mod local_history;
 mod local_tts;
+mod media;
 mod model_download;
 mod online;
 mod resample;
 mod selection;
 mod speakers;
 mod speech;
+mod startup;
 mod streaming;
 mod sync;
 mod system_audio;
@@ -382,9 +385,21 @@ fn main() {
         }
         return;
     }
+    let start = match startup::begin(args.get(1..).unwrap_or_default()) {
+        Ok(start) => start,
+        Err(leave) => {
+            if let Some(message) = leave.message {
+                attach_console();
+                eprintln!("{message}");
+            }
+            std::process::exit(leave.code);
+        }
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(bubble::init())
+        // After the bubble, which installs the tray.
+        .plugin(startup::init(start))
         .plugin(graphics_card::init())
         .on_window_event(file_import::on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -395,6 +410,12 @@ fn main() {
             bubble::bubble_show,
             bubble::bubble_hide,
             bubble::bubble_open_main,
+            bubble::bubble_hide_from_sharing,
+            tray::tray_update,
+            media::media_quiet,
+            media::media_restore,
+            startup::starts_with_windows,
+            startup::start_with_windows,
             transcribe_audio,
             online::save_provider_key,
             online::provider_key_status,

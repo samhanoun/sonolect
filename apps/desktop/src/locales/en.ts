@@ -1328,6 +1328,60 @@ export const en = {
   "studio.aiTools.used": "Last requests",
   "studio.aiTools.neverUsed": "No tool has asked for anything yet.",
   "studio.aiTools.unnamed": "Unnamed tool",
+  "studio.tray.listening": "Sonolect: listening",
+  "studio.tray.recording": "Sonolect: recording",
+  "studio.tray.working": "Sonolect: transcribing",
+  "studio.tray.problem": "Sonolect: {detail}",
+  "studio.tray.start": "Start dictation",
+  "studio.tray.stop": "Stop dictation",
+  "studio.tray.stopRecording": "Stop recording",
+  "studio.tray.cancel": "Cancel dictation",
+  "studio.tray.pasteLast": "Paste last dictation",
+  "studio.tray.copyLast": "Copy last dictation",
+  "studio.tray.copied": "The last dictation was copied, not pasted.",
+  "studio.tray.notCopied": "The last dictation could not be copied.",
+  "studio.tray.microphone": "Microphone",
+  "studio.tray.language": "Spoken language",
+  "studio.tray.open": "Open Sonolect",
+  "studio.tray.settings": "Settings",
+  "studio.tray.quit": "Quit Sonolect",
+  "studio.sounds.title": "Sounds and music",
+  "studio.sounds.on": "Play sounds while dictating",
+  "studio.sounds.on.effect":
+    "When the microphone listens, when it stops, when the text is in place, and when something went wrong. Recordings made in the Studio stay silent.",
+  "studio.sounds.volume": "Volume",
+  "studio.sounds.try": "Listen",
+  "studio.sounds.media": "Music and other apps while you dictate",
+  "studio.sounds.media.off": "Leave them",
+  "studio.sounds.media.off.effect": "Everything keeps playing.",
+  "studio.sounds.media.pause": "Pause what plays",
+  "studio.sounds.media.pause.effect":
+    "Music and videos go on afterwards. Works with the players that Windows knows.",
+  "studio.sounds.media.mute": "Mute other apps",
+  "studio.sounds.media.mute.effect":
+    "They keep playing without sound. Calls are left alone.",
+  "studio.startup.title": "Sonolect in Windows",
+  "studio.startup.withWindows": "Start with Windows",
+  "studio.startup.withWindows.effect":
+    "Sonolect then waits in the notification area, without its window.",
+  "studio.startup.hideBubble": "Hide the bubble from screen sharing",
+  "studio.startup.hideBubble.effect":
+    "You still see it. Meetings, recordings and screenshots do not. On an older Windows 10 they show a black box in its place.",
+  "studio.startup.words": "Control dictation from a script or another tool",
+  "studio.startup.words.hint":
+    "Start Sonolect again with one of these words. The copy that is running does the rest.",
+  "studio.startup.word.toggle": "starts or stops a dictation",
+  "studio.startup.word.start": "starts a dictation",
+  "studio.startup.word.stop": "stops it and writes the text",
+  "studio.startup.word.cancel": "throws it away",
+  "studio.startup.word.pasteLast": "pastes the last dictation again",
+  "studio.startup.word.show": "shows this window",
+  "native.startupNotChanged":
+    "Windows did not let Sonolect change what starts with it.",
+  "native.startupOnlyWindows":
+    "Starting with the computer only works on Windows so far.",
+  "native.bubbleSharingNotChanged":
+    "Windows did not let Sonolect change who sees the bubble.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

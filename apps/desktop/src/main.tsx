@@ -14,6 +14,9 @@ import {
 } from "./shortcuts";
 import DictationBubble from "./components/DictationBubble";
 import { useDictationBubbleBridge } from "./bubbleBridge";
+import { startDictationSounds } from "./dictationSounds";
+import { startQuietMedia } from "./mediaWhileDictating";
+import { restoreBubbleSharing, startTrayBridge } from "./trayBridge";
 import { useSyncLifecycle } from "./sync/useSync";
 import "./tailwind.css";
 import StudioShell from "./components/StudioShell";
@@ -23,8 +26,6 @@ import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
 import { vocabularyOf } from "./dictationText";
 /* ── App Shell ───────────────────────────────────────────────── */
-
-const TRAY_TOGGLE_DICTATION_EVENT = "sonolect://tray/toggle-dictation";
 
 function App() {
   useDictationBubbleBridge();
@@ -147,24 +148,13 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!isTauriRuntime()) return;
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void import("@tauri-apps/api/event")
-      .then(({ listen }) =>
-        listen(TRAY_TOGGLE_DICTATION_EVENT, () => {
-          useDesktopStore.getState().toggleRecording("hotkey");
-        }),
-      )
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      })
-      .catch(() => undefined);
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
+    void restoreBubbleSharing();
+    const stops = [
+      startTrayBridge(),
+      startDictationSounds(),
+      startQuietMedia(),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, []);
 
   useEffect(() => {

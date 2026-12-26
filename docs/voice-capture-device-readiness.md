@@ -111,3 +111,10 @@ Steps:
    - Dictate a name that comes out wrong, and correct it: within a few seconds the bubble says which word was learned. `Undo` takes it out of the dictionary again.
    - In VS Code nothing asks about a screen reader. In a password field the text goes in as it was said.
 10. AI tools: switch on Settings, AI tools, and put the configuration shown there into an AI tool. Ask it for your last recordings: it lists them, and Settings shows the request. Dictations are missing until `Dictations too` is on, and so are recordings made before this version. A new Studio recording and a new audio file are there at once. Switched off, the tool is told that nothing is allowed.
+11. Sonolect in Windows:
+    - Dictate with sounds on, through speakers and through Bluetooth headphones: one sound when it listens, one when it stops, one when the text is in place. The words of the sound do not end up in the text.
+    - Play music in a browser and in a player. With `Pause what plays` both stop and go on. With `Mute other apps` they are silent and heard again, at the same volume. In a call, the others are still heard. End Sonolect from the Task Manager in the middle of a dictation: after the next start nothing is muted.
+    - The tray icon changes while it listens and works. Its menu pastes the last dictation into the window you were in.
+    - Open Sonolect twice: the first window comes to the front. Run `sonolect_desktop.exe --toggle` from a terminal twice: a dictation starts and ends. `--stop` without a running Sonolect says so, with exit code 3.
+    - Switch on `Start with Windows` and sign in again: the tray icon is there, no window. Switched off in the Task Manager, the setting shows it.
+    - Share the screen with the bubble hidden: you see it, the others do not.
