@@ -1390,7 +1390,13 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "native.downloadStopped": "La descarga se detuvo.",
   "native.recordingFirst": "Termine primero su grabación.",
   "native.modelNotDeleted": "No se pudo eliminar el modelo.",
-  "native.notWhisper": "Este archivo no es un modelo de Whisper (GGML, .bin).",
+  "native.notWhisper":
+    "Este archivo no es un modelo de Whisper ni de Parakeet para whisper.cpp (.bin).",
+  "native.modelIncomplete": "Este archivo está dañado o incompleto.",
+  "native.modelDamaged":
+    "Este modelo de voz está dañado. Elimínelo y descárguelo de nuevo.",
+  "native.otherLanguage":
+    "Este modelo de voz no reconoce el idioma elegido. Elija otro modelo en los ajustes.",
   "native.discoveryInterrupted": "La búsqueda de modelos se interrumpió.",
   "native.downloadFailed": "La descarga del modelo falló: {reason}",
   "native.modelTooLarge": "El modelo es más grande de lo esperado.",
@@ -1425,13 +1431,13 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "native.noTranscriptField":
     "La respuesta del proveedor no contiene ninguna transcripción.",
   "native.notWhisperModel":
-    "El archivo elegido no es un modelo de Whisper (.bin en formato GGML).",
+    "El archivo elegido no es un modelo de voz que Sonolect conozca.",
   "native.unknownProvider": "Proveedor de modelos desconocido.",
   "native.unsupportedRate": "Frecuencia de muestreo PCM no compatible.",
   "native.engineUnavailable": "El motor de voz no está disponible",
   "native.engineNotRunning": "El motor de voz no está en marcha.",
   "native.engineStopped": "El motor de voz se ha detenido: {reason}.",
-  "native.modelPathRequired": "Indique la ruta de un modelo de Whisper",
+  "native.modelPathRequired": "Indique la ruta de un modelo de voz",
   "native.keyRejected":
     "El proveedor rechazó esta clave de API o el acceso al modelo.",
   "native.needsCredits": "La cuenta del proveedor necesita saldo.",

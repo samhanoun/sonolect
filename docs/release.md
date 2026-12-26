@@ -52,6 +52,8 @@ Whisper and Parakeet run in one library, whisper.cpp 1.9.6. Its source is in the
 - Prettier, CodeQL and Semgrep leave the folder `whisper.cpp` in it out: it is code of others. Look at the [security page of whisper.cpp](https://github.com/ggml-org/whisper.cpp/security) before a release, since no scan here does.
 - Before a newer version is merged, measure the wrong words and the time with the test `dictation_lab` in `apps/desktop/src-tauri/src/streaming.rs`, on a graphics card and on the processor.
 
+A file of a model says in its header which of the two it is for (`model_file.rs`): the names do not matter, and a file never goes to the other one.
+
 ## Speech engine speed on Windows
 
 whisper.cpp is compiled by the `cmake` crate, which leaves `/O2` out when CMake uses a Visual Studio generator. The app then works, but transcribes 10 to 15 times too slowly. `.cargo/config.toml` points CMake at `apps/desktop/src-tauri/cmake/msvc.cmake`, which puts the flags back, and `scripts/check-speech-engine.ps1` fails the Windows builds (CI, the release workflow and `scripts/build-local.ps1`) when they are missing.
@@ -84,18 +86,21 @@ The installers ship no model. The app downloads them, each only when the user as
 | Whisper Base Q8_0 (`ggml-base-q8_0.bin`, default)                                                    | 81,768,585 bytes             | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`      | Settings                                   |
 | Whisper Small Q8_0 (`ggml-small-q8_0.bin`)                                                           | 264,464,607 bytes            | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`      | Settings                                   |
 | Whisper Large v3 Turbo Q5_0 (`ggml-large-v3-turbo-q5_0.bin`)                                         | 574,041,195 bytes            | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`      | Settings                                   |
+| Parakeet TDT 0.6B v3 Q4_K (`ggml-parakeet-tdt-0.6b-v3-q4_k.bin`)                                     | 415,611,879 bytes            | `PRESETS` in `apps/desktop/src-tauri/src/local_engine.rs`      | Settings, first steps                      |
 | Whisper Base (`ggml-base.bin`, legacy compatibility)                                                 | 147,951,465 bytes            | Discovered in `installed_model` if already installed           | Existing installs                          |
 | Speaker model, CAM++ from 3D-Speaker (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`) | 28,281,165 bytes             | `SPEAKER_MODEL` in `apps/desktop/src-tauri/src/speakers.rs`    | Settings, or the first **Detect speakers** |
 | Pocket TTS French, 6 layers (`languages/french/model.safetensors` and `tokenizer.json`)              | 219,275,599 bytes            | `model_files` in `apps/desktop/src-tauri/src/natural_voice.rs` | The voices of the reader                   |
 | Pocket TTS English, 6 layers (`languages/english/model.safetensors` and `tokenizer.json`)            | 219,274,216 bytes            | `model_files` in `apps/desktop/src-tauri/src/natural_voice.rs` | The voices of the reader                   |
 | A voice of the reader (`languages/<language>/embeddings/<voice>.safetensors`)                        | 3,639,088 to 7,571,256 bytes | `SPEAKERS` in `apps/desktop/src-tauri/src/natural_voice.rs`    | The voices of the reader                   |
 
-Each pin of the first five is a `PinnedModel`: the URL, the size and the SHA-256. A download that does not match both is thrown away, and the speaker model is checked again before every load.
+Each pin of the first six is a `PinnedModel`: the URL, the size and the SHA-256. A download that does not match both is thrown away, and the speaker model is checked again before every load.
 
 The files of the reader's natural voices are `PinnedFile`s of the Hugging Face repository `kyutai/pocket-tts-without-voice-cloning`, each at a fixed revision and pinned by its size and SHA-256 like the others. They go into `models/reader-voices/fr` and `models/reader-voices/en`; the voices of a language share its model. Two things differ from the other models:
 
 - The download can be cancelled, and goes on where it stopped after a lost connection or a server that was too busy.
 - The tokenizer and the voice are checked against their pins again before every load; the weights only by their size.
+
+Parakeet is a model of NVIDIA under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app takes the file that ggml-org converted and made smaller, from `ggml-org/parakeet-GGUF` at a fixed revision. The licence asks to name the maker, the licence and the change: the list of models and the first steps do that (`studio.speechModels.parakeetCredit`), before the download. Keep that line when the texts change.
 
 Licences: the code of Pocket TTS is MIT, its weights are CC BY 4.0 by Kyutai, with a list of prohibited uses on the model card that the app has to pass on. The voices offered are CC0, except Alba (CC BY 4.0, by Alba MacKenna). Do not add `cosette` or `jean`: they come from recordings that are for non-commercial use only.
 

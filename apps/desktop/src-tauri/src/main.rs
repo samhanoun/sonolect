@@ -36,9 +36,11 @@ mod local_tts;
 mod look;
 mod media;
 mod model_download;
+mod model_file;
 mod natural_voice;
 mod online;
 mod own_program;
+mod parakeet;
 mod reader_books;
 mod reader_voices;
 mod resample;
@@ -389,7 +391,7 @@ fn main() {
             let audio_path = args
                 .get(2)
                 .ok_or("Usage: --transcribe-file audio.wav model.bin [language]")?;
-            let model_path = args.get(3).ok_or("Provide a Whisper model path")?;
+            let model_path = args.get(3).ok_or("Provide the path of a speech model")?;
             let audio_bytes = fs::read(audio_path).map_err(|e| e.to_string())?;
             local_engine::transcribe_with_model(
                 PathBuf::from(model_path),

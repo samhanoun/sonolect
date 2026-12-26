@@ -23,7 +23,8 @@ pub struct Before {
     /// Whether there was one. After a comma, dots or a bare word, the engine
     /// heard no end either.
     pub stopped: bool,
-    pub language: String,
+    /// Not every engine tells it.
+    pub language: Option<String>,
 }
 
 impl Before {
@@ -45,7 +46,7 @@ impl Before {
         (!text.is_empty()).then_some(Self {
             text: text.to_owned(),
             stopped,
-            language: language?.to_owned(),
+            language: language.map(str::to_owned),
         })
     }
 }
@@ -91,6 +92,40 @@ pub fn goes_on(before: &Before, open: f32, stopped: impl FnOnce() -> Option<f32>
     }
 }
 
+/// Small words that are never names, by which `goes_on_by_words` tells a
+/// sentence that goes on. Not "I" and "Sie", which keep their capital, nor the "i" of Italian.
+const SMALL_WORDS: [&str; 8] = [
+    "a an and are as at because but by for from he if in into is it of on or she so than \
+     that the their then there these they this to was we were when where which while who \
+     with you",
+    "à au aux avec car ce ces cette dans de des donc du elle elles en est et il ils je la \
+     le les leur mais nous on ou où par pas pour puis quand que qui sans ses si son sur un \
+     une vous",
+    "a al aunque como con cuando de del el ella ellos en es la las lo los más o para pero \
+     por porque que se si sin su sus un una y",
+    "aber als am an auf aus bei bis da das dass dem den der des die doch ein eine er es für \
+     im in ist mit nach nicht oder ob sich sind so um und von vor war weil wenn wie wir wo \
+     zu zum zur",
+    "a al anche che chi ci come con cui da dal del della di dove e gli il in la le lo ma \
+     non o per perché più poi quando se si su un una",
+    "a ao as com como da das de do dos e ela ele em mas na nas no nos não o os ou para pela \
+     pelo por porque quando que se sem um uma",
+    "als dan dat de die dit een en er het hij in is maar met naar niet of om omdat op te \
+     toen uit van voor want wat we wij ze zij zijn",
+    "а бы в где для и из или к как когда на не но о он по с у что это",
+];
+
+/// The same for an engine that cannot be asked: only behind a comma or a bare
+/// word, where it heard no end, and only for a small word.
+pub fn goes_on_by_words(before: &Before, text: &str) -> bool {
+    let first = text.split(|c: char| !c.is_alphabetic()).next();
+    let first = first.unwrap_or_default().to_lowercase();
+    let mut small = SMALL_WORDS
+        .iter()
+        .flat_map(|words| words.split_whitespace());
+    !before.stopped && small.any(|word| word == first)
+}
+
 /// The text of a piece whose sentence began before it.
 pub fn in_mid_sentence(text: &str) -> String {
     let mut letters = text.chars();
@@ -124,7 +159,6 @@ mod tests {
         for over in ["Who told you that?", "Stop!", " ... ", ""] {
             assert_eq!(shown(over), None, "{over}");
         }
-        assert_eq!(Before::of("We met.", None), None, "in which language?");
         let stopped = |text| Before::of(text, Some("en")).unwrap().stopped;
         assert!(stopped("We met.") && stopped("We met. "));
         for open in [
@@ -178,6 +212,28 @@ mod tests {
         assert_eq!(in_mid_sentence("And that."), "and that.");
         assert_eq!(in_mid_sentence("Éviter"), "éviter");
         assert_eq!(in_mid_sentence(""), "");
+    }
+
+    #[test]
+    fn an_engine_that_cannot_be_asked_goes_on_with_small_words_only() {
+        let goes_on =
+            |before: &str, text| goes_on_by_words(&Before::of(before, None).unwrap(), text);
+        assert!(goes_on("l'Allemagne capitule,", "Et l'Europe se réveille."));
+        assert!(goes_on(
+            "in a small village by the sea",
+            "There lived a man."
+        ));
+        assert!(goes_on("il pensait", "À la mer."));
+        for (before, text) in [
+            ("We met.", "And that was all."),
+            ("send it to the customer,", "Ada wrote."),
+            ("on the page,", "I said."),
+            ("Dann kam,", "Sie wissen schon, der Mann."),
+            ("two of them,", "42 people."),
+            ("two of them,", ""),
+        ] {
+            assert!(!goes_on(before, text), "{before} {text}");
+        }
     }
 
     #[test]

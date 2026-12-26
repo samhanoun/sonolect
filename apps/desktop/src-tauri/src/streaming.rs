@@ -281,6 +281,21 @@ impl Pieces {
     }
 }
 
+/// Sound for an engine that takes no more than `most` samples in one go: all
+/// of it, or its pieces, each with the time where it starts.
+pub fn at_most(most: usize, samples: &[f32]) -> Vec<(u64, Vec<f32>)> {
+    if samples.len() <= most {
+        return vec![(0, samples.to_vec())];
+    }
+    let whole: Vec<i16> = samples.iter().map(|s| (s * 32768.0) as i16).collect();
+    let mut pieces = Pieces::new(QUIET_SILENCE_RMS);
+    let mut found = pieces.push(&whole);
+    found.extend(pieces.finish());
+    let in_ms = |sample: u64| sample * 1000 / SAMPLE_RATE;
+    let with_time = |piece: Chunk| (in_ms(piece.start_sample), as_floats(&piece.samples));
+    found.into_iter().map(with_time).collect()
+}
+
 /// A 16 kHz mono 16-bit WAV file of the given samples.
 pub fn wav_bytes(samples: &[i16]) -> Vec<u8> {
     let mut bytes = wav_header(samples.len() as u64).to_vec();
@@ -1562,11 +1577,11 @@ fn local_transcriber(
         ..
     } = options();
     let quiet = quiet_voice && dictation;
-    let mut spoken = SpokenLanguage::expect(
-        language,
-        &languages,
-        dictation.then(recent_language).flatten(),
-    );
+    // An engine that finds the language out by itself never says which one it
+    // was, so a guess would never be put right.
+    let guesses = dictation && super::model_file::takes_hints(&model_path);
+    let recent = guesses.then(recent_language).flatten();
+    let mut spoken = SpokenLanguage::expect(language, &languages, recent);
     Box::new(move |samples: &[i16]| {
         let mut audio = as_floats(samples);
         if quiet {

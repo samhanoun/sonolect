@@ -1,4 +1,5 @@
 # Test data read byte for byte: never convert line endings.
+*.bin binary
 *.f32 binary
 *.opus binary
 *.wav binary

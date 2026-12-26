@@ -1359,7 +1359,13 @@ export const en = {
   "native.downloadStopped": "The download was stopped.",
   "native.recordingFirst": "Finish your recording first.",
   "native.modelNotDeleted": "The model could not be deleted.",
-  "native.notWhisper": "This file is not a Whisper model (GGML, .bin).",
+  "native.notWhisper":
+    "This file is not a model of Whisper or Parakeet for whisper.cpp (.bin).",
+  "native.modelIncomplete": "This file is damaged or not complete.",
+  "native.modelDamaged":
+    "This speech model is damaged. Delete it and download it again.",
+  "native.otherLanguage":
+    "This speech model does not hear the chosen language. Choose another model in Settings.",
   "native.discoveryInterrupted": "Model discovery was interrupted.",
   "native.downloadFailed": "Model download failed: {reason}",
   "native.modelTooLarge": "Model exceeded its expected size.",
@@ -1390,13 +1396,13 @@ export const en = {
   "native.emptyAudio": "The provider returned empty audio.",
   "native.noTranscriptField": "The provider returned no transcript field.",
   "native.notWhisperModel":
-    "The selected file is not a Whisper model (.bin in GGML format).",
+    "The selected file is not a speech model that Sonolect knows.",
   "native.unknownProvider": "Unknown model provider.",
   "native.unsupportedRate": "Unsupported PCM sample rate.",
   "native.engineUnavailable": "Speech engine unavailable",
   "native.engineNotRunning": "The speech engine is not running.",
   "native.engineStopped": "The speech engine stopped: {reason}.",
-  "native.modelPathRequired": "Provide a Whisper model path",
+  "native.modelPathRequired": "Provide the path of a speech model",
   "native.keyRejected":
     "The provider rejected this API key or model permission.",
   "native.needsCredits": "The provider account needs credits.",

@@ -1428,7 +1428,13 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "native.downloadStopped": "Der Download wurde angehalten.",
   "native.recordingFirst": "Beenden Sie zuerst Ihre Aufnahme.",
   "native.modelNotDeleted": "Das Modell konnte nicht gelöscht werden.",
-  "native.notWhisper": "Diese Datei ist kein Whisper-Modell (GGML, .bin).",
+  "native.notWhisper":
+    "Diese Datei ist kein Modell von Whisper oder Parakeet für whisper.cpp (.bin).",
+  "native.modelIncomplete": "Diese Datei ist beschädigt oder unvollständig.",
+  "native.modelDamaged":
+    "Dieses Erkennungsmodell ist beschädigt. Löschen Sie es und laden Sie es noch einmal herunter.",
+  "native.otherLanguage":
+    "Dieses Erkennungsmodell erkennt die gewählte Sprache nicht. Wählen Sie in den Einstellungen ein anderes Modell.",
   "native.discoveryInterrupted": "Die Suche nach Modellen wurde unterbrochen.",
   "native.downloadFailed":
     "Das Modell konnte nicht heruntergeladen werden: {reason}",
@@ -1465,13 +1471,13 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "native.noTranscriptField":
     "In der Antwort des Anbieters fehlt das Transkript.",
   "native.notWhisperModel":
-    "Die gewählte Datei ist kein Whisper-Modell (.bin im GGML-Format).",
+    "Die gewählte Datei ist kein Erkennungsmodell, das Sonolect kennt.",
   "native.unknownProvider": "Unbekannter Anbieter.",
   "native.unsupportedRate": "Diese PCM-Abtastrate wird nicht unterstützt.",
   "native.engineUnavailable": "Die Spracherkennung ist nicht verfügbar",
   "native.engineNotRunning": "Die Spracherkennung läuft nicht.",
   "native.engineStopped": "Die Spracherkennung wurde beendet: {reason}.",
-  "native.modelPathRequired": "Geben Sie den Pfad zu einem Whisper-Modell an",
+  "native.modelPathRequired": "Geben Sie den Pfad zu einem Erkennungsmodell an",
   "native.keyRejected":
     "Der Anbieter hat diesen API-Schlüssel oder den Zugriff auf das Modell abgelehnt.",
   "native.needsCredits": "Das Konto beim Anbieter braucht Guthaben.",

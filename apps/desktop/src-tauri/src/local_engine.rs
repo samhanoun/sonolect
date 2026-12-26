@@ -1,5 +1,7 @@
-//! Embedded Whisper, adapted from sonolect/sonolect's whisper.rs at 021a50b.
-//! No command shell, external service, or test-stub backend is used here.
+//! Embedded Whisper, adapted from sonolect/sonolect's whisper.rs at 021a50b,
+//! and Parakeet (see `parakeet.rs`). The file of a model tells which of the two
+//! it is for. No command shell, external service, or test-stub backend is used
+//! here.
 //!
 //! `Here` is the engine itself. On Windows it works in a process of its own
 //! (see `speech_worker.rs`), and the rest of this file is in the app.
@@ -8,7 +10,7 @@ use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
     fs,
-    io::{Cursor, ErrorKind, Read},
+    io::{Cursor, ErrorKind},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -29,6 +31,8 @@ use super::{
     graphics_card::{self, Card, Place},
     joining::{self, Before},
     model_download::{self, DownloadError, PinnedModel},
+    model_file::{self, Kind},
+    parakeet::{self, Parakeet},
     speech, speech_supervisor,
     speech_worker::{Failure, SpeechEngine, Stop},
     streaming, WhisperResult,
@@ -43,9 +47,9 @@ struct ModelPreset {
 const DEFAULT_PRESET_ID: &str = "base-q8_0";
 const LEGACY_MODEL_FILENAME: &str = "ggml-base.bin";
 
-/// Verified quantized multilingual Whisper models (Q8_0/Q5_0 so GGML_LLAMAFILE
-/// AVX2 SGEMM accelerates them on x86-64 CPUs).
-const PRESETS: [ModelPreset; 3] = [
+/// Verified quantized multilingual models: of Whisper (Q8_0/Q5_0 so
+/// GGML_LLAMAFILE AVX2 SGEMM accelerates them on x86-64 CPUs) and of Parakeet.
+const PRESETS: [ModelPreset; 4] = [
     ModelPreset {
         id: "base-q8_0",
         filename: "ggml-base-q8_0.bin",
@@ -73,6 +77,15 @@ const PRESETS: [ModelPreset; 3] = [
             size: 574_041_195,
         },
     },
+    ModelPreset {
+        id: "parakeet-tdt-0.6b-v3-q4_k",
+        filename: "ggml-parakeet-tdt-0.6b-v3-q4_k.bin",
+        pin: PinnedModel {
+            url: "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/35156454d1a39de06863303dd209fd2bed6ee079/ggml-parakeet-tdt-0.6b-v3-q4_k.bin",
+            sha256: "8b205b8b39c6535e153de6fb11c51db46125d45c4f16ba496fe41a0fe71b885e",
+            size: 415_611_879,
+        },
+    },
 ];
 
 /// The engine with the model it has loaded.
@@ -85,8 +98,13 @@ struct LoadedEngine {
     engine: Box<dyn SpeechEngine>,
 }
 
-/// A model in the memory of this process.
-struct Model {
+/// A model in the memory of this process, with the engine it is for.
+enum Model {
+    Whisper(Whisper),
+    Parakeet(Parakeet),
+}
+
+struct Whisper {
     /// The fewest encoder frames it needs; see `shortest_window`.
     shortest_window: usize,
     // Declared before `context` so the state drops before its context.
@@ -102,6 +120,10 @@ pub struct ModelStatus {
     pub path: String,
     pub ready: bool,
     pub size_bytes: u64,
+    /// The languages it hears; nothing when it hears all of them.
+    pub languages: Option<&'static [&'static str]>,
+    /// Whether it takes a language to listen for and words to expect.
+    pub takes_hints: bool,
 }
 
 #[derive(Serialize)]
@@ -114,6 +136,8 @@ pub struct LocalModelPresetStatus {
     /// What a stopped download has left: the next one goes on from there.
     pub partial_bytes: u64,
     pub installed: bool,
+    /// The languages it hears; nothing when it hears all of them.
+    pub languages: Option<&'static [&'static str]>,
 }
 
 /// How far the download of a model is.
@@ -123,6 +147,14 @@ struct ModelProgress {
     preset: &'static str,
     done_bytes: u64,
     total_bytes: u64,
+}
+
+impl ModelPreset {
+    fn languages(&self) -> Option<&'static [&'static str]> {
+        self.id
+            .starts_with("parakeet")
+            .then_some(&model_file::PARAKEET_LANGUAGES[..])
+    }
 }
 
 fn find_preset(id: &str) -> Option<&'static ModelPreset> {
@@ -154,10 +186,14 @@ fn default_model(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 /// Which installed model is used until one is chosen in Settings: the
 /// quickest. The large model takes many times as long per phrase, so it is
 /// never picked ahead of a small one that is there too.
-const FASTEST_FIRST: [&str; 4] = [
+///
+/// Parakeet is as quick as the smallest, but does not hear every language: it
+/// comes behind the two that do and are quick enough.
+const FASTEST_FIRST: [&str; 5] = [
     "ggml-base-q8_0.bin",
     LEGACY_MODEL_FILENAME,
     "ggml-small-q8_0.bin",
+    "ggml-parakeet-tdt-0.6b-v3-q4_k.bin",
     "ggml-large-v3-turbo-q5_0.bin",
 ];
 
@@ -170,23 +206,37 @@ fn installed_model(dir: &Path) -> PathBuf {
         .unwrap_or_else(|| dir.join(FASTEST_FIRST[0]))
 }
 
-/// A regular file over 1 MB that starts with the GGML magic number. Checked
-/// before a path chosen in the web layer reaches whisper.cpp's C++ loader.
+/// Checked before a path chosen in the web layer reaches the C++ loaders.
 fn is_ggml_model(path: &Path) -> bool {
-    let size = fs::metadata(path)
-        .map(|m| if m.is_file() { m.len() } else { 0 })
-        .unwrap_or(0);
-    size > 1_000_000
-        && fs::File::open(path)
-            .and_then(|mut f| {
-                let mut magic = [0; 4];
-                f.read_exact(&mut magic)?;
-                Ok(u32::from_le_bytes(magic) == 0x67676d6c)
-            })
-            .unwrap_or(false)
+    model_file::kind_of(path).is_some()
+}
+
+const DAMAGED: &str = "This speech model is damaged. Delete it and download it again.";
+const NO_MODEL: &str = "The selected file is not a speech model that Sonolect knows.";
+const OTHER_LANGUAGE: &str =
+    "This speech model does not hear the chosen language. Choose another model in Settings.";
+
+/// Whether the model hears this language, as far as one was chosen. It would
+/// write something in another one instead, and nobody could use that.
+fn hears(model_path: &Path, language: Option<&str>) -> bool {
+    let chosen = language.filter(|code| *code != "auto");
+    chosen.is_none_or(|code| {
+        model_file::languages(model_path).is_none_or(|heard| heard.contains(&code))
+    })
 }
 
 impl Model {
+    fn load(path: &Path, card: Option<i32>) -> Result<Self, String> {
+        match model_file::engine_for(path).ok_or(NO_MODEL)? {
+            Kind::Whisper => Whisper::load(path, card).map(Self::Whisper),
+            // Its loader would take the file, and end the app over it later.
+            Kind::Parakeet if !model_file::is_whole_parakeet(path) => Err(DAMAGED.into()),
+            Kind::Parakeet => Parakeet::load(path, card).map(Self::Parakeet),
+        }
+    }
+}
+
+impl Whisper {
     fn load(model_path: &Path, card: Option<i32>) -> Result<Self, String> {
         let mut config = WhisperContextParameters::default();
         config.use_gpu(cfg!(target_os = "macos") || card.is_some());
@@ -258,7 +308,11 @@ impl SpeechEngine for Here {
             .model
             .as_mut()
             .ok_or_else(|| "Speech engine unavailable".to_owned())?;
-        run(model, samples, heard, stop).map_err(|error| {
+        let result = match model {
+            Model::Whisper(model) => run(model, samples, heard, stop),
+            Model::Parakeet(model) => run_parakeet(model, samples, heard, stop),
+        };
+        result.map_err(|error| {
             if stop() {
                 Failure::Stopped
             } else {
@@ -560,6 +614,9 @@ fn transcribe_with(
     gives_way: fn() -> bool,
     stop: Stop<'_>,
 ) -> Result<WhisperResult, String> {
+    if !hears(model_path, heard.language.as_deref()) {
+        return Err(OTHER_LANGUAGE.into());
+    }
     let mut engine = lock_for_work(gives_way, stop)?;
     if stop() {
         return Err(Failure::Stopped.into_text());
@@ -673,9 +730,15 @@ fn again_on_processor<T>(
     Ok((loaded, result))
 }
 
+/// Whether the words can be shown while they are spoken: on a graphics card,
+/// or with a model that is quick enough without one.
+fn is_quick(loaded: &LoadedEngine) -> bool {
+    loaded.on_card || model_file::engine_for(&loaded.path) == Some(Kind::Parakeet)
+}
+
 /// What the open end of a dictation says so far, to show it while the user
-/// speaks. Only on a graphics card, and only when it has nothing else to do:
-/// anything that must be done stops it. It fails for no one.
+/// speaks. Only when the engine has nothing else to do: anything that must be
+/// done stops it. It fails for no one.
 pub fn preview(
     model_path: &Path,
     samples: &[f32],
@@ -685,7 +748,7 @@ pub fn preview(
     let mut engine = ENGINE.get()?.try_lock().ok()?;
     let loaded = engine
         .as_mut()
-        .filter(|loaded| loaded.on_card && loaded.path == model_path)?;
+        .filter(|loaded| loaded.path == model_path && is_quick(loaded))?;
     if !loaded.engine.is_alive() {
         return None;
     }
@@ -752,6 +815,8 @@ pub fn local_model_status(
         path: path.to_string_lossy().into(),
         ready,
         size_bytes: size,
+        languages: model_file::languages(&path),
+        takes_hints: model_file::takes_hints(&path),
     })
 }
 
@@ -770,6 +835,7 @@ pub fn list_local_models(app: tauri::AppHandle) -> Result<Vec<LocalModelPresetSt
                 size_bytes: preset.pin.size,
                 partial_bytes: model_download::partial_size(&path),
                 installed,
+                languages: preset.languages(),
             }
         })
         .collect())
@@ -893,7 +959,13 @@ pub async fn choose_local_model(
     .await?;
     match chosen.first() {
         Some(path) if !is_ggml_model(path) => {
-            Err("This file is not a Whisper model (GGML, .bin).".into())
+            Err("This file is not a model of Whisper or Parakeet for whisper.cpp (.bin).".into())
+        }
+        Some(path)
+            if model_file::engine_for(path) == Some(Kind::Parakeet)
+                && !model_file::is_whole_parakeet(path) =>
+        {
+            Err("This file is damaged or not complete.".into())
         }
         path => Ok(path.map(|path| path.to_string_lossy().into_owned())),
     }
@@ -953,7 +1025,7 @@ fn usable_model(default_path: PathBuf, chosen: Option<String>) -> Result<PathBuf
         return Err("Install the local speech model in Settings first.".into());
     }
     if !is_ggml_model(&model_path) {
-        return Err("The selected file is not a Whisper model (.bin in GGML format).".into());
+        return Err(NO_MODEL.into());
     }
     Ok(model_path)
 }
@@ -1298,7 +1370,7 @@ fn goes_on(
     let mut shown = vec![context.token_prev()];
     shown.extend(tokens(&format!(" {}", before.text))?);
     let kept = shown.len();
-    let language = whisper_rs::get_lang_id(&before.language)?;
+    let language = whisper_rs::get_lang_id(before.language.as_deref()?)?;
     let start = [
         context.token_sot(),
         context.token_lang(language),
@@ -1322,8 +1394,57 @@ fn goes_on(
     Some(joining::goes_on(before, open, stopped))
 }
 
+/// Parakeet takes nothing but the sound: of what is `heard`, only the language
+/// goes on, for those who ask in which one the text is.
+fn run_parakeet(
+    model: &mut Parakeet,
+    samples: &[f32],
+    heard: &Heard,
+    stop: Stop<'_>,
+) -> Result<WhisperResult, String> {
+    let voiced = speech::voiced_frames(samples);
+    let whispered = heard.quiet && speech::has_whisper(samples);
+    let mut segments = vec![];
+    for (start_ms, piece) in streaming::at_most(HEARD_AT_ONCE, samples) {
+        let tokens = model.hear(&piece, default_threads(), stop)?;
+        for sentence in parakeet::sentences(&tokens) {
+            let [start_ms, end_ms] = [sentence.start_ms, sentence.end_ms].map(|ms| ms + start_ms);
+            if sentence.text.contains(char::is_alphanumeric)
+                && !speech::is_invented(&voiced, whispered, start_ms, end_ms, sentence.sure)
+            {
+                segments.push(super::WhisperSegment {
+                    start_ms,
+                    end_ms,
+                    text: sentence.text,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    if let (Some(before), Some(first)) = (&heard.before, segments.first_mut()) {
+        if joining::goes_on_by_words(before, &first.text) {
+            first.text = joining::in_mid_sentence(&first.text);
+        }
+    }
+    let language = heard.language.clone().filter(|code| code != "auto");
+    Ok(WhisperResult {
+        text: text_of(&segments),
+        segments,
+        language,
+        capture_id: None,
+    })
+}
+
+fn text_of(segments: &[super::WhisperSegment]) -> String {
+    segments
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn run(
-    model: &mut Model,
+    model: &mut Whisper,
     samples: &[f32],
     heard: &Heard,
     mut stop: Stop<'_>,
@@ -1402,20 +1523,15 @@ fn run(
     let language = whisper_rs::get_lang_str(state.full_lang_id_from_state()).map(str::to_owned);
     // A longer piece was heard in several parts, and only the last is at hand.
     let before = heard.before.as_ref().filter(|before| {
-        samples.len() <= HEARD_AT_ONCE && language.as_deref() == Some(before.language.as_str())
+        samples.len() <= HEARD_AT_ONCE && language.is_some() && language == before.language
     });
     if let (Some(before), Some(first)) = (before, segments.first_mut()) {
         if goes_on(&model.context, state, before, &first.text) == Some(true) {
             first.text = joining::in_mid_sentence(&first.text);
         }
     }
-    let text = segments
-        .iter()
-        .map(|s| s.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
     Ok(WhisperResult {
-        text,
+        text: text_of(&segments),
         segments,
         language,
         capture_id: None,
@@ -1600,11 +1716,12 @@ mod tests {
 
     /// A file `is_ggml_model` accepts.
     fn fake_model(dir: &Path, filename: &str) -> PathBuf {
-        let path = dir.join(filename);
-        let mut bytes = 0x67676d6cu32.to_le_bytes().to_vec();
-        bytes.resize(1_000_001, 0);
-        fs::write(&path, bytes).unwrap();
-        path
+        let kind = if filename.contains("parakeet") {
+            Kind::Parakeet
+        } else {
+            Kind::Whisper
+        };
+        model_file::tests::looks_like(kind, dir.join(filename))
     }
 
     #[test]
@@ -1617,6 +1734,8 @@ mod tests {
         );
         let large = fake_model(dir.path(), "ggml-large-v3-turbo-q5_0.bin");
         assert_eq!(installed_model(dir.path()), large);
+        let parakeet = fake_model(dir.path(), "ggml-parakeet-tdt-0.6b-v3-q4_k.bin");
+        assert_eq!(installed_model(dir.path()), parakeet);
         let small = fake_model(dir.path(), "ggml-small-q8_0.bin");
         assert_eq!(installed_model(dir.path()), small);
         let legacy = fake_model(dir.path(), LEGACY_MODEL_FILENAME);
@@ -1641,6 +1760,92 @@ mod tests {
         );
         assert!(find_preset("base-q5_1").is_none());
         assert!(find_preset("../etc/passwd").is_none());
+    }
+
+    #[test]
+    fn only_parakeet_is_limited_to_some_languages() {
+        for preset in &PRESETS {
+            let is_parakeet = preset.filename.contains("parakeet");
+            assert_eq!(preset.languages().is_some(), is_parakeet, "{}", preset.id);
+            // The quickest installed one is found among all of them.
+            assert!(FASTEST_FIRST.contains(&preset.filename));
+        }
+        let heard = find_preset("parakeet-tdt-0.6b-v3-q4_k")
+            .unwrap()
+            .languages();
+        assert!(heard.unwrap().contains(&"de") && !heard.unwrap().contains(&"ar"));
+    }
+
+    #[test]
+    fn a_language_that_the_model_does_not_hear_is_said_before_it_is_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let parakeet = fake_model(dir.path(), "parakeet.bin");
+        let whisper = fake_model(dir.path(), "whisper.bin");
+        for language in [None, Some("auto"), Some("fr"), Some("uk")] {
+            assert!(hears(&parakeet, language), "{language:?}");
+        }
+        assert!(!hears(&parakeet, Some("ja")) && hears(&whisper, Some("ja")));
+        let heard = Heard {
+            language: Some("ja".into()),
+            ..Default::default()
+        };
+        let result = transcribe_with(&parakeet, &[], &heard, || false, &|| false);
+        assert_eq!(result.err().as_deref(), Some(OTHER_LANGUAGE));
+    }
+
+    fn hum(milliseconds: usize) -> Vec<f32> {
+        (0..milliseconds * 16)
+            .map(|at| (at as f32 * 0.05).sin() * 0.3)
+            .collect()
+    }
+
+    #[test]
+    fn the_engine_runs_a_parakeet_and_gives_it_up() {
+        let mut engine = Here::new(false);
+        let tiny = model_file::tests::tiny_parakeet();
+        engine.load(&tiny, None).unwrap();
+        let heard = Heard {
+            language: Some("fr".into()),
+            words: Some("Lovelace".into()),
+            ..Default::default()
+        };
+        // It has learned nothing, so what it hears does not count, only where.
+        // Longer than it takes in one go, too.
+        for length in [0, 500, 70_000] {
+            let result = engine
+                .transcribe(&hum(length), &heard, &|| false)
+                .ok()
+                .unwrap();
+            assert_eq!(result.language.as_deref(), Some("fr"));
+            let mut before = 0;
+            for segment in &result.segments {
+                assert!(before <= segment.start_ms && segment.start_ms <= segment.end_ms);
+                before = segment.start_ms;
+            }
+        }
+        let stopped = engine.transcribe(&hum(2_000), &heard, &|| true);
+        assert!(matches!(stopped, Err(Failure::Stopped)));
+        assert!(engine.transcribe(&hum(500), &heard, &|| false).is_ok());
+    }
+
+    #[test]
+    fn a_damaged_or_foreign_model_is_a_clear_sentence() {
+        let dir = tempfile::tempdir().unwrap();
+        let error = |path: &Path| match Here::new(false).load(path, None) {
+            Ok(()) => panic!("{} was loaded", path.display()),
+            Err(failure) => failure.into_text(),
+        };
+        let cut = dir.path().join("cut.bin");
+        let good = fs::read(model_file::tests::tiny_parakeet()).unwrap();
+        fs::write(&cut, &good[..good.len() - 100]).unwrap();
+        assert_eq!(error(&cut), DAMAGED);
+        assert_eq!(error(&fake_model(dir.path(), "parakeet.bin")), DAMAGED);
+        fs::write(&cut, b"GGUF and more").unwrap();
+        assert_eq!(error(&cut), NO_MODEL);
+        assert_eq!(error(&dir.path().join("missing.bin")), NO_MODEL);
+        // This one has the header of a Whisper and nothing else.
+        let whisper = fake_model(dir.path(), "whisper.bin");
+        assert!(error(&whisper).starts_with("Cannot load"));
     }
 
     /// Runs the real engine through everything that can happen to it, and
