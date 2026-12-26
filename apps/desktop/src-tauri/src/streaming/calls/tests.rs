@@ -67,6 +67,7 @@ fn begin(folder: &Path, id: &str, longest: Duration) -> (TwoSides, Counts) {
         listener(engine("theirs", &counts[1])),
         0,
         longest,
+        &Arc::default(),
     )
     .unwrap();
     (sides, counts)
@@ -417,6 +418,7 @@ fn a_dictation_meanwhile_comes_first_in_the_engine() {
         listener(engine("theirs", &counts[1])),
         0,
         LONG,
+        &Arc::default(),
     )
     .unwrap();
     let (you, others) = taking_turns();
@@ -433,6 +435,45 @@ fn a_dictation_meanwhile_comes_first_in_the_engine() {
 }
 
 #[test]
+fn a_call_nobody_waits_for_does_not_wait_for_a_dictation() {
+    let folder = tempfile::tempdir().unwrap();
+    let counts = Counts::default();
+    FINISHING.lock().unwrap().push(Finishing {
+        id: "a-long-dictation".into(),
+        source: Source::Dictation,
+        keep: Keep::All,
+        abandoned: Arc::default(),
+        stage: Stage::Transcribing,
+    });
+    let stopped = Arc::<AtomicBool>::default();
+    let mut sides = TwoSides::begin(
+        folder.path(),
+        "9-2",
+        listener(engine("mine", &counts[0])),
+        listener(engine("theirs", &counts[1])),
+        0,
+        LONG,
+        &stopped,
+    )
+    .unwrap();
+    let (you, others) = taking_turns();
+    let end = play(&mut sides, 0.0, Some(&you), Some(&others));
+    let (done, is_done) = mpsc::channel();
+    thread::spawn(move || done.send(sides.finish_at(end, &names())));
+    assert!(is_done.recv_timeout(4 * WAY_CHECK).is_err());
+
+    stopped.store(true, Ordering::SeqCst);
+    let outcome = is_done.recv_timeout(Duration::from_secs(5));
+    FINISHING
+        .lock()
+        .unwrap()
+        .retain(|one| one.id != "a-long-dictation");
+    let outcome = outcome.expect("it still waits").unwrap();
+    assert_eq!(outcome.error.as_deref(), Some(INTERRUPTED));
+    assert!(outcome.segments.is_empty());
+}
+
+#[test]
 fn a_side_that_fails_keeps_the_text_of_the_other() {
     let folder = tempfile::tempdir().unwrap();
     let counts = Counts::default();
@@ -443,6 +484,7 @@ fn a_side_that_fails_keeps_the_text_of_the_other() {
         listener(engine("theirs", &counts[1])),
         0,
         LONG,
+        &Arc::default(),
     )
     .unwrap();
     let (you, others) = taking_turns();
@@ -663,6 +705,28 @@ fn a_call_that_the_end_of_the_app_cuts_short_keeps_its_length() {
     let library = local_history::Library::at(folder);
     assert_eq!(library.end_calls(&with_sides(folder), |_| false), 1);
     assert_eq!(record().duration_ms, 3_000);
+}
+
+#[test]
+fn a_call_does_not_end_while_its_text_so_far_is_saved() {
+    let _alone = alone();
+    let folder = tempfile::tempdir().unwrap();
+    recorded(folder.path(), "19-3");
+    let (ended, ends) = mpsc::channel();
+    let mut stop = None;
+    save_everything(&mut |_| {
+        let ended = ended.clone();
+        stop = Some(thread::spawn(move || {
+            let ending = Ending::begin("19-3").unwrap();
+            ended.send(()).unwrap();
+            drop(ending);
+        }));
+        // Otherwise the finished note could be there before this one.
+        assert!(ends.recv_timeout(Duration::from_millis(200)).is_err());
+    });
+    assert!(ends.recv_timeout(Duration::from_secs(5)).is_ok());
+    stop.unwrap().join().unwrap();
+    take_call("19-3", |_| ()).unwrap().forget();
 }
 
 #[test]

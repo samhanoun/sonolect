@@ -272,7 +272,7 @@ pub fn wav_header(samples: u64) -> [u8; 44] {
 /// Transcribes one chunk of samples.
 pub type Transcriber = Box<dyn FnMut(&[i16]) -> Result<WhisperResult, String> + Send>;
 /// How a recording goes through its chunks.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Pace {
     /// How long chunks that wait may get when they are joined; 0 keeps them
     /// apart.
@@ -281,6 +281,9 @@ pub struct Pace {
     gives_way: fn() -> bool,
     /// Frames under this level are silent.
     silence: f32,
+    /// Set to go on no longer, with what was understood until then. The two
+    /// sides of a call share one.
+    stopped: Arc<AtomicBool>,
 }
 
 impl From<usize> for Pace {
@@ -290,6 +293,7 @@ impl From<usize> for Pace {
             joined,
             gives_way: || false,
             silence: SILENCE_RMS,
+            stopped: Arc::default(),
         }
     }
 }
@@ -624,13 +628,13 @@ impl Recorder {
             joined,
             gives_way,
             silence,
+            stopped: abandoned,
         } = pace.into();
         let mut file = File::create(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
         file.write_all(&wav_header(0))
             .map_err(|e| format!("Cannot save recording: {e}"))?;
         let mut saved = File::open(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
         let (jobs, queue) = mpsc::channel::<Job>();
-        let abandoned = Arc::new(AtomicBool::new(false));
         let cancelled = Arc::clone(&abandoned);
         let said = Arc::<Mutex<Said>>::default();
         let says = Arc::clone(&said);
@@ -1849,6 +1853,7 @@ pub fn capture_begin(
             } else {
                 SILENCE_RMS
             },
+            stopped: Arc::default(),
         },
     )?;
     if let Some(show) = show {
@@ -2634,6 +2639,7 @@ mod tests {
             joined: 0,
             gives_way: || DICTATING.load(Ordering::SeqCst),
             silence: SILENCE_RMS,
+            stopped: Arc::default(),
         };
         let folder = tempfile::tempdir().unwrap();
         let mut audio = speech(4.0);

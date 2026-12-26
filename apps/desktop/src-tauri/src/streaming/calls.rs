@@ -95,12 +95,14 @@ impl TwoSides {
         others: Listener,
         joined: usize,
         longest: Duration,
+        stopped: &Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let pace = || Pace {
             joined,
             // Somebody who dictates waits for the text; a call does not.
             gives_way: dictating,
             silence: SILENCE_RMS,
+            stopped: Arc::clone(stopped),
         };
         let path = |side| directory.join(format!("{}.wav", sides::stem(id, side)));
         let theirs = path(Side::Others);
@@ -225,8 +227,10 @@ struct Call {
     heard: Text,
     /// Why the sound of the computer is not recorded right now.
     others_problem: Option<String>,
-    /// Ends the sound of the computer, and then the transcription.
+    /// Ends the sound of the computer.
     feed: Feed,
+    /// Ends the transcription of both sides, also while it gives way to a
+    /// dictation.
     stopped: Arc<AtomicBool>,
 }
 
@@ -295,8 +299,9 @@ struct LastWords {
     heard: Text,
 }
 
-/// Locked while such a call is saved, so that the finished note is never
-/// written before it: `Ending` takes the call out first.
+/// Locked while a call is saved, so that the finished note is never written
+/// before its text so far: `Ending` goes in before the call ends, and out
+/// before the note is finished.
 static LAST_WORDS: Mutex<Vec<LastWords>> = Mutex::new(Vec::new());
 
 fn last_words() -> std::sync::MutexGuard<'static, Vec<LastWords>> {
@@ -328,20 +333,17 @@ fn is_ending(id: &str) -> bool {
     last_words().iter().any(|one| one.record.id == id)
 }
 
-/// Saves the text so far of the calls whose last words are written down.
-fn save_last_words(save: &mut dyn FnMut(&mut local_history::Capture)) {
-    for one in last_words().iter() {
-        save(&mut so_far(&one.record, &one.heard, one.record.duration_ms));
-    }
-}
-
 /// Saves the text so far of every call that is no finished note yet.
 fn save_everything(save: &mut dyn FnMut(&mut local_history::Capture)) {
+    // Also for the call that is recorded: it cannot end before it is saved.
+    let ending = last_words();
     let record = call().as_ref().map(Call::so_far);
     if let Some(mut record) = record {
         save(&mut record);
     }
-    save_last_words(save);
+    for one in ending.iter() {
+        save(&mut so_far(&one.record, &one.heard, one.record.duration_ms));
+    }
 }
 
 /// Puts new segments where they belong in time.
@@ -403,17 +405,6 @@ fn side_preview(
         if !dictating() {
             show(open, said, stop);
         }
-    })
-}
-
-/// Stops between two pieces once the user does not want to wait.
-fn until_stopped(mut transcribe: Transcriber, stopped: &Arc<AtomicBool>) -> Transcriber {
-    let stopped = Arc::clone(stopped);
-    Box::new(move |samples| {
-        if stopped.load(Ordering::SeqCst) {
-            return Err(INTERRUPTED.into());
-        }
-        transcribe(samples)
     })
 }
 
@@ -630,7 +621,7 @@ pub fn call_begin(
         Ok((
             Listener {
                 ear: sides::Ear {
-                    transcribe: until_stopped(transcribe, &stopped),
+                    transcribe,
                     on_partial: side_sink(&app, &id, side, name, Arc::clone(&heard)),
                 },
                 preview,
@@ -642,7 +633,9 @@ pub fn call_begin(
     let (their_ear, their_help) = listener(Side::Others, &names.others)?;
     let mut record = call_record(&id, now.as_millis() as u64, language.clone(), &names);
     let hold = compact_audio::hold(&id);
-    let sides = TwoSides::begin(&directory, &id, your_ear, their_ear, joined, longest)?;
+    let sides = TwoSides::begin(
+        &directory, &id, your_ear, their_ear, joined, longest, &stopped,
+    )?;
     {
         let mut call = call();
         if call.is_some() {
