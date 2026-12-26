@@ -77,6 +77,7 @@ import {
   type OnboardingChecklist,
   type Snippet,
 } from "../wisprWorkflow";
+import type { SnippetValues } from "../snippetVariables";
 import type { SpokenText } from "../dictationText";
 import { useDictationSettings } from "../dictationSettings";
 import {
@@ -243,10 +244,11 @@ export type DesktopState = {
     replacement: string,
     id?: string,
   ) => void;
-  removeDictionaryEntry: (id: string) => void;
+  /** Puts a whole list in the place of the one there is. */
+  setDictionaryEntries: (entries: DictionaryEntry[]) => void;
   /** Adds a snippet, or changes the one with this `id`. */
   addSnippet: (trigger: string, body: string, id?: string) => void;
-  removeSnippet: (id: string) => void;
+  setSnippets: (snippets: Snippet[]) => void;
   setOnboardingStep: (
     step: keyof OnboardingChecklist,
     complete: boolean,
@@ -566,6 +568,7 @@ export async function completeCapture(
       language: api.language ?? sttLanguage,
       spokenEnter,
       spaceAfter,
+      values: snippetValues(api.language ?? sttLanguage),
     }),
   );
   // Not when the next recording has started meanwhile: that one would show
@@ -628,6 +631,18 @@ function syncSegments(
   };
 }
 
+/** What the variables of a snippet stand for now, in the language spoken. */
+function snippetValues(spoken: string | undefined): SnippetValues {
+  const { name, email } = useDictationSettings.getState();
+  const { locale } = useI18nStore.getState();
+  return {
+    now: new Date(),
+    language: spoken && spoken !== "auto" ? spoken : locale,
+    name,
+    email,
+  };
+}
+
 function polishedForState(
   state: Pick<
     DesktopState,
@@ -638,6 +653,7 @@ function polishedForState(
     dictionary: state.dictionaryEntries,
     snippets: state.snippets,
     language: state.sttLanguage,
+    values: snippetValues(state.sttLanguage),
   });
 }
 
@@ -1519,16 +1535,10 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       };
     });
   },
-  removeDictionaryEntry: (id) =>
-    set((state) => {
-      const dictionaryEntries = state.dictionaryEntries.filter(
-        (entry) => entry.id !== id,
-      );
-      saveJsonSetting(SETTINGS_KEYS.dictionaryEntries, dictionaryEntries);
-      return {
-        dictionaryEntries,
-      };
-    }),
+  setDictionaryEntries: (dictionaryEntries) => {
+    saveJsonSetting(SETTINGS_KEYS.dictionaryEntries, dictionaryEntries);
+    set({ dictionaryEntries });
+  },
   addSnippet: (trigger, body, id) => {
     const snippet = normalizeSnippet({ trigger, body, ...(id ? { id } : {}) });
     if (!snippet) return;
@@ -1544,14 +1554,10 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       };
     });
   },
-  removeSnippet: (id) =>
-    set((state) => {
-      const snippets = state.snippets.filter((snippet) => snippet.id !== id);
-      saveJsonSetting(SETTINGS_KEYS.snippets, snippets);
-      return {
-        snippets,
-      };
-    }),
+  setSnippets: (snippets) => {
+    saveJsonSetting(SETTINGS_KEYS.snippets, snippets);
+    set({ snippets });
+  },
   setOnboardingStep: (step, complete) =>
     set((state) => {
       const onboardingChecklist = {

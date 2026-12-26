@@ -10,11 +10,16 @@ export type DictationSettings = {
   spokenEnter: boolean;
   /** Whether a dictation ends with a space, for the next one to follow. */
   spaceAfter: boolean;
+  /** Who the user is, for the snippets that say so. Stays on this device. */
+  name: string;
+  email: string;
 };
 
 export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   spokenEnter: false,
   spaceAfter: true,
+  name: "",
+  email: "",
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */
@@ -27,11 +32,13 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
   } catch {
     // Damaged as a whole: the defaults.
   }
-  const flag = (name: keyof DictationSettings) =>
-    typeof saved[name] === "boolean"
-      ? saved[name]
-      : DEFAULT_DICTATION_SETTINGS[name];
-  return { spokenEnter: flag("spokenEnter"), spaceAfter: flag("spaceAfter") };
+  // What is not of the kind it should be was not saved by this app.
+  return Object.fromEntries(
+    Object.entries(DEFAULT_DICTATION_SETTINGS).map(([name, usual]) => [
+      name,
+      typeof saved[name] === typeof usual ? saved[name] : usual,
+    ]),
+  ) as DictationSettings;
 }
 
 export const useDictationSettings = create<DictationSettings>(() =>

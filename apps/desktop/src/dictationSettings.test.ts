@@ -23,5 +23,7 @@ describe("the dictation settings", () => {
       parseDictationSettings('{"spokenEnter":3,"spaceAfter":false}'),
       { ...DEFAULT_DICTATION_SETTINGS, spaceAfter: false },
     );
+    assert.equal(parseDictationSettings('{"name":"Ada"}').name, "Ada");
+    assert.equal(parseDictationSettings('{"name":4}').name, "");
   });
 });

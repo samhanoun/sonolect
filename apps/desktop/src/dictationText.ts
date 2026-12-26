@@ -387,13 +387,17 @@ function trailing(written: string, text: string, at: number): number {
 const VOCABULARY_CHARACTERS = 600;
 
 /**
- * The spellings the speech engine should expect, the newest entries last,
- * which are the ones it keeps when there are too many.
+ * The spellings the speech engine should expect: the starred ones, then the
+ * newest. The first of them come last, where the engine heeds them most.
  */
 export function vocabularyOf(entries: readonly DictionaryEntry[]): string[] {
   const words: string[] = [];
   let length = 0;
-  for (const { replacement } of [...entries].reverse()) {
+  const newest = [...entries].reverse();
+  for (const { replacement } of [
+    ...newest.filter((entry) => entry.starred),
+    ...newest.filter((entry) => !entry.starred),
+  ]) {
     const word = replacement.replace(/\s+/g, " ").trim();
     // A replacement that is a whole text is not a word to listen for.
     if (!word || word.length > 60 || words.includes(word)) continue;

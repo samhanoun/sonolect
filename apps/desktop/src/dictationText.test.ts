@@ -5,14 +5,18 @@ import {
   applySpokenCommands,
   vocabularyOf,
 } from "./dictationText";
-import { composeDictation, polishDictation } from "./wisprWorkflow";
+import {
+  composeDictation,
+  polishDictation,
+  type DictionaryEntry,
+} from "./wisprWorkflow";
 
 const snippet = (trigger: string, body: string) => ({
   id: trigger,
   trigger,
   body,
 });
-const word = (spoken: string, replacement = spoken) => ({
+const word = (spoken: string, replacement = spoken): DictionaryEntry => ({
   id: spoken,
   spoken,
   replacement,
@@ -267,6 +271,34 @@ describe("words the dictionary teaches", () => {
     const words = vocabularyOf(many);
     assert.ok(words.join(", ").length <= 600);
     assert.equal(words.at(-1), "Name199");
+    // A starred one is never left out, and is heeded most.
+    many[0] = { ...many[0]!, starred: true };
+    assert.equal(vocabularyOf(many).at(-1), "Name0");
+  });
+});
+
+describe("a snippet that fills itself in", () => {
+  const values = {
+    now: new Date(2026, 2, 5, 14, 7),
+    language: "en-GB",
+    name: "Ada Lovelace",
+  };
+
+  it("does so when it is pasted, to the letter", () => {
+    assert.equal(
+      composeDictation("best regards my sign", {
+        snippets: [snippet("my sign", "{{first_name}} . {{date:iso}}")],
+        values,
+      }).text,
+      "Best regards Ada . 2026-03-05",
+    );
+  });
+
+  it("leaves what was said alone", () => {
+    assert.equal(
+      composeDictation("write {{date}}", { values }).text,
+      "Write {{date}}.",
+    );
   });
 });
 

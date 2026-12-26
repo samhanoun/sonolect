@@ -185,6 +185,59 @@ test.describe("Sonolect studio", () => {
     await expect(page.getByLabel("Transcript editor")).toHaveValue(/Sonolect/);
   });
 
+  test("a file of words is shown before it is taken in, and can be undone", async ({
+    page,
+  }) => {
+    await nav(page, "Dictionary").click();
+    await page.getByLabel("Word or name").fill("Grace");
+    await page.getByRole("button", { name: "Add word" }).click();
+    await page.getByLabel("Import", { exact: true }).setInputFiles({
+      name: "words.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Grace\nkube cuttle,kubectl\nLinus\na,b,c\n"),
+    });
+    const file = page.getByRole("region", { name: "words.csv" });
+    await expect(file.getByRole("status")).toHaveText(
+      "2 new · 1 already there · 1 line not understood",
+    );
+    await file.getByRole("button", { name: "Add 2 entries" }).click();
+    await page.getByRole("button", { name: "Put kubectl first" }).click();
+
+    await page.reload();
+    await nav(page, "Dictionary").click();
+    await expect(
+      page.getByRole("button", { name: "Put kubectl first" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Select all 3" }).check();
+    await page.getByRole("checkbox", { name: "Linus" }).uncheck();
+    await page.getByRole("button", { name: "Delete 2" }).click();
+    const main = page.getByRole("main");
+    await expect(main.getByText("kubectl")).toBeHidden();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(main.getByText("kubectl", { exact: true })).toBeVisible();
+
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export" }).click();
+    expect((await saved).suggestedFilename()).toBe("sonolect-dictionary.csv");
+  });
+
+  test("a snippet fills in the name", async ({ page }) => {
+    await nav(page, "Snippets").click();
+    await page.getByLabel("Your name").fill("Ada Lovelace");
+    await page.getByLabel("When you say").fill("my signature");
+    await page.getByLabel("Text to insert").fill("Yours, ");
+    await page.getByRole("button", { name: "My first name" }).click();
+    await expect(page.getByText("it reads: Yours, Ada")).toBeVisible();
+    await page.getByRole("button", { name: "Add snippet" }).click();
+    await nav(page, "Transcribe").click();
+    const editor = page.getByLabel("Transcript editor");
+    await editor.fill("see you soon. my signature");
+    await page.getByRole("button", { name: "Clean up locally" }).click();
+    await expect(editor).toHaveValue("See you soon. Yours, Ada");
+  });
+
   test("snippets can be added", async ({ page }) => {
     await nav(page, "Snippets").click();
     await page.getByLabel("When you say").fill("my signature");

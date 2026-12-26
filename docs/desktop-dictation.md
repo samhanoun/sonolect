@@ -48,6 +48,15 @@ An entry is a word alone, or a word and what is heard in its place.
   one letter from 8 letters up, two from 11 up. Shorter names must match.
 - Everyday words that are also names or abbreviations ("us", "will") are left
   alone, unless the entry says what is heard.
+- The engine has room for about 600 characters of spellings: the starred words
+  go first, then the newest.
+
+**Import** reads a CSV file (one column: a word; two: what is heard, what to
+write), a plain list, "heard -> written" lines, and JSON from Sonolect, Wispr
+Flow or OpenFlow (`src/vocabularyFile.ts`). It shows what is new, changed or not
+understood before anything is taken in. **Export** writes the CSV that Wispr
+Flow reads too. Cells that a spreadsheet would run as a formula get a quote mark
+in front.
 
 To compare with and without the dictionary:
 
@@ -60,3 +69,9 @@ SONOLECT_EXPECTED_WORDS="Sonolect,Proxmox" sonolect_desktop --transcribe-file au
 A snippet is called by any words. Its text goes in to the letter: nothing that
 tidies a dictation changes it. A trigger that starts with a slash also answers
 to "slash …".
+
+`{{date}}`, `{{date:long}}`, `{{date:iso}}`, `{{time}}`, `{{weekday}}`,
+`{{name}}`, `{{first_name}}` and `{{email}}` are filled in when the snippet is
+pasted, dates in the language of the dictation. One without a value stays as
+written. The name and email are kept on this device
+(`src/snippetVariables.ts`).

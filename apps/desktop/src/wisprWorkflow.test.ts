@@ -210,6 +210,8 @@ describe("Wispr-style dictation workflow helpers", () => {
         replacement: "Sonolect",
       });
     assert.equal(normalizeDictionaryEntry({ id: "w", spoken: " " }), null);
+    const ada = { id: "w", spoken: "ada", replacement: "Ada", starred: true };
+    assert.deepEqual(normalizeDictionaryEntry(ada), ada);
   });
 
   it("tracks onboarding completion across mic, shortcut, Whisper, and privacy setup", () => {

@@ -939,6 +939,16 @@ body {
 .studio-form-grid label {
   margin: 0;
 }
+.studio-form-grid-two {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 18px;
+}
+.studio-empty + .studio-card {
+  margin-top: 20px;
+}
+.studio-shell input[type="checkbox"] {
+  accent-color: var(--n-accent);
+}
 .studio-form-grid-text {
   align-items: start;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
@@ -973,6 +983,114 @@ body {
 .studio-shell .studio-vocabulary-search input {
   margin: 0;
   padding-left: 36px;
+}
+.studio-vocabulary-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.studio-count {
+  margin-right: 6px;
+  color: var(--n-text-3);
+  font-size: 12px;
+}
+.studio-vocabulary-tools .studio-button {
+  padding: 7px 11px;
+}
+.studio-vocabulary-tools .studio-button[aria-pressed="true"] {
+  border-color: var(--n-accent);
+  color: var(--n-accent);
+}
+.studio-vocabulary-chosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--n-line);
+}
+.studio-shell .studio-vocabulary-chosen label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+.studio-shell .studio-vocabulary-chosen input,
+.studio-shell .studio-vocabulary-row input {
+  width: auto;
+  margin: 0;
+}
+.studio-star[aria-pressed="true"] {
+  color: var(--n-accent);
+}
+.studio-star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.studio-vocabulary-file ul {
+  margin: 14px 0;
+  padding: 12px 15px;
+  border-radius: 8px;
+  background: var(--n-raised);
+  color: var(--n-text-2);
+  font: 12px/1.9 var(--n-mono);
+  list-style: none;
+}
+.studio-vocabulary-file li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-undoable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.studio-undoable .studio-button {
+  padding: 5px 11px;
+}
+.studio-variables {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.studio-shell button.studio-chip {
+  background: none;
+  font-size: 12px;
+}
+button.studio-chip:hover {
+  border-color: var(--n-accent);
+  color: var(--n-text);
+}
+.studio-code {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: var(--n-raised);
+  color: var(--n-text-2);
+  font: 12px/1.7 var(--n-mono);
+  overflow-x: auto;
+}
+.studio-used {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-used li {
+  display: flex;
+  gap: 14px;
+  padding: 7px 0;
+  font-size: 12px;
+}
+.studio-used time {
+  margin-left: auto;
+  color: var(--n-text-3);
 }
 .studio-spoken {
   margin-top: 24px;
