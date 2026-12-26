@@ -203,7 +203,9 @@ impl Chunker {
         if self.pending.len() < MIN_CHUNK {
             return None;
         }
-        let levels = frame_levels(&self.pending);
+        // No further, however much came in one go: a chunk is never longer.
+        let next = &self.pending[..self.pending.len().min(MAX_CHUNK)];
+        let levels = frame_levels(next);
         let loudest = levels.iter().copied().fold(0.0, f32::max);
         if loudest < self.silence {
             // Only silence so far: hand it over so a long pause never piles up.
@@ -284,6 +286,8 @@ impl Pieces {
 /// Sound for an engine that takes no more than `most` samples in one go: all
 /// of it, or its pieces, each with the time where it starts.
 pub fn at_most(most: usize, samples: &[f32]) -> Vec<(u64, Vec<f32>)> {
+    const { assert!(JOINED_CHUNK <= MAX_CHUNK) };
+    debug_assert!(most >= MAX_CHUNK);
     if samples.len() <= most {
         return vec![(0, samples.to_vec())];
     }
@@ -3146,6 +3150,35 @@ mod tests {
             end += piece.samples.len() as u64;
         }
         assert_eq!(end, audio.len() as u64);
+    }
+
+    #[test]
+    fn no_piece_is_longer_than_the_engine_takes_in_one_go() {
+        const MOST: usize = 30 * 16_000;
+        // Nobody pauses for 70 seconds. Then a pause comes after 40.
+        let mut late = speech(40.0);
+        late.extend(silence(0.5));
+        late.extend(speech(20.0));
+        for audio in [speech(70.0), late] {
+            let mut end = 0;
+            for (start_ms, piece) in at_most(MOST, &as_floats(&audio)) {
+                assert!(piece.len() <= MOST, "{} s", piece.len() / 16_000);
+                assert_eq!(start_ms, end as u64 / 16);
+                end += piece.len();
+            }
+            assert_eq!(end, audio.len());
+
+            // It is cut as if it had come little by little.
+            let mut little = Pieces::new(QUIET_SILENCE_RMS);
+            let mut found: Vec<_> = audio.chunks(1_600).flat_map(|it| little.push(it)).collect();
+            found.extend(little.finish());
+            let starts: Vec<_> = found.iter().map(|piece| piece.start_sample / 16).collect();
+            let at_once: Vec<_> = at_most(MOST, &as_floats(&audio))
+                .into_iter()
+                .map(|(start_ms, _)| start_ms)
+                .collect();
+            assert_eq!(starts, at_once);
+        }
     }
 
     #[test]
