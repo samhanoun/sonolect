@@ -42,6 +42,11 @@ const cargoConfig = readFileSync(
   "utf8",
 );
 
+const cargoToml = readFileSync(
+  new URL("../apps/desktop/src-tauri/Cargo.toml", import.meta.url),
+  "utf8",
+);
+
 const releaseDocs = readFileSync(
   new URL("../docs/release.md", import.meta.url),
   "utf8",
@@ -51,11 +56,13 @@ describe("release and package readiness", () => {
   it("keeps npm, desktop, and Tauri versions aligned", () => {
     assert.equal(desktopPackage.version, rootPackage.version);
     assert.equal(tauriConfig.version, rootPackage.version);
+    // The one the log and the problem report name.
+    const [, native] = /^version = "([^"]+)"$/m.exec(cargoToml) ?? [];
+    assert.equal(native, rootPackage.version);
   });
 
   it("documents unsigned PR-safe signing and updater readiness", () => {
     assert.match(releaseDocs, /TAURI_SIGNING_PRIVATE_KEY/);
-    assert.match(releaseDocs, /TAURI_UPDATER_PRIVATE_KEY/);
     assert.match(releaseDocs, /latest\.json/);
     assert.match(releaseDocs, /version/);
     assert.match(releaseDocs, /pub_date/);
@@ -68,7 +75,7 @@ describe("release and package readiness", () => {
     assert.equal(
       tauriConfig.bundle.createUpdaterArtifacts,
       false,
-      "Default desktop builds stay unsigned/PR-safe; protected release jobs can opt in with --config.",
+      "Default desktop builds stay unsigned/PR-safe; the release workflow signs the installers in a job of its own.",
     );
     assert.ok(
       tauriConfig.plugins?.updater,
@@ -101,6 +108,31 @@ describe("release and package readiness", () => {
     assert.match(ciWorkflow, /pnpm release:dry-run/);
     assert.doesNotMatch(ciWorkflow, /TAURI_SIGNING_PRIVATE_KEY:/);
     assert.doesNotMatch(ciWorkflow, /TAURI_UPDATER_PRIVATE_KEY:/);
+  });
+
+  it("shows the signing key to nothing but the signing tool", () => {
+    const { jobs } = parse(releaseWorkflow);
+    const names = Object.keys(jobs).filter((name) =>
+      JSON.stringify(jobs[name]).includes("secrets.TAURI_SIGNING"),
+    );
+    assert.deepEqual(names, ["sign"]);
+    // The environment decides which branches and tags get the key.
+    assert.equal(jobs.sign.environment, "release");
+    assert.equal(jobs.sign.env, undefined);
+    const install = jobs.sign.steps.find(({ run }) =>
+      run?.includes("pnpm install"),
+    );
+    assert.match(install.run, /--ignore-scripts/);
+    assert.equal(install.env, undefined);
+  });
+
+  it("only takes updates that are signed for their version", () => {
+    const { updater } = tauriConfig.plugins;
+    assert.equal(updater.requireSignedVersion, true);
+    assert.ok(updater.endpoints.every((url) => url.startsWith("https://")));
+    assert.doesNotMatch(JSON.stringify(updater), /dangerous|allowDowngrades/i);
+    assert.match(releaseWorkflow, /tauri signer sign --app-version/);
+    assert.match(releaseWorkflow, /node scripts\/update-manifest\.mjs/);
   });
 
   it("validates macOS and Windows desktop package jobs in CI", () => {

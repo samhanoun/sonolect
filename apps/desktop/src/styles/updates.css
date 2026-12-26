@@ -1,0 +1,79 @@
+/* The card "Updates", the question on the home page, and the sidebar. */
+.studio-update-ready {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid var(--n-accent-line);
+  border-radius: 12px;
+  background: var(--n-accent-soft);
+}
+.studio-update-ready p {
+  margin: 0;
+}
+.studio-update-ready details p {
+  margin-top: 8px;
+  max-height: 220px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.studio-update-look {
+  margin-top: 14px;
+}
+.studio-update-said {
+  margin: 12px 0 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-update-said:empty {
+  display: none;
+}
+.studio-update-question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  margin-bottom: 20px;
+  padding: 18px 22px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 14px;
+  background: var(--n-surface);
+}
+.studio-update-question > div:first-child {
+  flex: 1 1 320px;
+}
+.studio-update-question h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.studio-update-question p {
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.studio-shell .studio-update-waits {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--n-accent-line);
+  border-radius: 8px;
+  background: var(--n-accent-soft);
+  color: var(--n-text);
+  font-size: 13px;
+  text-align: left;
+}
+.studio-shell .studio-update-waits:hover {
+  background: var(--n-hover);
+}
+.studio-update-waits svg {
+  flex: none;
+  color: var(--n-accent);
+}

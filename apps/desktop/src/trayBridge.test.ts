@@ -144,6 +144,16 @@ describe("bubble: what a right click offers", () => {
 
   it("can be called back from the tray, while it is hidden only", () => {
     assert.equal(find(trayView(facts(), t).items, "show-bubble"), undefined);
+    const waiting = (free: boolean) =>
+      trayView(facts({ update: { version: "0.2.0", free } }), t);
+    assert.equal(find(trayView(facts(), t).items, "update"), undefined);
+    assert.equal(
+      action(waiting(true), "update").label,
+      "studio.tray.update 0.2.0",
+    );
+    // A recording is not cut off by an update.
+    assert.equal(action(waiting(false), "update").enabled, false);
+
     const hidden = trayView(facts({ bubbleHidden: true }), t);
     assert.equal(action(hidden, "show-bubble").enabled, true);
   });

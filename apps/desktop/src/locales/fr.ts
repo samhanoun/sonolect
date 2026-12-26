@@ -414,6 +414,15 @@ export const fr: Record<LocaleKeys, string> = {
     "Une note n’est qu’à vous : elle reste sur cet ordinateur.",
   "native.noEarlierText":
     "Il n’y a pas de texte antérieur pour cet enregistrement.",
+  "native.update.connection":
+    "La mise à jour n’a pas pu être téléchargée. Vérifiez la connexion Internet et réessayez.",
+  "native.update.computer":
+    "La version la plus récente n’est pas proposée pour cet ordinateur.",
+  "native.update.signature":
+    "La mise à jour n’est pas signée avec la clé de Sonolect\u00a0: elle a été supprimée.",
+  "native.update.other": "La mise à jour n’a pas pu être préparée.",
+  "native.update.looking": "Sonolect cherche déjà une mise à jour.",
+  "native.update.none": "Il n’y a aucune mise à jour à installer.",
   "native.noteTooLong": "Cette note est trop longue pour être enregistrée.",
   "studio.nav.home": "Vue d'ensemble",
   "studio.nav.transcribe": "Transcrire",
@@ -1737,6 +1746,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.hideBubble": "Masquer la bulle pendant une heure",
   "studio.tray.open": "Ouvrir Sonolect",
   "studio.tray.settings": "Réglages",
+  "studio.tray.update": "Redémarrer et passer à {version}",
   "studio.tray.quit": "Quitter Sonolect",
   "studio.sounds.title": "Sons et musique",
   "studio.sounds.on": "Jouer des sons pendant la dictée",
@@ -1777,6 +1787,30 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.bubble.showAgain": "L’afficher de nouveau",
   "native.bubblePlaceNotSaved":
     "Impossible d’enregistrer la place de la bulle\u00a0: {reason}",
+  "studio.updates.title": "Mises à jour",
+  "studio.updates.this": "Vous utilisez Sonolect {version}.",
+  "studio.updates.answered": "Dernière recherche\u00a0: {when}.",
+  "studio.updates.daily": "Chercher les mises à jour chaque jour",
+  "studio.updates.daily.effect":
+    "Une fois par jour, Sonolect demande à GitHub la version la plus récente et la télécharge. Elle s’installe quand vous quittez Sonolect, jamais pendant que vous travaillez. Rien n’est envoyé sur vous ni sur vos enregistrements.",
+  "studio.updates.look": "Chercher une mise à jour maintenant",
+  "studio.updates.looking": "Recherche d’une version plus récente…",
+  "studio.updates.fetching": "Téléchargement de la nouvelle version…",
+  "studio.updates.newest": "Vous avez la version la plus récente.",
+  "studio.updates.unknown":
+    "GitHub n’indique aucune version récente pour le moment. Réessayez plus tard.",
+  "studio.updates.ready": "Sonolect {version} est prêt",
+  "studio.updates.ready.hint":
+    "La mise à jour s’installe quand vous quittez Sonolect, ou maintenant avec un court redémarrage.",
+  "studio.updates.ready.busy":
+    "Sonolect pourra redémarrer quand votre enregistrement ou vos fichiers seront terminés.",
+  "studio.updates.notes": "Nouveautés",
+  "studio.updates.restart": "Redémarrer et mettre à jour",
+  "studio.updates.waits": "Passer à la version {version}",
+  "studio.updates.ask":
+    "Sonolect peut-il chercher les mises à jour chaque jour\u00a0?",
+  "studio.updates.ask.yes": "Oui, chaque jour",
+  "studio.updates.ask.no": "Non, je cherche moi-même",
   "studio.report.title": "Rapport de problème",
   "studio.report.hint":
     "En cas de problème, ce rapport aide à comprendre pourquoi. Il indique quand Sonolect a démarré, quels modèles ont été chargés, combien de temps les dictées ont pris et quelles erreurs sont survenues.",
@@ -2184,6 +2218,7 @@ export const fr: Record<LocaleKeys, string> = {
     "sauvegarde, exporter, importer, transférer, autre ordinateur",
   "studio.words.look":
     "apparence, sombre, clair, nuit, jour, police, zoom, taille",
+  "studio.words.updates": "version, nouveau, nouveauté, update",
   "studio.words.report":
     "journal, erreur, plantage, bogue, assistance, diagnostic",
   "studio.words.interface": "traduction, français, anglais, langue d’affichage",

@@ -23,6 +23,7 @@ import {
   useDictationSettings,
 } from "./dictationSettings";
 import { dictationEnd } from "./dictationSounds";
+import { useFileQueue } from "./fileQueue";
 import { getT, useI18nStore, type Translator } from "./i18n";
 import { listMicrophones, microphoneName, type Microphone } from "./microphone";
 import {
@@ -34,6 +35,7 @@ import {
 import { nativeProviderCall } from "./providerSettings";
 import { STT_LANGUAGES, type STTLanguage } from "./sttLanguages";
 import { useDesktopStore } from "./store/appStore";
+import { mayRestartNow, restartForUpdate, useUpdates } from "./updates";
 
 const TRAY_ACTION_EVENT = "sonolect://tray/action";
 /** How long the icon shows that a dictation went wrong. */
@@ -67,6 +69,8 @@ export type TrayFacts = {
   cleanupLevel: CleanupLevel;
   /** Whether the bubble was put away for an hour. */
   bubbleHidden: boolean;
+  /** The version that waits to be installed, and whether it may be now. */
+  update?: { version: string; free: boolean } | undefined;
 };
 
 function tooltipFor({ state, dictation, problem }: TrayFacts, t: Translator) {
@@ -185,6 +189,15 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
       line,
       ...(facts.bubbleHidden
         ? [action("show-bubble", t("studio.settings.bubbleShow"))]
+        : []),
+      ...(facts.update
+        ? [
+            action(
+              "update",
+              t("studio.tray.update", { version: facts.update.version }),
+              facts.update.free,
+            ),
+          ]
         : []),
       shared.open,
       shared.settings,
@@ -345,6 +358,7 @@ export function startTrayBridge({
       const { dictationSource, micDeviceId, sttLanguage } = store();
       // Those the user speaks, when they are known: one click instead of a search.
       const { languages: mine, cleanupLevel } = useDictationSettings.getState();
+      const { ready: waiting } = useUpdates.getState();
       return {
         state,
         dictation: isDictation(dictationSource),
@@ -362,6 +376,10 @@ export function startTrayBridge({
         language: sttLanguage,
         cleanupLevel,
         bubbleHidden: useBubblePlace.getState().hiddenUntil !== undefined,
+        update: waiting && {
+          version: waiting.version,
+          free: mayRestartNow(),
+        },
       };
     };
 
@@ -449,6 +467,8 @@ export function startTrayBridge({
           return showBubbleAgain();
         case "settings":
           return openSettings();
+        case "update":
+          return void restartForUpdate();
       }
     };
 
@@ -493,6 +513,9 @@ export function startTrayBridge({
       // Other languages may be offered now.
       useDictationSettings.subscribe(push),
       useBubblePlace.subscribe(push),
+      useUpdates.subscribe(push),
+      // Files that are being transcribed keep an update waiting.
+      useFileQueue.subscribe(push),
     );
     const items = () => {
       const t = getT();

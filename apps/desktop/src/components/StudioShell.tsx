@@ -50,6 +50,7 @@ import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
 import { StudioScratchpad } from "./StudioScratchpad";
 import { StudioSpeech } from "./StudioSpeech";
 import { StudioTransforms } from "./StudioTransforms";
+import { SidebarVersion } from "./StudioUpdates";
 import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
 import "../studio.css";
@@ -407,9 +408,7 @@ export default function StudioShell() {
                 : t("studio.mode.cloudHint")}
             </p>
           </div>
-          <p className="studio-version">
-            {t("studio.version")} <span>v0.1</span>
-          </p>
+          <SidebarVersion />
         </div>
       </aside>
       <main ref={main} className="studio-main">

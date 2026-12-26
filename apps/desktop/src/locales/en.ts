@@ -401,6 +401,15 @@ export const en = {
   "studio.notes.emptyTitle": "No notes yet.",
   "studio.notes.emptyBody": "A note is yours alone: it stays on this computer.",
   "native.noEarlierText": "There is no earlier text for this recording.",
+  "native.update.connection":
+    "The update could not be fetched. Check the internet connection and try again.",
+  "native.update.computer":
+    "The newest version is not offered for this computer.",
+  "native.update.signature":
+    "The update is not signed with the key of Sonolect, so it was thrown away.",
+  "native.update.other": "The update could not be prepared.",
+  "native.update.looking": "Sonolect is looking for an update already.",
+  "native.update.none": "There is no update to install.",
   "native.noteTooLong": "This note is too long to save.",
   "studio.nav.home": "Overview",
   "studio.nav.transcribe": "Transcribe",
@@ -1634,6 +1643,7 @@ export const en = {
   "studio.tray.hideBubble": "Hide the bubble for an hour",
   "studio.tray.open": "Open Sonolect",
   "studio.tray.settings": "Settings",
+  "studio.tray.update": "Restart and update to {version}",
   "studio.tray.quit": "Quit Sonolect",
   "studio.sounds.title": "Sounds and music",
   "studio.sounds.on": "Play sounds while dictating",
@@ -1672,6 +1682,29 @@ export const en = {
   "studio.bubble.hidden": "The bubble is hidden until {time}.",
   "studio.bubble.showAgain": "Show it again",
   "native.bubblePlaceNotSaved": "Cannot save the place of the bubble: {reason}",
+  "studio.updates.title": "Updates",
+  "studio.updates.this": "This is Sonolect {version}.",
+  "studio.updates.answered": "Last looked: {when}.",
+  "studio.updates.daily": "Look for updates every day",
+  "studio.updates.daily.effect":
+    "Once a day, Sonolect asks GitHub for the newest version and fetches it. It is installed when you quit Sonolect, never while you work. Nothing about you or your recordings is sent.",
+  "studio.updates.look": "Look for updates now",
+  "studio.updates.looking": "Looking for a newer version…",
+  "studio.updates.fetching": "Fetching the new version…",
+  "studio.updates.newest": "You have the newest version.",
+  "studio.updates.unknown":
+    "GitHub names no newest version at the moment. Try again later.",
+  "studio.updates.ready": "Sonolect {version} is ready",
+  "studio.updates.ready.hint":
+    "It is installed when you quit Sonolect, or now with a short restart.",
+  "studio.updates.ready.busy":
+    "Sonolect can restart once your recording or your files are done.",
+  "studio.updates.notes": "What is new",
+  "studio.updates.restart": "Restart and update",
+  "studio.updates.waits": "Update to {version}",
+  "studio.updates.ask": "May Sonolect look for updates every day?",
+  "studio.updates.ask.yes": "Yes, every day",
+  "studio.updates.ask.no": "No, I look myself",
   "studio.report.title": "Problem report",
   "studio.report.hint":
     "When something goes wrong, this report helps to find out why. It says when Sonolect started, which models it loaded, how long dictations took and which errors came up.",
@@ -2058,6 +2091,7 @@ export const en = {
   "studio.words.recordings": "retention, history, storage, disk space, delete",
   "studio.words.setup": "backup, export, import, transfer, other computer",
   "studio.words.look": "appearance, dark, light, night, day, font, zoom, size",
+  "studio.words.updates": "version, new, upgrade, release",
   "studio.words.report": "log, error, crash, bug, support, diagnostics",
   "studio.words.interface": "translation, French, English, display language",
   "studio.firstRun.card": "First steps",

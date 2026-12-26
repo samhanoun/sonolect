@@ -55,7 +55,8 @@ export type HeldCommand =
   | "detect_speakers"
   | "capture_finish"
   | "transcribe_audio"
-  | "audio_file_transcribe";
+  | "audio_file_transcribe"
+  | "update_look";
 
 /** A request the page sends to the sync server, answered by the test. */
 export type MockSyncRequest = {
@@ -98,6 +99,13 @@ export type MockTextModel = {
   /** It runs on somebody else's computer. */
   online?: boolean;
 };
+
+/** What GitHub has to offer. */
+export type MockUpdate =
+  | { state: "newest" }
+  | { state: "unknown" }
+  | { state: "ready"; version: string; notes: string }
+  | { fails: string };
 
 export type MockTauriCall = { command: string; args: unknown };
 
@@ -172,6 +180,8 @@ const toneOpus = readFileSync(
  * is a computer where Sonolect was never used. A download reports its
  * progress. With `keepSettings`, the settings survive a reload of the page.
  *
+ * A search for updates finds `update`, or that this is the newest version.
+ *
  * The dictation shortcuts register with the global-shortcut plugin as they
  * do in the app; `pressShortcut` fires them.
  */
@@ -222,6 +232,8 @@ export async function installMockTauri(
     models?: string[];
     /** true: a reload of the page keeps the settings. */
     keepSettings?: boolean;
+    /** What a search for updates finds, or why it fails. */
+    update?: MockUpdate;
   } = {},
 ) {
   await page.addInitScript(
@@ -253,6 +265,7 @@ export async function installMockTauri(
       placesWindows,
       models,
       keepSettings,
+      update,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
         window.localStorage.clear();
@@ -620,6 +633,16 @@ export async function installMockTauri(
               // The state, as it is now.
               case "starts_with_windows":
                 return { supported: true, on: withWindows };
+              case "update_look":
+                if ("fails" in update) throw update.fails;
+                if (update.state === "ready") {
+                  emit("app-update-progress", 0);
+                  emit("app-update-progress", 40);
+                  await halfway(command);
+                }
+                return update;
+              case "update_restart":
+                return null;
               case "set_ai_tools":
                 aiTools = args.settings as typeof aiTools;
               // The state, as it is now.
@@ -1125,6 +1148,7 @@ export async function installMockTauri(
       placesWindows: options.placesWindows ?? true,
       models: options.models ?? ["base-q8_0"],
       keepSettings: options.keepSettings ?? false,
+      update: options.update ?? { state: "newest" as const },
     },
   );
 }

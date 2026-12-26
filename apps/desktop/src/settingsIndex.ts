@@ -410,6 +410,21 @@ export const SETTINGS: readonly SettingEntry[] = [
       script: ["studio.startup.words"],
     },
   ),
+  ...card(
+    "sonolect",
+    "updates",
+    "studio.updates.title",
+    {
+      needs: "windows",
+      words: ["studio.updates.look", "studio.words.updates"],
+    },
+    {
+      daily: [
+        "studio.updates.daily",
+        { words: ["studio.updates.daily.effect"] },
+      ],
+    },
+  ),
   ...card("sonolect", "first-steps", "studio.firstRun.card", {
     words: ["studio.firstRun.card.hint"],
     needs: "app",
