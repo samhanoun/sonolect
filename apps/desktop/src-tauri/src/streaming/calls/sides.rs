@@ -300,7 +300,9 @@ struct Behind {
 }
 
 impl Behind {
-    const LONGEST: usize = MAX_CHUNK + echo::LEAD + echo::TAIL + 3 * SAMPLE_RATE as usize;
+    /// A piece is only complete with the chunk that follows it.
+    const LONGEST: usize =
+        JOINED_CHUNK + MAX_CHUNK + echo::LEAD + echo::TAIL + 3 * SAMPLE_RATE as usize;
 
     fn add(&mut self, sound: &[i16]) {
         self.sound.extend(sound);
@@ -325,7 +327,7 @@ impl Behind {
 /// A saved side while it is read.
 struct Reading {
     samples: Box<dyn Iterator<Item = i16>>,
-    chunker: Chunker,
+    pieces: Pieces,
     transcript: Transcript,
     total: u64,
 }
@@ -337,7 +339,7 @@ impl Reading {
                 Some(path) => samples_in(&path)?,
                 None => Box::new(std::iter::empty()),
             },
-            chunker: Chunker::for_file(),
+            pieces: Pieces::new(SILENCE_RMS),
             transcript: Transcript::new(ear.transcribe, ear.on_partial),
             total: 0,
         })
@@ -351,14 +353,14 @@ impl Reading {
     }
 
     fn transcribe(&mut self, second: &[i16]) {
-        for chunk in self.chunker.push(second) {
-            self.transcript.add(&chunk);
+        for piece in self.pieces.push(second) {
+            self.transcript.add(&piece);
         }
     }
 
     fn finish(mut self) -> Outcome {
-        if let Some(chunk) = self.chunker.finish() {
-            self.transcript.add(&chunk);
+        for piece in self.pieces.finish() {
+            self.transcript.add(&piece);
         }
         self.transcript.into_outcome(self.total)
     }

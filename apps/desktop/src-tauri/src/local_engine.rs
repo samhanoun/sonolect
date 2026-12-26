@@ -1349,6 +1349,7 @@ fn run(
     }
     state.full(params, samples).map_err(|e| e.to_string())?;
     let mut segments = vec![];
+    let mut written = String::new();
     for index in 0..state.full_n_segments() {
         let segment = state.get_segment(index).ok_or("Missing speech segment")?;
         let text = segment
@@ -1361,12 +1362,15 @@ fn run(
         // Dots or a dash on their own are not words either.
         if !text.contains(char::is_alphanumeric)
             || speech::is_invented(&voiced, whispered, start_ms, end_ms, sureness(&segment))
+            || !whispered && speech::is_repeat(&written, &text, &voiced, start_ms, end_ms)
             || heard.words.as_deref().is_some_and(|expected| {
                 !whispered && speech::is_echo(expected, &text, &voiced, start_ms, end_ms)
             })
         {
             continue;
         }
+        written.push_str(&text);
+        written.push(' ');
         segments.push(super::WhisperSegment {
             start_ms,
             end_ms,
