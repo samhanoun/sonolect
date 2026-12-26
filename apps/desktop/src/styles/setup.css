@@ -1,0 +1,69 @@
+.studio-setup-buttons {
+  margin-top: 14px;
+}
+.studio-setup {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--n-line);
+}
+.studio-setup h4 {
+  margin: 0;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.studio-setup summary {
+  color: var(--n-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.studio-setup details ul {
+  display: grid;
+  gap: 10px;
+  max-height: 260px;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.studio-setup details li {
+  padding: 10px 14px;
+  border: 1px solid var(--n-line);
+  border-radius: 10px;
+  color: var(--n-text-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.studio-setup details strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--n-text);
+  font-weight: 500;
+}
+.studio-setup details small {
+  display: block;
+  margin-top: 6px;
+  color: var(--n-text-3, var(--n-text-2));
+}
+.studio-setup-part details {
+  margin: 2px 0 8px 24px;
+}
+.studio-setup-part summary {
+  width: max-content;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-setup-status {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-setup-status:not(:empty) {
+  margin-top: 14px;
+}

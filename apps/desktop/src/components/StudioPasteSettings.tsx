@@ -26,7 +26,7 @@ const WHERE = [
   ],
 ] as const satisfies readonly (readonly [string, LocaleKeys, LocaleKeys])[];
 
-const METHOD_NAMES: Record<PasteMethod, LocaleKeys> = {
+export const METHOD_NAMES: Record<PasteMethod, LocaleKeys> = {
   auto: "studio.paste.method.auto",
   "ctrl-v": "studio.paste.method.ctrlV",
   "ctrl-shift-v": "studio.paste.method.ctrlShiftV",
@@ -35,7 +35,7 @@ const METHOD_NAMES: Record<PasteMethod, LocaleKeys> = {
   copy: "studio.paste.method.copy",
 };
 
-const ENTER_NAMES: Record<EnterKey, LocaleKeys> = {
+export const ENTER_NAMES: Record<EnterKey, LocaleKeys> = {
   none: "studio.paste.enter.none",
   enter: "studio.paste.enter.enter",
   "ctrl-enter": "studio.paste.enter.ctrlEnter",

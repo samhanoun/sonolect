@@ -1743,4 +1743,45 @@ export const fr: Record<LocaleKeys, string> = {
     "Sélectionnez d’abord un texte, puis appuyez sur le raccourci.",
   "bubble.rewrite.here":
     "Le raccourci sert dans les autres applications. Dans Sonolect, utilisez la page Transformations.",
+  "studio.setup.title": "Votre configuration",
+  "studio.setup.hint":
+    "Enregistrez vos mots, extraits, règles d’écriture, transformations, raccourcis et réglages dans un seul fichier, puis chargez-le sur un autre ordinateur. Vos enregistrements, clés API, nom et l’adresse de votre modèle de texte n’y sont pas.",
+  "studio.setup.save": "Enregistrer ma configuration",
+  "studio.setup.load": "Charger une configuration",
+  "studio.setup.changes": "Ce que {name} change ici",
+  "studio.setup.words": "Dictionnaire",
+  "studio.setup.snippets": "Extraits",
+  "studio.setup.writing": "Règles d’écriture et styles",
+  "studio.setup.writing.effect":
+    "Ponctuation, nombres, nettoyage et ton pour chaque type d’application.",
+  "studio.setup.transforms": "Transformations",
+  "studio.setup.transforms.effect":
+    "Les vôtres s’ajoutent à celles qui sont déjà ici.",
+  "studio.setup.shortcuts": "Raccourcis",
+  "studio.setup.shortcuts.effect": "Remplace les raccourcis de cet ordinateur.",
+  "studio.setup.switches": "Dictée, collage et sons",
+  "studio.setup.switches.effect":
+    "Comment une dictée commence, où elle va, règles par application, sons et langues.",
+  "studio.setup.warnEnter":
+    "Avec ce fichier, Sonolect appuie sur Entrée après certaines dictées. Cela peut envoyer un message ou exécuter une commande.",
+  "studio.setup.prompts.one":
+    "{count} consigne pour le modèle de texte\u00a0: lisez-la d’abord",
+  "studio.setup.prompts.other":
+    "{count} consignes pour le modèle de texte\u00a0: lisez-les d’abord",
+  "studio.setup.take": "Charger ces éléments",
+  "studio.setup.loaded": "Votre configuration est chargée.",
+  "studio.setup.undo": "Annuler le chargement",
+  "studio.setup.undone": "Tout est de nouveau comme avant.",
+  "studio.setup.nothing": "Tout ce que contient ce fichier est déjà ici.",
+  "studio.setup.unknown": "{name} n’est pas une configuration Sonolect.",
+  "studio.setup.newer":
+    "Une version plus récente de Sonolect a enregistré ce fichier. Mettez d’abord Sonolect à jour ici.",
+  "studio.setup.tooLarge":
+    "Ce fichier est trop volumineux pour être une configuration.",
+  "studio.setup.see": "Voir le contenu",
+  "studio.setup.was": "Avant\u00a0: {text}",
+  "studio.setup.warnMethod":
+    "Ce fichier choisit comment le texte arrive dans certaines applications. Dans un éditeur avec un terminal, plusieurs lignes peuvent alors s’exécuter comme des commandes.",
+  "studio.setup.rule":
+    "Coller avec\u00a0: {method}\nPuis appuyer sur\u00a0: {enter}",
 };

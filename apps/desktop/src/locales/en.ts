@@ -1640,6 +1640,46 @@ export const en = {
   "bubble.rewrite.nothing": "Select a text first, then press the shortcut.",
   "bubble.rewrite.here":
     "The shortcut works in other apps. In Sonolect, use the Transforms page.",
+  "studio.setup.title": "Your setup",
+  "studio.setup.hint":
+    "Save your words, snippets, writing rules, transforms, shortcuts and settings in one file, and load it on another computer. Recordings, API keys, your name and the address of your text model are not in it.",
+  "studio.setup.save": "Save my setup",
+  "studio.setup.load": "Load a setup",
+  "studio.setup.changes": "What {name} changes here",
+  "studio.setup.words": "Dictionary",
+  "studio.setup.snippets": "Snippets",
+  "studio.setup.writing": "Writing rules and styles",
+  "studio.setup.writing.effect":
+    "Punctuation, numbers, clean-up and the tone for each kind of app.",
+  "studio.setup.transforms": "Transforms",
+  "studio.setup.transforms.effect":
+    "Your own ones are added to those that are here.",
+  "studio.setup.shortcuts": "Shortcuts",
+  "studio.setup.shortcuts.effect":
+    "Takes the place of the shortcuts on this computer.",
+  "studio.setup.switches": "Dictation, pasting and sounds",
+  "studio.setup.switches.effect":
+    "How a dictation starts, where it goes, app rules, sounds and languages.",
+  "studio.setup.warnEnter":
+    "This file makes Sonolect press Enter after some dictations. That can send a message or run a command.",
+  "studio.setup.prompts.one":
+    "{count} instruction to the text model: read it first",
+  "studio.setup.prompts.other":
+    "{count} instructions to the text model: read them first",
+  "studio.setup.take": "Load these",
+  "studio.setup.loaded": "Your setup is loaded.",
+  "studio.setup.undo": "Undo",
+  "studio.setup.undone": "Everything is as it was before.",
+  "studio.setup.nothing": "Everything in this file is already here.",
+  "studio.setup.unknown": "{name} is not a Sonolect setup.",
+  "studio.setup.newer":
+    "A newer version of Sonolect saved this file. Update Sonolect here first.",
+  "studio.setup.tooLarge": "This file is too large to be a setup.",
+  "studio.setup.see": "See what is in it",
+  "studio.setup.was": "Before: {text}",
+  "studio.setup.warnMethod":
+    "This file chooses how text gets into some apps. In an editor with a terminal, several lines can then run as commands.",
+  "studio.setup.rule": "Paste with: {method}\nThen press: {enter}",
 } as const;
 
 export type LocaleKeys = keyof typeof en;
