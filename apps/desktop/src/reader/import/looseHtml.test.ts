@@ -64,7 +64,8 @@ describe("a chapter that is not quite XML", () => {
       // The end of what is around a paragraph does not end the paragraph.
       ["<b id=x><p>a</b> b</p>c", '<span id="x"><p>a b</p>c'],
       ["<p><a id=1>a<p><a id=2>b", '<p><a id="1">a</a></p><p><a id="2">b'],
-      ["a</div></p></i>b", "ab"],
+      ["a</div></i>b", "ab"],
+      ["<p>a<ul><li>b</ul>c</p>d", "<p>a</p><ul><li>b</li></ul>c</p>d"],
     ] as const)
       assert.equal(tidyHtml(text), tidy);
   });

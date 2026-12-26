@@ -155,7 +155,9 @@ class OpenTags {
     const around = BREAKS.has(name) ? ROOMS : BREAKS;
     const between =
       name === "table" ? NOTHING : ROWS.has(name) ? TABLE : around;
-    return this.closeOne(new Set([name]), between);
+    const closed = this.closeOne(new Set([name]), between);
+    // Without a paragraph to end, a browser still starts a new line here.
+    return name === "p" && !closed ? "</p>" : closed;
   }
 
   /** Nothing is closed when one of `between` was opened after it. */
