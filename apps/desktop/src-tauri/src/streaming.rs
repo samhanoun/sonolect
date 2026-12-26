@@ -25,6 +25,7 @@ use tauri::{Emitter, Manager};
 
 use super::{
     compact_audio,
+    diagnostics::line,
     local_engine::Heard,
     local_history,
     resample::{Converter, PcmFormat, HIGH_RATE},
@@ -828,7 +829,7 @@ fn end_high(high: Option<compact_audio::OpusWriter<File>>, path: &Path) -> bool 
 /// Removes a high-quality copy that could not be written, closed already.
 fn remove_high(path: &Path, error: &str) {
     let _ = fs::remove_file(path);
-    eprintln!("The high-quality copy of a recording stopped: {error}");
+    line("high-quality copy stopped").error(error).write();
 }
 
 fn invalid_pcm(format: PcmFormat) -> &'static str {
@@ -1066,7 +1067,9 @@ fn forget_after(app: &tauri::AppHandle, id: &str, wait: Option<Duration>) {
         until_ms: now_ms().saturating_add(wait.as_millis() as u64),
     }));
     if let Err(error) = write_waiting(&path, &waiting) {
-        eprintln!("A failed dictation may stay in the library: {error}");
+        line("a failed dictation may stay in the library")
+            .error(&error)
+            .write();
     }
 }
 
@@ -1694,6 +1697,24 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finishe
     .map_err(|e| e.to_string())?
 }
 
+/// How long somebody spoke, and then waited for the text.
+fn note_end(source: Source, outcome: &Outcome, waited: Duration) {
+    let what = match source {
+        Source::Dictation => "dictation",
+        Source::Device => "recording",
+        Source::File => "file",
+    };
+    let done = line(what)
+        .number("speech_ms", outcome.duration_ms)
+        .ms("wait_ms", waited);
+    match &outcome.error {
+        // An online service can have its own words in it.
+        Some(error) => done.own_words(error),
+        None => done,
+    }
+    .write();
+}
+
 fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
     // `_hold` lasts until the record is written.
     let Live {
@@ -1705,7 +1726,11 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
         keep,
         took_over,
     } = live;
-    let outcome = audio.finish()?;
+    let asked = Instant::now();
+    let outcome = audio.finish().inspect_err(|error| {
+        line("recording lost").error(error).write();
+    })?;
+    note_end(source, &outcome, asked.elapsed());
     if outcome.duration_ms == 0 {
         local_history::discard(app, &id)?;
         return Err("No audio was recorded.".into());

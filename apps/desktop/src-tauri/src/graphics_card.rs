@@ -9,6 +9,7 @@
 //! every use is noted in a file first and struck out after. When the app has
 //! ended during two uses, with no phrase that went well in between, Vulkan is
 //! left alone.
+use crate::diagnostics::line;
 use serde::Serialize;
 use std::{
     fs,
@@ -138,13 +139,28 @@ fn cards() -> &'static [Card] {
     static CARDS: OnceLock<Vec<Card>> = OnceLock::new();
     CARDS.get_or_init(|| {
         if is_stopped() {
+            line("graphics cards left alone, after two bad ends").write();
             return vec![];
         }
         let asking_the_driver = begin_loading();
         let cards = engine::cards();
         asking_the_driver.ended();
-        told_apart(cards)
+        let cards = told_apart(cards);
+        note_cards(&cards);
+        cards
     })
+}
+
+fn note_cards(cards: &[Card]) {
+    if cards.is_empty() {
+        line("no graphics card found").write();
+    }
+    for card in cards {
+        line("graphics card found")
+            .device("name", &card.name)
+            .word("built_in", if card.built_in { "yes" } else { "no" })
+            .write();
+    }
 }
 
 /// Two cards of the same model get a number, since they are chosen by name.
@@ -181,6 +197,9 @@ fn read_choice(folder: &Path) -> Option<String> {
 /// The engine could not use the card, and works on the processor from now on.
 pub fn give_up(error: &str) {
     eprintln!("The graphics card is not used until the next start: {error}");
+    line("graphics card given up until the next start")
+        .error(error)
+        .write();
     FAILED.store(true, Ordering::Relaxed);
 }
 

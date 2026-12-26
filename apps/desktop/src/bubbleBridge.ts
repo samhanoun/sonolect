@@ -19,12 +19,14 @@ import {
   canCancel,
   displayAccelerator,
   isBubbleAction,
+  isBubbleEdge,
   isDictation,
   lingerMsFor,
   parseBubbleVisibility,
   phaseOfOutcome,
   previewDetail,
   shouldShowBubble,
+  type BubbleEdge,
   type BubblePhase,
   type BubbleState,
   type BubbleVisibility,
@@ -35,6 +37,11 @@ import {
   isTauriRuntime,
   registerShortcut,
 } from "./desktopNative";
+import {
+  findBubblePlace,
+  showBubbleAgain,
+  useBubblePlace,
+} from "./bubblePlace";
 import { combinationsOf, shortcutKeyNames } from "./shortcuts";
 import {
   doNoticeAction,
@@ -54,6 +61,7 @@ import {
   subscribeMicLevel,
   useDesktopStore,
 } from "./store/appStore";
+import { bubbleMenu } from "./trayBridge";
 import {
   forgetLearnedWords,
   startWordLearning,
@@ -77,6 +85,8 @@ export function saveBubbleVisibility(visibility: BubbleVisibility): void {
   } catch {
     // Storage unavailable: still apply for this session.
   }
+  // Whoever chooses when to see it does not want it hidden any longer.
+  showBubbleAgain();
   visibilityListeners.forEach((listener) => listener(visibility));
 }
 
@@ -113,6 +123,8 @@ export function startDictationBubbleBridge(): () => void {
     let transcribingSince: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
     let lastShown: string | undefined;
+    /** Where the bubble was put last, as the native side said. */
+    let edge: BubbleEdge = "bottom";
     let cancelKeys = "";
     let releaseCancelKeys: Array<() => Promise<unknown>> = [];
 
@@ -232,6 +244,29 @@ export function startDictationBubbleBridge(): () => void {
       );
     };
 
+    /** The pill is drawn on that side of its window. */
+    const sitsOn = (where: unknown) => {
+      if (!isBubbleEdge(where) || where === edge) return;
+      edge = where;
+      push();
+    };
+
+    const showAgain = () => {
+      lastShown = undefined;
+      push();
+    };
+
+    const drop = async (keep: boolean) => {
+      const still = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      try {
+        sitsOn(await invoke("bubble_drop", { keep, glide: !still }));
+      } finally {
+        if (keep) await findBubblePlace();
+      }
+    };
+
     const push = () => {
       if (disposed) return;
       const st = useDesktopStore.getState();
@@ -265,6 +300,8 @@ export function startDictationBubbleBridge(): () => void {
         locale: getLocale(),
         dictation,
         rewrite: rewrite?.state === "over",
+        edge,
+        movable: useBubblePlace.getState().placement?.movable === true,
         ...(notice ? { notice: action ? { action } : {} } : {}),
       };
       void emitTo(BUBBLE_WINDOW_LABEL, BUBBLE_STATE_EVENT, state).catch(
@@ -281,12 +318,16 @@ export function startDictationBubbleBridge(): () => void {
       );
 
       const size = bubbleSizeFor(phase, Boolean(notice));
-      const visible = shouldShowBubble(visibility, phase);
+      const visible =
+        shouldShowBubble(visibility, phase) &&
+        useBubblePlace.getState().hiddenUntil === undefined;
       const key = visible ? `${size.width}x${size.height}` : "hidden";
       if (key !== lastShown) {
         lastShown = key;
         void (
-          visible ? invoke("bubble_show", size) : invoke("bubble_hide")
+          visible
+            ? invoke("bubble_show", size).then(sitsOn)
+            : invoke("bubble_hide")
         ).catch(() => {
           lastShown = undefined;
         });
@@ -369,11 +410,19 @@ export function startDictationBubbleBridge(): () => void {
 
     const visibilityListener: VisibilityListener = (next) => {
       visibility = next;
-      lastShown = undefined;
-      push();
+      showAgain();
     };
     visibilityListeners.add(visibilityListener);
     cleanups.push(() => visibilityListeners.delete(visibilityListener));
+    cleanups.push(
+      useBubblePlace.subscribe((place, before) => {
+        // Without an edge for all screens it was dragged, and is on its way.
+        if (place.placement?.edge || place.hiddenUntil !== before.hiddenUntil)
+          showAgain();
+        else push();
+      }),
+    );
+    void findBubblePlace().catch(() => undefined);
 
     const unlistenReady = await listen(BUBBLE_READY_EVENT, () => push());
     const unlistenAction = await listen<unknown>(
@@ -410,8 +459,20 @@ export function startDictationBubbleBridge(): () => void {
             }
             cancelDictation();
             return;
-          case "open-app":
-            void invoke("bubble_open_main").catch(() => undefined);
+          case "menu":
+            void invoke("bubble_menu", { items: bubbleMenu() }).catch(
+              () => undefined,
+            );
+            return;
+          case "drag":
+            void invoke("bubble_drag").catch(() => undefined);
+            return;
+          case "drop":
+          case "drag-cancel":
+            void drop(action === "drop").catch(() => undefined);
+            return;
+          case "screen-changed":
+            showAgain();
             return;
           case "notice": {
             const { notice } = useDictationNotice.getState();

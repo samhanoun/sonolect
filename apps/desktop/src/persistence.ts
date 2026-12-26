@@ -18,6 +18,9 @@ export const SETTINGS_KEYS = {
   transcriptDraft: `${KEY_PREFIX}transcriptDraft`,
   shortcuts: `${KEY_PREFIX}shortcuts`,
   dictation: `${KEY_PREFIX}dictation.v1`,
+  // Read by public/look.js too, before the app itself is loaded.
+  theme: `${KEY_PREFIX}theme`,
+  textSize: `${KEY_PREFIX}textSize`,
 } as const;
 
 /** The saved recording a draft was opened from, at the version it had then. */

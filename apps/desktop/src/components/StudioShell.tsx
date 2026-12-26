@@ -52,6 +52,7 @@ import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
 import "../studio.css";
 import "../studio-night.css";
+import "../studio-day.css";
 import "../styles/paste.css";
 import "../styles/library.css";
 import "../styles/textai.css";
@@ -428,12 +429,13 @@ export default function StudioShell() {
                 .map(({ id, label, Icon }) => (
                   <button
                     className={activeView === id ? "active" : ""}
+                    aria-current={activeView === id ? "page" : undefined}
                     key={id}
                     onClick={() => setActiveView(id)}
                   >
                     <Icon size={18} />
                     {t(label)}
-                    {activeView === id && <span>•</span>}
+                    {activeView === id && <span aria-hidden="true">•</span>}
                   </button>
                 ))}
             </nav>

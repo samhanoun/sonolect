@@ -18,7 +18,11 @@ body {
 }
 .studio-shell {
   display: flex;
-  height: 100vh;
+  /* The size of the texts is a zoom of the whole studio. What depends on the
+     width asks the studio, not the window, so that it takes that into account. */
+  zoom: var(--n-zoom);
+  height: calc(100vh / var(--n-zoom));
+  container: studio / inline-size;
   overflow: hidden;
   background: var(--studio-paper);
   color: var(--studio-ink);
@@ -77,7 +81,7 @@ body {
 }
 .studio-shell kbd {
   font:
-    10px "Segoe UI",
+    11px "Segoe UI",
     sans-serif;
   white-space: nowrap;
 }
@@ -89,6 +93,8 @@ body {
   padding: 27px 20px 20px;
   display: flex;
   flex-direction: column;
+  /* A low window, or large texts. */
+  overflow-y: auto;
 }
 .studio-brand {
   color: #fff;
@@ -102,7 +108,7 @@ body {
 }
 .studio-brand small {
   display: block;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 2px;
   font-weight: 400;
   color: #9bac9c;
@@ -130,7 +136,7 @@ body {
 .studio-new-recording kbd {
   margin-left: auto;
   opacity: 0.6;
-  font-size: 9px;
+  font-size: 11px;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -138,7 +144,7 @@ body {
   margin-bottom: 24px;
 }
 .studio-nav-group > p {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 1.6px;
   color: #93a794;
   padding: 0 12px;
@@ -201,7 +207,7 @@ body {
 }
 .studio-version {
   color: #91a590;
-  font-size: 10px;
+  font-size: 11px;
   padding: 16px 5px 0;
   display: flex;
   justify-content: space-between;
@@ -282,7 +288,7 @@ body {
   margin-bottom: 28px;
 }
 .studio-eyebrow {
-  font-size: 10px !important;
+  font-size: 11px !important;
   letter-spacing: 2px;
   color: #7a8976;
   margin-bottom: 10px !important;
@@ -374,7 +380,7 @@ body {
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  font-size: 9px;
+  font-size: 11px;
   color: #7f8a75;
   background: #f4f5f1;
   border: 1px solid #e3e8de;
@@ -401,7 +407,7 @@ body {
 }
 .provider-card > .studio-card-heading > .studio-tag {
   align-self: flex-start;
-  font-size: 8px;
+  font-size: 11px;
 }
 .studio-shell label {
   display: block;
@@ -468,10 +474,6 @@ body {
   color: #627459;
   border-color: transparent;
 }
-.studio-button.lime {
-  background: var(--studio-lime);
-  color: #1f3429;
-}
 .studio-button.full {
   width: 100%;
   margin-top: 15px;
@@ -494,7 +496,7 @@ body {
   align-items: center;
   gap: 5px;
   color: #8a9583;
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 12px !important;
 }
 .studio-card-actions {
@@ -560,7 +562,7 @@ body {
   gap: 6px;
   align-items: center;
   color: var(--studio-lime);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 1px;
   margin-top: 20px;
 }
@@ -696,7 +698,7 @@ body {
   background: #2d4732;
 }
 .studio-voice-visual > span {
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 1.8px;
   color: #95ad89;
   margin-top: 18px;
@@ -730,7 +732,7 @@ body {
   margin: 6px 0;
 }
 .studio-stat-grid small {
-  font-size: 10px;
+  font-size: 11px;
 }
 .studio-action-card {
   border: 1px solid var(--studio-line);
@@ -812,7 +814,7 @@ body {
 }
 .studio-recent-row small {
   color: #88967e;
-  font-size: 10px;
+  font-size: 11px;
 }
 .studio-editor-layout {
   display: grid;
@@ -839,7 +841,7 @@ body {
   justify-content: space-between;
   border-top: 1px solid #edf0e9;
   padding: 14px 0;
-  font-size: 10px;
+  font-size: 11px;
   color: #8b9781;
 }
 .studio-editor-footer > div {
@@ -851,6 +853,9 @@ body {
   align-items: center;
   gap: 9px;
   flex-wrap: wrap;
+}
+.studio-muted + .studio-editor-actions {
+  margin-top: 12px;
 }
 .studio-icon-button {
   background: none;
@@ -885,8 +890,8 @@ body {
   flex-basis: 420px;
 }
 .studio-button.danger {
-  background: #8f2f22;
-  border-color: #8f2f22;
+  background: var(--n-danger-fill);
+  border-color: var(--n-danger-fill);
   color: #fff;
 }
 .studio-editor-tools {
@@ -1276,21 +1281,21 @@ button.studio-chip:hover {
 }
 .studio-notices p {
   margin: 0;
-  background: #1f3429;
-  color: #e6f2db;
-  border: 1px solid #526c47;
+  background: var(--n-raised);
+  color: var(--n-text);
+  border: 1px solid var(--n-line-strong);
   border-radius: 10px;
   padding: 10px 14px;
   font-size: 12px;
   line-height: 1.4;
-  box-shadow: 0 10px 35px #19291833;
+  box-shadow: var(--n-shadow);
 }
 .studio-recording-dock > span {
   display: flex;
   flex-direction: column;
 }
 .studio-recording-dock small {
-  font-size: 10px;
+  font-size: 11px;
   color: #e4cc99;
   max-width: 400px;
 }
@@ -1311,7 +1316,7 @@ button.studio-chip:hover {
 }
 .studio-live-text span {
   order: 1;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #76866b;
@@ -1401,7 +1406,7 @@ button.studio-chip:hover {
     transition: none !important;
   }
 }
-@media (max-width: 1150px) {
+@container studio (max-width: 1150px) {
   .studio-sidebar {
     width: 210px;
     padding-inline: 16px;
@@ -1428,7 +1433,7 @@ button.studio-chip:hover {
     font-size: 36px;
   }
 }
-@media (max-width: 920px) {
+@container studio (max-width: 920px) {
   .studio-sidebar {
     width: 190px;
   }
@@ -1448,8 +1453,12 @@ button.studio-chip:hover {
   .studio-chip {
     display: none;
   }
-  .studio-new-recording kbd {
+  .studio-new-recording kbd,
+  .studio-nav-group nav button span {
     display: none;
+  }
+  .studio-editor .studio-section-heading {
+    flex-wrap: wrap;
   }
   .studio-hero {
     grid-template-columns: 1fr;
@@ -1462,7 +1471,14 @@ button.studio-chip:hover {
     grid-template-columns: 1fr;
   }
   .studio-topbar > div:first-child {
-    font-size: 10px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .studio-topbar > div:first-child > span {
+    margin: 0 8px;
+  }
+  .studio-topbar-actions {
+    gap: 10px;
   }
   .studio-recording-dock {
     left: calc(50% + 70px);

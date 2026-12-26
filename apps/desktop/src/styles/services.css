@@ -46,7 +46,7 @@
 .studio-grid.two > .provider-card {
   margin-top: 0;
 }
-@media (max-width: 700px) {
+@container studio (max-width: 700px) {
   .studio-speech-card > .studio-model-select {
     grid-template-columns: minmax(0, 1fr);
   }

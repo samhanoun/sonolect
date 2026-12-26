@@ -211,6 +211,8 @@ export async function installMockTauri(
     /** What is selected in the app in front. Nothing by default. */
     selection?: string;
     speechServices?: MockSpeechServices;
+    /** false: windows cannot be placed here, as on Wayland. */
+    placesWindows?: boolean;
   } = {},
 ) {
   await page.addInitScript(
@@ -239,6 +241,7 @@ export async function installMockTauri(
       textAnswer,
       selection,
       speechServices,
+      placesWindows,
     }) => {
       window.localStorage.clear();
       const keys = new Set(speechServices.keys);
@@ -336,6 +339,18 @@ export async function installMockTauri(
       let systemFeed: ReturnType<typeof setInterval> | undefined;
       let withWindows = false;
       let aiTools = { enabled: false, dictations: false };
+      /** The bubble's edge on every screen, or null once it was dragged. */
+      let bubbleEdge: string | null = "bottom";
+      let log = [
+        "Sonolect 0.1.0, Windows 11 build 26100.4061, x86_64",
+        "Report made 2026-11-20 09:31 UTC. All times are in UTC.",
+        "",
+        "2026-11-20 09:30:01.120  start  version=0.1.0",
+        '2026-11-20 09:30:04.871  speech model loaded  on="graphics card"  mb=574  ms=850',
+        "2026-11-20 09:31:02.310  dictation  speech_ms=4200  wait_ms=240",
+        "2026-11-20 09:31:02.402  pasted  ms=38",
+        "",
+      ].join("\n");
       // What the speaker model download weighs.
       const SPEAKER_MODEL_BYTES = 28_281_165;
       let speakerModelReady = speakerModel;
@@ -607,6 +622,21 @@ export async function installMockTauri(
                       ]
                     : [],
                 };
+              case "bubble_put":
+                bubbleEdge = args.edge as string;
+                return { movable: placesWindows, edge: bubbleEdge };
+              case "bubble_drop":
+                bubbleEdge = null;
+                return "right";
+              case "bubble_show":
+                return bubbleEdge ?? "right";
+              case "bubble_place":
+                return { movable: placesWindows, edge: bubbleEdge };
+              case "diagnostics_report":
+                return { text: log, day: "2026-11-20" };
+              case "diagnostics_clear":
+                log = "Sonolect 0.1.0\n";
+                return null;
               case "forget_ai_tools":
                 aiTools = { enabled: false, dictations: false };
                 return null;
@@ -1066,6 +1096,7 @@ export async function installMockTauri(
       textAnswer: options.textAnswer ?? "",
       selection: options.selection ?? "",
       speechServices: options.speechServices ?? {},
+      placesWindows: options.placesWindows ?? true,
     },
   );
 }

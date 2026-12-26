@@ -209,7 +209,7 @@
   background: var(--n-raised);
   border: 1px solid var(--n-line-strong);
   border-radius: 12px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--n-shadow);
   pointer-events: auto;
 }
 
@@ -495,7 +495,7 @@
   color: var(--n-text-2);
   font-size: 12px;
 }
-@media (max-width: 860px) {
+@container studio (max-width: 860px) {
   .studio-library-notes {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -259,6 +259,14 @@ fn build_items<R: Runtime>(
     Ok(built)
 }
 
+/// A menu that is shown once, as the bubble's is. What is chosen there
+/// arrives where the choices of the tray do.
+pub fn passing_menu<R: Runtime>(app: &AppHandle<R>, items: &[TrayItem]) -> tauri::Result<Menu<R>> {
+    let built = build_items(app, items, &mut HashMap::new())?;
+    let built: Vec<&dyn IsMenuItem<R>> = built.iter().map(AsRef::as_ref).collect();
+    Menu::with_items(app, &built)
+}
+
 fn build_menu<R: Runtime>(app: &AppHandle<R>, view: TrayView) -> tauri::Result<TrayMenu<R>> {
     let mut items = HashMap::new();
     let built = build_items(app, &view.items, &mut items)?;
@@ -370,6 +378,8 @@ fn chosen<R: Runtime>(app: &AppHandle<R>, id: &str) {
 /// Installs the system tray icon and menu. On headless environments without a
 /// status notifier daemon, leaves `TRAY_AVAILABLE` false so closing still exits.
 pub fn install<R: Runtime>(app: &AppHandle<R>) {
+    // Also without a tray: the bubble has a menu too.
+    app.on_menu_event(|app, event| chosen(app, event.id().as_ref()));
     let Ok(menu) = build_menu(app, TrayView::at_start()) else {
         return;
     };
@@ -377,7 +387,6 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
         .tooltip(&menu.view.tooltip)
         .menu(&menu.menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| chosen(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

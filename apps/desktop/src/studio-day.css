@@ -1,0 +1,59 @@
+/*
+ * The light theme, "day studio": the same room with the blinds open. Paper
+ * white with a breath of green, dark green ink for what the accent says, and
+ * lime kept for the one button that matters. What is live stays a dark
+ * display (see studio-night.css). Loaded after studio-night.css.
+ */
+:root[data-theme="light"] {
+  --n-bg: #eef1ea;
+  --n-surface: #fcfdfa;
+  --n-raised: #f1f4ed;
+  --n-hover: #e3e9dc;
+  --n-line: rgba(28, 48, 34, 0.12);
+  --n-line-strong: rgba(28, 48, 34, 0.22);
+  --n-control: #76857a;
+  --n-text: #161e18;
+  --n-text-2: #465248;
+  --n-text-3: #5b685e;
+  --n-accent: #3b6a12;
+  --n-accent-ink: #f7ffe6;
+  --n-accent-soft: rgba(110, 160, 20, 0.12);
+  --n-accent-line: rgba(59, 106, 18, 0.32);
+  --n-primary: #caee62;
+  --n-primary-hover: #bbe347;
+  --n-primary-ink: #131b0c;
+  --n-primary-line: rgba(74, 110, 12, 0.5);
+  --n-signal: rgba(59, 106, 18, 0.3);
+  --n-warn: #855300;
+  --n-warn-soft: rgba(196, 130, 10, 0.1);
+  --n-warn-line: rgba(133, 83, 0, 0.32);
+  --n-danger: #b23a20;
+  --n-danger-fill: #a2331c;
+  --n-veil: rgba(252, 253, 250, 0.92);
+  --n-backdrop: rgba(24, 34, 27, 0.38);
+  --n-shadow: 0 12px 32px rgba(24, 38, 28, 0.24);
+  --n-shadow-high: 0 24px 64px rgba(24, 38, 28, 0.28);
+  --n-shadow-card: 0 1px 2px rgba(24, 38, 28, 0.05);
+  --n-speaker-0: #4a6f0a;
+  --n-speaker-1: #17699a;
+  --n-speaker-2: #a34d12;
+  --n-speaker-3: #7a44b8;
+  --n-speaker-4: #b32d63;
+  --n-speaker-5: #0b7355;
+  color-scheme: light;
+}
+
+/* The page is darker than its cards here: what is chosen is a card. */
+[data-theme="light"] .studio-nav-group nav button.active {
+  background: var(--n-bg);
+}
+[data-theme="light"] .studio-choice {
+  background: var(--n-surface);
+}
+[data-theme="light"] .studio-choice:has(input:checked) {
+  background: var(--n-accent-soft);
+}
+[data-theme="light"] .studio-view-toggle button.active {
+  background: var(--n-surface);
+  box-shadow: 0 1px 2px rgba(24, 38, 28, 0.16);
+}

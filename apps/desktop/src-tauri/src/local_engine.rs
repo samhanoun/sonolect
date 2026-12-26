@@ -18,6 +18,7 @@ use whisper_rs::{
 };
 
 use super::{
+    diagnostics::line,
     graphics_card::{self, Card, Place},
     model_download::{self, PinnedModel},
     speech,
@@ -355,7 +356,20 @@ pub fn load_now(model_path: &Path) -> Result<(), String> {
 fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(), String> {
     // The old model is freed first, so that both need not fit in memory.
     *engine = None;
-    *engine = Some(load_where_fastest(model_path)?);
+    let started = Instant::now();
+    let megabytes = fs::metadata(model_path).map_or(0, |file| file.len() / 1_000_000);
+    let loaded = load_where_fastest(model_path).inspect_err(|error| {
+        line("speech model not loaded")
+            .number("mb", megabytes)
+            .error(error)
+            .write();
+    })?;
+    line("speech model loaded")
+        .word("on", if loaded.on_card { "card" } else { "processor" })
+        .number("mb", megabytes)
+        .ms("ms", started.elapsed())
+        .write();
+    *engine = Some(loaded);
     Ok(())
 }
 

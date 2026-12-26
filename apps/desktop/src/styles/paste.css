@@ -61,7 +61,7 @@
   color: var(--n-text-2);
   font-size: 12px;
 }
-@media (max-width: 860px) {
+@container studio (max-width: 860px) {
   .studio-paste-rules li {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }

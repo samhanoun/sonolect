@@ -81,18 +81,19 @@
 }
 
 .studio-keys-sheet {
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
+  zoom: var(--n-zoom);
+  width: min(560px, calc(100vw / var(--n-zoom) - 32px));
+  max-height: calc(100vh / var(--n-zoom) - 64px);
   padding: 22px 24px;
   font-family: "Segoe UI", sans-serif;
   color: var(--n-text);
   background: var(--n-surface);
   border: 1px solid var(--n-line-strong);
   border-radius: 16px;
-  box-shadow: 0 24px 64px rgb(0 0 0 / 55%);
+  box-shadow: var(--n-shadow-high);
 }
 .studio-keys-sheet::backdrop {
-  background: rgb(5 8 6 / 60%);
+  background: var(--n-backdrop);
 }
 .studio-keys-sheet header,
 .studio-keys-sheet dl > div {

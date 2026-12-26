@@ -5,7 +5,7 @@
 //! an answer at once, and the connection is closed, which stops the model.
 //! What goes to another computer is blocked while "Local only" is on. That
 //! includes the models Ollama lists but runs on its own servers.
-use super::online;
+use super::{diagnostics::line, online};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -683,6 +683,9 @@ pub async fn text_engine_run(job: String, request: TextRequest) -> Result<TextRe
         let (text, complete) = run_job(&job, budget, move |stop| {
             ask(&request, budget, stop, online::cloud_enabled)
         })?;
+        line("text model answered")
+            .ms("ms", started.elapsed())
+            .write();
         Ok(TextReply {
             text,
             complete,

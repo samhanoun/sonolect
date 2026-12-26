@@ -481,6 +481,12 @@ mod system {
 
     pub fn watch() {}
 
+    pub fn front() -> Option<isize> {
+        None
+    }
+
+    pub fn give_back(_window: isize) {}
+
     pub(super) fn remember() -> Option<Remembered> {
         None
     }
@@ -843,6 +849,21 @@ mod system {
                 0,
                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
             );
+        }
+    }
+
+    /// The window in front, before a menu of the bubble takes the focus.
+    pub fn front() -> Option<isize> {
+        Some(in_front()).filter(|window| *window != 0)
+    }
+
+    /// The window the user was in gets the focus back. Another app that
+    /// was opened meanwhile keeps it.
+    pub fn give_back(window: isize) {
+        let front = in_front();
+        if front == 0 || is_own(front) {
+            // SAFETY: accepts any value and only asks for the focus.
+            unsafe { SetForegroundWindow(window as HWND) };
         }
     }
 
