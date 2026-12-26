@@ -481,7 +481,7 @@ fn note_use(folder: &Path, client: &str, tool: &str) {
 }
 
 /// Writes beside the file, then puts it in its place: never half of it.
-fn write_whole(path: &Path, value: &Value) -> std::io::Result<()> {
+pub(crate) fn write_whole(path: &Path, value: &Value) -> std::io::Result<()> {
     let temp = path.with_extension(format!("{}.tmp", std::process::id()));
     fs::write(&temp, value.to_string())?;
     fs::rename(&temp, path)

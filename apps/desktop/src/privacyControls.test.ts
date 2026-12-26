@@ -108,6 +108,7 @@ describe("delete all my data", () => {
         (provider) => ({ command: "delete_provider_key", args: { provider } }),
       ),
       { command: "forget_ai_tools" },
+      { command: "own_program_forget" },
       { command: "diagnostics_clear" },
       { command: "bubble_put", args: { edge: "bottom" } },
     ]);
@@ -203,6 +204,7 @@ describe("delete all my data", () => {
         "reader_purge_books",
         "delete_provider_key",
         "forget_ai_tools",
+        "own_program_forget",
         "diagnostics_clear",
         "bubble_put",
       ],

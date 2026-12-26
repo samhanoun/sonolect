@@ -138,6 +138,7 @@ import {
 import { joinPieces } from "../liveText";
 import { localizeNativeMessage } from "../nativeMessages";
 import { useNotesChanged } from "../notesChanged";
+import { OWN_PROBLEMS, throughOwnProgram } from "../ownProgram";
 import { noteForDictation } from "../scratchpad";
 
 export type PrivacyLevel = "local" | "cloud";
@@ -821,12 +822,17 @@ export async function completeCapture(
     ),
     { ...cleanupFrom(settings, app, cloudAllowed), ready },
   );
-  const outcome = await deliverDictation(cleaned, place);
+  const { spoken: changed, problem } = place?.practice
+    ? { spoken: cleaned }
+    : await throughOwnProgram(cleaned, { language, app: app?.exe });
+  const outcome = await deliverDictation(changed, place);
   if (api.captureId) void keepResult(api.captureId, cleaned.by, outcome, place);
   // Without a word, they still say why.
   if (outcome.kind !== "empty") clearNotice("muted", "silent");
   // How the paste went matters more than why the text is as it was said.
-  const note = cleanupNote(cleaned, settings.translateTo, getT());
+  const note = problem
+    ? getT()(OWN_PROBLEMS[problem.how])
+    : cleanupNote(cleaned, settings.translateTo, getT());
   const shown =
     note && outcome.kind === "inserted" ? { note, ...outcome } : outcome;
   // Not when the next recording has started meanwhile: that one would show

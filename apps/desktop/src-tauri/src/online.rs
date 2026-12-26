@@ -310,7 +310,7 @@ fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>, Stri
 }
 fn entry(provider: &str) -> Result<keyring::Entry, String> {
     takes_key(provider)?;
-    keyring::Entry::new("com.sonolect.local.providers", provider)
+    super::keychain::entry("providers", provider)
         .map_err(|_| "OS credential storage is unavailable.".into())
 }
 pub(crate) fn read_key(provider: &str) -> Result<String, String> {

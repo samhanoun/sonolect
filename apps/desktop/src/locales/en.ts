@@ -1860,6 +1860,36 @@ export const en = {
   "studio.dictationSettings.learnWords": "Learn the words you correct",
   "studio.dictationSettings.learnWords.effect":
     "Correct a name within half a minute of a dictation, and it goes in your dictionary. You see it when it happens, and can undo it. Only the word is saved.",
+  "studio.ownProgram.title": "Your own program",
+  "studio.ownProgram.hint":
+    "For people who write scripts: each dictation goes through a program of yours before it is pasted. It runs on this computer with your rights, so choose only one you trust.",
+  "studio.ownProgram.gone":
+    "This program is no longer there. Dictations are pasted as they are.",
+  "studio.ownProgram.kind": "Programs and scripts",
+  "studio.ownProgram.choose": "Choose a program",
+  "studio.ownProgram.another": "Choose another one",
+  "studio.ownProgram.remove": "Use it no longer",
+  "studio.ownProgram.try": "Try it with this text",
+  "studio.ownProgram.sample": "Please send me the report ASAP.",
+  "studio.ownProgram.run": "Try",
+  "studio.ownProgram.answer": "The answer:",
+  "studio.ownProgram.how": "How to write one",
+  "studio.ownProgram.how.windows":
+    "A PowerShell script (.ps1) or a program (.exe). It gets the text as its input, and what it writes is pasted. This script replaces a word:",
+  "studio.ownProgram.how.others":
+    "A script or program that may be run. It gets the text as its input, and what it writes is pasted. This script replaces a word:",
+  "studio.ownProgram.how.more":
+    "SONOLECT_LANGUAGE holds the language that was spoken, SONOLECT_APP the app you dictate into. It has 5 seconds. If it takes longer, fails or writes nothing, the text is pasted as it was. What it starts ends with it. A program does not come along in a setup file.",
+  "bubble.ownProgram.notStarted":
+    "Not changed: your program could not be started.",
+  "bubble.ownProgram.failed": "Not changed: your program reported an error.",
+  "bubble.ownProgram.slow":
+    "Not changed: your program took longer than 5 seconds.",
+  "bubble.ownProgram.unusable": "Not changed: your program wrote no text.",
+  "studio.words.ownProgram":
+    "script, PowerShell, hook, automate, command, replace",
+  "native.ownProgramKind":
+    "Choose a program (.exe) or a PowerShell script (.ps1).",
   "studio.aiTools.title": "AI tools",
   "studio.aiTools.hint":
     "An AI tool on this computer, such as a coding assistant, can look things up in your Sonolect library. It starts Sonolect’s reader itself: no port is opened, and it can only read.",

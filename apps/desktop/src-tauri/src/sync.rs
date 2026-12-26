@@ -28,7 +28,7 @@ const BUILD_URL: Option<&str> = option_env!("SONOLECT_SYNC_URL");
 /// Plain http, to this machine only, is for development builds.
 const LOCAL_HTTP_HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
 
-const KEYCHAIN_SERVICE: &str = "com.sonolect.local.sync";
+const KEYCHAIN_PART: &str = "sync";
 const KEYCHAIN_ACCOUNT: &str = "vault-root";
 /// sync-core's `PROTOCOL`: the HKDF salt of every key derived from the root.
 const PROTOCOL: &str = "sonolect-sync/v1";
@@ -196,7 +196,7 @@ async fn blocking<T: Send + 'static>(
 // ── Root key in the OS keychain ────────────────────────────────────────
 
 fn keychain() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(keychain_error)
+    super::keychain::entry(KEYCHAIN_PART, KEYCHAIN_ACCOUNT).map_err(keychain_error)
 }
 
 fn keychain_error(error: keyring::Error) -> String {

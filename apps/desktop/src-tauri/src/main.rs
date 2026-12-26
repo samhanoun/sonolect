@@ -26,6 +26,7 @@ mod input_hook;
 mod insertion;
 mod ipc_audio;
 mod joining;
+mod keychain;
 mod local_engine;
 mod local_history;
 mod local_tts;
@@ -34,6 +35,7 @@ mod media;
 mod model_download;
 mod natural_voice;
 mod online;
+mod own_program;
 mod reader_books;
 mod reader_voices;
 mod resample;
@@ -432,6 +434,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(diagnostics::init())
+        .plugin(keychain::init())
         .plugin(look::init())
         .plugin(bubble::init())
         // After the bubble, which installs the tray.
@@ -509,6 +512,10 @@ fn main() {
             ai_tools::ai_tools_state,
             ai_tools::set_ai_tools,
             ai_tools::forget_ai_tools,
+            own_program::own_program_state,
+            own_program::own_program_choose,
+            own_program::own_program_forget,
+            own_program::own_program_run,
             local_history::read_local_capture_audio,
             local_history::update_local_capture,
             local_history::compress_local_captures,

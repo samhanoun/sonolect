@@ -401,6 +401,7 @@ export async function installMockTauri(
       let systemFeed: ReturnType<typeof setInterval> | undefined;
       let withWindows = false;
       let aiTools = { enabled: false, dictations: false };
+      let ownProgram: { path: string; found: boolean } | null = null;
       /** The bubble's edge on every screen, or null once it was dragged. */
       let bubbleEdge: string | null = "bottom";
       let log = [
@@ -888,6 +889,21 @@ export async function installMockTauri(
               case "diagnostics_clear":
                 log = "Sonolect 0.1.0\n";
                 return null;
+              case "own_program_state":
+                return ownProgram;
+              case "own_program_choose":
+                ownProgram = { path: "C:\\Scripts\\my words.ps1", found: true };
+                return ownProgram;
+              case "own_program_forget":
+                ownProgram = null;
+                return null;
+              case "own_program_run": {
+                const text = args.text as string;
+                if (!ownProgram) return null;
+                return text.includes("fail")
+                  ? { how: "failed", what: "No such word." }
+                  : { how: "text", what: text.toUpperCase() };
+              }
               case "forget_ai_tools":
                 aiTools = { enabled: false, dictations: false };
                 return null;

@@ -5,6 +5,7 @@
 //! for the files the user chose themself.
 
 use std::{
+    future::Future,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -140,29 +141,41 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     }
 }
 
+/// Opens the file dialog of the system over `window`, and waits for the user.
+pub(crate) async fn ask<Picked>(
+    window: &tauri::WebviewWindow,
+    open: impl FnOnce(rfd::AsyncFileDialog) -> Picked + Send + 'static,
+) -> Result<Vec<PathBuf>, String>
+where
+    Picked: Future<Output = Vec<rfd::FileHandle>> + Send + 'static,
+{
+    let (send, picked) = mpsc::channel();
+    let parent = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let dialog = open(rfd::AsyncFileDialog::new().set_parent(&parent));
+            std::thread::spawn(move || {
+                let files = tauri::async_runtime::block_on(dialog);
+                let _ = send.send(files.iter().map(|file| file.path().to_owned()).collect());
+            });
+        })
+        .map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || picked.recv().unwrap_or_default())
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// Lets the user pick files. `kind` is what the dialog calls them.
 #[tauri::command]
 pub async fn audio_files_pick(
     window: tauri::WebviewWindow,
     kind: String,
 ) -> Result<Vec<FileOfUser>, String> {
-    let (send, picked) = mpsc::channel();
-    let parent = window.clone();
-    window
-        .run_on_main_thread(move || {
-            let dialog = rfd::AsyncFileDialog::new()
-                .set_parent(&parent)
-                .add_filter(kind, &READABLE)
-                .pick_files();
-            std::thread::spawn(move || {
-                let files = tauri::async_runtime::block_on(dialog).unwrap_or_default();
-                let _ = send.send(files.iter().map(|file| file.path().to_owned()).collect());
-            });
-        })
-        .map_err(|error| error.to_string())?;
-    let paths = tauri::async_runtime::spawn_blocking(move || picked.recv().unwrap_or_default())
-        .await
-        .map_err(|error| error.to_string())?;
+    let paths = ask(&window, move |dialog| {
+        let files = dialog.add_filter(kind, &READABLE).pick_files();
+        async { files.await.unwrap_or_default() }
+    })
+    .await?;
     Ok(remember(paths))
 }
 
