@@ -10,6 +10,7 @@ import {
   sentenceAt,
   sentenceSpanAt,
   sentencesOf,
+  sentenceText,
   splitSentences,
   spokenCharacters,
 } from "./sentences";
@@ -183,6 +184,40 @@ describe("splitSentences", () => {
         text += pieces[random(pieces.length)]! + (random(3) ? " " : "");
       assertWhole(text, ["fr", "en", "de", "ar", undefined][random(5)]);
     }
+  });
+});
+
+describe("what the voice is given of a sentence", () => {
+  const said = (text: string) =>
+    splitSentences(text).map((span) => sentenceText(text, span));
+
+  it("is never longer than the native side takes, whatever is around it", () => {
+    for (const signs of ["_", ".", "- ", "\u{1f600}", "\u{1f468}\u200d"])
+      for (const text of [
+        `Nom : ${signs.repeat(13_000)}`,
+        `${signs.repeat(13_000)} Nom`,
+        `${signs.repeat(13_000)} Nom : ${signs.repeat(13_000)}. Date : ${signs.repeat(13_000)}`,
+      ])
+        for (const sentence of said(text)) {
+          assert.ok(sentence.length <= 400, `${sentence.length} characters`);
+          assert.match(sentence, /Nom|Date/);
+          // Throws on half a character.
+          encodeURIComponent(sentence);
+        }
+  });
+
+  it("is an ordinary sentence as it is written", () => {
+    for (const text of [
+      "Chapter one ............ 12",
+      `${"words ".repeat(49)}***`,
+      "One.\n\n***",
+    ])
+      assert.deepEqual(said(text).join(" "), text);
+  });
+
+  it("keeps every word of a long one", () => {
+    const text = `${"mots ".repeat(55)}${"_".repeat(500)}`;
+    assert.equal(said(text).join("").match(/mots/g)?.length, 55);
   });
 });
 

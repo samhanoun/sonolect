@@ -19,6 +19,13 @@ describe("cleaning a paragraph", () => {
     );
   });
 
+  it("breaks the line where Word and PowerPoint do", () => {
+    assert.equal(
+      cleanText("Première ligne\u000bdeuxième ligne \u000c troisième"),
+      "Première ligne\ndeuxième ligne\ntroisième",
+    );
+  });
+
   it("takes joined letters apart and puts accents on their letters", () => {
     assert.equal(cleanText("di\ufb03cile, e\u0301te\u0301"), "difficile, été");
   });
@@ -47,6 +54,15 @@ describe("the list of blocks", () => {
       { kind: "paragraph", text: "Deux." },
       { kind: "heading", level: 2, text: "Une ville" },
     ]);
+  });
+
+  it("sees a blank line in two breaks of any kind", () => {
+    const list = new BlockList();
+    list.add({ kind: "paragraph", text: "Un\u000b\u000bDeux\r\n\u000cTrois" });
+    assert.deepEqual(
+      list.blocks.map(({ text }) => text),
+      ["Un", "Deux", "Trois"],
+    );
   });
 
   it("refuses more text than the page can show", () => {

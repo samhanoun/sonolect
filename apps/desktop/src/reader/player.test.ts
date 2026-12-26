@@ -181,6 +181,20 @@ class Desk {
     return { audio, durationMs: at, sentences: timings };
   }
 
+  /** What the native side answers when no word has a sound. */
+  silence(request: SpeechRequest): SpokenPiece {
+    const { audio } = this.say(request);
+    const durationMs = request.sentences.length * 300;
+    const sentences = request.sentences.map((_, index) => ({
+      startMs: index * 300,
+      endMs: (index + 1) * 300,
+    }));
+    const sound = this.blobs.get(audio)!;
+    sound.startsMs = sentences.map(({ startMs }) => startMs);
+    sound.durationMs = durationMs;
+    return { audio, durationMs, sentences, isUnsaid: true };
+  }
+
   get playing() {
     return this.audios.filter((audio) => !audio.paused);
   }
@@ -814,6 +828,75 @@ describe("failures", () => {
   });
 });
 
+describe("words the voice cannot say", () => {
+  const GREEK = "Μῆνιν ἄειδε, θεά, Πηληϊάδεω Ἀχιλῆος.";
+  const LONG = `${Array(30).fill(GREEK).join(" ")}`;
+  const text = (words: string): Block => ({ kind: "paragraph", text: words });
+
+  /** A voice as those of Windows: other alphabets are a short silence. */
+  function openLatin(blocks: Block[], at?: Position) {
+    const desk = open(blocks, [], at);
+    desk.voice = async (request) => {
+      await desk.wait(50);
+      const isSaid = request.sentences.some((words) => /[a-z]/i.test(words));
+      return isSaid ? desk.say(request) : desk.silence(request);
+    };
+    return desk;
+  }
+  const stops = (desk: Desk) =>
+    desk.run(3_600_000, () => ["ended", "error"].includes(desk.state));
+
+  it("do not stop a book that quotes them", async () => {
+    const desk = openLatin([paragraph("1"), text(GREEK), paragraph("2")]);
+    desk.player.play();
+    await stops(desk);
+    assert.equal(desk.state, "ended");
+    assert.deepEqual(
+      desk.heard.filter((words) => words !== GREEK),
+      [sentence("1"), sentence("2")],
+    );
+  });
+
+  it("do not stop a reading that starts at them", async () => {
+    const blocks = [paragraph("1"), text(GREEK), paragraph("2")];
+    const desk = openLatin(blocks, { block: 1, offset: 0 });
+    desk.player.play();
+    await stops(desk);
+    assert.equal(desk.state, "ended");
+    assert.equal(desk.heard.at(-1), sentence("2"));
+  });
+
+  it("stop it where they begin when there is no end of them", async () => {
+    const blocks = [paragraph("1"), text(LONG), text(LONG), paragraph("2")];
+    const desk = openLatin(blocks);
+    desk.player.play();
+    await stops(desk);
+    assert.equal(desk.state, "error");
+    const { failure, position } = desk.player.snapshot();
+    assert.equal(failure?.kind, "language");
+    assert.deepEqual(position, { block: 1, offset: 0 });
+    assert.deepEqual(desk.sounds.size, 0);
+
+    // Another voice goes on from there.
+    desk.voice = async (request) => desk.say(request);
+    desk.player.setVoice("eleni");
+    desk.player.play();
+    await stops(desk);
+    assert.equal(desk.state, "ended");
+    assert.equal(desk.heard.filter((words) => words === GREEK).length, 60);
+  });
+
+  it("are an error when they are all there is", async () => {
+    const desk = openLatin([text(GREEK), text(GREEK)]);
+    desk.player.play();
+    await stops(desk);
+    assert.equal(desk.state, "error");
+    const { failure, position } = desk.player.snapshot();
+    assert.equal(failure?.kind, "language");
+    assert.deepEqual(position, { block: 0, offset: 0 });
+  });
+});
+
 describe("the sleep timer", () => {
   it("finishes the sentence, then pauses", async () => {
     const desk = open();
@@ -899,6 +982,26 @@ describe("the sleep timer", () => {
     desk.player.setSleep(null);
     await desk.until("ended");
     assert.deepEqual(desk.heard, EVERYTHING);
+  });
+});
+
+describe("a line of signs", () => {
+  it("is not sent whole: the native side would refuse it", async () => {
+    const text = `Name: ${"_".repeat(13_000)}`;
+    const desk = open(
+      [
+        { kind: "paragraph", text },
+        { kind: "paragraph", text: "The end." },
+      ],
+      [],
+    );
+    desk.player.play();
+    await desk.until("ended");
+    assert.equal(desk.requests.length, 2, "nothing had to be tried again");
+    const [first] = desk.requests[0]!.sentences;
+    assert.match(first!, /^Name: _+$/);
+    assert.ok(first!.length <= 400);
+    assert.equal(desk.heard.at(-1), "The end.");
   });
 });
 

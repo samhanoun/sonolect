@@ -38,6 +38,16 @@ export function isChapterTitle(text: string): boolean {
   );
 }
 
+const NUMBERED_TEXT = new RegExp(
+  `^(?:exerci[cs]e|exercício|ejercicio|esercizio|übung|oefening|leçon|lesson|lektion|lección|lezione|lição|les|fiche|lettre|letter|brief|carta|lettera|activité|activity|problème|problem|question|séance|session|unité|unit|jour|day|tag|día|giorno|dia|dag|semaine|week|étape|step|scène|scene|poème|poem|sonnet|module|section|annexe|appendix)\\s+${NUMBER}(?![\\p{L}\\p{N}])`,
+  "iu",
+);
+
+/** Whether a line names one of many short texts: "Exercice 4", "Letter 12". */
+export function isNumberedTitle(text: string): boolean {
+  return isChapterTitle(text) || NUMBERED_TEXT.test(text);
+}
+
 /** After the number of a title comes a mark or a capital, not a verb. */
 function titleFollows(text: string): boolean {
   const rest = text.replace(NUMBERED_PART, "");

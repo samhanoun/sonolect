@@ -20,6 +20,7 @@ use super::{
 use serde::Serialize;
 use std::{
     collections::VecDeque,
+    ffi::OsStr,
     fs, io,
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
@@ -38,6 +39,8 @@ const DOWNLOAD_RUNNING: &str = "A voice download is already running.";
 const EXPORT_RUNNING: &str = "An export is already running.";
 const UNKNOWN: &str = "This voice does not exist. Choose another voice.";
 const NOT_SAID: &str = "This voice could not read a sentence. Try again or choose another voice.";
+const OTHER_LANGUAGE: &str = "This voice cannot read this language. Choose another voice.";
+const NOT_OFFERED: &str = "The natural voices are not available yet.";
 const STOPPED: &str = "The voice stopped working. Try again.";
 const TOO_LONG: &str = "This text is too long to be read at once.";
 const NOTHING: &str = "There is nothing to read in this text.";
@@ -47,6 +50,15 @@ const NOT_SAVED: &str = "The audio file could not be saved in the Downloads fold
 /// The ids of the voices start with the engine they belong to.
 const NATURAL: &str = "natural:";
 const SYSTEM: &str = "system:";
+
+/// Whether the app offers the natural voices for download. The tests that run
+/// everywhere only have made-up files, so before this is turned on,
+/// `real_voices_speak` has to run with the real ones on Windows, macOS and
+/// Linux, and somebody has to listen to every sound it writes (docs/release.md,
+/// "Downloadable models"). Off, a voice that is installed already still reads.
+const NATURAL_VOICES_ARE_READY: bool = false;
+/// Set to 1, this copy offers them all the same, for that test.
+const OFFER_NATURAL_VOICES: &str = "SONOLECT_NATURAL_VOICES";
 
 /// Without work for this long, the model leaves the memory.
 const IDLE: Duration = Duration::from_secs(5 * 60);
@@ -73,6 +85,13 @@ const FILE_RATE: u32 = 24_000;
 const FILE_BITRATE: i32 = 32_000;
 /// A long export is not lost for a sentence that went wrong.
 const TRIES: usize = 3;
+/// When so many went wrong before one was heard, the voice does not work, and
+/// the rest of the book would be a silence too.
+const MOST_FAILED_AT_FIRST: usize = 5;
+
+/// A file that was not touched for longer than this belongs to nobody, whatever
+/// process has the number in its name.
+const PASSING_AGE: Duration = Duration::from_secs(24 * 3600);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -110,6 +129,13 @@ trait Speaker {
 
     /// Says one part. Another seed gives another try at it.
     fn say(&mut self, part: &str, seed: u64, stopped: Stopped) -> Result<Sound, Failure>;
+
+    /// Whether it may lose its way, skip words or babble on. A voice that
+    /// cannot says a text the same way each time: there is no second try, and
+    /// the length of its sound proves nothing.
+    fn can_stray(&self) -> bool {
+        true
+    }
 }
 
 /// Where the voices come from.
@@ -151,16 +177,21 @@ impl Speaker for SystemSpeaker {
 
     fn say(&mut self, part: &str, _seed: u64, _stopped: Stopped) -> Result<Sound, Failure> {
         match self.voice.speak(part, 1.0, &self.folder) {
-            Err(error) if error == system_voice::EMPTY => Ok(silence()),
+            Err(error) if error == system_voice::EMPTY => Ok(silence(0)),
             sound => sound.map_err(Failure::Broken),
         }
     }
+
+    fn can_stray(&self) -> bool {
+        false
+    }
 }
 
-fn silence() -> Sound {
+/// So many milliseconds without a sound.
+fn silence(ms: u64) -> Sound {
     Sound {
         rate: USUAL_RATE,
-        samples: vec![],
+        samples: vec![0; (ms * u64::from(USUAL_RATE) / 1000) as usize],
     }
 }
 
@@ -238,6 +269,9 @@ struct Timing {
 struct Speech {
     sound: Sound,
     sentences: Vec<Timing>,
+    /// How many sentences are heard, and how many have words but are not.
+    heard: usize,
+    left_out: usize,
 }
 
 impl Speech {
@@ -252,9 +286,14 @@ impl Speech {
         struct Table {
             duration_ms: u64,
             sentences: Vec<Timing>,
+            /// There were words, and no sound for any of them: most voices
+            /// leave out the letters of another alphabet. The page decides,
+            /// as it may be a quotation in a book this voice can read.
+            is_unsaid: bool,
         }
         let table = Table {
             duration_ms: self.duration_ms(),
+            is_unsaid: self.heard == 0 && self.left_out > 0,
             sentences: self.sentences,
         };
         let table = serde_json::to_vec(&table).expect("numbers become JSON");
@@ -273,9 +312,11 @@ fn speak(
     stopped: Stopped,
 ) -> Result<Speech, Failure> {
     let mut spoken = Vec::with_capacity(sentences.len());
+    let mut with_words = 0;
     for sentence in sentences {
         let mut parts = vec![];
         if super::spoken_text::is_sayable(sentence) {
+            with_words += 1;
             for part in speaker.prepare(sentence) {
                 parts.push(say_well(speaker, &part, stopped)?);
             }
@@ -286,6 +327,7 @@ fn speak(
     if stopped() {
         return Err(Failure::Cancelled);
     }
+    let heard = spoken.iter().filter(|parts| !parts.is_empty()).count();
     let first = spoken.iter().flatten().next();
     let rate = first.map_or(USUAL_RATE, |sound| sound.rate);
     let count = |ms: u64| (ms * u64::from(rate) / 1000) as usize;
@@ -314,6 +356,8 @@ fn speak(
     Ok(Speech {
         sound: Sound { rate, samples },
         sentences: timings,
+        heard,
+        left_out: with_words - heard,
     })
 }
 
@@ -322,7 +366,9 @@ fn say_well(speaker: &mut dyn Speaker, part: &str, stopped: Stopped) -> Result<S
     // A new number each time: when the page asks again for a text that went
     // wrong, it must not get the same two tries.
     static OTHER_SEED: AtomicU64 = AtomicU64::new(FIRST_SEED + 1);
-    for is_first in [true, false] {
+    let can_stray = speaker.can_stray();
+    let tries: &[bool] = if can_stray { &[true, false] } else { &[true] };
+    for is_first in tries {
         if stopped() {
             return Err(Failure::Cancelled);
         }
@@ -333,7 +379,12 @@ fn say_well(speaker: &mut dyn Speaker, part: &str, stopped: Stopped) -> Result<S
         match speaker.say(part, seed, stopped) {
             Ok(sound) => {
                 let sound = trimmed(sound);
-                if is_plausible(&sound, part) {
+                let is_right = if can_stray {
+                    is_plausible(&sound, part)
+                } else {
+                    !is_missing(&sound, part)
+                };
+                if is_right {
                     return Ok(sound);
                 }
             }
@@ -360,12 +411,17 @@ fn trimmed(mut sound: Sound) -> Sound {
     sound
 }
 
+/// Whether there is no sound for a text that has one with every voice. Many
+/// have none for the letters of another alphabet.
+fn is_missing(sound: &Sound, text: &str) -> bool {
+    sound.samples.is_empty() && text.chars().any(is_latin_or_digit)
+}
+
 /// Whether the sound is about as long as its text. People say 12 to 18
 /// letters a second; a voice that lost its way skips words or babbles on.
 fn is_plausible(sound: &Sound, text: &str) -> bool {
     if sound.samples.is_empty() {
-        // Many voices have no sound for the letters of another alphabet.
-        return !text.chars().any(is_latin_or_digit);
+        return !is_missing(sound, text);
     }
     // What is not a letter may be read as a word or two: "€", "1984".
     let weight = |c: char| match c {
@@ -418,7 +474,11 @@ struct Desk {
     /// The generations before this one are cancelled. It outlives a reload of
     /// the page.
     first_wanted: AtomicU64,
+    /// One past the last generation that asked for something.
+    next_generation: AtomicU64,
     file_cancelled: AtomicBool,
+    /// Held while an audio file is made: one at a time.
+    exporting: Mutex<()>,
 }
 
 enum Next {
@@ -449,6 +509,10 @@ impl Desk {
 
     fn add(&self, job: Job) {
         let mut waiting = lock(&self.waiting);
+        if let For::Listening(generation) = job.wanted {
+            self.next_generation
+                .fetch_max(generation.saturating_add(1), SeqCst);
+        }
         // Seen under the lock: a cancel that comes now finds the job here.
         if self.is_cancelled(job.wanted) {
             drop(waiting);
@@ -491,6 +555,22 @@ impl Desk {
     fn cancel_file(&self) {
         self.file_cancelled.store(true, SeqCst);
         self.drop_cancelled();
+    }
+
+    /// Cancels every reading asked for so far and the export, and waits until
+    /// the unfinished file is gone. No export begins while the guard is held.
+    fn stop_all(&self) -> MutexGuard<'_, ()> {
+        let next = self.next_generation.load(SeqCst);
+        self.first_wanted.fetch_max(next, SeqCst);
+        loop {
+            // Each time anew: an export that only begins now takes an earlier
+            // cancel back.
+            self.cancel_file();
+            if let Some(guard) = try_lock(&self.exporting) {
+                return guard;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Does `work` with no voice in the memory, after the job being done, and
@@ -569,9 +649,10 @@ impl Desk {
     }
 }
 
-/// The page and the audio files share one desk.
+/// The page and the audio files share one desk, opened with the first job.
+static DESK: OnceLock<Arc<Desk>> = OnceLock::new();
+
 fn desk(app: &tauri::AppHandle) -> Result<&'static Arc<Desk>, String> {
-    static DESK: OnceLock<Arc<Desk>> = OnceLock::new();
     let folders = [voices_folder(app)?, passing_folder(app)?];
     Ok(DESK.get_or_init(|| {
         Desk::open(IDLE, move || Installed {
@@ -580,6 +661,13 @@ fn desk(app: &tauri::AppHandle) -> Result<&'static Arc<Desk>, String> {
             system: None,
         })
     }))
+}
+
+/// Ends the reading and the export because the documents are about to be
+/// deleted: a job keeps their words in the memory, and an export would still
+/// put them in the Downloads folder. No export begins while the guard is held.
+pub fn stop_all() -> Option<MutexGuard<'static, ()>> {
+    DESK.get().map(|desk| desk.stop_all())
 }
 
 /// Not in the folder of the books, which is emptied with them.
@@ -606,10 +694,60 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
+/// Another copy of the app may run beside this one and be in the middle of an
+/// export: what it is making stays.
 fn empty(folder: &Path) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let _ = fs::remove_file(entry.path());
+        let path = entry.path();
+        if !is_being_made(&path) {
+            let _ = fs::remove_file(path);
+        }
     }
+}
+
+/// Whether another process that runs made the file, going by its name:
+/// "export-4242-0.opus" is the first one of process 4242.
+fn is_being_made(path: &Path) -> bool {
+    let process = path.file_stem().and_then(|name| {
+        let process = name.to_str()?.rsplit('-').nth(1)?;
+        process.parse::<u32>().ok()
+    });
+    let modified = fs::metadata(path).and_then(|file| file.modified());
+    let is_recent = modified.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < PASSING_AGE));
+    // This process has made none yet: its number was that of an earlier one.
+    process.is_some_and(|id| id != std::process::id() && is_recent && is_running(id))
+}
+
+#[cfg(target_os = "windows")]
+fn is_running(process: u32) -> bool {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED, WAIT_TIMEOUT},
+        System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
+    };
+    // SAFETY: takes a number and returns null when there is no such process.
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, process) };
+    if handle.is_null() {
+        // It is there, with more rights than this one.
+        // SAFETY: only reads the error of the call above.
+        return unsafe { GetLastError() } == ERROR_ACCESS_DENIED;
+    }
+    // A process that ended is still found while somebody holds it.
+    // SAFETY: the handle was opened above, and is closed once.
+    unsafe {
+        let is_running = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+        CloseHandle(handle);
+        is_running
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_running(process: u32) -> bool {
+    // The signal 0 is never sent: it only asks whether it could be.
+    std::process::Command::new("kill")
+        .args(["-0", &process.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -636,6 +774,20 @@ fn natural_voices(folder: &Path) -> Vec<ReaderVoice> {
         }
     };
     natural_voice::voices().into_iter().map(described).collect()
+}
+
+fn offers_natural_voices(setting: Option<&OsStr>) -> bool {
+    NATURAL_VOICES_ARE_READY || setting.is_some_and(|value| value == "1")
+}
+
+fn natural_voices_are_offered() -> bool {
+    offers_natural_voices(std::env::var_os(OFFER_NATURAL_VOICES).as_deref())
+}
+
+/// One that is on this computer already is always listed.
+fn listed(mut voices: Vec<ReaderVoice>, are_offered: bool) -> Vec<ReaderVoice> {
+    voices.retain(|voice| voice.installed || are_offered);
+    voices
 }
 
 fn system_voices() -> Vec<ReaderVoice> {
@@ -665,7 +817,7 @@ async fn in_background<T: Send + 'static>(
 pub async fn reader_voices(app: tauri::AppHandle) -> Result<Vec<ReaderVoice>, String> {
     let folder = voices_folder(&app)?;
     in_background(move || {
-        let mut voices = natural_voices(&folder);
+        let mut voices = listed(natural_voices(&folder), natural_voices_are_offered());
         voices.extend(system_voices());
         Ok(voices)
     })
@@ -688,6 +840,9 @@ struct VoiceProgress {
 
 #[tauri::command]
 pub async fn reader_download_voice(app: tauri::AppHandle, voice: String) -> Result<(), String> {
+    if !natural_voices_are_offered() {
+        return Err(NOT_OFFERED.into());
+    }
     let folder = voices_folder(&app)?;
     in_background(move || {
         let _guard = try_lock(&DOWNLOAD).ok_or(DOWNLOAD_RUNNING)?;
@@ -793,12 +948,12 @@ pub fn reader_cancel_speech(app: tauri::AppHandle, generation: u64) -> Result<()
     Ok(())
 }
 
-static EXPORT: Mutex<()> = Mutex::new(());
-
-#[derive(Clone, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 struct ExportProgress {
     done: usize,
     total: usize,
+    /// Sentences with words that are only a silence in the file.
+    skipped: usize,
 }
 
 #[tauri::command]
@@ -813,18 +968,44 @@ pub async fn reader_export(
     let downloads = app.path().download_dir();
     let downloads = downloads.map_err(|error| format!("{NOT_SAVED} ({error})"))?;
     in_background(move || {
-        let _guard = try_lock(&EXPORT).ok_or(EXPORT_RUNNING)?;
-        desk.file_cancelled.store(false, SeqCst);
-        let mut tell = |done, total| {
-            let _ = app.emit("reader-export-progress", ExportProgress { done, total });
+        let mut tell = |progress: ExportProgress| {
+            let _ = app.emit("reader-export-progress", progress);
         };
-        let passing = Passing::new(&passing)?;
-        record(desk, &voice, pieces, &passing.0, &mut tell)?;
-        let path = publish(&passing.0, &downloads, &title)
-            .map_err(|error| format!("{NOT_SAVED} ({error})"))?;
+        let path = export(
+            desk,
+            &title,
+            &voice,
+            pieces,
+            [&passing, &downloads],
+            &mut tell,
+        )?;
         Ok(path.to_string_lossy().into_owned())
     })
     .await
+}
+
+/// Makes the audio file in the first folder and moves it to the second one.
+fn export(
+    desk: &Desk,
+    title: &str,
+    voice: &str,
+    pieces: Vec<Vec<String>>,
+    [passing, downloads]: [&Path; 2],
+    tell: &mut dyn FnMut(ExportProgress),
+) -> Result<PathBuf, String> {
+    // Goes after the unfinished file, which `stop_all` waits for.
+    let _exporting = try_lock(&desk.exporting).ok_or(EXPORT_RUNNING)?;
+    desk.file_cancelled.store(false, SeqCst);
+    let passing = Passing::new(passing)?;
+    record(desk, voice, pieces, &passing.0, tell)?;
+    let path =
+        publish(&passing.0, downloads, title).map_err(|error| format!("{NOT_SAVED} ({error})"))?;
+    // The cancel may have come while the file was moved.
+    if desk.is_cancelled(For::File) {
+        let _ = fs::remove_file(path);
+        return Err(EXPORT_CANCELLED.into());
+    }
+    Ok(path)
 }
 
 #[tauri::command]
@@ -867,7 +1048,7 @@ fn record(
     voice: &str,
     pieces: Vec<Vec<String>>,
     path: &Path,
-    tell: &mut dyn FnMut(usize, usize),
+    tell: &mut dyn FnMut(ExportProgress),
 ) -> Result<(), String> {
     let has_words = |piece: &Vec<String>| {
         let mut sentences = piece.iter();
@@ -877,48 +1058,123 @@ fn record(
         return Err(NOTHING.into());
     }
     let mut file = AudioFile::create(path)?;
+    let mut tally = Tally::default();
     let total = pieces.len();
-    tell(0, total);
-    for (at, piece) in pieces.into_iter().enumerate() {
-        file.add(&read_piece(desk, voice, piece)?.sound)?;
-        tell(at + 1, total);
+    for (done, piece) in pieces.into_iter().enumerate() {
+        tell(tally.progress(done, total));
+        record_piece(desk, voice, piece, &mut file, &mut tally)?;
     }
+    tell(tally.progress(total, total));
     file.finish()?;
     // The last piece may have been read when the cancel came.
     if desk.is_cancelled(For::File) {
         return Err(EXPORT_CANCELLED.into());
     }
+    tally.verdict()
+}
+
+/// What became of the sentences of an audio file.
+#[derive(Default)]
+struct Tally {
+    heard: usize,
+    /// Not in the alphabet of the voice.
+    left_out: usize,
+    /// Gone wrong at every try.
+    failed: usize,
+}
+
+impl Tally {
+    fn progress(&self, done: usize, total: usize) -> ExportProgress {
+        ExportProgress {
+            done,
+            total,
+            skipped: self.left_out + self.failed,
+        }
+    }
+
+    fn add(&mut self, speech: &Speech) {
+        self.heard += speech.heard;
+        self.left_out += speech.left_out;
+    }
+
+    /// A file is only made when the voice can read the text. A few numbers
+    /// heard in a whole book of another alphabet do not count as that.
+    fn verdict(&self) -> Result<(), String> {
+        if self.heard * 10 >= self.left_out + self.failed {
+            Ok(())
+        } else if self.failed > self.left_out {
+            Err(NOT_SAID.into())
+        } else {
+            Err(OTHER_LANGUAGE.into())
+        }
+    }
+}
+
+/// A book is not lost for a sentence that cannot be read: a silence takes its
+/// place, and the page is told how many there are.
+fn record_piece(
+    desk: &Desk,
+    voice: &str,
+    piece: Vec<String>,
+    file: &mut AudioFile,
+    tally: &mut Tally,
+) -> Result<(), String> {
+    match read_aloud(desk, voice, piece.clone()) {
+        Ok(speech) => {
+            tally.add(&speech);
+            return file.add(&speech.sound);
+        }
+        Err(message) if message == NOT_SAID => {}
+        Err(message) => return Err(message),
+    }
+    // One sentence spoils the others of its piece: each is read for itself.
+    for sentence in piece {
+        let mut spoken = read_aloud(desk, voice, vec![sentence.clone()]);
+        for _ in 1..TRIES {
+            // Only this comes from chance.
+            if spoken == Err(NOT_SAID.into()) {
+                spoken = read_aloud(desk, voice, vec![sentence.clone()]);
+            }
+        }
+        match spoken {
+            Ok(speech) => {
+                tally.add(&speech);
+                file.add(&speech.sound)?;
+                continue;
+            }
+            Err(message) if message == NOT_SAID => tally.failed += 1,
+            Err(message) => return Err(message),
+        }
+        if tally.heard == 0 && tally.failed >= MOST_FAILED_AT_FIRST {
+            return Err(NOT_SAID.into());
+        }
+        file.add(&silence(NOTHING_MS))?;
+    }
     Ok(())
 }
 
-fn read_piece(desk: &Desk, voice: &str, piece: Vec<String>) -> Result<Speech, String> {
-    let mut error = String::new();
-    for _ in 0..TRIES {
-        let (sender, receiver) = mpsc::channel();
-        desk.add(Job {
-            voice: voice.into(),
-            sentences: piece.clone(),
-            wanted: For::File,
-            answer: Box::new(move |spoken| {
-                let _ = sender.send(spoken);
-            }),
-        });
-        match receiver.recv().unwrap_or_else(|_| Err(STOPPED.into())) {
-            Ok(speech) => return Ok(speech),
-            Err(_) if desk.is_cancelled(For::File) => return Err(EXPORT_CANCELLED.into()),
-            // Only this comes from chance.
-            Err(message) if message == NOT_SAID => error = message,
-            Err(message) => return Err(message),
-        }
+fn read_aloud(desk: &Desk, voice: &str, sentences: Vec<String>) -> Result<Speech, String> {
+    let (sender, receiver) = mpsc::channel();
+    desk.add(Job {
+        voice: voice.into(),
+        sentences,
+        wanted: For::File,
+        answer: Box::new(move |spoken| {
+            let _ = sender.send(spoken);
+        }),
+    });
+    match receiver.recv().unwrap_or_else(|_| Err(STOPPED.into())) {
+        Err(_) if desk.is_cancelled(For::File) => Err(EXPORT_CANCELLED.into()),
+        spoken => spoken,
     }
-    Err(error)
 }
 
 /// Writes sounds one after the other as Ogg Opus.
 struct AudioFile {
     writer: OpusWriter<fs::File>,
-    /// From the rate of the voice, once it is known.
-    resampler: Option<StreamResampler>,
+    /// From the rate of the last sound. A silence may have another one than
+    /// the voice.
+    resampler: Option<(u32, StreamResampler)>,
     ready: Vec<f32>,
 }
 
@@ -934,10 +1190,13 @@ impl AudioFile {
 
     fn add(&mut self, sound: &Sound) -> Result<(), String> {
         let resampler = match &mut self.resampler {
-            Some(resampler) => resampler,
-            None => {
+            Some((rate, resampler)) if *rate == sound.rate => resampler,
+            other => {
+                if let Some((_, mut last)) = other.take() {
+                    last.finish(&mut self.ready)?;
+                }
                 let resampler = StreamResampler::new(sound.rate, FILE_RATE, 1)?;
-                self.resampler.insert(resampler)
+                &mut other.insert((sound.rate, resampler)).1
             }
         };
         let samples: Vec<f32> = sound.samples.iter().map(|s| f32::from(*s)).collect();
@@ -951,7 +1210,7 @@ impl AudioFile {
     }
 
     fn finish(mut self) -> Result<(), String> {
-        if let Some(resampler) = &mut self.resampler {
+        if let Some((_, resampler)) = &mut self.resampler {
             resampler.finish(&mut self.ready)?;
         }
         self.write()?;
@@ -998,6 +1257,8 @@ fn publish(finished: &Path, folder: &Path, title: &str) -> io::Result<PathBuf> {
 /// name that Windows keeps for a device.
 fn file_name(title: &str) -> String {
     const LONGEST: usize = 100;
+    // Linux takes 255 bytes for a name, with the " (2).opus" that follows.
+    const MOST_BYTES: usize = 200;
     let is_invisible = |c: char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
     let clean: String = title
         .chars()
@@ -1009,7 +1270,9 @@ fn file_name(title: &str) -> String {
         })
         .collect();
     let words = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    let short: String = words.chars().take(LONGEST).collect();
+    let fits = |&(at, c): &(usize, char)| at + c.len_utf8() <= MOST_BYTES;
+    let first = words.char_indices().take(LONGEST).take_while(fits);
+    let short: String = first.map(|(_, c)| c).collect();
     let name = short.trim_matches(|c: char| c == '.' || c.is_whitespace());
     if name.is_empty() {
         "Sonolect".into()
@@ -1094,6 +1357,48 @@ mod tests {
         fn unload(&mut self) {
             self.unloads.fetch_add(1, SeqCst);
         }
+    }
+
+    /// A voice of the system: it says a text the same way each time, 20 letters
+    /// a second, and skips the letters of other alphabets.
+    struct LatinVoice;
+
+    impl Speaker for LatinVoice {
+        fn prepare(&self, sentence: &str) -> Vec<String> {
+            vec![sentence.into()]
+        }
+
+        fn say(&mut self, part: &str, _: u64, _: Stopped) -> Result<Sound, Failure> {
+            Ok(sound(
+                part.chars().filter(|&c| is_latin_or_digit(c)).count() * 50,
+            ))
+        }
+
+        fn can_stray(&self) -> bool {
+            false
+        }
+    }
+
+    impl Engine for LatinVoice {
+        fn voice(&mut self, _: &str) -> Result<&mut dyn Speaker, String> {
+            Ok(self)
+        }
+
+        fn unload(&mut self) {}
+    }
+
+    /// A process that waits for its input until it is closed.
+    fn other_process() -> std::process::Child {
+        std::process::Command::new(if cfg!(windows) { "cmd" } else { "cat" })
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    }
+
+    fn end(mut process: std::process::Child) {
+        drop(process.stdin.take());
+        process.wait().unwrap();
     }
 
     /// A tone of so many milliseconds, at 24 kHz.
@@ -1230,6 +1535,58 @@ mod tests {
         ] {
             assert_eq!(is_plausible(&sound(ms), text), plausible, "{text} {ms}");
         }
+    }
+
+    /// Sentences whose foreign letters a voice of the system leaves out.
+    const MIXED: [&str; 3] = [
+        "Homère écrit : « Μῆνιν ἄειδε θεὰ Πηληϊάδεω Ἀχιλῆος οὐλομένην, ἣ μυρί᾽ Ἀχαιοῖς ἄλγε᾽ ἔθηκε ».",
+        "Pouchkine commence ainsi : « Я помню чудное мгновенье: передо мной явилась ты, как мимолетное виденье ».",
+        "Глава 12. Война и мир, том первый, часть вторая, в которой рассказывается о многом.",
+    ];
+
+    #[test]
+    fn a_quote_in_another_alphabet_does_not_refuse_its_sentence() {
+        for text in MIXED {
+            let speech = speak(&mut LatinVoice, &texts(&[text]), &|| false);
+            assert!(speech.is_ok(), "{text}: {speech:?}");
+        }
+        // Nor does a word that is spelled, slowly.
+        let mut letters = LatinVoice
+            .say("bcdfghjklmnpqrstvwxz", 0, &|| false)
+            .unwrap();
+        letters.samples = letters.samples.repeat(10);
+        assert!(!is_missing(&letters, "bcdfghjklmnpqrstvwxz"));
+    }
+
+    #[test]
+    fn words_this_voice_cannot_say_are_a_silence_and_the_page_is_told() {
+        let error = "This voice cannot read this language. Choose another voice.";
+        let desk = Desk::open(LONG, || LatinVoice);
+        let is_unsaid = |texts: &[&str]| {
+            let speech = answer(&ask(&desk, "any", texts, For::Listening(1))).unwrap();
+            assert!(speech.duration_ms() >= NOTHING_MS);
+            let bytes = speech.into_bytes();
+            let length = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+            let table: serde_json::Value = serde_json::from_slice(&bytes[4..4 + length]).unwrap();
+            table["isUnsaid"].as_bool().unwrap()
+        };
+        assert!(is_unsaid(&["Война и мир.", "***"]));
+        assert!(!is_unsaid(&["Война и мир.", "Oui."]));
+        // No words at all.
+        assert!(!is_unsaid(&["***"]));
+
+        let folder = tempfile::tempdir().unwrap();
+        let quiet = &mut |_: ExportProgress| {};
+        let result = export_to(folder.path(), &desk, &[&["Война"], &["и мир"]], quiet);
+        assert_eq!(result, Err(error.into()));
+        assert!(names(&folder.path().join("Downloads")).is_empty());
+        let result = export_to(folder.path(), &desk, &[&["Война"], &["Oui."]], quiet);
+        assert!(result.is_ok());
+        // The number of a chapter is no reading of its book.
+        let mut book = vec![&["Война и мир."][..]; 30];
+        book[0] = &["Глава 12"];
+        let result = export_to(folder.path(), &desk, &book, quiet);
+        assert_eq!(result, Err(error.into()));
     }
 
     #[test]
@@ -1386,6 +1743,7 @@ mod tests {
                     { "startMs": 0, "endMs": 500 },
                     { "startMs": 750, "endMs": 1050 },
                 ],
+                "isUnsaid": false,
             })
         );
         let mut wav = hound::WavReader::new(&bytes[4 + length..]).unwrap();
@@ -1394,17 +1752,16 @@ mod tests {
         assert_eq!(read, samples);
     }
 
-    /// Makes an audio file of the pieces, as the command does.
-    fn export(
+    /// The audio file of the pieces, made in "tts" and moved to "Downloads".
+    fn export_to(
+        folder: &Path,
         desk: &Desk,
         pieces: &[&[&str]],
-        folder: &Path,
-        tell: &mut dyn FnMut(usize, usize),
+        tell: &mut dyn FnMut(ExportProgress),
     ) -> Result<PathBuf, String> {
-        let passing = Passing::new(&folder.join("tts"))?;
         let pieces = pieces.iter().map(|piece| texts(piece)).collect();
-        record(desk, "any", pieces, &passing.0, tell)?;
-        publish(&passing.0, &folder.join("Downloads"), "A: title?").map_err(|e| e.to_string())
+        let folders = [&*folder.join("tts"), &*folder.join("Downloads")];
+        export(desk, "A: title?", "any", pieces, folders, tell)
     }
 
     fn names(folder: &Path) -> Vec<String> {
@@ -1421,19 +1778,18 @@ mod tests {
     fn an_export_is_an_opus_file_beside_the_others() {
         let desk = fake_desk(&FakeVoice::default(), LONG);
         let folder = tempfile::tempdir().unwrap();
-        let mut told = vec![];
+        let mut told: Vec<ExportProgress> = vec![];
         let pieces: [&[&str]; 3] = [&["Ten chars.", "Ten chars."], &["***"], &["Ten chars."]];
         for name in ["A title.opus", "A title (2).opus", "A title (3).opus"] {
             told.clear();
-            let mut tell = |done, total| told.push((done, total));
-            let path = export(&desk, &pieces, folder.path(), &mut tell).unwrap();
+            let mut tell = |progress| told.push(progress);
+            let path = export_to(folder.path(), &desk, &pieces, &mut tell).unwrap();
             assert_eq!(path, folder.path().join("Downloads").join(name));
-            assert_eq!(told, [(0, 3), (1, 3), (2, 3), (3, 3)]);
-            let mut samples = compact_audio::open(&path).unwrap();
-            let count = std::iter::from_fn(|| samples.next()).count();
-            // Three sentences with their pauses and a silence, at 16 kHz.
-            let expected = (3 * 750 + 300) * 16;
-            assert!(count.abs_diff(expected) < 16, "{count} {expected}");
+            assert!(told.iter().all(|told| told.total == 3 && told.skipped == 0));
+            assert!(told.iter().map(|told| told.done).eq(0..=3));
+            // Three sentences with their pauses and a silence.
+            let length = length_ms(&path);
+            assert!(length.abs_diff(3 * 750 + 300) < 2, "{length} ms");
         }
         assert!(names(&folder.path().join("tts")).is_empty());
     }
@@ -1445,25 +1801,26 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let left =
             |folder: &Path| [names(&folder.join("tts")), names(&folder.join("Downloads"))].concat();
-        let quiet = &mut |_: usize, _: usize| {};
+        let quiet = &mut |_: ExportProgress| {};
 
-        let result = export(&desk, &[&["Fine."], &["never"]], folder.path(), quiet);
+        // A voice that never gets a sentence right is not tried with them all.
+        let result = export_to(folder.path(), &desk, &[&["never"][..]; 100], quiet);
         assert_eq!(result, Err(NOT_SAID.into()));
-        // Two tries of the voice, three times.
-        assert_eq!(lock(&voice.said).len(), 1 + 2 * TRIES);
+        let tries = MOST_FAILED_AT_FIRST * (2 + 2 * TRIES);
+        assert_eq!(lock(&voice.said).len(), tries);
         assert!(left(folder.path()).is_empty());
 
-        let result = export(&desk, &[&["broken"]], folder.path(), quiet);
+        let result = export_to(folder.path(), &desk, &[&["broken"]], quiet);
         assert_eq!(result, Err("broken".into()));
         for empty in [&[][..], &[&[][..]], &[&["***", ""][..]]] {
-            let result = export(&desk, empty, folder.path(), quiet);
+            let result = export_to(folder.path(), &desk, empty, quiet);
             assert_eq!(result, Err(NOTHING.into()));
         }
 
         // While a piece is read, and after the last one.
         let other = desk.clone();
-        let mut cancel = |done: usize, _: usize| {
-            if done == 1 {
+        let mut cancel = |progress: ExportProgress| {
+            if progress.done == 1 {
                 let desk = other.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(20));
@@ -1471,11 +1828,10 @@ mod tests {
                 });
             }
         };
-        let result = export(&desk, &[&["One."], &["wait"]], folder.path(), &mut cancel);
+        let result = export_to(folder.path(), &desk, &[&["One."], &["wait"]], &mut cancel);
         assert_eq!(result, Err(EXPORT_CANCELLED.into()));
-        desk.file_cancelled.store(false, SeqCst);
-        let mut cancel = |_: usize, _: usize| desk.cancel_file();
-        let result = export(&desk, &[&["One."]], folder.path(), &mut cancel);
+        let mut cancel = |_: ExportProgress| desk.cancel_file();
+        let result = export_to(folder.path(), &desk, &[&["One."]], &mut cancel);
         assert_eq!(result, Err(EXPORT_CANCELLED.into()));
         assert!(left(folder.path()).is_empty());
     }
@@ -1495,6 +1851,79 @@ mod tests {
             let count = std::iter::from_fn(|| samples.next()).count();
             assert!(count.abs_diff(40_000) < 32, "{rate}: {count}");
         }
+    }
+
+    /// How long an exported file is.
+    fn length_ms(path: &Path) -> usize {
+        let mut samples = compact_audio::open(path).unwrap();
+        std::iter::from_fn(|| samples.next()).count() / 16
+    }
+
+    #[test]
+    fn a_silence_does_not_choose_the_rate_of_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        for rate in [16_000, 22_050, 44_100] {
+            let path = folder.path().join(format!("{rate}.opus"));
+            let mut file = AudioFile::create(&path).unwrap();
+            let silent = || Sound {
+                rate: USUAL_RATE,
+                samples: vec![0; USUAL_RATE as usize * 3 / 10],
+            };
+            let spoken = || Sound {
+                rate,
+                samples: vec![1_000; rate as usize * 2],
+            };
+            for sound in [silent(), spoken(), silent(), spoken()] {
+                file.add(&sound).unwrap();
+            }
+            file.finish().unwrap();
+            let length = length_ms(&path);
+            assert!(length.abs_diff(4_600) < 5, "{rate}: {length} ms");
+        }
+    }
+
+    #[test]
+    fn a_sentence_that_cannot_be_read_is_a_silence_in_the_file() {
+        let desk = fake_desk(&FakeVoice::default(), LONG);
+        let folder = tempfile::tempdir().unwrap();
+        let quiet = &mut |_: ExportProgress| {};
+        let pieces: [&[&str]; 3] = [&["Ten chars."], &["Ten chars.", "never"], &["Ten chars."]];
+        let path = export_to(folder.path(), &desk, &pieces, quiet).unwrap();
+        let expected = 3 * 750 + NOTHING_MS as usize;
+        assert!(length_ms(&path).abs_diff(expected) < 5);
+        // The page is told, once the sentence is given up.
+        let mut skipped = vec![];
+        let mut tell = |progress: ExportProgress| skipped.push(progress.skipped);
+        export_to(folder.path(), &desk, &pieces, &mut tell).unwrap();
+        assert_eq!(skipped, [0, 0, 1, 1]);
+    }
+
+    #[test]
+    fn a_purge_ends_the_reading_and_the_export() {
+        let voice = FakeVoice::default();
+        let desk = fake_desk(&voice, LONG);
+        let folder = tempfile::tempdir().unwrap();
+        let (other, path) = (desk.clone(), folder.path().to_path_buf());
+        let exported = std::thread::spawn(move || {
+            export_to(&path, &other, &[&["One."], &["wait"]], &mut |_| {})
+        });
+        while !lock(&voice.said).iter().any(|(part, _)| part == "wait") {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let page = ask(&desk, "any", &["Private."], For::Listening(7));
+        let guard = desk.stop_all();
+        // Its file went before the books do.
+        assert!(names(&folder.path().join("tts")).is_empty());
+        assert!(names(&folder.path().join("Downloads")).is_empty());
+        assert_eq!(answer(&page), Err(CANCELLED.into()));
+        assert_eq!(exported.join().unwrap(), Err(EXPORT_CANCELLED.into()));
+
+        // Nothing begins while they are deleted, and everything works after.
+        let again = || export_to(folder.path(), &desk, &[&["One."]], &mut |_| {});
+        assert_eq!(again(), Err(EXPORT_RUNNING.into()));
+        drop(guard);
+        assert!(again().is_ok());
+        assert!(answer(&ask(&desk, "any", &["New."], For::Listening(8))).is_ok());
     }
 
     #[test]
@@ -1519,13 +1948,20 @@ mod tests {
             assert_eq!(file_name(title), name, "{title:?}");
         }
         assert_eq!(file_name(&"é".repeat(300)).chars().count(), 100);
+        // Linux counts bytes, and takes 255 of them.
+        let name = file_name(&"战争与和平".repeat(24));
+        assert_eq!(
+            name,
+            "战争与和平".repeat(24).chars().take(66).collect::<String>()
+        );
+        assert!(name.len() <= 200);
     }
 
     #[test]
     fn a_voice_tells_what_is_left_to_download() {
         let folder = tempfile::tempdir().unwrap();
         let voices = natural_voices(folder.path());
-        assert_eq!(voices.len(), 18);
+        assert_eq!(voices.len(), natural_voice::voices().len());
         let first = &voices[0];
         assert_eq!(first.id, "natural:fr:estelle");
         assert_eq!(
@@ -1544,8 +1980,8 @@ mod tests {
         assert!(voices[0].installed && voices[0].download_bytes == 0);
         // The model is there for the others.
         assert_eq!(voices[1].download_bytes, 6_244_152);
-        assert_eq!(voices[9].id, "natural:en:alba");
-        assert_eq!(voices[9].download_bytes, 245_020 + 6_244_152 + 219_029_196);
+        assert_eq!(voices[2].id, "natural:en:alba");
+        assert_eq!(voices[2].download_bytes, 245_020 + 6_244_152 + 219_029_196);
         let json = serde_json::to_value(&voices[0]).unwrap();
         assert_eq!(
             json,
@@ -1557,6 +1993,24 @@ mod tests {
         for voice in system_voices() {
             assert!(voice.id.starts_with("system:") && voice.installed);
         }
+    }
+
+    #[test]
+    fn a_natural_voice_is_only_offered_once_it_has_spoken() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(offers_natural_voices(Some(OsStr::new("1"))));
+        for setting in [None, Some(OsStr::new("")), Some(OsStr::new("0"))] {
+            assert_eq!(offers_natural_voices(setting), NATURAL_VOICES_ARE_READY);
+        }
+        let voices = || natural_voices(folder.path());
+        assert_eq!(listed(voices(), true).len(), voices().len());
+        assert!(listed(voices(), false).is_empty());
+        // One that is here already stays.
+        let mut voices = voices();
+        voices[3].installed = true;
+        let id = voices[3].id.clone();
+        let left = listed(voices, false);
+        assert_eq!((left.len(), &left[0].id), (1, &id));
     }
 
     #[test]
@@ -1590,7 +2044,9 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn a_voice_of_windows_reads_and_is_cancelled() {
-        let Some(voice) = system_voices().into_iter().next() else {
+        let voices = system_voice::voices_for_a_test();
+        let ids: Vec<String> = voices.iter().map(|v| format!("{SYSTEM}{}", v.id)).collect();
+        let Some(first) = ids.first() else {
             return;
         };
         let folder = tempfile::tempdir().unwrap();
@@ -1606,21 +2062,39 @@ mod tests {
             "It costs 1 234,50 € since 1984!",
             "你好世界。",
         ];
-        let speech = answer(&ask(&desk, &voice.id, &sentences, For::Listening(1))).unwrap();
+        let speech = answer(&ask(&desk, first, &sentences, For::Listening(1))).unwrap();
         let lengths: Vec<u64> = speech
             .sentences
             .iter()
             .map(|time| time.end_ms - time.start_ms)
             .collect();
-        println!("{} {lengths:?}", voice.name);
+        println!("{} {lengths:?}", voices[0].name);
         assert!((700..6_000).contains(&lengths[0]));
         assert_eq!(lengths[1], NOTHING_MS);
         assert!((1_500..15_000).contains(&lengths[2]));
         // The text and the sound were never in a file.
         assert!(!folder.path().join("tts").exists());
 
+        for (id, name) in ids.iter().zip(voices.iter().map(|voice| &voice.name)) {
+            for text in MIXED {
+                let spoken = answer(&ask(&desk, id, &[text], For::Listening(1)));
+                assert!(spoken.is_ok(), "{name}: {text}");
+            }
+            // A title it leaves out does not change the sound of the rest.
+            let hello: &[&str] = &["Hello, how are you today?"];
+            let length = |pieces: &[&[&str]]| {
+                let pieces = pieces.iter().map(|piece| texts(piece)).collect();
+                let folders = [&*folder.path().join("file"), folder.path()];
+                let path = export(&desk, "A", id, pieces, folders, &mut |_| {}).unwrap();
+                length_ms(&path)
+            };
+            let (alone, titled) = (length(&[hello]), length(&[&["Война и мир"], hello]));
+            println!("{name}: {alone} ms, with a title {titled} ms");
+            assert!(titled >= alone, "{name}: {alone} {titled}");
+        }
+
         let many = vec!["Hello, how are you today?"; 200];
-        let answers = ask(&desk, &voice.id, &many, For::Listening(2));
+        let answers = ask(&desk, first, &many, For::Listening(2));
         std::thread::sleep(Duration::from_millis(100));
         let start = Instant::now();
         desk.cancel_listening(2);
@@ -1635,11 +2109,49 @@ mod tests {
         // On the first start there is no such folder.
         empty(&passing);
         fs::create_dir_all(passing.join("kept")).unwrap();
-        for name in ["speech-1-0.txt", "local-speech-1-0.wav", "export-1-0.opus"] {
-            fs::write(passing.join(name), b"private").unwrap();
+        let crashed = other_process();
+        let ids = [crashed.id(), std::process::id()];
+        end(crashed);
+        for id in ids {
+            for name in [
+                "speech-ID-0.txt",
+                "local-speech-ID-0.wav",
+                "export-ID-0.opus",
+            ] {
+                let name = name.replace("ID", &id.to_string());
+                fs::write(passing.join(name), b"private").unwrap();
+            }
         }
+        fs::write(passing.join("of nobody"), b"private").unwrap();
         empty(&passing);
         assert_eq!(names(&passing), ["kept"]);
+    }
+
+    #[test]
+    fn the_files_of_another_copy_that_runs_are_left_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let other = other_process();
+        let [export, text] = ["export-ID-3.opus", "speech-ID-0.txt"]
+            .map(|name| name.replace("ID", &other.id().to_string()));
+        for name in [&export, &text] {
+            fs::write(folder.path().join(name), b"private").unwrap();
+        }
+        empty(folder.path());
+        let files = [export, text];
+        assert_eq!(names(folder.path()), files);
+
+        // The number of a process can be given again: no file stays for ever.
+        let old = std::time::SystemTime::now() - Duration::from_secs(3 * 24 * 3600);
+        let file = fs::File::options()
+            .write(true)
+            .open(folder.path().join(&files[1]));
+        file.unwrap().set_modified(old).unwrap();
+        empty(folder.path());
+        assert_eq!(names(folder.path()), files[..1]);
+
+        end(other);
+        empty(folder.path());
+        assert!(names(folder.path()).is_empty());
     }
 
     /// The memory of this process in MB, as the system counts it.
@@ -1724,6 +2236,7 @@ mod tests {
             );
             println!("  {:?}", speech.sentences);
             if let Ok(out) = &out {
+                fs::create_dir_all(out).unwrap();
                 let name = format!("{}.wav", voice.id.replace(':', "-"));
                 let wav = system_voice::wav(speech.sound.rate, &speech.sound.samples);
                 fs::write(out.join(name), wav).unwrap();

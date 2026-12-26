@@ -7,7 +7,7 @@ import { getT, type LocaleKeys } from "../i18n";
 
 const SENTENCES = {
   noVoice:
-    "No voice on this computer speaks the language of this document. Choose or download a voice.",
+    "No voice on this computer speaks the language of this document. Choose another one, or add a voice to your system.",
   badSpeech: "The voice sent a sound that cannot be read.",
   sound: "The sound of this sentence could not be played.",
   exportVoice:

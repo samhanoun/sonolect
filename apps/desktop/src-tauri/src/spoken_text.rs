@@ -53,6 +53,7 @@ pub fn speakable(text: &str, language: Language) -> String {
     let text = abbreviations(&text, language);
     let text = phone_numbers(&text, language);
     let text = dates(&text, language);
+    let text = bare_decimals(&text, language);
     let text = match language {
         French => text,
         English => english_years(&text),
@@ -166,17 +167,22 @@ fn plain_characters(text: &str, language: Language) -> String {
         }
     }
     let plain = pattern!(r"(?:\. ?){4,}").replace_all(&plain, ", ");
-    // "x²" is a square; a small 2 after a word is one more note.
-    let plain =
-        pattern!(r"(^|[^\pL])(\pL|\d+|\))([²³])").replace_all(&plain, |found: &Captures| {
-            let unit = found[2].eq("m");
-            let power = match (&found[3], unit) {
-                (sign, true) => sign.to_string(),
-                ("²", _) => language.pick(" au carré", " squared").into(),
-                _ => language.pick(" au cube", " cubed").into(),
-            };
-            format!("{}{}{power}", &found[1], &found[2])
-        });
+    // "x²" is a square; a small 2 after a word is one more note. "mc²" is no
+    // word: it has no vowel, or stands in an equation.
+    let powers = pattern!(r"(^|[^\pL])(\pL{1,3}|\d+|\))([²³])");
+    let is_an_equation = plain.contains('=');
+    let plain = powers.replace_all(&plain, |found: &Captures| {
+        let (base, sign) = (&found[2], &found[3]);
+        let is_a_unit = UNITS[&language].contains_key(format!("{base}{sign}").as_str());
+        let is_a_base =
+            is_an_equation || pattern!(r"^(?:\pL|\d+|\)|[b-df-hj-np-tv-xzπ]+)$").is_match(base);
+        let power = match sign {
+            _ if is_a_unit || !is_a_base => sign,
+            "²" => language.pick(" au carré", " squared"),
+            _ => language.pick(" au cube", " cubed"),
+        };
+        format!("{}{base}{power}", &found[1])
+    });
     plain.into_owned()
 }
 
@@ -321,8 +327,10 @@ fn title_of_numeral(text: &str) -> Option<String> {
         return Some(format!("{value}."));
     }
     // "V. Hugo est né ici." begins with a first name, "V. Le retour" does not:
-    // a title has no mark at its end.
-    let sentence = rest.ends_with(['.', '!', '?', ',', ';', ':']);
+    // a title has no mark at its end. "V. S. Naipaul" is a name, but "M." may
+    // be a Monsieur.
+    let sentence =
+        rest.ends_with(['.', '!', '?', ',', ';', ':']) || pattern!(r"^[A-LN-Z]\.").is_match(rest);
     let sure = match &found[2] {
         "" => false,
         _ => found[1].len() > 1 || !sentence,
@@ -360,12 +368,48 @@ fn french_centuries(text: &str) -> String {
     text.into_owned()
 }
 
-/// "Louis XIV" is said "Louis quatorze", "Henry VIII" "Henry the eighth".
+/// Whether a letter is followed as the initial of a name is: "V. Hugo", "W.H.
+/// Auden". The end of a sentence looks the same: "a battery of 9 V. It is
+/// empty." What stands before the letter has to tell them apart.
+fn is_like_an_initial(after: &str) -> bool {
+    pattern!(r"^\.[ -]?\p{Lu}").is_match(after)
+}
+
+fn text_before<'a>(text: &'a str, found: &Captures) -> &'a str {
+    found.get(0).map_or("", |all| &text[..all.start()])
+}
+
+/// The text after what was found. The patterns cannot look ahead themselves.
+fn rest_after<'a>(text: &'a str, found: &Captures, group: usize) -> &'a str {
+    found.get(group).map_or("", |part| &text[part.end()..])
+}
+
+/// "Louis XIV" is said "Louis quatorze", "Henry VIII" "Henry the eighth". In
+/// front of a capital, "George V." is the king at the end of a sentence or the
+/// author George V. Higgins. Nothing tells them apart, and books have more
+/// kings: only names that few kings had with that number are initials.
 fn reigns(text: &str, language: Language) -> String {
+    let is_no_king = |found: &Captures| {
+        let name = format!("{} {}", &found[1], &found[2]);
+        let few_kings = language.pick(
+            pattern!(r"^(?:Jean [IV]|Robert V)$"),
+            pattern!(
+                r"^(?:(?:Francis|John) X|(?:Alexander|John|Louis|Peter|Richard|Robert|William) V)$"
+            ),
+        );
+        let titled = pattern!(
+            r"(?:^|\PL)(?i:king|queen|emperor|empress|pope|tsar|czar|roi|reine|empereur|impératrice|pape) (?:\p{Lu}\pL+[ -])?$"
+        );
+        name == "Malcolm X"
+            || few_kings.is_match(&name)
+                && is_like_an_initial(rest_after(text, found, 2))
+                && !titled.is_match(text_before(text, found))
+    };
     match language {
         // From two letters on, the general rule does the same.
         French => pattern!(r"\b(Charles|Henri|Louis|Philippe|François|Napoléon|Pie|Paul|Jean|Benoît|Grégoire|Léon|Georges|Édouard|Guillaume|Robert|Jacques|Alphonse|Ferdinand|Frédéric|Gustave|Christian|Hassan|Mohammed)\s+([IVX])\b")
             .replace_all(text, |found: &Captures| match &found[2] {
+                _ if is_no_king(found) => found[0].to_string(),
                 "I" => format!("{} premier", &found[1]),
                 numeral => format!("{} {}", &found[1], roman(numeral).unwrap_or_default()),
             })
@@ -375,7 +419,7 @@ fn reigns(text: &str, language: Language) -> String {
                 let after = found.get(3).map(|after| after.as_str());
                 // "With John I went home."
                 let pronoun = &found[2] == "I" && after.is_none();
-                match roman(&found[2]).filter(|_| !pronoun) {
+                match roman(&found[2]).filter(|_| !pronoun && !is_no_king(found)) {
                     Some(value) => format!(
                         "{} the {}{}",
                         &found[1],
@@ -434,7 +478,6 @@ static FRENCH_ABBREVIATIONS: LazyLock<Rules> = LazyLock::new(|| {
         (r"\bp\.\s?(\d)", "page $1"),
         (r"\b[Vv]ol\.\s?(\d)", "volume $1"),
         (r"\b[Cc]h(?:ap)?\.\s?(\d)", "chapitre $1"),
-        (r"\bal\.\s?(\d)", "alinéa $1"),
         (r"\b[Aa]rt\.\s?(\d)", "article $1"),
         (r"\b[Ff]ig\.\s?(\d)", "figure $1"),
         (r"\bt\.\s?(\d)", "tome $1"),
@@ -521,6 +564,13 @@ fn abbreviations(text: &str, language: Language) -> String {
         }
     }
     if language == French {
+        // "al. 2" of an article, but not the authors of "Dupont et al. 2019".
+        text = pattern!(r"\b([Ee]t )?al\.\s?(\d)")
+            .replace_all(&text, |found: &Captures| match found.get(1) {
+                Some(_) => found[0].to_string(),
+                None => format!("alinéa {}", &found[2]),
+            })
+            .into_owned();
         // "S.N.C.F.", "J.R.R. Tolkien". English keeps "U.S." and "a.m.": its
         // model met them written so.
         text = pattern!(r"\b(?:\p{Lu}\.){2,}")
@@ -536,19 +586,47 @@ fn abbreviations(text: &str, language: Language) -> String {
 /// French one each as a number.
 fn phone_numbers(text: &str, language: Language) -> String {
     if language == French {
-        let pairs = pattern!(r"\b0\d(?:[.-]\d{2}){4}\b");
-        return pairs
-            .replace_all(text, |found: &Captures| found[0].replace(['.', '-'], ", "))
+        let pairs = pattern!(r"\b(0\d)[.-]?(\d{2})[.-]?(\d{2})[.-]?(\d{2})[.-]?(\d{2})\b");
+        let text = pairs.replace_all(text, "$1, $2, $3, $4, $5");
+        // "0800 123 456".
+        let free = pattern!(r"\b(0\s?8\d{2})[\s.-](\d{3})[\s.-](\d{3})\b");
+        let text = free.replace_all(&text, "$1, $2, $3");
+        let abroad = pattern!(r"\+(\d{2,3})(\d)(\d{2})(\d{2})(\d{2})(\d{2})\b");
+        return abroad
+            .replace_all(&text, "+$1, $2, $3, $4, $5, $6")
             .into_owned();
     }
+    let said = |found: &Captures| {
+        let groups = found.iter().skip(1).flatten();
+        let groups: Vec<_> = groups.map(|group| spaced(group.as_str())).collect();
+        groups.join(", ")
+    };
+    // A zero at the start tells it from an amount.
+    let text = pattern!(r"\b(0\d{4})(\d{5,6})\b").replace_all(text, said);
+    // Not "0900-1200 1400-1700": those are hours.
+    let text = pattern!(r"\b(0\d{2,4})(?:\s(\d{3,4})\s?(\d{3,4})|-(\d{3,4})-?(\d{3,4}))\b")
+        .replace_all(&text, said);
+    let text = pattern!(r"\+(\d{2,4})(\d{3})(\d{3})(\d{3})\b")
+        .replace_all(&text, |found: &Captures| format!("+{}", said(found)));
+    let to_call = pattern!(
+        r"(?i)\b((?:call|dial|phone|text|ring|fax|tel)\b\D{1,12})([2-9]\d{2})(\d{3})(\d{4})\b"
+    );
+    let text = to_call.replace_all(&text, "$1$2-$3-$4");
     let phone = pattern!(
         r"(?:\+?\b(1)[-. ])?(?:\((\d{3})\) ?|\b(\d{3})[-. ])(\d{3})[-. ](\d{4})\b|\b(\d{3})-(\d{4})\b"
     );
-    phone
-        .replace_all(text, |found: &Captures| {
-            let groups = (1..=7).filter_map(|at| found.get(at));
-            let groups: Vec<_> = groups.map(|group| spaced(group.as_str())).collect();
-            groups.join(", ")
+    phone.replace_all(&text, said).into_owned()
+}
+
+/// ".22", "$.50" and "-.5": a decimal written without its zero, whose point
+/// would be taken for the end of a sentence.
+fn bare_decimals(text: &str, language: Language) -> String {
+    let text = pattern!(r"([€$£¥]|(?:^|\s)[-−–])\.(\d)").replace_all(text, "${1}0.$2");
+    pattern!(r#"(^|[\s("'])\.(\d+)"#)
+        .replace_all(&text, |found: &Captures| {
+            // As the decimals of any other number are said.
+            let decimals = language.pick(found[2].to_string(), spaced(&found[2]));
+            format!("{}point {decimals}", &found[1])
         })
         .into_owned()
 }
@@ -736,8 +814,15 @@ fn french_times(text: &str) -> String {
         }
         said
     };
+    // "24h/24 et 7j/7": out of the hours of a day and the days of a week.
+    let of_a_day = pattern!(r"\b(\d{1,2}) ?[hH] ?/ ?24(?: ?[hH])?\b");
+    let text = of_a_day.replace_all(text, |found: &Captures| {
+        format!("{} sur 24", time(&found[1], "0", None))
+    });
+    let of_a_week = pattern!(r"\b([1-7]) ?([jJ]) ?/ ?7(?: ?[jJ])?\b");
+    let text = of_a_week.replace_all(&text, "$1 $2 sur 7");
     let with_an_h = pattern!(r"\b([01]?\d|2[0-4]) ?[hH] ?([0-5]\d)(?: ?(?:min|mn))?\b");
-    let text = with_an_h.replace_all(text, |found: &Captures| time(&found[1], &found[2], None));
+    let text = with_an_h.replace_all(&text, |found: &Captures| time(&found[1], &found[2], None));
     let hours = pattern!(r"\b(\d{1,3}) ?[hH]\b");
     let text = hours.replace_all(&text, |found: &Captures| time(&found[1], "0", None));
     // One figure before the colon is a verse as often as an hour: "Jean 3:16".
@@ -784,6 +869,7 @@ fn english_times(text: &str) -> String {
 }
 
 /// A currency: its sign, one, many, and its hundredth part.
+#[derive(Clone, Copy)]
 struct Currency {
     signs: &'static [&'static str],
     one: &'static str,
@@ -877,12 +963,60 @@ fn money(text: &str, language: Language) -> String {
             .unwrap_or(&currencies[0])
     };
     let text = pattern!(r"\b(?:US|CA|AU|NZ|HK)\$").replace_all(text, "$$");
+    // A dash is the "to" of a range that `between_numbers` says: with no space
+    // around it, as in "50 €-100", or between a price and a higher one, as in
+    // "$50 - $100". In "$80 - 1 bed" and "$12 - $8 for children" it is a pause.
+    let is_sum = text.contains('=');
+    let value = |figures: &str| figures.replace(',', ".").parse().unwrap_or(0.0_f64);
+    let dash = |written: &str, first: &str, last: &str| {
+        if !written.ends_with(' ') || value(first) < value(last) {
+            "–"
+        } else if is_sum {
+            " − "
+        } else {
+            ", "
+        }
+    };
+    let text = pattern!(r"([€$£¥] ?)(\d+(?:[.,]\d+)?)(-| [-–—] )([€$£¥] ?)(\d+(?:[.,]\d+)?)")
+        .replace_all(&text, |found: &Captures| {
+            let dash = dash(&found[3], &found[2], &found[5]);
+            format!("{}{}{dash}{}{}", &found[1], &found[2], &found[4], &found[5])
+        });
+    let text = pattern!(r"(\d+(?:[.,]\d+)?)( ?[€$£¥])(-| [-–—] )(\d+(?:[.,]\d+)?)( ?[€$£¥])")
+        .replace_all(&text, |found: &Captures| {
+            let dash = dash(&found[3], &found[1], &found[4]);
+            format!("{}{}{dash}{}{}", &found[1], &found[2], &found[4], &found[5])
+        });
+    let text = pattern!(r"(\d ?[€$£¥])-(\d)").replace_all(&text, "$1–$2");
+    let text =
+        pattern!(r"([€$£¥] ?\d+(?:[.,]\d+)?|\d ?[€$£¥]) [-–—] (\d)").replace_all(&text, "$1, $2");
+    // One sign may stand for both ends of a range: "$50-100".
     let before = pattern!(
-        r"(?i)([€$£¥]) ?(\d+(?:[.,]\d+)?)(?: ?(k|m|bn|b|millions?|milliards?|billions?|trillions?)\b)?"
+        r"(?i)([€$£¥]) ?(?:(\d+(?:[.,]\d+)?)[-–])?(\d+(?:[.,]\d+)?)(?: ?(k|m|bn|b|millions?|milliards?|billions?|trillions?)\b)?"
     );
     let text = before.replace_all(&text, |found: &Captures| {
-        let scale = found.get(3).map_or("", |scale| scale.as_str());
-        amount(&found[2], scale, currency(&found[1]), language)
+        let scale = found.get(4).map_or("", |scale| scale.as_str());
+        let currency = match found.get(0) {
+            Some(all) if language == English => before_a_noun(
+                currency(&found[1]),
+                &text[..all.start()],
+                &text[all.end()..],
+            ),
+            _ => *currency(&found[1]),
+        };
+        let last = amount(&found[3], scale, &currency, language);
+        let Some(first) = found.get(2).map(|first| first.as_str()) else {
+            return last;
+        };
+        let has_cents = first
+            .split_once(['.', ','])
+            .is_some_and(|(_, cents)| cents.len() == 2);
+        let first = if has_cents && scale.is_empty() {
+            amount(first, "", &currency, language)
+        } else {
+            first.to_string()
+        };
+        format!("{first} {} {last}", language.pick("à", "to"))
     });
     let after = pattern!(
         r"\b(\d+(?:[.,]\d+)?)(?: ?(k|K|M|Mds?|bn|millions?|milliards?|billions?))?(?: d'| de)? ?(€|\$|£|¥|(?:EUR|USD|GBP|JPY|CHF)\b)"
@@ -898,6 +1032,24 @@ fn money(text: &str, language: Language) -> String {
             format!(" {} ", currency(&found[0]).many)
         })
         .into_owned()
+}
+
+/// "a $5 bill" and "the $64,000 question" are said with one dollar: the money
+/// is an adjective there. After "a" it always is, after "the" only before a
+/// noun: "the $5 he owes me".
+fn before_a_noun(currency: &Currency, before: &str, after: &str) -> Currency {
+    let adjective = pattern!(r"(?i)\b(?:a|an)\s$").is_match(before)
+        || pattern!(r"^[ -](?:bill|note|coin|question|prize|price|reward|fine|fee|fare|ticket|deal|loan|debt|gift|grant|bonus|check|cheque|budget|contract|project|programme|program|package|plan|fund|house|home|car|job|jackpot|bet|investment|settlement|lawsuit|bailout|donation|payment|salary|refund|discount|coupon|voucher|limit|mark|range|tag|bag|menu)s?\b")
+            .is_match(after);
+    if adjective {
+        Currency {
+            many: currency.one,
+            cents: currency.cent,
+            ..*currency
+        }
+    } else {
+        *currency
+    }
 }
 
 fn amount(figures: &str, scale: &str, currency: &Currency, language: Language) -> String {
@@ -1116,6 +1268,21 @@ static UNITS: LazyLock<HashMap<Language, Units>> = LazyLock::new(|| {
     ])
 });
 
+/// Letters after a number that only look like a unit: the elision of "En 1945
+/// l'Allemagne", which is no litre, the initial of "En 1998 V. Hugo" and the
+/// west of "60 W. Main Street".
+fn is_no_unit(before: &str, figures: &str, sign: &str, after: &str) -> bool {
+    // "1450 W" is a power, unless the text says that it is a year.
+    let is_a_year = figures.len() == 4
+        && (1000..=2100).contains(&number(figures))
+        && pattern!(r"(?:^|\PL)(?i:in|en|since|depuis|dès|by|of|january|february|march|april|may|june|july|august|september|october|november|december|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) $")
+            .is_match(before);
+    // A quote that closes, as in "'5 km', he said", has no letter after it.
+    pattern!(r"^'\pL").is_match(after)
+        || is_a_year && sign.len() == 1 && is_like_an_initial(after)
+        || sign == "W" && pattern!(r"^\. \w+ (?:Street|Avenue|Boulevard|Road)\b").is_match(after)
+}
+
 fn units(text: &str, language: Language) -> String {
     let table = &UNITS[&language];
     let text = pattern!(r"(\d) ?%").replace_all(text, language.pick("$1 pour cent", "$1 percent"));
@@ -1124,6 +1291,10 @@ fn units(text: &str, language: Language) -> String {
     let text = pattern!(r"\b(\d+(?:[.,]\d+)?) ?([\pLμ°]+(?:/[hs]\b)?[²³23]?)").replace_all(
         &text,
         |found: &Captures| {
+            let (before, after) = (text_before(&text, found), rest_after(&text, found, 0));
+            if is_no_unit(before, &found[1], &found[2], after) {
+                return found[0].to_string();
+            }
             // The two letters that look like a micron.
             let sign = found[2].replace('μ', "µ");
             let sign = match sign.strip_suffix(['2', '3']) {
@@ -1153,6 +1324,19 @@ fn units(text: &str, language: Language) -> String {
             format!("{} {}", &found[1], if alone { one } else { many })
         },
     );
+    // "le prix au m²", "3 000 €/m²", "une surface en km²".
+    let without_a_number =
+        pattern!(r"(?:/ ?|\b((?i:au|par|un|le|du|chaque|per|a|one|each|every|the) ))?(\pL+[²³])");
+    let text = without_a_number.replace_all(&text, |found: &Captures| {
+        match (table.get(&found[2]), found.get(1)) {
+            (Some((one, _)), Some(word)) => format!("{}{one}", word.as_str()),
+            (Some((one, _)), None) if found[0].starts_with('/') => {
+                format!(" {} {one}", language.pick("par", "per"))
+            }
+            (Some((_, many)), None) => many.to_string(),
+            (None, _) => found[0].to_string(),
+        }
+    });
     // "80 euros/mois": the price of a month.
     pattern!(r"(\pL|\d) ?/ ?(h|heure|jour|j|semaine|mois|an|année|personne|kg|l|L|litre|liter|hour|hr|day|week|month|year|person)\b")
         .replace_all(&text, |found: &Captures| {
@@ -1187,6 +1371,8 @@ fn fractions(text: &str, language: Language) -> String {
         French => text.into(),
         English => nine_eleven.replace_all(text, "9 11"),
     };
+    let halves = pattern!(r"\b50/50\b");
+    let text = halves.replace_all(&text, language.pick("50 50", "fifty-fifty"));
     pattern!(r"(\b\d+ )?\b(\d+)/(\d+)\b")
         .replace_all(&text, |found: &Captures| {
             let whole = found.get(1).map(|whole| whole.as_str());
@@ -1257,19 +1443,28 @@ fn between_numbers(text: &str, language: Language) -> String {
     );
     let text =
         pattern!(r"(\d) ?· ?(\d)").replace_all(&text, language.pick("$1 fois $2", "$1 times $2"));
-    // "5 pounds–10 pounds": the sign of the money came between.
-    let text = pattern!(r"(\pL)–(\d)").replace_all(&text, language.pick("$1 à $2", "$1 to $2"));
     let versions = pattern!(r"\b\d+(?:\.\d+){2,}\b");
     let text = versions.replace_all(&text, |found: &Captures| {
         found[0].replace('.', language.pick(" point ", " point "))
     });
     let codes = pattern!(r"\b\d+(?:-\d+){2,}\b");
     let text = codes.replace_all(&text, |found: &Captures| found[0].replace('-', ", "));
+    // In "5 pounds–10 pounds", the name of the money came between.
     let text = if text.contains('=') {
-        pattern!(r"(\d) ?[-–−] ?(\d)")
-            .replace_all(&text, language.pick("$1 moins $2", "$1 minus $2"))
+        let last = text.rfind('=').unwrap_or_default();
+        pattern!(r"(\pL)–(\d)|(\d) ?[-–−] ?(\d)").replace_all(&text, |found: &Captures| {
+            // "Range = $50-$100" is no sum.
+            let is_range = found.get(1).is_some_and(|name| name.start() > last);
+            let word = match is_range {
+                true => language.pick("à", "to"),
+                false => language.pick("moins", "minus"),
+            };
+            let part = |at: usize| found.get(at).map_or("", |part| part.as_str());
+            format!("{}{} {word} {}{}", part(1), part(3), part(2), part(4))
+        })
     } else {
-        pattern!(r"(\d) ?[-–—] ?(\d)").replace_all(&text, language.pick("$1 à $2", "$1 to $2"))
+        pattern!(r"(\pL)–(\d)|(\d) ?[-–—] ?(\d)")
+            .replace_all(&text, language.pick("$1$3 à $2$4", "$1$3 to $2$4"))
     };
     let text = pattern!(r"(^|[\s(\[:=/])[-–−](\d)")
         .replace_all(&text, language.pick("${1}moins $2", "${1}minus $2"));
@@ -1304,13 +1499,41 @@ fn numbers(text: &str, language: Language) -> String {
             French => said.push_str(&french_number(found.as_str(), after)),
             English => said.push_str(&english_number(found.as_str())),
         }
-        if after.starts_with(char::is_alphabetic) {
-            said.push(' ');
-        }
         done = found.end();
+        match of_millions(found.as_str(), after) {
+            Some(of) if language == French => {
+                said.push_str(of);
+                done += 1;
+            }
+            _ if after.starts_with(char::is_alphabetic) => said.push(' '),
+            _ => {}
+        }
     }
     said.push_str(&text[done..]);
     said
+}
+
+/// Other nouns counted by the million, after which a noun needs its "de".
+const COUNTED: &str = "ans jours mois habitants hommes enfants morts victimes soldats réfugiés visiteurs spectateurs utilisateurs abonnés lecteurs électeurs exemplaires francs emplois logements voitures livres mots";
+
+/// What stands between "un million" and the noun it counts, instead of the
+/// space: "un million d'euros", but "un million deux cent mille euros". Only
+/// before a noun that is known: "il y en a un million dans la ville".
+fn of_millions(figures: &str, after: &str) -> Option<&'static str> {
+    let whole_millions = figures.bytes().all(|b| b.is_ascii_digit())
+        && figures.len() <= LONGEST
+        && number(figures) >= 1_000_000
+        && number(figures).is_multiple_of(1_000_000);
+    let next = after.strip_prefix(' ').filter(|_| whole_millions)?;
+    let noun: String = next.chars().take_while(|c| c.is_alphabetic()).collect();
+    let is_the_noun = |words: &str| words.split(' ').next() == Some(&noun);
+    let counted = [FEMININE, COUNTED]
+        .iter()
+        .any(|nouns| nouns.split(' ').any(|known| known == noun))
+        || FRENCH_CURRENCIES.iter().any(|c| is_the_noun(c.many))
+        || FRENCH_UNITS.iter().any(|unit| is_the_noun(unit.2));
+    let elided = noun.starts_with(['a', 'e', 'é', 'h', 'o', 'u']) && noun != "hertz";
+    counted.then_some(if elided { " d'" } else { " de " })
 }
 
 /// Feminine nouns often counted: "une page", "vingt et une pages".
@@ -1510,17 +1733,15 @@ fn english_years(text: &str) -> String {
     let years = pattern!(r"\b(\d{4})(?: ?[-–—] ?(\d{4}|\d{2}))?\b");
     years
         .replace_all(text, |found: &Captures| {
-            let (before, after) = match found.get(0) {
-                Some(all) => (&text[..all.start()], &text[all.end()..]),
-                None => ("", ""),
-            };
+            let (before, after) = (text_before(text, found), rest_after(text, found, 0));
             let unit = pattern!(r"^ ?([\pL°µ]+(?:/h)?[²³]?)").captures(after);
-            let counted = unit.is_some_and(|unit| {
-                let unit = &unit[1];
-                UNITS[&English].contains_key(unit)
-                    || ENGLISH_CURRENCIES.iter().any(|c| c.signs.contains(&unit))
+            let counted = unit.is_some_and(|sign| {
+                let unit = &sign[1];
+                let known = UNITS[&English].contains_key(unit)
+                    || ENGLISH_CURRENCIES.iter().any(|c| c.signs.contains(&unit));
+                known && !is_no_unit(before, &found[1], unit, rest_after(after, &sign, 0))
             });
-            let part_of_a_number = pattern!(r"(?:[$€£¥] ?|\d[.,:/-])$").is_match(before)
+            let part_of_a_number = pattern!(r"(?:[$€£¥] ?|\d[.,:/–-])$").is_match(before)
                 || pattern!(r"^(?:[.,:/-]\d| ?[%‰€$£¥°])").is_match(after);
             let first = english_year(&found[1]).filter(|_| !counted && !part_of_a_number);
             match (first, found.get(2)) {
@@ -1549,25 +1770,83 @@ fn english_year(digits: &str) -> Option<String> {
     })
 }
 
-/// "the 1990s", "the '90s", "the 1800s". Alone, "90s" is a time.
+/// "the 1990s", "the '90s", "the 1800s", "in his 30s", "80s music", and things
+/// named by a number: "Boeing 747s". Alone, "90s" is a time.
 fn english_decades(text: &str) -> String {
-    pattern!(r"\b(\d{2})(\d0)'?s\b|'(\d0)s\b|\b((?:[Tt]he|early|late|mid)[ -])(\d0)'?s\b")
-        .replace_all(text, |found: &Captures| {
-            let before = found.get(4).map_or("", |before| before.as_str());
-            let years = [2, 3, 5].iter().find_map(|&at| found.get(at));
-            let years = years.map_or(0, |years| number(years.as_str()));
-            let decade = match years {
-                0 => "hundreds".into(),
-                10 => "tens".into(),
-                _ => english_cardinal(years).replace("ty", "ties"),
-            };
-            match found.get(1).map(|century| number(century.as_str())) {
-                Some(20) if years == 0 => "two thousands".into(),
-                Some(century) => format!("{} {decade}", english_cardinal(century)),
-                None => format!("{before}{decade}"),
+    let after_a_word = pattern!(
+        r"\b(\d{2})(\d0)'?s\b|'(\d0)s\b|\b((?i:the|early|late|mid|low|lower|high|upper|roaring|dirty|swinging|his|her|their|my|your|our|in its)[ -])(\d0)'?s\b( (?:timer|timeout|delay|break|pause|limit|countdown|interval|window)s?\b)?"
+    );
+    let text = after_a_word.replace_all(text, |found: &Captures| {
+        let (start, rest) = (text_before(text, found), rest_after(text, found, 0));
+        let is_ones = found.get(4).is_some_and(|word| {
+            pattern!(r"^(?i:his|her|their|my|your|our)").is_match(word.as_str())
+        });
+        // "In his 30s" and "her 30s were hard", but "his 20s lead".
+        let is_an_age = pattern!(r"(?i)\b(?:in|into|to|through|during|since|from|until|of|spent|hit|reached|entered|left|enjoyed) $").is_match(start)
+            || pattern!(r"^(?:$|[.,;:!?)]| (?:and|or|but|were|was|when|he|she|they|as|with)\b)").is_match(rest);
+        if found.get(6).is_some() || is_ones && !is_an_age {
+            return found[0].to_string();
+        }
+        let before = found.get(4).map_or("", |before| before.as_str());
+        let years = [2, 3, 5].iter().find_map(|&at| found.get(at));
+        let decade = english_decade(years.map_or(0, |years| number(years.as_str())));
+        match found.get(1).map(|century| number(century.as_str())) {
+            Some(20) if decade == "hundreds" => "two thousands".into(),
+            Some(century) => format!("{} {decade}", english_cardinal(century)),
+            None => format!("{before}{decade}"),
+        }
+    });
+    // A closed list: a timer, a break or a video of 30s is not of the thirties.
+    let before_a_noun = pattern!(
+        r"\b([2-9]0)'?s([ -](?:music|rock|pop|disco|punk|jazz|soul|funk|rap|hip-hop|techno|synth|songs?|hits?|bands?|albums?|playlists?|fashions?|styles?|styled|looks?|hair|hairstyles?|haircuts?|clothes|clothing|outfits?|dress|jeans|movies?|films?|cinema|sitcoms?|cartoons?|comics|television|TV|shows?|series|stars?|icons?|kids?|child|children|teens?|teenagers?|babies|generation|era|vibes?|nostalgia|trends?|slang|culture|design|decor|architecture|themes?|themed|inspired|retro|classics?|part(?:y|ies))\b)"
+    );
+    let mut text = before_a_noun
+        .replace_all(&text, |found: &Captures| {
+            format!("{}{}", english_decade(number(&found[1])), &found[2])
+        })
+        .into_owned();
+    // "the 60s, 70s and 80s": each one makes a decade of the next.
+    let in_a_list = pattern!(
+        r"\b((?:twen|thir|for|fif|six|seven|eigh|nine)ties(?:, and |, or |, | and | or | to |-|–))(\d0)'?s\b"
+    );
+    while in_a_list.is_match(&text) {
+        text = in_a_list
+            .replace_all(&text, |found: &Captures| {
+                format!("{}{}", &found[1], english_decade(number(&found[2])))
+            })
+            .into_owned();
+    }
+    // "At T-45s" is a countdown. After "three" or "several", a number that is
+    // not round is rather a name: "three 911s", but "two 30s breaks".
+    let named = pattern!(
+        r"(\p{Lu}-?|\b(?:(?i:sizes?)|Boeing|Airbus|Porsche|Peugeot|Ferrari|BMW) |\b(?i:two|three|four|five|six|several|many) )(\d{1,4})s\b"
+    );
+    named
+        .replace_all(&text, |found: &Captures| {
+            let (name, figures) = (&found[1], number(&found[2]));
+            let counted = pattern!(r"^(?i:two|three|four|five|six|several|many) ").is_match(name);
+            if name == "T-" || counted && (figures < 100 || figures % 5 == 0) {
+                return found[0].to_string();
             }
+            let name = name.trim_end_matches(['-', ' ']);
+            format!("{name} {}", plural(&english_cardinal(figures)))
         })
         .into_owned()
+}
+
+fn english_decade(years: u64) -> String {
+    match years {
+        0 => "hundreds".into(),
+        _ => plural(&english_cardinal(years)),
+    }
+}
+
+fn plural(number: &str) -> String {
+    match number.strip_suffix('y') {
+        Some(stem) => format!("{stem}ies"),
+        None if number.ends_with('x') => format!("{number}es"),
+        None => format!("{number}s"),
+    }
 }
 
 fn french_ordinal(value: u64) -> String {
@@ -2124,6 +2403,69 @@ mod tests {
     }
 
     #[test]
+    fn a_dash_after_a_price_is_not_always_a_range() {
+        check(
+            French,
+            &[
+                (
+                    "Forfait 50 € - 3 jours.",
+                    "Forfait cinquante euros, trois jours.",
+                ),
+                ("Menu 12 € - 2 plats.", "Menu douze euros, deux plats."),
+                ("Menu 12 € – 2 plats.", "Menu douze euros, deux plats."),
+                (
+                    "Midi 14,50 € - 3 plats.",
+                    "Midi quatorze euros cinquante, trois plats.",
+                ),
+                ("20€-30€", "Vingt euros à trente euros."),
+                ("20 € - 30 €", "Vingt euros à trente euros."),
+                ("Entre 20 € et 30 €", "Entre vingt euros et trente euros."),
+                (
+                    "50 € - 30 € = 20 €",
+                    "Cinquante euros moins trente euros égale vingt euros.",
+                ),
+            ],
+        );
+        check(
+            English,
+            &[
+                ("Room $80 - 1 bed.", "Room eighty dollars, one bed."),
+                (
+                    "Adults $15 - 10% off for groups.",
+                    "Adults fifteen dollars, ten percent off for groups.",
+                ),
+                (
+                    "He owed $5 — 10 of us paid.",
+                    "He owed five dollars, ten of us paid.",
+                ),
+                (
+                    "It costs $50 - 3 days later it was $60.",
+                    "It costs fifty dollars, three days later it was sixty dollars.",
+                ),
+                ("$50 -$3", "Fifty dollars minus three dollars."),
+                (
+                    "Range = $50–$100",
+                    "Range equals fifty dollars to one hundred dollars.",
+                ),
+                (
+                    "Profit = $500 - $200.",
+                    "Profit equals five hundred dollars minus two hundred dollars.",
+                ),
+                (
+                    "Adults $12 - $8 for children.",
+                    "Adults twelve dollars, eight dollars for children.",
+                ),
+                ("$50-100", "Fifty to one hundred dollars."),
+                ("$50 - $100", "Fifty dollars to one hundred dollars."),
+                (
+                    "$9.50 – $12",
+                    "Nine dollars and fifty cents to twelve dollars.",
+                ),
+            ],
+        );
+    }
+
+    #[test]
     fn percentages_and_units() {
         check(
             French,
@@ -2365,6 +2707,450 @@ mod tests {
                 ("Bread & wine", "Bread and wine."),
                 ("Go to example.com now", "Go to example dot com now."),
                 ("Write to a@b.org", "Write to a at b dot org."),
+            ],
+        );
+    }
+
+    #[test]
+    fn an_elision_after_a_number_is_no_unit() {
+        check(
+            French,
+            &[
+                (
+                    "En 1945 l'Allemagne capitule.",
+                    "En mille neuf cent quarante-cinq l'Allemagne capitule.",
+                ),
+                (
+                    "Le 6 juin 1944 l’armée débarque.",
+                    "Le six juin mille neuf cent quarante-quatre l'armée débarque.",
+                ),
+                (
+                    "En 1914 s'ouvre une époque.",
+                    "En mille neuf cent quatorze s'ouvre une époque.",
+                ),
+                (
+                    "En 1990 j’ai quitté la ville.",
+                    "En mille neuf cent quatre-vingt-dix j'ai quitté la ville.",
+                ),
+                (
+                    "En 1980 m'est venue une idée.",
+                    "En mille neuf cent quatre-vingts m'est venue une idée.",
+                ),
+                (
+                    "En 1962 t'es né.",
+                    "En mille neuf cent soixante-deux t'es né.",
+                ),
+                (
+                    "Le chapitre 3 s'intitule ainsi.",
+                    "Le chapitre trois s'intitule ainsi.",
+                ),
+                ("Chapitre 2 L'arrivée", "Chapitre deux L'arrivée."),
+                ("Les 2 s'entendent.", "Les deux s'entendent."),
+                ("L'équipe 1 l’a emporté.", "L'équipe un l'a emporté."),
+                // The units themselves are still read.
+                ("Il en boit 2 l.", "Il en boit deux litres."),
+                ("« 5 m », dit-il.", "Cinq mètres, dit-il."),
+            ],
+        );
+        check(
+            English,
+            &[
+                ("‘It is 5 km’, he said.", "It is five kilometers', he said."),
+                (
+                    "In 1990 s'mores were new.",
+                    "In nineteen ninety s'mores were new.",
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn an_initial_is_neither_a_unit_nor_a_king() {
+        check(
+            French,
+            &[
+                (
+                    "En 1998 V. Hugo n'était plus.",
+                    "En mille neuf cent quatre-vingt-dix-huit V. Hugo n'était plus.",
+                ),
+                (
+                    "En 1998 L. Jospin part.",
+                    "En mille neuf cent quatre-vingt-dix-huit L. Jospin part.",
+                ),
+                (
+                    "En 1998 W. Dupont",
+                    "En mille neuf cent quatre-vingt-dix-huit W. Dupont.",
+                ),
+                ("Jean V. Dupont est parti.", "Jean V. Dupont est parti."),
+                ("Jean V. A. Dupont", "Jean V. A. Dupont."),
+                ("Charles X.", "Charles dix."),
+                ("Une pile de 9 V.", "Une pile de neuf volts."),
+                // The page does not cut a text after a capital and a point.
+                (
+                    "Une pile de 9 V. Elle est vide.",
+                    "Une pile de neuf volts. Elle est vide.",
+                ),
+                (
+                    "Le règne de Charles X. Il abdique.",
+                    "Le règne de Charles dix. Il abdique.",
+                ),
+                ("Charles X. Le roi abdiqua.", "Charles dix. Le roi abdiqua."),
+                (
+                    "Le trône revint à Henri V. La guerre reprit.",
+                    "Le trône revint à Henri cinq. La guerre reprit.",
+                ),
+                (
+                    "Philippe V. Son fils lui succéda.",
+                    "Philippe cinq. Son fils lui succéda.",
+                ),
+                // Doubtful: with this name it is the king more often.
+                (
+                    "Charles V. Paris se souleva.",
+                    "Charles cinq. Paris se souleva.",
+                ),
+                (
+                    "Le roi Jean V. Lisbonne tremble.",
+                    "Le roi Jean cinq. Lisbonne tremble.",
+                ),
+                (
+                    "Louis V. La couronne passe.",
+                    "Louis cinq. La couronne passe.",
+                ),
+                (
+                    "À la mort de Louis V. Hugues Capet fut élu.",
+                    "À la mort de Louis cinq. Hugues Capet fut élu.",
+                ),
+                (
+                    "Il consomme 1450 W. Débranchez-le.",
+                    "Il consomme mille quatre cent cinquante watts. Débranchez-le.",
+                ),
+                ("Le livre de L.-F. Céline", "Le livre de L.-F. Céline."),
+                (
+                    "Branchez sur du 230 V. Ne touchez pas les fils.",
+                    "Branchez sur du deux cent trente volts. Ne touchez pas les fils.",
+                ),
+                (
+                    "Versez 2 L. Remuez doucement.",
+                    "Versez deux litres. Remuez doucement.",
+                ),
+                (
+                    "Le four prend 2000 W. Éteignez-le.",
+                    "Le four prend deux mille watts. Éteignez-le.",
+                ),
+                (
+                    "En 1900 L. Blériot essaie encore.",
+                    "En mille neuf cents L. Blériot essaie encore.",
+                ),
+            ],
+        );
+        check(
+            English,
+            &[
+                (
+                    "In 1998 V. Woolf was dead.",
+                    "In nineteen ninety-eight V. Woolf was dead.",
+                ),
+                (
+                    "In 1998 W. Smith left.",
+                    "In nineteen ninety-eight W. Smith left.",
+                ),
+                (
+                    "In 1939 W.H. Auden moved.",
+                    "In nineteen thirty-nine W.H. Auden moved.",
+                ),
+                (
+                    "Louis V. Gerstner ran the company.",
+                    "Louis V. Gerstner ran the company.",
+                ),
+                (
+                    "The crown passed to George V. An heir was born.",
+                    "The crown passed to George the fifth. An heir was born.",
+                ),
+                (
+                    "Under James I. Witches were burned.",
+                    "Under James the first. Witches were burned.",
+                ),
+                ("Malcolm X was a leader.", "Malcolm X was a leader."),
+                ("They followed Malcolm X.", "They followed Malcolm X."),
+                (
+                    "Malcolm X, the leader, spoke.",
+                    "Malcolm X, the leader, spoke.",
+                ),
+                ("Malcolm X. He was a leader.", "Malcolm X. He was a leader."),
+                ("Malcolm X's speech", "Malcolm X's speech."),
+                ("Malcolm II of Scotland", "Malcolm the second of Scotland."),
+                ("V. S. Naipaul", "V. S. Naipaul."),
+                ("W. E. B. Du Bois", "W. E. B. Du Bois."),
+                ("Francis X. Clooney", "Francis X. Clooney."),
+                ("John X. Merriman", "John X. Merriman."),
+                (
+                    "King George V. Queen Mary liked him.",
+                    "King George the fifth. Queen Mary liked him.",
+                ),
+                (
+                    "Pope John Paul I. Cardinals met again.",
+                    "Pope John Paul the first. Cardinals met again.",
+                ),
+                (
+                    "Edward I. Parliament met.",
+                    "Edward the first. Parliament met.",
+                ),
+                (
+                    "Under James I. Parliament met.",
+                    "Under James the first. Parliament met.",
+                ),
+                ("George V, the king", "George the fifth, the king."),
+                ("Long live George V.", "Long live George the fifth."),
+                (
+                    "King George V. He died in 1936.",
+                    "King George the fifth. He died in nineteen thirty-six.",
+                ),
+                (
+                    "It gives 12 V. The rest is lost.",
+                    "It gives twelve volts. The rest is lost.",
+                ),
+                (
+                    "You need 12 V. Check the label.",
+                    "You need twelve volts. Check the label.",
+                ),
+                (
+                    "It uses 60 W. Replace the bulb with care.",
+                    "It uses sixty watts. Replace the bulb with care.",
+                ),
+                (
+                    "It holds 5 L. Add water.",
+                    "It holds five liters. Add water.",
+                ),
+                (
+                    "It draws 1500 W. Unplug it.",
+                    "It draws one thousand five hundred watts. Unplug it.",
+                ),
+                (
+                    "Power: 1450 W. Capacity: 1.7 L.",
+                    "Power: one thousand four hundred fifty watts. Capacity: one point seven liters.",
+                ),
+                (
+                    "At 60 W. Main St. in town",
+                    "At sixty W. Main Street in town.",
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn ages_and_decades_are_no_seconds() {
+        check(
+            English,
+            &[
+                ("He is in his 30s.", "He is in his thirties."),
+                ("She died in her 60s.", "She died in her sixties."),
+                (
+                    "They are in their mid-20s.",
+                    "They are in their mid-twenties.",
+                ),
+                ("My 40s were fine.", "My forties were fine."),
+                ("Late 80s fashion.", "Late eighties fashion."),
+                ("80s music", "Eighties music."),
+                ("A 70's rock band", "A seventies rock band."),
+                (
+                    "In the 60s, 70s and 80s",
+                    "In the sixties, seventies and eighties.",
+                ),
+                ("It takes 90s.", "It takes ninety seconds."),
+                ("Wait for 30s and go.", "Wait for thirty seconds and go."),
+                ("Done in 20s flat.", "Done in twenty seconds flat."),
+                ("Its 45s are over.", "Its forty-five seconds are over."),
+                ("The roaring 20s.", "The roaring twenties."),
+                ("The dirty 30s were hard.", "The dirty thirties were hard."),
+                ("In the low 70s", "In the low seventies."),
+                ("In the upper 50s", "In the upper fifties."),
+                (
+                    "He kept its 30s timeout.",
+                    "He kept its thirty seconds timeout.",
+                ),
+                ("Set its 30s timer.", "Set its thirty seconds timer."),
+                ("My 30s timer rang.", "My thirty seconds timer rang."),
+                ("Hold your 30s plank.", "Hold your thirty seconds plank."),
+                (
+                    "With his 20s lead he could rest.",
+                    "With his twenty seconds lead he could rest.",
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn several_things_named_by_a_number_are_no_seconds() {
+        check(
+            English,
+            &[
+                (
+                    "Boeing 747s are huge.",
+                    "Boeing seven hundred forty-sevens are huge.",
+                ),
+                ("He owns three 911s.", "He owns three nine hundred elevens."),
+                ("Size 10s are gone.", "Size tens are gone."),
+                ("She wears size 6s.", "She wears size sixes."),
+                (
+                    "Two F-16s and an A320",
+                    "Two F sixteens and an A three hundred twenty.",
+                ),
+                (
+                    "The Peugeot 205s sold well.",
+                    "The Peugeot two hundred fives sold well.",
+                ),
+                ("Wait 45s.", "Wait forty-five seconds."),
+                ("Wait 127s.", "Wait one hundred twenty-seven seconds."),
+                (
+                    "It took Smith 132s.",
+                    "It took Smith one hundred thirty-two seconds.",
+                ),
+                (
+                    "The 128s limit",
+                    "The one hundred twenty-eight seconds limit.",
+                ),
+                ("At T-45s", "At T forty-five seconds."),
+                (
+                    "It ran for 127s.",
+                    "It ran for one hundred twenty-seven seconds.",
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn squares_and_cubes_without_a_number() {
+        check(
+            French,
+            &[
+                ("E = mc²", "E égale mc au carré."),
+                ("m² et m³", "Mètres carrés et mètres cubes."),
+                ("Une surface en km²", "Une surface en kilomètres carrés."),
+                ("Le prix au m²", "Le prix au mètre carré."),
+                ("3 000 €/m²", "Trois mille euros par mètre carré."),
+                ("Une note de bas²", "Une note de bas."),
+            ],
+        );
+        check(
+            English,
+            &[
+                ("E = mc²", "E equals mc squared."),
+                ("A = πr²", "A equals pi r squared."),
+                ("m² and m³", "Square meters and cubic meters."),
+                ("The price per m²", "The price per square meter."),
+                ("One more note²", "One more note."),
+            ],
+        );
+    }
+
+    #[test]
+    fn et_al_is_no_paragraph() {
+        check(
+            French,
+            &[
+                (
+                    "Dupont et al. 2019 montrent que oui.",
+                    "Dupont et al. deux mille dix-neuf montrent que oui.",
+                ),
+                ("L'art. 5, al. 2", "L'article cinq, alinéa deux."),
+            ],
+        );
+    }
+
+    #[test]
+    fn numbers_written_in_a_form_of_their_own() {
+        check(
+            French,
+            &[
+                (
+                    "Les chances sont de 50/50.",
+                    "Les chances sont de cinquante cinquante.",
+                ),
+                (
+                    "Ouvert 24h/24 et 7j/7.",
+                    "Ouvert vingt-quatre heures sur vingt-quatre et sept jours sur sept.",
+                ),
+                (
+                    "Ouvert 24 h/24 h, 5 j/7",
+                    "Ouvert vingt-quatre heures sur vingt-quatre, cinq jours sur sept.",
+                ),
+                (
+                    "Appelez le 0612345678.",
+                    "Appelez le zéro six, douze, trente-quatre, cinquante-six, soixante-dix-huit.",
+                ),
+                (
+                    "Le 0800 123 456",
+                    "Le zéro huit cents, cent vingt-trois, quatre cent cinquante-six.",
+                ),
+                (
+                    "+33612345678",
+                    "Plus trente-trois, six, douze, trente-quatre, cinquante-six, soixante-dix-huit.",
+                ),
+                ("Il a payé 1 000 000 €.", "Il a payé un million d'euros."),
+                ("2 000 000 $", "Deux millions de dollars."),
+                ("1 000 000 000 €", "Un milliard d'euros."),
+                ("1 000 000 d'euros", "Un million d'euros."),
+                ("3 000 000 habitants", "Trois millions d'habitants."),
+                (
+                    "Il y en a 1 000 000 dans la ville.",
+                    "Il y en a un million dans la ville.",
+                ),
+                ("De 50-100 €", "De cinquante à cent euros."),
+                ("50 €-100 €", "Cinquante euros à cent euros."),
+                ("Une balle de .22", "Une balle de point vingt-deux."),
+            ],
+        );
+        check(
+            English,
+            &[
+                (
+                    "Call 0612345678.",
+                    "Call zero six one two three, four five six seven eight.",
+                ),
+                (
+                    "Call 07700900123 now.",
+                    "Call zero seven seven zero zero, nine zero zero one two three now.",
+                ),
+                (
+                    "0800 123 456",
+                    "Zero eight zero zero, one two three, four five six.",
+                ),
+                (
+                    "+33612345678",
+                    "Plus three three, six one two, three four five, six seven eight.",
+                ),
+                (
+                    "Call 5551234567",
+                    "Call five five five, one two three, four five six seven.",
+                ),
+                ("A 50/50 split.", "A fifty-fifty split."),
+                (
+                    "$50-100 per month",
+                    "Fifty to one hundred dollars per month.",
+                ),
+                (
+                    "$1,500–2,000",
+                    "One thousand five hundred to two thousand dollars.",
+                ),
+                ("$50-$100", "Fifty dollars to one hundred dollars."),
+                ("$5-10 million", "Five to ten million dollars."),
+                (
+                    "$5.50-7.50",
+                    "Five dollars and fifty cents to seven dollars and fifty cents.",
+                ),
+                (".22 caliber", "Point two two caliber."),
+                ("It grew by .5 percent.", "It grew by point five percent."),
+                ("$.50", "Fifty cents."),
+                (
+                    "The $64,000 question.",
+                    "The sixty-four thousand dollar question.",
+                ),
+                (
+                    "A $5 bill and two £10 notes",
+                    "A five dollar bill and two ten pound notes.",
+                ),
+                ("A $3 million house", "A three million dollar house."),
+                ("The $5 he owes me", "The five dollars he owes me."),
             ],
         );
     }

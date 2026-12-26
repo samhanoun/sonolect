@@ -280,6 +280,31 @@ describe("a Word document that is not as expected", () => {
     );
   });
 
+  it("is refused unread when its tags would freeze the window", async () => {
+    // The web engine cannot be stopped once it has the file.
+    const parsers = {
+      ...testParsers,
+      parseXml: () => assert.fail("The file was parsed."),
+    };
+    for (const [tag, times] of [
+      ["<w:p/>", 2_100_000],
+      ['<w:p a="" b="" c=""/>', 1_100_000],
+    ] as const)
+      await assert.rejects(
+        readDocx(docx({ body: tag.repeat(times) }), parsers, never),
+        failsWith("tooLarge"),
+      );
+  });
+
+  it("opens when it is a very long novel, heavy with properties", async () => {
+    const text = "Il marcha longtemps dans la neige, sans un mot. ".repeat(3);
+    const paragraph = `<w:p w:rsidR="00A77B3E" w:rsidRDefault="00A77B3E"><w:pPr><w:jc w:val="both"/><w:rPr><w:lang w:val="fr-FR"/></w:rPr></w:pPr>${run(text, '<w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:lang w:val="fr-FR"/>').repeat(2)}</w:p>`;
+    const times = Math.ceil(9_000_000 / paragraph.length);
+    const { blocks } = await read({ body: paragraph.repeat(times) });
+    assert.equal(blocks.length, times);
+    assert.equal(blocks.at(-1)?.text, text.repeat(2).trim());
+  });
+
   it("stays responsive and can be cancelled", async () => {
     const controller = new AbortController();
     const zip = docx({ body: p(run("Une phrase.")).repeat(60_000) });

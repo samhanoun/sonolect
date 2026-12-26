@@ -672,6 +672,32 @@ mod platform {
     }
 }
 
+/// The voices of this computer that a test can speak with. There may be none:
+/// the test then leaves out what it needs them for, and the reason is printed.
+#[cfg(all(test, target_os = "windows"))]
+pub fn voices_for_a_test() -> Vec<SystemVoice> {
+    let mut voices = installed().unwrap_or_default();
+    if voices.is_empty() {
+        println!("skipped: this computer has no voice");
+    }
+    voices.retain(|voice| speaks_here(&voice.id));
+    voices
+}
+
+/// Whether a test can speak with the voice `id`. A server may list a voice
+/// without what it takes to speak; on the computer of a person that is a fault.
+#[cfg(all(test, target_os = "windows"))]
+fn speaks_here(id: &str) -> bool {
+    let open = Voice::open(id);
+    let Err(error) = open.and_then(|open| open.speak("Hello.", 1.0, Path::new("unused"))) else {
+        return true;
+    };
+    println!("skipped: {id} cannot speak here: {error}");
+    let is_missing = [NOT_INSTALLED, NO_VOICES].contains(&error.as_str());
+    assert!(is_missing || std::env::var_os("CI").is_some());
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::{programs::*, *};
@@ -810,9 +836,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn the_voices_of_windows_speak_in_this_process() {
-        let Ok(voices) = installed() else {
-            return;
-        };
+        let voices = voices_for_a_test();
         for voice in &voices {
             println!("{} | {} | {}", voice.id, voice.name, voice.language);
             let start = std::time::Instant::now();
@@ -843,11 +867,15 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn a_voice_speaks_on_threads_that_come_and_go() {
+        let Some(voice) = voices_for_a_test().into_iter().next() else {
+            return;
+        };
         for _ in 0..8 {
-            let threads = [0; 3].map(|_| {
-                std::thread::spawn(|| match installed().unwrap_or_default().first() {
-                    Some(voice) => say(&voice.id, "Bonjour.", 1.0).map(|_| ()),
-                    None => Ok(()),
+            let threads = [&voice; 3].map(|voice| {
+                let id = voice.id.clone();
+                std::thread::spawn(move || {
+                    installed()?;
+                    say(&id, "Bonjour.", 1.0).map(|_| ())
                 })
             });
             for thread in threads {
@@ -862,14 +890,13 @@ mod tests {
     fn the_older_voices_of_windows_still_speak() {
         let id =
             r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices\Tokens\TTS_MS_EN-US_ZIRA_11.0";
-        match say(id, "Hello, one two three.", 1.0) {
-            Ok(sound) => {
-                assert_eq!(sound.rate, 22_050);
-                assert!(sound.samples.len() > 10_000);
-                assert!(sound.samples.iter().any(|sample| sample.abs() > 500));
-            }
-            // Not every Windows has this voice.
-            Err(error) => assert_eq!(error, NOT_INSTALLED),
+        // Not every Windows has this voice.
+        if !speaks_here(id) {
+            return;
         }
+        let sound = say(id, "Hello, one two three.", 1.0).unwrap();
+        assert_eq!(sound.rate, 22_050);
+        assert!(sound.samples.len() > 10_000);
+        assert!(sound.samples.iter().any(|sample| sample.abs() > 500));
     }
 }

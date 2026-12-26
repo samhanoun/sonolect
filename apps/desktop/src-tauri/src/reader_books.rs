@@ -596,9 +596,11 @@ pub fn reader_delete_book(app: tauri::AppHandle, id: String) -> Result<(), Strin
     Library::open(&app)?.delete(&id)
 }
 
-/// Part of "Delete all my data".
+/// Part of "Delete all my data". A reading or an export that went on would keep
+/// the words of the books, so both have ended before the first one goes.
 #[tauri::command(async)]
 pub fn reader_purge_books(app: tauri::AppHandle) -> Result<(), String> {
+    let _nothing_is_read = super::reader_voices::stop_all();
     Library::open(&app)?.purge()
 }
 

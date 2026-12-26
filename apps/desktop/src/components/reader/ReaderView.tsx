@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ALargeSmall,
   ArrowLeft,
@@ -9,8 +9,15 @@ import {
   X,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { useT, type LocaleKeys, type Translator } from "../../i18n";
 import {
+  languageName,
+  useT,
+  type LocaleKeys,
+  type Translator,
+} from "../../i18n";
+import {
+  languageToLookFor,
+  languageWithoutVoice,
   MAX_TEXT_SIZE,
   MIN_TEXT_SIZE,
   useReaderStore,
@@ -22,7 +29,12 @@ import { PlayerBar } from "./PlayerBar";
 import { ReaderProblems } from "./ReaderProblems";
 import { ReaderText } from "./ReaderText";
 import { DownloadProgress, VoiceDialog } from "./VoiceDialog";
-import { downloadSize, stateText, voiceToDownload } from "./readerFormat";
+import {
+  downloadSize,
+  howToAddVoice,
+  stateText,
+  voiceToDownload,
+} from "./readerFormat";
 import { goAlong, showLibrary } from "./pageState";
 import { useReaderKeys } from "./useReaderKeys";
 
@@ -121,26 +133,48 @@ function Warnings({ warnings }: { warnings: ImportWarning[] }) {
   );
 }
 
-/** No voice is ready for this document: says what to do about it. */
+/**
+ * No voice of this computer speaks the language of the document: says so and
+ * what to do about it, also when a voice of another language reads instead.
+ */
 function VoiceMissing({ onVoices }: { onVoices: () => void }) {
   const t = useT();
-  const { book, voices, voice, downloading } = useReaderStore(
+  const { book, voices, voice, language, downloading } = useReaderStore(
     useShallow((state) => ({
       book: state.book,
       voices: state.voices,
       voice: state.voice,
+      language: languageWithoutVoice(state),
       downloading: state.downloading !== null,
     })),
   );
-  if (!book || !voices || voice) return null;
-  const offered = voiceToDownload(voices, book.language ?? t.locale);
+  const [closed, setClosed] = useState<string | null>(null);
+  const shown = language !== null && !(voice && closed === language);
+  useEffect(() => {
+    if (!shown) return;
+    // Back from the settings of the system, maybe with a new voice.
+    const lookAgain = () => void useReaderStore.getState().load();
+    window.addEventListener("focus", lookAgain);
+    return () => window.removeEventListener("focus", lookAgain);
+  }, [shown]);
+  if (!shown || !book || !voices) return null;
+  const offered = voice
+    ? undefined
+    : voiceToDownload(voices, languageToLookFor(book, t.locale));
   const size = offered && downloadSize(offered.downloadBytes, t.locale);
+  const problem = language
+    ? t("studio.reader.voiceLanguageNone", {
+        language: languageName(language, t.locale, language),
+      })
+    : t("studio.reader.voiceMissing");
+  const instead =
+    voice && t("studio.reader.voiceInstead", { name: voice.name });
   return (
     <div className="reader-notice">
       <p>
         {size
           ? t("studio.reader.voiceNotInstalled", { size })
-          : t("studio.reader.voiceMissing")}
+          : [problem, howToAddVoice(t), instead].filter(Boolean).join(" ")}
       </p>
       {downloading ? (
         <DownloadProgress />
@@ -164,6 +198,16 @@ function VoiceMissing({ onVoices }: { onVoices: () => void }) {
           >
             {t("studio.reader.otherVoice")}
           </button>
+          {voice && (
+            <button
+              type="button"
+              className="studio-icon-button"
+              aria-label={t("studio.reader.dismiss")}
+              onClick={() => setClosed(language)}
+            >
+              <X size={15} />
+            </button>
+          )}
         </>
       )}
     </div>
@@ -304,8 +348,12 @@ function Display() {
 /** Saves the whole document as one audio file. */
 function Export() {
   const t = useT();
-  const { exporting, exportedTo } = useReaderStore(
-    useShallow(({ exporting, exportedTo }) => ({ exporting, exportedTo })),
+  const { exporting, exportedTo, exportSkipped } = useReaderStore(
+    useShallow(({ exporting, exportedTo, exportSkipped }) => ({
+      exporting,
+      exportedTo,
+      exportSkipped,
+    })),
   );
   const { exportAudio, cancelExport } = useReaderStore.getState();
   if (exporting) {
@@ -333,7 +381,10 @@ function Export() {
   return (
     <div className="reader-export">
       <p role="status" title={exportedTo ?? undefined}>
-        {exportedTo && t("studio.reader.exported")}
+        {exportedTo &&
+          (exportSkipped > 0
+            ? t.count("studio.reader.exportedWithout", exportSkipped)
+            : t("studio.reader.exported"))}
       </p>
       <button
         type="button"

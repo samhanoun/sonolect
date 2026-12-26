@@ -352,7 +352,7 @@ export async function installMockTauri(
         view.setUint32(40, size, true);
         return wav;
       };
-      const spoken = (count: number) => {
+      const spoken = (count: number, isUnsaid: boolean) => {
         const { sentenceMs } = reader;
         const header = new TextEncoder().encode(
           JSON.stringify({
@@ -361,6 +361,7 @@ export async function installMockTauri(
               startMs: index * sentenceMs,
               endMs: (index + 1) * sentenceMs,
             })),
+            isUnsaid,
           }),
         );
         const wav = silence(count * sentenceMs);
@@ -384,12 +385,21 @@ export async function installMockTauri(
             await halfway(command);
             if ((args.generation as number) <= readerCancelled.speech)
               throw "Reading was cancelled.";
+            if ([...sentences.join("")].length > 12_000)
+              throw "This text is too long to be read at once.";
             if (
               reader.failOn &&
               sentences.some((sentence) => sentence.includes(reader.failOn))
             )
               throw "Local speech produced empty audio.";
-            return spoken(sentences.length);
+            // Only the one other alphabet the tests need.
+            const { language = "" } =
+              voices.find(({ id }) => id === args.voice) ?? {};
+            const isUnsaid =
+              /^[^\p{Script=Latin}]*\p{Script=Cyrillic}[^\p{Script=Latin}]*$/u.test(
+                sentences.join(" "),
+              ) && !/^(?:ru|uk)\b/.test(language);
+            return spoken(sentences.length, isUnsaid);
           }
           case "reader_cancel_speech":
             readerCancelled.speech = args.generation as number;
@@ -468,12 +478,19 @@ export async function installMockTauri(
             if (book) books.splice(books.indexOf(book), 1);
             return null;
           case "reader_purge_books":
+            // What is read or exported comes from these documents.
+            readerCancelled.export = true;
+            release("reader_export");
             books.length = 0;
             return null;
           case "reader_export": {
             const total = (args.pieces as string[][]).length;
             readerCancelled.export = false;
-            emit("reader-export-progress", { done: total / 2, total });
+            emit("reader-export-progress", {
+              done: total / 2,
+              total,
+              skipped: 0,
+            });
             await halfway(command);
             if (readerCancelled.export) throw "The export was cancelled.";
             return `C:\\Downloads\\${args.title as string}.ogg`;
@@ -509,6 +526,9 @@ export async function installMockTauri(
               fileNames.set(id, name);
           emit(event, payload);
         },
+        // The user adds one in the settings of the system.
+        __sonolectE2eAddVoice: (voice: ReaderVoice) =>
+          void reader.voices.push(voice),
         __sonolectE2eWaiting: (command: string) => waiting.has(command),
         __sonolectE2eRelease: release,
         __sonolectE2eListening: (event: string) =>

@@ -134,6 +134,17 @@ describe("the text of an EPUB", () => {
       "^ Un fichier à part.",
     ]);
   });
+
+  it("can be one file for a whole novel", async () => {
+    const text = "Il marcha longtemps dans la neige, sans un mot. ".repeat(4);
+    const times = Math.ceil(6_000_000 / text.length);
+    const { blocks } = await read({
+      chapters: {
+        "un.xhtml": page(`<p class="texte">${text}</p>`.repeat(times)),
+      },
+    });
+    assert.equal(blocks.length, times);
+  });
 });
 
 describe("the chapters of an EPUB", () => {
@@ -247,6 +258,21 @@ describe("a protected EPUB", () => {
 });
 
 describe("an EPUB that is not as expected", () => {
+  it("is refused unread when a chapter would freeze the window", async () => {
+    const chapters = { "un.xhtml": page("<p/>".repeat(2_100_000)) };
+    const parsers = {
+      parseXml: (text: string) =>
+        text.includes("<body>")
+          ? assert.fail("The chapter was parsed.")
+          : testParsers.parseXml(text),
+      parseHtml: () => assert.fail("The chapter was parsed."),
+    };
+    await assert.rejects(
+      readEpub(epub({ chapters }), parsers, never, () => undefined),
+      failsWith("tooLarge"),
+    );
+  });
+
   it("has chapters that are not quite XML", async () => {
     const found = await read({
       chapters: {

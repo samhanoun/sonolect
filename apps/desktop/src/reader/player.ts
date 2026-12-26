@@ -14,6 +14,7 @@ import {
   previousSentence,
   sentenceAt,
   sentenceSpanAt,
+  sentenceText,
 } from "./sentences";
 import type {
   Block,
@@ -35,6 +36,11 @@ const RETRY_AFTER_MS = 1_000;
 const ROUNDING_MS = 5;
 /** After this much of a sentence, "previous" says it again. */
 const SAY_AGAIN_AFTER_MS = 2_000;
+/**
+ * A quotation in another alphabet is passed over in silence. After this many
+ * characters in a row it is no quotation: the voice cannot read the text.
+ */
+const MOST_UNSAID_CHARACTERS = 1_000;
 /** About how long a character takes to say, before the audio is there. */
 export const MS_PER_CHARACTER = 65;
 
@@ -50,14 +56,17 @@ export type PlayerState =
   | "waiting"
   /** The document is read to its end. */
   | "ended"
-  /** The reading stopped at a sentence that failed twice: see `failure`. */
+  /** The reading stopped at a sentence that cannot be read: see `failure`. */
   | "error";
 
 export type PlayerFailure = {
-  /** The voice failed to say the sentence, or its sound could not be played. */
-  kind: "speech" | "sound";
+  /**
+   * The voice failed to say the sentence twice, its sound could not be played,
+   * or the text is in an alphabet that the voice cannot read.
+   */
+  kind: "speech" | "sound" | "language";
   /** What was thrown. It never holds the text. */
-  cause: unknown;
+  cause?: unknown;
 };
 
 /** When the reading stops by itself, always at the end of a sentence. */
@@ -254,6 +263,10 @@ export function createReaderPlayer(deps: PlayerDeps): ReaderPlayer {
   let current: Ready | null = null;
   let queue: Ready[] = [];
   let slots: Slot[] = [];
+  /** The last pieces, as long as the voice had no sound for their words. */
+  let unsaid: SpeechPiece[] = [];
+  /** The voice said something since the last start or jump. */
+  let hasSaid = false;
 
   function state(): PlayerState {
     if (failure && !current && !queue.length) return "error";
@@ -388,7 +401,10 @@ export function createReaderPlayer(deps: PlayerDeps): ReaderPlayer {
   function readAhead() {
     if (!pieces || asking || failure) return;
     upcoming ??= pieces.next().value ?? null;
-    if (!upcoming) return;
+    if (!upcoming) {
+      if (unsaid.length && !hasSaid) cannotRead();
+      return;
+    }
     const ahead = readyMs();
     const more = charactersOf(upcoming) * MS_PER_CHARACTER;
     if (ahead > 0 && ahead + more > READ_AHEAD_MS) return;
@@ -402,9 +418,7 @@ export function createReaderPlayer(deps: PlayerDeps): ReaderPlayer {
     try {
       spoken = await deps.speak({
         voice,
-        sentences: piece.sentences.map(({ start, end }) =>
-          text.slice(start, end),
-        ),
+        sentences: piece.sentences.map((span) => sentenceText(text, span)),
         generation: mine,
       });
     } catch (cause) {
@@ -427,12 +441,31 @@ export function createReaderPlayer(deps: PlayerDeps): ReaderPlayer {
     show();
   }
 
+  /** Stops where the words begin that the voice has no sound for. */
+  function cannotRead() {
+    const isSilence = ({ piece }: Ready) => unsaid.includes(piece);
+    const silences = queue.filter(isSilence);
+    queue = queue.filter((ready) => !isSilence(ready));
+    if (current && isSilence(current)) {
+      silences.push(current);
+      current = null;
+    }
+    silences.forEach(forget);
+    upcoming = unsaid[0]!;
+    failure = { kind: "language" };
+    if (!current && !queue.length) runOut();
+  }
+
   function arrived(
     piece: SpeechPiece,
-    { audio, durationMs, sentences }: SpokenPiece,
+    { audio, durationMs, sentences, isUnsaid }: SpokenPiece,
   ) {
     asking = false;
     upcoming = null;
+    unsaid = isUnsaid ? [...unsaid, piece] : [];
+    hasSaid ||= !isUnsaid;
+    const characters = unsaid.reduce((sum, one) => sum + charactersOf(one), 0);
+    if (characters > MOST_UNSAID_CHARACTERS) return cannotRead();
     const timed = sentences.length === piece.sentences.length;
     queue.push({
       piece,
@@ -459,6 +492,8 @@ export function createReaderPlayer(deps: PlayerDeps): ReaderPlayer {
     current = null;
     queue = [];
     old.forEach(forget);
+    unsaid = [];
+    hasSaid = false;
     failure = null;
     finished = false;
     heard = false;

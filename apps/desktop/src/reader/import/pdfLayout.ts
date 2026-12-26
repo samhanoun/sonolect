@@ -26,6 +26,8 @@ export type Line = {
   right: number;
   /** A large first letter that stands before the text. */
   initial?: string;
+  /** The raised numbers and signs in it, which can be those of notes. */
+  marks?: string[];
 };
 
 export type PageLines = {
@@ -34,6 +36,9 @@ export type PageLines = {
   height: number;
   lines: Line[];
 };
+
+/** Heads, feet and page numbers are in these parts of the height of a page. */
+export const EDGE = 0.1;
 
 type Box = readonly [number, number, number, number];
 
@@ -385,14 +390,15 @@ function lineFrom(pieces: Piece[]): Line {
   let text = "";
   let end = Number.NEGATIVE_INFINITY;
   let last: Piece | undefined;
+  const marks: string[] = [];
   for (const piece of ordered) {
     const raised = piece.size < size * 0.8 && piece.y > y + size * 0.15;
     const mark =
       raised &&
       text !== "" &&
-      /^(?:\d{1,3}|[*†‡])(?:[,\s]\d{1,3})*$/.test(piece.text.trim()) &&
-      !NOT_BEFORE_NOTE.test(text);
-    if (!mark) {
+      /^(?:\d{1,3}|[*†‡])(?:[,\s]\d{1,3})*$/.test(piece.text.trim());
+    if (mark) marks.push(...(piece.text.match(/\d+|[*†‡]/g) ?? []));
+    if (!mark || NOT_BEFORE_NOTE.test(text)) {
       const gap = last
         ? Math.max(piece.x - last.end, last.x - piece.end)
         : Number.NEGATIVE_INFINITY;
@@ -411,6 +417,7 @@ function lineFrom(pieces: Piece[]): Line {
     size,
     left: 0,
     right: 0,
+    ...(marks.length > 0 ? { marks } : {}),
   };
 }
 
@@ -460,4 +467,14 @@ function attachInitials(lines: Line[], initials: readonly Piece[]) {
       right: end,
     });
   }
+}
+
+/** The first word of the next line would still have fitted in this one. */
+export function wasCutShort(last: Line, next: Line, ended: boolean): boolean {
+  const room = last.right - last.end;
+  const letter = (next.end - next.x) / Math.max(1, next.text.length);
+  const word = (/^\S+/.exec(next.text)?.[0].length ?? 0) * letter;
+  return ended
+    ? room > word * 1.2 + last.size
+    : room > word * 2 + last.size * 3;
 }

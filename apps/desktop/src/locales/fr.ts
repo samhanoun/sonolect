@@ -522,13 +522,16 @@ export const fr: Record<LocaleKeys, string> = {
     "Enregistre tout le document en fichier audio dans Téléchargements",
   "studio.reader.exporting": "Enregistrement de l'audio\u00a0: {percent}",
   "studio.reader.exported": "Audio enregistré dans Téléchargements",
+  "studio.reader.exportedWithout.one":
+    "Audio enregistré dans Téléchargements. La voix n'a pas pu dire {count} phrase\u00a0: elle est remplacée par un silence.",
+  "studio.reader.exportedWithout.other":
+    "Audio enregistré dans Téléchargements. La voix n'a pas pu dire {count} phrases\u00a0: elles sont remplacées par un silence.",
   // The reader: voices
   "studio.reader.voices": "Voix",
   "studio.reader.voiceButton": "Voix\u00a0: {name}",
   "studio.reader.noVoice": "Aucune voix",
   "studio.reader.voicesLoading": "Recherche des voix de cet ordinateur…",
-  "studio.reader.voicesNone":
-    "Cet ordinateur n'a aucune voix de lecture. Ajoutez-en une dans les options vocales de votre système.",
+  "studio.reader.voicesNone": "Cet ordinateur n'a aucune voix de lecture.",
   "studio.reader.engine.natural": "Naturelle",
   "studio.reader.engine.system": "Système",
   "studio.reader.engine.online": "En ligne",
@@ -551,12 +554,22 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.reader.voiceNotInstalled":
     "Aucune voix n'est prête pour ce document. Téléchargez-en une seule fois ({size}), puis écoutez hors ligne.",
   "studio.reader.voiceMissing": "Aucune voix n'est prête pour ce document.",
+  "studio.reader.voiceLanguageNone":
+    "Aucune voix en {language} n'est installée sur cet ordinateur.",
+  "studio.reader.voiceInstead": "En attendant, c'est la voix {name} qui lit.",
+  "studio.reader.addVoice":
+    "Ajoutez-en une dans les options vocales de votre système.",
+  "studio.reader.addVoiceWindows":
+    "Pour en ajouter une, ouvrez les Paramètres de Windows, puis Heure et langue > Voix > Gérer les voix > Ajouter des voix.",
   "studio.reader.otherVoice": "Choisir une autre voix",
   "studio.reader.removeVoices": "Supprimer les voix naturelles",
   "studio.reader.confirmRemoveVoices":
-    "Supprimer toutes les voix naturelles de cet ordinateur\u202f? Vous pourrez les télécharger à nouveau.",
+    "Supprimer toutes les voix naturelles de cet ordinateur\u202f? Les voix de votre système restent en place.",
   "studio.reader.voiceCredit":
     "Voix naturelles\u00a0: Kyutai Pocket TTS, CC BY 4.0 (creativecommons.org/licenses/by/4.0). La voix Alba est celle d'Alba MacKenna, CC BY 4.0. Elles fonctionnent sur cet ordinateur.",
+  // In our words, the uses the model card forbids (docs/release.md).
+  "studio.reader.voiceRules":
+    "Il est interdit d'utiliser les voix naturelles à des fins illégales, nuisibles ou trompeuses\u00a0: imiter ou cloner la voix d'une personne sans son accord clair et licite, diffuser de fausses informations ou passer des appels frauduleux, faire passer un son généré pour l'enregistrement de personnes ou de faits réels, ou créer des contenus diffamatoires, injurieux, harcelants, discriminatoires, haineux ou qui portent atteinte à la vie privée (huggingface.co/kyutai/pocket-tts).",
   "studio.reader.onlineVoices": "Voix en ligne",
   "studio.reader.onlineWarning":
     "Avec une voix en ligne, le texte lu quitte cet appareil\u00a0: il est envoyé à OpenRouter.",
@@ -572,7 +585,7 @@ export const fr: Record<LocaleKeys, string> = {
   "reader.problem.unsupported":
     "Ce type de fichier ne peut pas être lu. Choisissez un fichier texte, Word, PDF ou EPUB.",
   "reader.problem.legacyWord":
-    "Les anciens fichiers Word (.doc) ne sont pas pris en charge. Enregistrez-le en .docx et réessayez.",
+    "Les anciens fichiers Word (.doc) ne sont pas pris en charge. Enregistrez ce document en .docx et réessayez.",
   "reader.problem.damaged":
     "Ce fichier est endommagé ou incomplet. Procurez-vous une autre copie, puis réessayez.",
   "reader.problem.passwordNeeded":
@@ -588,7 +601,7 @@ export const fr: Record<LocaleKeys, string> = {
   "reader.problem.cancelled":
     "L'importation a été annulée. Choisissez à nouveau le fichier pour recommencer.",
   "reader.problem.noVoice":
-    "Aucune voix de cet ordinateur ne parle la langue de ce document. Choisissez ou téléchargez une voix.",
+    "Aucune voix de cet ordinateur ne parle la langue de ce document. Choisissez-en une autre ou ajoutez une voix à votre système.",
   "reader.problem.badSpeech": "La voix a envoyé un son illisible.",
   "reader.problem.sound": "Le son de cette phrase n'a pas pu être joué.",
   "reader.problem.exportVoice":
@@ -628,6 +641,10 @@ export const fr: Record<LocaleKeys, string> = {
     "Cette voix n'existe pas. Choisissez une autre voix.",
   "native.readerNotSaid":
     "Cette voix n'a pas pu lire une phrase. Réessayez ou choisissez une autre voix.",
+  "native.readerVoiceLanguage":
+    "Cette voix ne peut pas lire cette langue. Choisissez une autre voix.",
+  "native.readerVoicesNotOffered":
+    "Les voix naturelles ne sont pas encore disponibles.",
   "native.readerVoiceStopped": "La voix s'est arrêtée. Réessayez.",
   "native.readerTextTooLong":
     "Ce texte est trop long pour être lu en une fois.",
@@ -644,6 +661,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Le serveur de téléchargement est injoignable. Vérifiez votre connexion internet et réessayez.",
   "native.readerDownloadInterrupted":
     "Le téléchargement a été interrompu. Réessayez\u00a0: il reprendra où il s'est arrêté.",
+  "native.readerVoiceFolder": "Dossier de modèles non valide",
   "native.readerDiskFull":
     "Il n'y a pas assez d'espace libre sur le disque pour ce téléchargement.",
   "native.readerSystemVoiceStart":

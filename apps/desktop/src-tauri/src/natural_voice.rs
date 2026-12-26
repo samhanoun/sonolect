@@ -16,7 +16,7 @@
 //! The code of Pocket TTS is under the MIT licence, its weights under
 //! CC BY 4.0. The voices are CC0, but for Alba (CC BY 4.0, Alba MacKenna).
 use super::{
-    model_download::{FileHash, PinnedFile},
+    model_download::PinnedFile,
     reader_voices::Failure,
     spoken_text::{self, Language},
 };
@@ -91,87 +91,67 @@ const DAMAGED: &str =
 const REPOSITORY: &str = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve";
 const STATES_REVISION: &str = "0fc18535ef60b43603130f82832a2b6dbbe6b04b";
 
-/// Somebody who lent their voice.
+/// Somebody who lent their voice, in the language they are good at.
 #[derive(Debug, PartialEq)]
 struct Speaker {
+    language: Language,
     key: &'static str,
     name: &'static str,
-    /// The size of the state, the same in both languages, and its SHA-256.
     size: u64,
-    french: &'static str,
-    english: &'static str,
+    sha256: &'static str,
+    /// Brings the voice to about -20 dB. As recorded, the quietest is 12 dB
+    /// below the loudest, and a change of voice would mean a change of volume.
+    gain: f32,
 }
 
-/// Only voices whose licence is clear. "cosette" and "jean" come from
-/// recordings that must not be used in a product. From the voice made for
-/// French to those of English speakers.
-const SPEAKERS: [Speaker; 9] = [
+/// Only voices whose licence is clear, each in the speaker's own language, and
+/// only after a check: texts they said were written down again by speech
+/// recognition. Full sentences came back right. French texts of up to four
+/// words did not always, with Marius not even "Chapitre premier". "cosette" and
+/// "jean" come from recordings that must not be used in a product. The best
+/// voice of a language comes first.
+const SPEAKERS: [Speaker; 5] = [
     Speaker {
+        language: Language::French,
         key: "estelle",
         name: "Estelle",
         size: 7_571_256,
-        french: "d9efd55657f74ba9483caec23f9fd1d155e121b058feef86af3760d54ea8aa15",
-        english: "20c008682e0ffff57fc642fa8c61f711b1789bd0f42c50d0d0c5e55ae09fbc67",
+        sha256: "d9efd55657f74ba9483caec23f9fd1d155e121b058feef86af3760d54ea8aa15",
+        gain: 0.86,
     },
     Speaker {
+        language: Language::French,
         key: "marius",
         name: "Marius",
         size: 6_244_152,
-        french: "f2b741148f2bc01f617e0aedfc5767f477b150b36f98490fa49f8ed0a39556fd",
-        english: "05621a1fa88bfe110063dd6fd206d0262891e374a36a04edc309317e961f14c9",
+        sha256: "f2b741148f2bc01f617e0aedfc5767f477b150b36f98490fa49f8ed0a39556fd",
+        gain: 2.8,
     },
     Speaker {
-        key: "javert",
-        name: "Javert",
-        size: 6_145_848,
-        french: "de53da3263a749289bfed884faab4aba87541133828af506412f88becd3adbc1",
-        english: "2bfe465c053195e9650cbdee889de3c941971ced3f2c69f71ad3e91cde202948",
-    },
-    Speaker {
-        key: "juergen",
-        name: "Jürgen",
-        size: 6_096_696,
-        french: "e511d635b210ca69ca8be39bce6e6dc0f269d6fb1eca7b5c2ccb2e2fd6fde1c8",
-        english: "9ef4461c8ba702d1928ae5e75272035a7117efccf6c9fa2378b1da92b252f78f",
-    },
-    Speaker {
-        key: "bill_boerst",
-        name: "Bill Boerst",
-        size: 6_539_064,
-        french: "acf6b6911e12f9e46b35971cdefb5d2a63b9308834a06477b2cc22ec4003ee61",
-        english: "a4510681c5ca6ac978b9fee83fc8a0d6569f7627b380caab0c5d23c53e4c0607",
-    },
-    Speaker {
-        key: "peter_yearsley",
-        name: "Peter Yearsley",
-        size: 3_639_088,
-        french: "ecd54a21b65e9d94964756421b0b2d2742be3075409aeb52806da2ea15b90880",
-        english: "f0eb3f23bb8e2ce5203a27ee4369ebeba07eda564cecebd84ccbdb4d9507cbca",
-    },
-    Speaker {
-        key: "stuart_bell",
-        name: "Stuart Bell",
-        size: 5_064_504,
-        french: "7d5442a128569a5e81e20e1e43866a7773b989438ee2e0f7e2f0a7904672944d",
-        english: "5f1131db588c711127179a65f9eaaeb23b1ff0f5d460352e066c447858abdeb8",
-    },
-    Speaker {
-        key: "caro_davy",
-        name: "Caro Davy",
-        size: 5_064_504,
-        french: "40db2cb5e47bb98f151d7a3591ae269fd437682c08e4762a231009ac516bb66d",
-        english: "90309a130521328aa79f33b5ccc6008ba26163f621967455c0ed5c7b9e2854fd",
-    },
-    Speaker {
+        language: Language::English,
         key: "alba",
         name: "Alba",
         size: 6_244_152,
-        french: "4c80b1438668290542068bbc9515abd2c267f4cc86764c6633fcde395d1b2681",
-        english: "5850f417028fb2bf6de31e5e395e56ee7a21ac0e52ef31aebd4a6a2847d72e9c",
+        sha256: "5850f417028fb2bf6de31e5e395e56ee7a21ac0e52ef31aebd4a6a2847d72e9c",
+        gain: 0.72,
+    },
+    Speaker {
+        language: Language::English,
+        key: "caro_davy",
+        name: "Caro Davy",
+        size: 5_064_504,
+        sha256: "90309a130521328aa79f33b5ccc6008ba26163f621967455c0ed5c7b9e2854fd",
+        gain: 1.35,
+    },
+    Speaker {
+        language: Language::English,
+        key: "peter_yearsley",
+        name: "Peter Yearsley",
+        size: 3_639_088,
+        sha256: "f0eb3f23bb8e2ce5203a27ee4369ebeba07eda564cecebd84ccbdb4d9507cbca",
+        gain: 2.2,
     },
 ];
-
-const LANGUAGES: [Language; 2] = [Language::French, Language::English];
 
 /// The folder of a language, here and in the repository.
 fn names_of(language: Language) -> (&'static str, &'static str) {
@@ -181,24 +161,20 @@ fn names_of(language: Language) -> (&'static str, &'static str) {
     }
 }
 
-/// One speaker in one language.
+/// A voice the app knows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Voice {
     language: Language,
     speaker: &'static Speaker,
 }
 
-/// Every voice, those made for a language first.
+/// Every voice, the languages one after the other.
 pub fn voices() -> Vec<Voice> {
-    let of = |language: Language| {
-        let voice = move |speaker| Voice { language, speaker };
-        let mut voices: Vec<_> = SPEAKERS.iter().map(voice).collect();
-        if language == Language::English {
-            voices.reverse();
-        }
-        voices
+    let voice = |speaker: &'static Speaker| Voice {
+        language: speaker.language,
+        speaker,
     };
-    LANGUAGES.into_iter().flat_map(of).collect()
+    SPEAKERS.iter().map(voice).collect()
 }
 
 impl Voice {
@@ -227,18 +203,16 @@ impl Voice {
     }
 
     fn state_file(&self, folder: &Path) -> (PathBuf, PinnedFile) {
-        let Speaker { key, size, .. } = *self.speaker;
+        let Speaker {
+            key, size, sha256, ..
+        } = *self.speaker;
         let (tag, name) = names_of(self.language);
-        let hash = match self.language {
-            Language::French => self.speaker.french,
-            Language::English => self.speaker.english,
-        };
         let file = PinnedFile {
             url: format!(
                 "{REPOSITORY}/{STATES_REVISION}/languages/{name}/embeddings/{key}.safetensors"
             ),
+            sha256,
             size,
-            hash: FileHash::Sha256(hash),
         };
         (folder.join(tag).join(format!("{key}.safetensors")), file)
     }
@@ -262,37 +236,29 @@ fn model_files(language: Language, folder: &Path) -> [(PathBuf, PinnedFile); 2] 
         Language::French => (
             "8843db76457a91db32077edf8dfcd1c0e3e755fd",
             246_403,
-            "1b1771e8304a781fef547c86026ad2528cd9ba30",
+            "6211acffe9cb95172f71f0051f18e26ea305b2b32ea00b331ee976551c70887f",
             "1e08e6a23401048648a9fdcfde2f89348215c2a7",
             "56366cfed6c25bfcd3bf4c61e66e06efaf52e78a5d06e1dcade1c588495bc699",
         ),
         Language::English => (
             "00eac05ed3d16bdc3f6b5d598874019c34a89214",
             245_020,
-            "fe3e7fe6185e4a3bc218fa8f5ed993ecb098201c",
+            "f498428e1eafee50492f7be13dc9bfafcfc12e508cd0eb1b01c92ecd5d8c6687",
             "a7056f505a4a8ca72d8b5fb1440071d6f1a35739",
             "4c56cbd171c63e8a26ea61f5d48b8a0cd8f3c51f4652c0ab9a19bfcced8c931d",
         ),
     };
     let (tag, name) = names_of(language);
-    let file = |revision: &str, file: &str, size: u64, hash: FileHash| {
+    let file = |revision: &str, file: &str, size: u64, sha256: &'static str| {
         let url = format!("{REPOSITORY}/{revision}/languages/{name}/{file}");
-        (folder.join(tag).join(file), PinnedFile { url, size, hash })
+        (
+            folder.join(tag).join(file),
+            PinnedFile { url, sha256, size },
+        )
     };
     [
-        // Hugging Face publishes no SHA-256 for a file this small.
-        file(
-            tokenizer,
-            "tokenizer.json",
-            tokenizer_size,
-            FileHash::GitBlob(tokenizer_hash),
-        ),
-        file(
-            weights,
-            "model.safetensors",
-            219_029_196,
-            FileHash::Sha256(weights_hash),
-        ),
+        file(tokenizer, "tokenizer.json", tokenizer_size, tokenizer_hash),
+        file(weights, "model.safetensors", 219_029_196, weights_hash),
     ]
 }
 
@@ -387,7 +353,10 @@ impl NaturalVoice {
     ) -> Result<Vec<i16>, Failure> {
         match self.generate(text, seed, stopped) {
             Ok(_) if stopped() => Err(Failure::Cancelled),
-            Ok((sound, true)) => Ok(sound.into_iter().map(to_sample).collect()),
+            Ok((sound, true)) => {
+                let louder = |value| to_sample(value * self.voice.speaker.gain);
+                Ok(sound.into_iter().map(louder).collect())
+            }
             // It went on until it was stopped: babble, or words said twice.
             Ok((_, false)) => Err(Failure::Unusable),
             Err(error) => Err(Failure::Broken(format!(
@@ -485,8 +454,18 @@ fn fade_in(sound: &mut [f32]) {
     }
 }
 
+/// Above this, a loud moment is pressed together: cut off, it would crackle.
+const LOUD: f32 = 0.9;
+
 fn to_sample(value: f32) -> i16 {
-    (value.clamp(-1.0, 1.0) * f32::from(i16::MAX)).round() as i16
+    let over = value.abs() - LOUD;
+    let value = if over > 0.0 {
+        let room = 1.0 - LOUD;
+        (LOUD + room * (over / room).tanh()).copysign(value)
+    } else {
+        value
+    };
+    (value * f32::from(i16::MAX)).round() as i16
 }
 
 /// The model speaks more than three tokens a second: past this it is lost.
@@ -611,9 +590,9 @@ mod tests {
     fn every_voice_has_its_own_id_and_whole_pins() {
         let voices = voices();
         let ids: HashSet<String> = voices.iter().map(Voice::id).collect();
-        assert_eq!(ids.len(), 18);
+        assert_eq!(ids.len(), SPEAKERS.len());
         assert_eq!(voices[0].id(), "fr:estelle");
-        assert_eq!(voices[9].id(), "en:alba");
+        assert_eq!(voices[2].id(), "en:alba");
         for voice in &voices {
             assert_eq!(Voice::parse(&voice.id()), Some(*voice));
             for (_, file) in voice.files(Path::new("folder")) {
@@ -621,18 +600,15 @@ mod tests {
                 let (revision, path) = path[1..].split_once('/').unwrap();
                 assert_eq!(revision.len(), 40);
                 assert!(path.starts_with("languages/"));
-                let (hash, length) = match file.hash {
-                    FileHash::Sha256(hash) => (hash, 64),
-                    FileHash::GitBlob(hash) => (hash, 40),
-                };
-                assert_eq!(hash.len(), length);
-                assert!((revision.to_owned() + hash)
+                assert_eq!(file.sha256.len(), 64);
+                assert!((revision.to_owned() + file.sha256)
                     .bytes()
                     .all(|c| c.is_ascii_hexdigit()));
             }
         }
-        // Not for a product: their recordings are for research only.
-        for id in ["fr:cosette", "en:jean", "de:juergen", "fr:", "estelle", ""] {
+        // The recordings of the first two are for research only, the third
+        // is an English speaker.
+        for id in ["fr:cosette", "en:jean", "fr:alba", "fr:", "estelle", ""] {
             assert_eq!(Voice::parse(id), None);
         }
     }
@@ -647,7 +623,7 @@ mod tests {
                 .map(|(path, _)| path)
         };
         let [estelle, marius] = [paths("fr:estelle"), paths("fr:marius")];
-        let english = paths("en:estelle");
+        let english = paths("en:alba");
         assert_eq!((&estelle[0], &estelle[2]), (&marius[0], &marius[2]));
         assert_ne!(estelle[1], marius[1]);
         assert!(english.iter().all(|path| !estelle.contains(path)));
@@ -678,6 +654,18 @@ mod tests {
             NaturalVoice::load(voice, folder.path()).err(),
             Some(DAMAGED.into())
         );
+    }
+
+    #[test]
+    fn a_loud_moment_is_pressed_together_and_never_cut_off() {
+        let full = f32::from(i16::MAX);
+        assert_eq!(to_sample(0.0), 0);
+        assert_eq!(to_sample(0.5), (0.5 * full).round() as i16);
+        assert_eq!(to_sample(-0.5), -to_sample(0.5));
+        let louder: Vec<i16> = [0.89, 0.91, 0.95, 1.0, 1.1].map(to_sample).to_vec();
+        assert!(louder.is_sorted_by(|a, b| a < b), "{louder:?}");
+        assert_eq!(to_sample(9.0), i16::MAX);
+        assert_eq!(to_sample(-9.0), -i16::MAX);
     }
 
     #[test]

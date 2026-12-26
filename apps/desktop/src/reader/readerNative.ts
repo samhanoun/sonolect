@@ -25,7 +25,12 @@ export type VoiceProgress = {
   totalBytes: number;
 };
 /** In pieces of the document. */
-export type ExportProgress = { done: number; total: number };
+export type ExportProgress = {
+  done: number;
+  total: number;
+  /** Sentences the voice could not say: a silence in the file. */
+  skipped: number;
+};
 
 /** Runs `run` while `onProgress` hears what `event` sends. */
 async function withProgress<Progress, T>(
@@ -107,7 +112,7 @@ export function decodeSpokenPiece(
       new TextDecoder("utf-8", { fatal: true }).decode(
         new Uint8Array(answer, 4, length),
       ),
-    ) as { durationMs?: unknown; sentences?: unknown };
+    ) as { durationMs?: unknown; sentences?: unknown; isUnsaid?: unknown };
     const wav = new Uint8Array(answer, 4 + length);
     const tag = (at: number) => String.fromCharCode(...wav.slice(at, at + 4));
     if (
@@ -120,6 +125,7 @@ export function decodeSpokenPiece(
         audio: new Blob([wav], { type: "audio/wav" }),
         durationMs: header.durationMs,
         sentences: header.sentences,
+        isUnsaid: header.isUnsaid === true,
       };
   } catch {
     // Cut short, or not our format: said below, without the reason, which

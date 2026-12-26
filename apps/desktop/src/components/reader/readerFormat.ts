@@ -1,5 +1,6 @@
 /** What the reader shows of times, sizes, places and voices. No React here. */
 import { formatSize } from "../../captureStorage";
+import { isWindowsPlatform } from "../../desktopNative";
 import type { LocaleKeys, Translator } from "../../i18n";
 import type { PlayerState, SleepTimer } from "../../reader/player";
 import { baseLanguage, spokenCharacters } from "../../reader/sentences";
@@ -10,6 +11,21 @@ import type {
   Position,
   ReaderVoice,
 } from "../../reader/types";
+
+const RIGHT_TO_LEFT =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+/** What is looked at for the first letter of a text. */
+const FIRST_CHARACTERS = 500;
+
+/**
+ * The direction of a text, from its first letter. For a field that may hold a
+ * whole book: with `dir="auto"`, the web engine looks for it at each key, and
+ * a line of a million characters then takes seconds.
+ */
+export function textDirection(text: string): "ltr" | "rtl" {
+  const letter = /\p{L}/u.exec(text.slice(0, FIRST_CHARACTERS))?.[0] ?? "";
+  return RIGHT_TO_LEFT.test(letter) ? "rtl" : "ltr";
+}
 
 /** "227 MB": a download, to the nearest megabyte. */
 export function downloadSize(bytes: number, locale: string): string {
@@ -155,6 +171,14 @@ export function voiceGroups(
         nameOf(a.language).localeCompare(nameOf(b.language)),
     );
 }
+
+/** Where the user adds a voice to the system, as Windows names the places. */
+export const howToAddVoice = (t: Translator) =>
+  t(
+    isWindowsPlatform()
+      ? "studio.reader.addVoiceWindows"
+      : "studio.reader.addVoice",
+  );
 
 /**
  * The voice to offer for download when none is ready for a language: the one

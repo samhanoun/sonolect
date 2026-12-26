@@ -233,7 +233,7 @@ describe("the native commands", () => {
         download ? native.VOICE_PROGRESS_EVENT : native.EXPORT_PROGRESS_EVENT,
         download
           ? { voice: "natural:fr:estelle", doneBytes: 1, totalBytes: 2 }
-          : { done: 1, total: 3 },
+          : { done: 1, total: 3, skipped: 0 },
       );
       return "C:/Downloads/Title.ogg";
     };
@@ -248,7 +248,7 @@ describe("the native commands", () => {
     assert.equal(path, "C:/Downloads/Title.ogg");
     assert.deepEqual(seen, [
       { voice: "natural:fr:estelle", doneBytes: 1, totalBytes: 2 },
-      { done: 1, total: 3 },
+      { done: 1, total: 3, skipped: 0 },
     ]);
     assert.deepEqual(calls[1], [
       "reader_export",

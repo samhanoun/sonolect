@@ -40,8 +40,6 @@ xn-gemm = { version = "=0.20.2", default-features = false }
 # then rules. Both crates were already in the tree, through tauri.
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 regex = "1"
-# The tokenizers of the voices are published with a Git hash (SHA-1), no SHA-256.
-sha1 = "0.10"
 # Audio and video files of any length, read from disk piece by piece.
 symphonia = { version = "0.6.1", default-features = false, features = [
     "mp3", "aac", "isomp4", "flac", "wav", "pcm", "adpcm", "ogg", "vorbis", "mkv", "alac", "aiff", "caf",

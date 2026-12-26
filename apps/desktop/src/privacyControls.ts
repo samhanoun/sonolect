@@ -104,11 +104,34 @@ export type DeleteAllResult = {
   problems: string[];
 };
 
+/** What still works with the user's data, and stops before it is deleted. */
+const workers = new Set<() => void>();
+
+/**
+ * Asks to be told before "Delete all my data" deletes anything, to stop what
+ * could bring some of it back. Returns the way out.
+ */
+export function beforeDeletingAll(stop: () => void): () => void {
+  workers.add(stop);
+  return () => void workers.delete(stop);
+}
+
+function stopWorkers() {
+  for (const stop of workers)
+    try {
+      stop();
+    } catch {
+      // The native side stops its own work all the same, and the rest has to
+      // be deleted whatever happens here.
+    }
+}
+
 /**
  * Deletes everything Sonolect keeps about the user on this device: recordings
  * and transcripts, the reader's documents, saved API keys, the access of AI
  * tools, the dictionary, snippets, drafts and preferences. Downloaded speech
  * models and reading voices are not personal data and are kept.
+ * What `beforeDeletingAll` was given runs first.
  * In a build with sync, `forgetSync` forgets the sync key and the sync state
  * first, so that nothing syncs to or from this device again.
  */
@@ -118,6 +141,7 @@ export async function deleteAllLocalData(
   options: { forgetSync?: () => Promise<void> } = {},
 ): Promise<DeleteAllResult> {
   const problems: string[] = [];
+  stopWorkers();
   if (options.forgetSync) {
     try {
       await options.forgetSync();

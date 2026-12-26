@@ -516,13 +516,16 @@ export const en = {
     "Saves the whole document as an audio file in Downloads",
   "studio.reader.exporting": "Saving the audio: {percent}",
   "studio.reader.exported": "Audio saved in Downloads",
+  "studio.reader.exportedWithout.one":
+    "Audio saved in Downloads. The voice could not say {count} sentence: it is a silence.",
+  "studio.reader.exportedWithout.other":
+    "Audio saved in Downloads. The voice could not say {count} sentences: they are silences.",
   // The reader: voices
   "studio.reader.voices": "Voices",
   "studio.reader.voiceButton": "Voice: {name}",
   "studio.reader.noVoice": "No voice",
   "studio.reader.voicesLoading": "Looking for the voices of this computer…",
-  "studio.reader.voicesNone":
-    "This computer has no reading voice. Add one in the speech options of your system.",
+  "studio.reader.voicesNone": "This computer has no reading voice.",
   "studio.reader.engine.natural": "Natural",
   "studio.reader.engine.system": "System",
   "studio.reader.engine.online": "Online",
@@ -544,12 +547,21 @@ export const en = {
   "studio.reader.voiceNotInstalled":
     "No voice is ready for this document. Download one once ({size}), then listen offline.",
   "studio.reader.voiceMissing": "No voice is ready for this document.",
+  "studio.reader.voiceLanguageNone":
+    "No {language} voice is installed on this computer.",
+  "studio.reader.voiceInstead": "Until then, the voice {name} reads it.",
+  "studio.reader.addVoice": "Add one in the speech options of your system.",
+  "studio.reader.addVoiceWindows":
+    "To add one, open the Windows Settings, then Time & language > Speech > Manage voices > Add voices.",
   "studio.reader.otherVoice": "Choose another voice",
   "studio.reader.removeVoices": "Remove natural voices",
   "studio.reader.confirmRemoveVoices":
-    "Remove every natural voice from this computer? You can download them again later.",
+    "Remove every natural voice from this computer? The voices of your system stay.",
   "studio.reader.voiceCredit":
     "Natural voices: Kyutai Pocket TTS, CC BY 4.0 (creativecommons.org/licenses/by/4.0). The voice Alba is by Alba MacKenna, CC BY 4.0. They run on this computer.",
+  // In our words, the uses the model card forbids (docs/release.md).
+  "studio.reader.voiceRules":
+    "Natural voices may not be used for anything unlawful, harmful or deceptive: to imitate or clone the voice of a person without their clear and lawful consent, to spread false information, fake news or scam calls, to pass generated sound off as a recording of real people or events, or to make content that is defamatory, abusive, harassing, discriminatory or hateful or that invades someone's privacy (huggingface.co/kyutai/pocket-tts).",
   "studio.reader.onlineVoices": "Online voices",
   "studio.reader.onlineWarning":
     "With an online voice, the text it reads leaves this device: it is sent to OpenRouter.",
@@ -564,7 +576,7 @@ export const en = {
   "reader.problem.unsupported":
     "This kind of file cannot be read. Choose a text, Word, PDF or EPUB file.",
   "reader.problem.legacyWord":
-    "Old Word files (.doc) are not supported. Save it as .docx and try again.",
+    "Old Word files (.doc) are not supported. Save the document as .docx and try again.",
   "reader.problem.damaged":
     "This file is damaged or incomplete. Get another copy of it, then try again.",
   "reader.problem.passwordNeeded":
@@ -579,7 +591,7 @@ export const en = {
   "reader.problem.cancelled":
     "The import was cancelled. Choose the file again to start over.",
   "reader.problem.noVoice":
-    "No voice on this computer speaks the language of this document. Choose or download a voice.",
+    "No voice on this computer speaks the language of this document. Choose another one, or add a voice to your system.",
   "reader.problem.badSpeech": "The voice sent a sound that cannot be read.",
   "reader.problem.sound": "The sound of this sentence could not be played.",
   "reader.problem.exportVoice":
@@ -616,6 +628,9 @@ export const en = {
     "This voice does not exist. Choose another voice.",
   "native.readerNotSaid":
     "This voice could not read a sentence. Try again or choose another voice.",
+  "native.readerVoiceLanguage":
+    "This voice cannot read this language. Choose another voice.",
+  "native.readerVoicesNotOffered": "The natural voices are not available yet.",
   "native.readerVoiceStopped": "The voice stopped working. Try again.",
   "native.readerTextTooLong": "This text is too long to be read at once.",
   "native.readerNothing": "There is nothing to read in this text.",
@@ -631,6 +646,7 @@ export const en = {
     "The download server cannot be reached. Check your internet connection and try again.",
   "native.readerDownloadInterrupted":
     "The download was interrupted. Try again: it goes on where it stopped.",
+  "native.readerVoiceFolder": "Invalid model directory",
   "native.readerDiskFull":
     "There is not enough free space on the disk for this download.",
   "native.readerSystemVoiceStart":

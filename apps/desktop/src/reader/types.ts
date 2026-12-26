@@ -113,4 +113,9 @@ export type SpokenPiece = {
   durationMs: number;
   /** One per sentence asked for, in order. Empty when the engine cannot tell. */
   sentences: SentenceTiming[];
+  /**
+   * There were words, and the voice has a sound for none of them: they are in
+   * another alphabet. The audio is a silence.
+   */
+  isUnsaid?: boolean;
 };

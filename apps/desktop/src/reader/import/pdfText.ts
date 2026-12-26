@@ -3,15 +3,20 @@ import { BlockList, isFull, SENTENCE_END } from "./blocks";
 import {
   chaptersFrom,
   chapterTitles,
-  isChapterTitle,
   outlineEntries,
   placeChapters,
-  plainNumber,
   titleKey,
   type OutlineItem,
 } from "./headings";
 import { countWords, joinLines, wordKey, type Vocabulary } from "./hyphens";
-import { commonSize, type Line, type PageLines } from "./pdfLayout";
+import { firstFrom, removeRunningLines } from "./pdfHeads";
+import {
+  commonSize,
+  wasCutShort,
+  type Line,
+  type PageLines,
+} from "./pdfLayout";
+import { findNotes, isInContents } from "./pdfNotes";
 import type { Steps } from "./steps";
 import { SPEECH } from "./text";
 
@@ -40,8 +45,11 @@ export function* pdfBlocks(
   yield;
   yield* repairLines(pages);
   yield* removeRunningLines(pages, size, [
-    title,
-    ...entries.map((entry) => entry.title),
+    { title },
+    ...entries.map((entry) => ({
+      title: entry.title,
+      page: entry.target.page,
+    })),
   ]);
   const vocabulary: Vocabulary = new Map();
   for (const page of pages) {
@@ -138,133 +146,6 @@ function* repairLines(pages: readonly PageLines[]): Steps<void> {
   }
 }
 
-/** Heads, feet and page numbers are in these parts of the page. */
-const EDGE = 0.1;
-
-const PAGE_NUMBER =
-  /^[\s|—–-]*(?:page\s*|p\.\s*)?(\d{1,4}|[ivxlc]{1,7})(?:\s*(?:\/|sur|of|von|de|di|van)\s*\d{1,4})?[\s|—–-]*$/iu;
-
-type EdgeLine = {
-  line: Line;
-  page: number;
-  key: string;
-  /** Inside the top or the bottom part, and not only the first or last line. */
-  inside: boolean;
-  first: boolean;
-};
-
-/** Drops what is printed on every page around the text. */
-function* removeRunningLines(
-  pages: readonly PageLines[],
-  size: number,
-  titles: readonly string[],
-): Steps<void> {
-  const edges = pages.flatMap(edgeLines);
-  yield;
-  const byKey = new Map<string, EdgeLine[]>();
-  for (const edge of edges) {
-    const same = byKey.get(edge.key);
-    if (same) same.push(edge);
-    else byKey.set(edge.key, [edge]);
-  }
-  const offsets = commonOffsets(edges);
-  const known = new Set(titles.map(titleKey));
-  for (const line of linesOf(pages))
-    if (line.size > size * 1.15) known.add(titleKey(line.text));
-  known.delete("");
-  const dropped = new Set<Line>();
-  for (const edge of edges) {
-    if (
-      isRepeated(edge, byKey.get(edge.key) ?? []) ||
-      isPageNumber(edge, offsets, size) ||
-      // The title of a short chapter is over one or two of its pages only.
-      (edge.inside &&
-        edge.line.size < size * 1.15 &&
-        known.has(titleKey(edge.line.text.replace(/^\d+\s|\s\d+$/g, ""))))
-    )
-      dropped.add(edge.line);
-    yield;
-  }
-  for (const page of pages)
-    page.lines = page.lines.filter((line) => !dropped.has(line));
-}
-
-function edgeLines({ page, bottom, height, lines }: PageLines): EdgeLine[] {
-  const top = Math.max(...lines.map((line) => line.y));
-  const low = Math.min(...lines.map((line) => line.y));
-  return lines.flatMap((line) => {
-    const place = (line.y - bottom) / height;
-    const inside = place < EDGE || place > 1 - EDGE;
-    const first = line.y === top;
-    if (!inside && !first && line.y !== low) return [];
-    const key = line.text
-      .toLowerCase()
-      .replace(/\d+|(?<!\p{L})[ivxlc]+(?!\p{L})/gu, "#")
-      .replace(/\s+/g, " ");
-    return [{ line, page, key, inside, first }];
-  });
-}
-
-/** The same text at the same height on three pages that are close. */
-function isRepeated(edge: EdgeLine, same: readonly EdgeLine[]): boolean {
-  // Short chapters open each page with "Chapter 1", "Chapter 2": not the same.
-  const exact = !edge.inside && isChapterTitle(edge.line.text);
-  let times = 0;
-  // They are in the order of the pages.
-  for (let at = firstFrom(same, edge.page - 10); at < same.length; at += 1) {
-    const other = same[at];
-    if (!other || other.page > edge.page + 10) break;
-    if (exact && other.line.text !== edge.line.text) continue;
-    if (Math.abs(other.line.y - edge.line.y) <= 4) times += 1;
-    if (times >= 3) return true;
-  }
-  return false;
-}
-
-/** The first one on this page or after it, in a list in page order. */
-function firstFrom(places: readonly { page: number }[], page: number): number {
-  let low = 0;
-  let high = places.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if ((places[middle]?.page ?? 0) < page) low = middle + 1;
-    else high = middle;
-  }
-  return low;
-}
-
-function pageNumberOf(edge: EdgeLine): number {
-  const number = PAGE_NUMBER.exec(edge.line.text)?.[1];
-  if (!number) return Number.NaN;
-  return /^\d/.test(number) ? Number(number) : plainNumber(number);
-}
-
-/** How far the printed numbers are from the pages of the file. */
-function commonOffsets(edges: readonly EdgeLine[]): Set<number> {
-  const times = new Map<number, number>();
-  for (const edge of edges) {
-    const offset = pageNumberOf(edge) - edge.page;
-    if (!Number.isNaN(offset)) times.set(offset, (times.get(offset) ?? 0) + 1);
-  }
-  return new Set(
-    [...times].flatMap(([offset, count]) => (count >= 3 ? [offset] : [])),
-  );
-}
-
-/** A number at the top, or a large one, can also be the one of a chapter. */
-function isPageNumber(
-  edge: EdgeLine,
-  offsets: ReadonlySet<number>,
-  size: number,
-): boolean {
-  if (!PAGE_NUMBER.test(edge.line.text)) return false;
-  const large = edge.line.size > size * 1.15;
-  // Chapter 1 often opens page 1.
-  if (large && edge.first) return false;
-  if (offsets.has(pageNumberOf(edge) - edge.page)) return true;
-  return !large && (edge.inside || !edge.first);
-}
-
 function commonSpacing(pages: readonly PageLines[], size: number): number {
   const times = new Map<number, number>();
   for (const { lines } of pages)
@@ -331,9 +212,10 @@ function* joinParagraphs(
     open = undefined;
     notes = [];
   };
+  let note: OpenParagraph | undefined;
   for (const page of pages) {
-    const noteLines = findNotes(page.lines, measures.size);
-    let note: OpenParagraph | undefined;
+    const noteLines = findNotes(page, { ...measures, before: note?.last });
+    note = undefined;
     for (const line of page.lines) {
       if (noteLines.has(line)) {
         if (note && !startsNote(note, line, page, measures))
@@ -408,31 +290,6 @@ function withoutLongHeading(paragraph: Paragraph): Paragraph {
     : paragraph;
 }
 
-/** "Chapter 3 ........ 41", in a table of contents. "Well....." is speech. */
-const LEADER =
-  /(?:\s?[.·_]){4,}\s*(?:[a-z]-?)?(?:\d{1,4}|[ivxlc]{1,7})$|(?:\s?[.·_]){12,}$/i;
-
-/**
- * The lines that are shown and not read aloud: the small ones under the text
- * of their column, and those of a table of contents.
- */
-function findNotes(lines: readonly Line[], size: number): Set<Line> {
-  const notes = new Set<Line>();
-  for (const line of lines)
-    if (line.text.length < 300 && LEADER.test(line.text)) notes.add(line);
-  // A page with small text only is ordinary text: an annex, a letter.
-  if (!lines.some((line) => line.size >= size * 0.88)) return notes;
-  let column: Line | undefined;
-  let under = true;
-  for (const line of [...lines].reverse()) {
-    if (line.left !== column?.left || line.right !== column.right) under = true;
-    column = line;
-    under &&= line.size < size * 0.88;
-    if (under) notes.add(line);
-  }
-  return notes;
-}
-
 function startsNote(
   open: OpenParagraph,
   line: Line,
@@ -441,12 +298,10 @@ function startsNote(
 ): boolean {
   if (
     /^(?:[[(]?\d{1,3}[\])]?[.\s]|[*†‡])/.test(line.text) &&
-    !LEADER.test(line.text)
+    !isInContents(line)
   )
     return !endsInWord(open);
-  return (
-    LEADER.test(open.last.text) || startsParagraph(open, line, page, measures)
-  );
+  return isInContents(open.last) || startsParagraph(open, line, page, measures);
 }
 
 const BULLET = /^[•▪◦‣●○■□◆➢✓]\s*/u;
@@ -495,16 +350,6 @@ function startsParagraph(
 /** The last page of a chapter leaves its lower part empty. */
 function endsHighOnPage({ last, lastPage }: OpenParagraph): boolean {
   return last.y - lastPage.bottom > lastPage.height * 0.4;
-}
-
-/** The first word of the next line would still have fitted in this one. */
-function wasCutShort(last: Line, next: Line, ended: boolean): boolean {
-  const room = last.right - last.end;
-  const letter = (next.end - next.x) / Math.max(1, next.text.length);
-  const word = (/^\S+/.exec(next.text)?.[0].length ?? 0) * letter;
-  return ended
-    ? room > word * 1.2 + last.size
-    : room > word * 2 + last.size * 3;
 }
 
 /** Where a block starts. */

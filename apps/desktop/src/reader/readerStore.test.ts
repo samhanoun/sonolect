@@ -224,6 +224,8 @@ describe("the reader store", () => {
   let atStart: ReaderState;
   let desktop: (typeof import("../store/appStore"))["useDesktopStore"];
   let provider: (typeof import("../providerSettings"))["useProviderStore"];
+  let privacy: typeof import("../privacyControls");
+  let nativeProviderCall: (typeof import("../providerSettings"))["nativeProviderCall"];
   const state = () => reader.useReaderStore.getState();
   const playing = () => state().player.state;
   const at = () => state().player.position;
@@ -283,6 +285,8 @@ describe("the reader store", () => {
     atStart = reader.useReaderStore.getState();
     desktop = (await import("../store/appStore")).useDesktopStore;
     provider = (await import("../providerSettings")).useProviderStore;
+    privacy = await import("../privacyControls");
+    ({ nativeProviderCall } = await import("../providerSettings"));
   });
 
   after(() => {
@@ -322,6 +326,7 @@ describe("the reader store", () => {
       voices: null,
       problem: null,
       exportedTo: null,
+      exportSkipped: 0,
       preferences: reader.parseReaderPreferences(null),
     });
     state().setPreferences({ speed: 1, volume: 1 });
@@ -666,7 +671,8 @@ describe("the reader store", () => {
       list: ReaderVoice[],
       language: string | null,
       chosen?: string,
-    ) => reader.pickVoice(list, language, chosen, "en")?.id ?? null;
+      script?: string,
+    ) => reader.pickVoice(list, language, chosen, "en", script)?.id ?? null;
 
     it("never reads French with an English voice when a French one exists", () => {
       const installed = { ...ESTELLE, installed: true };
@@ -686,6 +692,34 @@ describe("the reader store", () => {
     it("takes a voice of the interface when the language is not known", () => {
       assert.equal(pick([HORTENSE, ZIRA], null), ZIRA.id);
       assert.equal(pick([HORTENSE, ZIRA], null, HORTENSE.id), HORTENSE.id);
+    });
+
+    it("never takes a voice of another alphabet by itself", () => {
+      const irina = voice("system:irina", "ru-RU");
+      const huihui = voice("system:huihui", "zh-CN");
+      const haruka = voice("system:haruka", "ja-JP");
+      const all = [ZIRA, HORTENSE, irina, huihui];
+      for (const [language, script] of [
+        ["ru", "cyrl"],
+        ["el", "grek"],
+        ["ar", "arab"],
+        ["zh", "hani"],
+        ["", "cyrl"],
+        ["", "zzzz"],
+      ] as const)
+        assert.equal(pick([ZIRA, HORTENSE], language, undefined, script), null);
+      assert.equal(pick(all, "ru", undefined, "cyrl"), irina.id);
+      assert.equal(pick(all, "zh", undefined, "hani"), huihui.id);
+      assert.equal(pick([ZIRA, haruka], "zh", undefined, "hani"), null);
+      // Nobody knows the language, but this voice has a sound for its letters.
+      assert.equal(pick(all, "", undefined, "cyrl"), irina.id);
+      assert.equal(pick(all, "uk", undefined, "cyrl"), irina.id);
+      assert.equal(pick([irina], "fr"), null, "the other way round too");
+      assert.equal(
+        pick(all, "el", ZIRA.id, "grek"),
+        ZIRA.id,
+        "the user may choose any voice by hand",
+      );
     });
 
     it("never takes an online voice by itself", () => {
@@ -709,6 +743,133 @@ describe("the reader store", () => {
       await settle();
       assert.equal(playing(), "playing");
       assert.equal(state().problem, null);
+    });
+
+    describe("a document no voice speaks", () => {
+      const RUSSIAN = "Старый дом стоял в конце дороги. Там никто не жил.";
+      const written = (text: string, language: string | null) => ({
+        language,
+        blocks: [{ kind: "paragraph" as const, text }],
+      });
+      const missing = () => reader.languageWithoutVoice(state());
+
+      it("is not read by one of another alphabet, whatever the file says", async () => {
+        // Many files say "en" whatever they are in.
+        for (const language of ["ru", "en", null]) {
+          library = [bookOf("a", written(RUSSIAN, language))];
+          voices = [ZIRA, HORTENSE];
+          await state().load();
+          await state().openBook("a");
+          assert.equal(state().voice, null, String(language));
+          assert.equal(missing(), language === "ru" ? "ru" : "");
+          await state().play();
+          assert.match(state().problem?.text ?? "", /^No voice/);
+          assert.doesNotMatch(state().problem?.text ?? "", /download/i);
+          await state().exportAudio();
+          assert.match(state().problem?.text ?? "", /^No voice/);
+          assert.deepEqual(called("reader_speak"), []);
+          assert.deepEqual(called("reader_export"), []);
+          state().closeBook();
+        }
+      });
+
+      it("is read by any voice the user chooses, and that one only for it", async () => {
+        library = [
+          bookOf("a", written(RUSSIAN, null)),
+          bookOf("b", { language: null }),
+          bookOf("c", written("Το παλιό σπίτι στο τέλος του δρόμου.", null)),
+        ];
+        await state().openBook("a");
+        state().chooseVoice(HORTENSE.id);
+        assert.equal(state().voice?.id, HORTENSE.id);
+        assert.equal(missing(), null, "the user knows");
+        assert.deepEqual(state().preferences.voices, { cyrl: HORTENSE.id });
+        assert.deepEqual(
+          reader.parseReaderPreferences(
+            storage.get(reader.READER_PREFERENCES_KEY) ?? null,
+          ).voices,
+          { cyrl: HORTENSE.id },
+        );
+        await state().openBook("b");
+        assert.equal(state().voice?.id, ZIRA.id, "as before");
+        assert.equal(missing(), null);
+        await state().openBook("c");
+        assert.equal(state().voice, null, "another alphabet, another question");
+        await state().openBook("a");
+        assert.equal(state().voice?.id, HORTENSE.id);
+      });
+
+      it("is read by a voice of the same alphabet, and the page can say so", async () => {
+        library = [bookOf("a", { language: "nl" })];
+        voices = [HORTENSE, ZIRA];
+        await state().load();
+        await state().openBook("a");
+        assert.equal(state().voice?.id, ZIRA.id);
+        assert.equal(missing(), "nl");
+        state().chooseVoice(ZIRA.id);
+        assert.equal(missing(), null, "now it is a choice");
+        // The user added one in the settings of the system.
+        voices = [HORTENSE, ZIRA, voice("system:frank", "nl-NL")];
+        state().setPreferences({ speed: 1 });
+        reader.useReaderStore.setState({
+          preferences: reader.parseReaderPreferences(null),
+        });
+        await state().load();
+        assert.equal(state().voice?.id, "system:frank");
+        assert.equal(missing(), null);
+      });
+
+      it("is not said to have none any more once it has one", async () => {
+        library = [
+          bookOf("a", written(RUSSIAN, "ru")),
+          bookOf("b", written("Το παλιό σπίτι στο τέλος του δρόμου.", "el")),
+        ];
+        await state().openBook("a");
+        await state().play();
+        assert.match(state().problem?.text ?? "", /^No voice/);
+        state().chooseVoice(ZIRA.id);
+        assert.equal(state().problem, null, "the user chose one");
+
+        await state().openBook("b");
+        await state().exportAudio();
+        assert.match(state().problem?.text ?? "", /^No voice/);
+        voices = [ZIRA, voice("system:stefanos", "el-GR")];
+        await state().load();
+        assert.equal(state().voice?.id, "system:stefanos");
+        assert.equal(state().problem, null, "the user added one to the system");
+      });
+
+      it("does not blame the voice before for the one just chosen", async () => {
+        library = [bookOf("a", written(RUSSIAN, "ru"))];
+        await state().openBook("a");
+        state().chooseVoice(ZIRA.id);
+        answers.reader_export = () => {
+          throw "This voice cannot read this language. Choose another voice.";
+        };
+        await state().exportAudio();
+        assert.match(state().problem?.text ?? "", /^This voice cannot read/);
+        state().chooseVoice(HORTENSE.id);
+        assert.equal(state().problem, null);
+      });
+
+      it("does not hide another problem when a voice is found", async () => {
+        library = [bookOf("a", written(RUSSIAN, "ru"))];
+        await state().openBook("a");
+        answers.reader_remove_voices = () => {
+          throw "The downloaded voices could not be deleted.";
+        };
+        voices = [ZIRA, voice("system:irina", "ru-RU")];
+        await state().removeVoices();
+        assert.equal(state().voice?.id, "system:irina");
+        assert.match(state().problem?.text ?? "", /could not be deleted/);
+      });
+
+      it("is not said to be one when the voices are not known yet", async () => {
+        assert.equal(missing(), null, "no document");
+        reader.useReaderStore.setState({ voices: null });
+        await state().openBook("a");
+        assert.equal(missing(), null, "no voices yet");
+      });
     });
 
     it("remembers one voice for each language", async () => {
@@ -1190,8 +1351,8 @@ describe("the reader store", () => {
     it("writes the whole document with the voice in use", async () => {
       await state().openBook("a");
       answers.reader_export = () => {
-        send("reader-export-progress", { done: 1, total: 3 });
-        assert.deepEqual(state().exporting, { done: 1, total: 3 });
+        send("reader-export-progress", { done: 1, total: 3, skipped: 0 });
+        assert.deepEqual(state().exporting, { done: 1, total: 3, skipped: 0 });
         return "C:/Downloads/Livre a.ogg";
       };
       await state().exportAudio();
@@ -1205,6 +1366,30 @@ describe("the reader store", () => {
       assert.equal(state().exporting, null);
     });
 
+    it("tells how many sentences the voice could not say", async () => {
+      await state().openBook("a");
+      answers.reader_export = () => {
+        send("reader-export-progress", { done: 3, total: 3, skipped: 2 });
+        return "C:/Downloads/Livre a.ogg";
+      };
+      await state().exportAudio();
+      assert.equal(state().exportSkipped, 2);
+
+      answers.reader_export = () => "C:/Downloads/Livre a (2).ogg";
+      await state().exportAudio();
+      assert.equal(state().exportSkipped, 0);
+    });
+
+    it("never sends a sentence the native side refuses", async () => {
+      const text = `Nom : ${"_".repeat(13_000)}`;
+      library = [bookOf("a", { blocks: [{ kind: "paragraph", text }] })];
+      await state().openBook("a");
+      await state().exportAudio();
+      const pieces = called("reader_export")[0]?.pieces as string[][];
+      assert.match(pieces[0]![0]!, /^Nom : _+$/);
+      assert.ok(pieces.flat().join("").length <= 400);
+    });
+
     it("stops when the user cancels, without an error", async () => {
       await state().openBook("a");
       const file = held<string>();
@@ -1212,13 +1397,97 @@ describe("the reader store", () => {
       const exporting = state().exportAudio();
       await settle();
       await state().cancelExport();
-      send("reader-export-progress", { done: 0, total: 3 });
+      send("reader-export-progress", { done: 0, total: 3, skipped: 0 });
       await settle();
       assert.equal(called("reader_cancel_export").length, 2);
       file.reject("The export was cancelled.");
       await exporting;
       assert.equal(state().exporting, null);
       assert.equal(state().exportedTo, null);
+      assert.equal(state().problem, null);
+    });
+  });
+
+  describe("before everything is deleted", () => {
+    /** As the page of the settings does it. */
+    async function deleteAll() {
+      const { problems } = await privacy.deleteAllLocalData(nativeProviderCall);
+      assert.deepEqual(problems, []);
+      await settle();
+    }
+    /** What was asked of the native side until this command. */
+    const before = (command: string) => {
+      const names = calls.map(([name]) => name);
+      return names.slice(0, names.indexOf(command));
+    };
+
+    it("falls silent and forgets the document, without saving a place", async () => {
+      await openAndPlay();
+      FakeAudio.playing[0]!.end();
+      await settle();
+      assert.equal(playing(), "playing");
+      calls = [];
+      await deleteAll();
+      assert.equal(FakeAudio.playing.length, 0);
+      assert.equal(playing(), "idle");
+      assert.equal(state().book, null);
+      assert.equal(state().books, null, "to be asked for again");
+      assert.equal(state().voice, null);
+      pageHides();
+      await wait(60_000);
+      assert.deepEqual(called("reader_save_position"), []);
+    });
+
+    it("cancels the sentences the voice is busy with", async () => {
+      await state().openBook("a");
+      answers.reader_speak = () => new Promise(() => undefined);
+      await state().play();
+      await settle();
+      assert.equal(playing(), "preparing");
+      await deleteAll();
+      assert.ok(before("reader_purge_books").includes("reader_cancel_speech"));
+      assert.equal(playing(), "idle");
+    });
+
+    it("forgets the export, whatever it still says", async () => {
+      await state().openBook("a");
+      const file = held<string>();
+      answers.reader_export = () => file.promise;
+      const exporting = state().exportAudio();
+      await settle();
+      send("reader-export-progress", { done: 1, total: 3, skipped: 0 });
+      assert.deepEqual(state().exporting, { done: 1, total: 3, skipped: 0 });
+      await deleteAll();
+      assert.equal(state().exporting, null);
+      send("reader-export-progress", { done: 2, total: 3, skipped: 0 });
+      assert.equal(state().exporting, null, "a late word changes nothing");
+      file.reject("The export was cancelled.");
+      await exporting;
+      assert.equal(state().exportedTo, null);
+      assert.equal(state().problem, null);
+    });
+
+    it("does not start an export that was being prepared", async () => {
+      await state().openBook("a");
+      const exporting = state().exportAudio();
+      await deleteAll();
+      await exporting;
+      assert.deepEqual(called("reader_export"), []);
+      assert.equal(state().exporting, null);
+    });
+
+    it("brings no document back from an import on its way", async () => {
+      const save = held<unknown>();
+      answers.reader_save_book = () => save.promise;
+      const importing = state().importText(FRENCH);
+      await settle();
+      await deleteAll();
+      assert.equal(state().importing, null);
+      library.push(bookOf("late"));
+      save.resolve(summaryOf(bookOf("late")));
+      await importing;
+      assert.deepEqual(called("reader_delete_book"), [{ id: "late" }]);
+      assert.equal(state().book, null);
       assert.equal(state().problem, null);
     });
   });

@@ -3,6 +3,7 @@ import { useT } from "../../i18n";
 import { useReaderStore } from "../../reader/readerStore";
 import { ReaderDialog } from "./ReaderDialog";
 import { ReaderProblems } from "./ReaderProblems";
+import { textDirection } from "./readerFormat";
 
 const MAX_TITLE = 300;
 
@@ -34,7 +35,7 @@ export function PasteDialog({ onClose }: { onClose: () => void }) {
             data-first
             required
             rows={12}
-            dir="auto"
+            dir={textDirection(text)}
             value={text}
             aria-describedby={count}
             placeholder={t("studio.reader.pastePlaceholder")}

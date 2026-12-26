@@ -133,6 +133,21 @@ describe("the paragraphs of a PDF", () => {
     assert.equal(title, "Le Vieux Marin");
   });
 
+  it("keep their last words when several pages end with the same", async () => {
+    const texts = ["le mât", "la rame", "la voile", "la barre"].map(
+      (name) =>
+        `Mesurer avec soin ${name} du bateau, puis comparer les nombres que vous avez trouvés.`,
+    );
+    const pages = texts.map((text, at) => [
+      ...justified(sentence(40, at), { ...BODY, y: 530 }),
+      ...justified(text, { ...BODY, y: 52 }),
+    ]);
+    assert.deepEqual(
+      outline(await read({ pages })),
+      texts.flatMap((text, at) => [sentence(40, at), text]),
+    );
+  });
+
   it("lose the numbers of pages, and keep those of chapters", async () => {
     const page = (number: number, chapter?: string): PdfText[] => [
       ...(chapter ? [{ x: 195, y: 560, text: chapter, size: 20 }] : []),
@@ -229,7 +244,399 @@ describe("the paragraphs of a PDF", () => {
   });
 });
 
+describe("what stands at the top of the pages of a PDF", () => {
+  /** Pages of 40 words that end with their sentence, under a title. */
+  const lessons = (titles: string[], size: number, y = 570) =>
+    titles.map((text, at) => [
+      { x: 40, y, text, size },
+      ...justified(sentence(40, at), { ...BODY, y: 530 }),
+    ]);
+  /** One long sentence, without any line that is there twice. */
+  const long = sentence(340)
+    .split(" ")
+    .filter((_, at) => at % 13 !== 5)
+    .join(" ");
+  /** The long sentence on pages of four full lines, each under a head. */
+  const running = (count: number, head: (page: number) => PdfText) => {
+    const pages = Array.from({ length: count }, (_, at) => [head(at + 1)]);
+    for (const piece of justified(long, { ...BODY, y: 0 })) {
+      const line = Math.round(-piece.y / 12);
+      const y = 530 - (line % 4) * 12;
+      pages[Math.floor(line / 4)]?.push({ ...piece, y });
+    }
+    return pages;
+  };
+  const numbered = (name: string) =>
+    [1, 2, 3, 4, 5, 6].map((number) => `${name} ${number}`);
+
+  it("stays when it is a title, even one for each page", async () => {
+    for (const name of ["Exercice", "Leçon", "Chapitre"])
+      for (const size of [10, 11, 16]) {
+        const titles = numbered(name);
+        const document = await read({ pages: lessons(titles, size) });
+        const texts = outline(document).map((text) => text.replace("# ", ""));
+        assert.deepEqual(
+          texts,
+          titles.flatMap((title, at) => [title, sentence(40, at)]),
+          `${name}, ${size}`,
+        );
+        if (name === "Chapitre" || size === 16)
+          assert.deepEqual(
+            document.chapters.map(({ title }) => title),
+            titles,
+          );
+      }
+  });
+
+  it("stays when the table of contents points to it", async () => {
+    const titles = ["La mer", "Le port", "Le phare"];
+    const { chapters, blocks } = await read({
+      info: { Title: "La mer" },
+      pages: lessons(titles, 10),
+      outline: titles.map((title, at) => ({ title, page: at + 1 })),
+    });
+    assert.deepEqual(outline({ blocks }), [
+      "# La mer",
+      sentence(40, 0),
+      "# Le port",
+      sentence(40, 1),
+      "# Le phare",
+      sentence(40, 2),
+    ]);
+    assert.equal(chapters.length, 3);
+  });
+
+  it("stays when it is the title of the whole document", async () => {
+    // "Exercice 3" is not the title "Exercice" with the number of a page.
+    for (const titles of [["Exercice"], numbered("Exercice")])
+      assert.deepEqual(
+        outline(
+          await read({
+            info: { Title: "Exercice" },
+            pages: lessons(titles, 10),
+          }),
+        ),
+        titles.flatMap((title, at) => [title, sentence(40, at)]),
+      );
+  });
+
+  it("stays in small print when a larger title is under it", async () => {
+    const names = ["La mer", "Le port", "Le phare", "La nuit"];
+    const pages = names.map((text, at) => [
+      { x: 40, y: 575, text: `Leçon ${at + 1}`, size: 8 },
+      { x: 40, y: 555, text, size: 16 },
+      ...justified(sentence(40, at), { ...BODY, y: 530 }),
+    ]);
+    assert.deepEqual(
+      outline(await read({ pages })),
+      names.flatMap((name, at) => [
+        `Leçon ${at + 1}`,
+        `# ${name}`,
+        sentence(40, at),
+      ]),
+    );
+  });
+
+  it("stays between exercises that start with a letter", async () => {
+    const words = (at: number) => sentence(40, at).toLowerCase().slice(0, -1);
+    const titles = numbered("Exercice");
+    const pages = titles.map((text, at) => [
+      { x: 40, y: 570, text },
+      // No full stop, and the last line is full.
+      ...justified(`a) ${words(at)}`, { ...BODY, y: 530 }).filter(
+        ({ y }) => y > 500,
+      ),
+    ]);
+    const texts = outline(await read({ pages }));
+    assert.deepEqual(texts.join(" ").match(/Exercice \d/g), titles);
+  });
+
+  it("goes when it says that its number is the one of the page", async () => {
+    const heads: ((page: number) => PdfText[])[] = [
+      (page) => [{ x: 40, y: 570, text: `Rapport – Page ${page}` }],
+      (page) => [{ x: 40, y: 570, text: `${page} | Rapport` }],
+      // At both ends of the line.
+      (page) => [
+        { x: 40, y: 570, text: "Rapport" },
+        { x: 350, y: 570, text: `${page}` },
+      ],
+    ];
+    for (const head of heads) {
+      const pages = [0, 1, 2, 3].map((at) => [
+        ...head(at + 1),
+        ...justified(sentence(40, at), { ...BODY, y: 530 }),
+      ]);
+      assert.deepEqual(
+        outline(await read({ pages })),
+        pages.map((_, at) => sentence(40, at)),
+      );
+    }
+  });
+
+  it("goes when it is a head with the number of the page", async () => {
+    const heads: [string, (page: number) => PdfText][] = [
+      [
+        "in the size of the text",
+        (page) => ({ x: 40, y: 575, text: `Le vieux marin ${page + 6}` }),
+      ],
+      [
+        "under the text",
+        (page) => ({ x: 40, y: 25, text: `Le vieux marin ${page + 6}` }),
+      ],
+      [
+        "with a chapter",
+        (page) => ({
+          x: 40,
+          y: 575,
+          text: `Chapitre ${page < 5 ? 3 : 4} | ${page + 6}`,
+          size: 8,
+        }),
+      ],
+      [
+        "in large letters",
+        () => ({ x: 40, y: 575, text: "Le vieux marin", size: 14 }),
+      ],
+    ];
+    for (const [name, head] of heads)
+      assert.equal(
+        outline(await read({ pages: running(7, head) })).join(" "),
+        long,
+        name,
+      );
+  });
+
+  it("goes when its number is the one of many pages, unless it is a title", async () => {
+    const pages = Array.from({ length: 12 }, (_, at) => at + 1);
+    for (const size of [10, 14]) {
+      const heads = pages.map((page) => `Le vieux marin ${page}`);
+      assert.deepEqual(
+        outline(await read({ pages: lessons(heads, size) })),
+        pages.map((page) => sentence(40, page - 1)),
+        `${size}`,
+      );
+      const titles = pages.map((page) => `Fiche ${page}`);
+      assert.deepEqual(
+        outline(await read({ pages: lessons(titles, size) }))
+          .join(" ")
+          .match(/Fiche \d+/g),
+        titles,
+        `${size}`,
+      );
+    }
+  });
+
+  it("stays when it is a title in small print", async () => {
+    for (const name of ["Exercice", "Lettre", "Chapitre"]) {
+      const titles = numbered(name);
+      assert.deepEqual(
+        outline(await read({ pages: lessons(titles, 8) })).filter((text) =>
+          text.replace("# ", "").startsWith(name),
+        ).length,
+        titles.length,
+        name,
+      );
+    }
+  });
+
+  it("goes in small print, even when no sentence is cut", async () => {
+    const pages = [0, 1, 2, 3, 4].map((at) => [
+      { x: 40, y: 575, text: `LE VIEUX MARIN – ${at + 12} / 90`, size: 8 },
+      ...justified(sentence(40, at), { ...BODY, y: 530 }),
+    ]);
+    assert.deepEqual(
+      outline(await read({ pages })),
+      pages.map((_, at) => sentence(40, at)),
+    );
+  });
+});
+
 describe("the notes of a PDF", () => {
+  /** A page of text with a raised mark in it, down to `y` at the least. */
+  const text = (start: number, mark?: string): PdfText[] => [
+    ...justified(sentence(60, start), { ...BODY, y: 540 }),
+    ...justified(sentence(20, start + 4), { ...BODY, y: 440 }).slice(0, -1),
+    ...(mark ? [{ x: 340, y: 444, text: mark, size: 6 }] : []),
+  ];
+  const small = (words: string, y: number, more = {}) =>
+    justified(words, { ...BODY, y, size: 8, ...more });
+  const kinds = async (pages: PdfText[][]) =>
+    outline(await read({ pages })).filter((one) => !one.startsWith("Le "));
+
+  it("are not a quotation at the bottom of a page", async () => {
+    const quote = `Citation ${sentence(70).toLowerCase()}`;
+    const words = small(quote, 90, { x: 60, width: 280 });
+    // Three lines under the first page, the others over the second one.
+    const document = await read({
+      pages: [
+        [...text(0), ...words.filter(({ y }) => y > 65)],
+        [
+          ...words
+            .filter(({ y }) => y < 65)
+            .map((word) => ({ ...word, y: word.y + 490 })),
+          ...justified(sentence(60, 7), { ...BODY, y: 480 }),
+        ],
+      ],
+    });
+    assert.deepEqual(
+      document.blocks.map(({ kind }) => kind),
+      document.blocks.map(() => "paragraph"),
+    );
+    assert.ok(outline(document).includes(quote));
+  });
+
+  it("are not a list or a table in small print", async () => {
+    const rows = [
+      "1 janvier, départ du port",
+      "2 janvier, arrivée au phare",
+      "3 janvier, retour",
+    ];
+    assert.deepEqual(
+      (
+        await read({
+          pages: [
+            [
+              ...text(0),
+              ...rows.map((row, at) => ({
+                x: 40,
+                y: 90 - at * 20,
+                text: row,
+                size: 8,
+              })),
+            ],
+          ],
+        })
+      ).blocks
+        .slice(-3)
+        .map(({ kind, text }) => [kind, text]),
+      rows.map((row) => ["paragraph", row]),
+    );
+  });
+
+  it("are not called by a number with a point or a comma in it", async () => {
+    const rows = ["1. Ouvrir la vanne", "2. Attendre", "3. Fermer la vanne"];
+    for (const number of ["la version 2.1", "à 8:30", "2,1 millions"]) {
+      const { blocks } = await read({
+        pages: [
+          [
+            ...justified(`Selon ${number}, ${sentence(40)}`, {
+              ...BODY,
+              y: 530,
+            }),
+            ...rows.map((row, at) => ({
+              x: 40,
+              y: 90 - at * 12,
+              text: row,
+              size: 8,
+            })),
+          ],
+        ],
+      });
+      assert.deepEqual(
+        blocks.filter(({ kind }) => kind === "note"),
+        [],
+        number,
+      );
+      assert.match(outline({ blocks }).join(" "), /Fermer la vanne/, number);
+    }
+  });
+
+  it("start with the mark that is in the text, however it is written", async () => {
+    const page = (lines: PdfText[], note: string, mark?: PdfText) => [
+      ...lines,
+      ...(mark ? [mark] : []),
+      { x: mark ? mark.x + 3 : 40, y: 60, text: note, size: 8 },
+    ];
+    const raised = { x: 40, y: 63, text: "1", size: 5 };
+    const inText = (mark: string): PdfText[] => [
+      ...text(0),
+      { x: 40, y: 400, text: `Personne ne parlait${mark} de la guerre.` },
+    ];
+    const cases: [PdfText[], string][] = [
+      // As TeX does it: nothing between the mark and the first word.
+      [page(text(0, "1"), "Celle de 1870.", raised), "^ 1Celle de 1870."],
+      [page(text(0, "1"), "¹Celle de 1870."), "^ ¹Celle de 1870."],
+      [page(text(0, "1"), "1 celle de 1870."), "^ 1 celle de 1870."],
+      [page(text(0, "*"), "* Celle de 1870."), "^ * Celle de 1870."],
+      [page(inText("*"), "* Celle de 1870."), "^ * Celle de 1870."],
+      [page(inText(" (1)"), "(1) Celle de 1870."), "^ (1) Celle de 1870."],
+      [page(inText("²"), "2. Celle de 1870."), "^ 2. Celle de 1870."],
+    ];
+    for (const [lines, note] of cases)
+      assert.equal(outline(await read({ pages: [lines] })).at(-1), note);
+  });
+
+  it("are apart from the quotation they stand under", async () => {
+    const quote = `Citation ${sentence(24).toLowerCase()}`;
+    const words = small(quote, 110);
+    const { x, y, text: last } = words.at(-1)!;
+    const found = await kinds([
+      [
+        ...text(0),
+        ...words,
+        { x: x + last.length * 4, y: y + 3, text: "3", size: 5 },
+        { x: 40, y: 60, text: "3. Zoé Martin, La mer, p. 12.", size: 8 },
+        { x: 40, y: 50, text: "4. Le même, p. 14.", size: 8 },
+      ],
+    ]);
+    assert.deepEqual(found.slice(-3), [
+      quote,
+      "^ 3. Zoé Martin, La mer, p. 12.",
+      "^ 4. Le même, p. 14.",
+    ]);
+  });
+
+  it("go on under the text of the next page", async () => {
+    const document = await read({
+      pages: [
+        [
+          ...text(0, "1"),
+          ...small("1. Celle de 1870, dont on parlait encore au port et", 50),
+        ],
+        [
+          ...text(3),
+          ...small("dans les villages.", 60),
+          ...small("2. Le bateau de Zoé.", 50),
+        ],
+      ],
+    });
+    assert.deepEqual(
+      document.blocks.filter(({ kind }) => kind === "note").map(noteText),
+      [
+        "1. Celle de 1870, dont on parlait encore au port et",
+        "dans les villages.",
+        "2. Le bateau de Zoé.",
+      ],
+    );
+  });
+
+  it("are not the foot of the page when they only differ by their mark", async () => {
+    const notes = ["2. Ibid.", "4. Ibid.", "6. Ibid."];
+    const { blocks } = await read({
+      pages: notes.map((note, at) => [
+        ...text(at * 3, note.charAt(0)),
+        { x: 40, y: 50, text: note, size: 8 },
+      ]),
+    });
+    assert.deepEqual(
+      blocks.filter(({ kind }) => kind === "note").map(noteText),
+      notes,
+    );
+  });
+
+  it("have the small print at the foot of a page with them", async () => {
+    const foot = { x: 40, y: 25, text: "Mairie du port, 12 quai", size: 7 };
+    const { blocks } = await read({
+      pages: [
+        [...text(0), foot],
+        [...text(3), foot],
+      ],
+    });
+    assert.deepEqual(
+      blocks.filter(({ kind }) => kind === "note").map(noteText),
+      [foot.text, foot.text],
+    );
+  });
+
   it("are apart, after the paragraph they stand under", async () => {
     const { blocks } = await read({
       pages: [
@@ -274,6 +681,10 @@ describe("the notes of a PDF", () => {
     );
   });
 });
+
+function noteText({ text }: { text: string }): string {
+  return text;
+}
 
 describe("the chapters of a PDF", () => {
   const chapter = (title: PdfText, start: number): PdfText[] => [

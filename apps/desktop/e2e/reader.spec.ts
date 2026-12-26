@@ -69,6 +69,21 @@ const naturalVoice = (
   downloadBytes: installed ? 0 : 227_000_000,
 });
 
+/** In a language that the two voices of the computer cannot read. */
+function russianBook(): Book {
+  const book = makeBook("ru", "Старый дом");
+  book.language = "ru";
+  for (const block of book.blocks)
+    block.text = "Старый дом стоял в конце дороги. Там давно никто не жил.";
+  return book;
+}
+
+/** Where the settings with the voices have names we know. */
+const onWindows = (page: Page) =>
+  page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
+  );
+
 const nav = (page: Page, name: string) =>
   page.getByRole("navigation").getByRole("button", { name }).first();
 
@@ -177,6 +192,36 @@ test.describe("the library of the reader", () => {
     ).toBeVisible();
   });
 
+  test("a very long line can be pasted, in either direction", async ({
+    page,
+  }) => {
+    await installMockTauri(page, []);
+    await openReader(page);
+    await button(page, "Paste text").click();
+    const field = page.getByLabel("Text to read");
+    await expect(field).toHaveAttribute("dir", "ltr");
+    await field.fill("\u0645\u0631\u062d\u0628\u0627, Bonjour");
+    await expect(field).toHaveAttribute("dir", "rtl");
+    await field.fill("Bonjour, \u0645\u0631\u062d\u0628\u0627");
+    await expect(field).toHaveAttribute("dir", "ltr");
+    // With dir="auto" this took some 12 seconds, and 3 more for each key.
+    const took = await field.evaluate(async (element) => {
+      const { set } = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )!;
+      const drawn = () =>
+        new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      const start = performance.now();
+      set!.call(element, "word ".repeat(400_000));
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      await drawn();
+      return performance.now() - start;
+    });
+    expect(took).toBeLessThan(4_000);
+    await expect(page.getByText("2,000,000 characters")).toBeVisible();
+  });
+
   test("the button opens the files, and an EPUB comes with its chapters", async ({
     page,
   }) => {
@@ -252,7 +297,11 @@ test.describe("the library of the reader", () => {
     oldWord.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
     const files: [string, string | Uint8Array, RegExp][] = [
       ["empty.txt", "", /has no text to read\. Choose another one/],
-      ["old.doc", oldWord, /\.doc\) are not supported\. Save it as \.docx/],
+      [
+        "old.doc",
+        oldWord,
+        /\.doc\) are not supported\. Save the document as \.docx/,
+      ],
       ["cut.epub", "PK\u0003\u0004 and no more", /damaged or incomplete/],
       ["cut.pdf", "%PDF-1.7 and no more", /damaged or incomplete/],
       ["scan.pdf", makePdf({ pages: [[], []] }), /contains images, not text/],
@@ -906,6 +955,10 @@ test.describe("the voices of the reader", () => {
     const dialog = page.getByRole("dialog", { name: "Voices" });
     await expect(dialog).toContainText("Kyutai Pocket TTS, CC BY 4.0");
     await expect(dialog).toContainText("by Alba MacKenna, CC BY 4.0");
+    // The model card asks the app to pass on what the voices are not for.
+    await expect(dialog).toContainText(
+      /may not be used .* without their .* consent, .* false information, .* scam calls, .* hateful .* privacy \(huggingface\.co\/kyutai\/pocket-tts\)/,
+    );
     await expect(dialog.locator("summary")).toHaveText([/English/, /French/]);
     await expect(dialog.getByText("Hortense")).toBeHidden();
     await dialog.locator("summary").nth(1).focus();
@@ -945,6 +998,124 @@ test.describe("the voices of the reader", () => {
     await page.getByLabel("Language of this document").selectOption("fr");
     await page.keyboard.press("Escape");
     await expect(button(page, "Voice: Hortense")).toBeVisible();
+  });
+
+  test("a document no voice speaks is not read by a wrong one", async ({
+    page,
+  }) => {
+    await onWindows(page);
+    await openBook(page, russianBook());
+    const notice = page.locator(".reader-notice");
+    await expect(notice).toContainText(
+      "No Russian voice is installed on this computer. To add one, open the Windows Settings, then Time & language > Speech > Manage voices > Add voices.",
+    );
+    await expect(button(page, "Voice: No voice")).toBeVisible();
+    await button(page, "Play").click();
+    await expect(page.getByRole("alert")).toContainText(/^No voice/);
+    await page.getByRole("button", { name: /Download/ }).click();
+    await expect(page.getByRole("alert")).toContainText(/^No voice/);
+    expect(await nativeCalls(page, "reader_speak")).toHaveLength(0);
+    expect(await nativeCalls(page, "reader_export")).toHaveLength(0);
+    // Nothing to download is offered here, so nothing may ask for it.
+    await expect(
+      page.getByText(/download a voice|Download (voice|one)/i),
+    ).toHaveCount(0);
+
+    // Any voice can still be chosen by hand. This one says it cannot.
+    await button(page, "Choose another voice").click();
+    const dialog = page.getByRole("dialog", { name: "Voices" });
+    await expect(dialog).not.toContainText("Natural voices");
+    await dialog.getByRole("button", { name: "Use Zira" }).click();
+    await page.keyboard.press("Escape");
+    await expect(button(page, "Voice: Zira")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await button(page, "Play").click();
+    await expect(page.getByRole("alert")).toContainText(
+      "This voice cannot read this language. Choose another voice.",
+    );
+  });
+
+  test("a paragraph in another alphabet does not stop the book", async ({
+    page,
+  }) => {
+    await onWindows(page);
+    const book = makeBook("one", "The Lane");
+    book.blocks = [
+      { kind: "paragraph", text: "The lane was empty at that hour." },
+      { kind: "paragraph", text: "Там давно никто не жил." },
+      { kind: "paragraph", text: "She read the sign and went on." },
+    ];
+    book.chapterList = [];
+    await openBook(page, book);
+    await button(page, "Play").click();
+    await expect(page.getByText("You reached the end.")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(await nativeCalls(page, "reader_speak")).not.toHaveLength(0);
+  });
+
+  test("the title stays in a small window while the audio is saved", async ({
+    page,
+  }) => {
+    const title = "The Lane Behind the Old Harbour";
+    await openBook(page, makeBook("one", title), { hold: ["reader_export"] });
+    await button(page, "Download audio").click();
+    const cancel = button(page, "Cancel");
+    await page.setViewportSize({ width: 820, height: 600 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    const heading = page.getByRole("heading", { name: title });
+    const { width } = (await heading.boundingBox())!;
+    expect(width).toBeGreaterThan(150);
+    await page.setViewportSize({ width: 600, height: 560 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a voice of another language reads, and the page says so", async ({
+    page,
+  }) => {
+    await onWindows(page);
+    const book = makeBook("one", "The Lane");
+    book.language = "nl";
+    await openBook(page, book);
+    const notice = page.locator(".reader-notice");
+    await expect(notice).toContainText(
+      /^No Dutch voice is installed on this computer\. To add one, .* Until then, the voice Zira reads it\./,
+    );
+    await button(page, "Play").click();
+    await expect(player(page)).toContainText("Playing");
+    await button(page, "Dismiss this message").click();
+    await expect(notice).toHaveCount(0);
+
+    // Back from the settings of the system, with a voice that speaks Dutch.
+    await button(page, "Documents").click();
+    await button(page, /The Lane$/)
+      .first()
+      .click();
+    await expect(notice).toBeVisible();
+    await page.evaluate(
+      (voice) => {
+        (
+          window as unknown as {
+            __sonolectE2eAddVoice: (voice: ReaderVoice) => void;
+          }
+        ).__sonolectE2eAddVoice(voice);
+        window.dispatchEvent(new Event("focus"));
+      },
+      systemVoice("Frank", "nl-NL"),
+    );
+    await expect(button(page, "Voice: Frank")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+  });
+
+  test("a computer without any voice says how to add one", async ({ page }) => {
+    await onWindows(page);
+    await openBook(page, makeBook("one", "The Lane"), { voices: [] });
+    await expect(page.locator(".reader-notice")).toContainText(
+      "No English voice is installed on this computer. To add one, open the Windows Settings",
+    );
+    await button(page, "Choose another voice").click();
+    await expect(page.getByRole("dialog", { name: "Voices" })).toContainText(
+      "This computer has no reading voice. To add one, open the Windows Settings",
+    );
   });
 
   test("online voices say that the text leaves the device", async ({
@@ -1275,7 +1446,7 @@ test.describe("the reader in French", () => {
       new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
     );
     await expect(page.getByRole("alert")).toHaveText(
-      /anciens fichiers Word .* Enregistrez-le en \.docx/,
+      /anciens fichiers Word .* Enregistrez ce document en \.docx/,
     );
     await button(page, "Commencer · La maison").click();
     await button(page, "Lire").click();
@@ -1286,6 +1457,30 @@ test.describe("the reader in French", () => {
     await button(page, /^Voix/).click();
     await expect(page.getByRole("dialog")).toContainText(
       "Voix naturelles\u00a0: Kyutai Pocket TTS, CC BY 4.0",
+    );
+    await expect(page.getByRole("dialog")).toContainText(
+      /interdit d'utiliser les voix naturelles .* sans son accord .* fausses informations .* appels frauduleux, .* haineux .* vie privée \(huggingface\.co\/kyutai\/pocket-tts\)/,
+    );
+  });
+
+  test("says in French that no voice speaks a document, and what to do", async ({
+    page,
+  }) => {
+    await onWindows(page);
+    await installMockTauri(page, [], { reader: { books: [russianBook()] } });
+    await page.goto("/");
+    await nav(page, "Synthèse vocale").click();
+    await button(page, "Commencer · Старый дом").click();
+    await expect(page.locator(".reader-notice")).toContainText(
+      "Aucune voix en russe n'est installée sur cet ordinateur. Pour en ajouter une, ouvrez les Paramètres de Windows, puis Heure et langue > Voix > Gérer les voix > Ajouter des voix.",
+    );
+    await button(page, "Choisir une autre voix").click();
+    await page.locator("summary").filter({ hasText: "français" }).click();
+    await button(page, "Utiliser Hortense").click();
+    await page.keyboard.press("Escape");
+    await button(page, "Lire").click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Cette voix ne peut pas lire cette langue. Choisissez une autre voix.",
     );
   });
 });

@@ -7,8 +7,9 @@
  * `previewVoice` do.
  */
 import { create } from "zustand";
-import { getLocale } from "../i18n";
+import { getLocale, getT } from "../i18n";
 import { loadSettings, saveSettings } from "../persistence";
+import { beforeDeletingAll } from "../privacyControls";
 import {
   setProviderMode,
   speakUsingProvider,
@@ -28,10 +29,12 @@ import {
 import { problemText } from "./problems";
 import * as native from "./readerNative";
 import { sampleFor } from "./samples";
+import { LATIN, scriptOfBlocks, scriptOfLanguage } from "./scripts";
 import {
   baseLanguage,
   nextSentence,
   piecesFrom,
+  sentenceText,
   spokenCharacters,
 } from "./sentences";
 import type {
@@ -61,7 +64,8 @@ export type ReaderPreferences = {
   volume: number;
   /**
    * The voice the user chose for each language, by base tag ("fr"). The one
-   * for documents of an unknown language is under "".
+   * for documents of an unknown language is under "", or under their script
+   * when it is not the Latin one ("cyrl").
    */
   voices: Record<string, string>;
   /** Of the text in the reading view, in pixels. */
@@ -107,16 +111,54 @@ export function parseReaderPreferences(raw: string | null): ReaderPreferences {
 const BY_QUALITY = ["natural", "system"];
 
 /**
- * The voice for a language: the one the user chose, else a voice of this
- * computer that speaks it. When there is only one to download, `null`: a
- * wrong accent is worse than a question. When no voice at all speaks it, any
- * voice of this computer. Never an online voice the user did not choose.
+ * The language a voice has to speak for a document, as a base tag; "" when
+ * nobody knows it. Files often say "en" whatever they are in: one that is not
+ * written with these letters is not believed.
+ */
+export function languageToRead({
+  blocks,
+  language,
+}: Pick<Book, "blocks" | "language">): string {
+  const said = baseLanguage(language);
+  const script = scriptOfBlocks(blocks);
+  const usual = scriptOfLanguage(said);
+  // Every language can be written with Latin letters, and every voice reads
+  // them somehow.
+  return script === LATIN || !usual || usual === script ? said : "";
+}
+
+/** Without a language, that of the interface, if it has the same letters. */
+const orInterface = (language: string, script: string, own: string) =>
+  language || (script === LATIN ? own : "");
+
+/** The language to look for a voice in, as a base tag; "" for any. */
+export const languageToLookFor = (book: Book, interfaceLanguage: string) =>
+  orInterface(
+    languageToRead(book),
+    scriptOfBlocks(book.blocks),
+    interfaceLanguage,
+  );
+
+/** Where the voice the user chooses for a document is kept. */
+function choiceKey(book: Book): string {
+  const script = scriptOfBlocks(book.blocks);
+  return languageToRead(book) || (script === LATIN ? "" : script);
+}
+
+/**
+ * The voice for a document in this language ("": not known) and with these
+ * letters: the one the user chose, else a voice of this computer that speaks
+ * it. When there is only one to download, `null`: a wrong accent is worse
+ * than a question. When no voice at all speaks it, one of a language with the
+ * same letters. One of another alphabet may be silent all along, so it is
+ * never taken without asking: then `null`. Nor is an online voice.
  */
 export function pickVoice(
   voices: readonly ReaderVoice[],
   language: string | null | undefined,
   chosen: string | undefined,
   interfaceLanguage: string,
+  script = LATIN,
 ): ReaderVoice | null {
   const ready = voices.filter((voice) => voice.installed);
   const own = ready.find((voice) => voice.id === chosen);
@@ -128,12 +170,18 @@ export function pickVoice(
     );
   const speaks = (tag: string) => (voice: ReaderVoice) =>
     baseLanguage(voice.language) === baseLanguage(tag);
-  const wanted = baseLanguage(language) || interfaceLanguage;
-  const same = local.find(speaks(wanted));
-  if (same) return same;
-  if (voices.some((voice) => !voice.installed && speaks(wanted)(voice)))
-    return null;
-  return local.find(speaks(interfaceLanguage)) ?? local[0] ?? null;
+  const wanted = orInterface(baseLanguage(language), script, interfaceLanguage);
+  if (wanted) {
+    const same = local.find(speaks(wanted));
+    if (same) return same;
+    if (voices.some((voice) => !voice.installed && speaks(wanted)(voice)))
+      return null;
+  }
+  // A voice that does not say its language is taken for a Latin one.
+  const sameLetters = local.filter(
+    (voice) => (scriptOfLanguage(voice.language) || LATIN) === script,
+  );
+  return sameLetters.find(speaks(interfaceLanguage)) ?? sameLetters[0] ?? null;
 }
 
 const cloudAllowed = () => useDesktopStore.getState().privacyLevel === "cloud";
@@ -207,9 +255,17 @@ async function speakOnline(
 export type ReaderProblem = {
   /** What went wrong, in the interface language, ready to show. */
   text: string;
-  /** Why a file could not be imported: "passwordNeeded" asks for one. */
-  code?: ImportErrorCode;
+  /**
+   * Why a file could not be imported: "passwordNeeded" asks for one. Or that
+   * no voice reads the document, until there is one.
+   */
+  code?: ImportErrorCode | "noVoice";
 };
+
+const noVoice = (): ReaderProblem => ({
+  code: "noVoice",
+  text: problemText("noVoice"),
+});
 
 export type ImportProgress = {
   stage: "reading" | "cleaning" | "saving";
@@ -248,6 +304,8 @@ export type ReaderState = {
   exporting: native.ExportProgress | null;
   /** The path of the last audio file that was made. */
   exportedTo: string | null;
+  /** How many sentences are only a silence in that file. */
+  exportSkipped: number;
 
   /** The last thing that went wrong, other than the reading itself. */
   problem: ReaderProblem | null;
@@ -309,6 +367,12 @@ export type ReaderState = {
   exportAudio(): Promise<void>;
   cancelExport(): Promise<void>;
 
+  /**
+   * Falls silent and lets go of every document, import and export, because
+   * all of them are about to be deleted. Saves nothing: `load` starts again.
+   */
+  forgetDocuments(): void;
+
   clearProblem(): void;
 };
 
@@ -336,6 +400,24 @@ export function timeLeftMs(state: ReaderState): number {
   if (!book) return 0;
   const left = spokenCharacters(book.blocks) - charactersRead(state);
   return (left * (msPerCharacter ?? MS_PER_CHARACTER)) / player.speed;
+}
+
+/**
+ * The language of the open document when no voice of this computer speaks it
+ * and the user did not choose one all the same: a base tag, or "" when nobody
+ * knows it. `null` when there is nothing to say about it.
+ */
+export function languageWithoutVoice(state: ReaderState): string | null {
+  const { book, voices, voice, preferences } = state;
+  if (!book || !voices) return null;
+  const language = languageToRead(book);
+  if (!voice) return language;
+  const chosen = voice.id === preferences.voices[choiceKey(book)];
+  const spoken = baseLanguage(voice.language);
+  // A voice that does not say its language may well be the right one.
+  return chosen || !language || !spoken || spoken === language
+    ? null
+    : language;
 }
 
 const isReading = ({ state }: PlayerSnapshot) =>
@@ -531,6 +613,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     msPerCharacter: null,
     exporting: null,
     exportedTo: null,
+    exportSkipped: 0,
     problem: null,
     preferences,
 
@@ -625,7 +708,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       if (!get().voice && !(await loadVoices())) return;
       if (wish !== playWish || get().book?.id !== book.id) return;
       if (get().voice) player.play(position);
-      else set({ problem: { text: problemText("noVoice") } });
+      else set({ problem: noVoice() });
     },
 
     pause: hold,
@@ -675,8 +758,10 @@ export const useReaderStore = create<ReaderState>((set, get) => {
 
     chooseVoice(id) {
       const { book, preferences } = get();
-      const language = baseLanguage(book?.language);
-      keep({ voices: { ...preferences.voices, [language]: id } });
+      const key = book ? choiceKey(book) : "";
+      keep({ voices: { ...preferences.voices, [key]: id } });
+      // What went wrong with the voice before is no longer true.
+      set({ problem: null });
       useVoiceFor(book);
     },
 
@@ -745,13 +830,12 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     async exportAudio() {
       const { book, voice, exporting } = get();
       if (!book || exporting) return;
-      if (!voice || voice.engine === "online") {
-        const code = voice ? "exportVoice" : "noVoice";
-        return set({ problem: { text: problemText(code) } });
-      }
+      if (!voice) return set({ problem: noVoice() });
+      if (voice.engine === "online")
+        return set({ problem: { text: problemText("exportVoice") } });
       exportCancelled = false;
       set({
-        exporting: { done: 0, total: 0 },
+        exporting: { done: 0, total: 0, skipped: 0 },
         exportedTo: null,
         problem: null,
       });
@@ -768,7 +852,8 @@ export const useReaderStore = create<ReaderState>((set, get) => {
             (exporting) => set({ exporting }),
           ),
         );
-        set({ exportedTo: path });
+        const exportSkipped = get().exporting?.skipped ?? 0;
+        set({ exportedTo: path, exportSkipped });
       } catch (error) {
         if (!exportCancelled) set({ problem: problemOf(error) });
       } finally {
@@ -779,6 +864,29 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     async cancelExport() {
       exportCancelled = true;
       await attempt(native.cancelExport);
+    },
+
+    forgetDocuments() {
+      openWish = null;
+      importRun?.abort();
+      importRun = null;
+      exportCancelled = true;
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = null;
+      toSave.clear();
+      // Before the player closes: without a document, no place is saved.
+      set({
+        books: null,
+        book: null,
+        opening: null,
+        importing: null,
+        voice: null,
+        exporting: null,
+        exportedTo: null,
+        problem: null,
+      });
+      hold();
+      player.close();
     },
 
     clearProblem: () => set({ problem: null }),
@@ -813,7 +921,7 @@ async function textPieces(book: Book, stop: () => boolean) {
   let turn = performance.now();
   for (const piece of piecesFrom(blocks, start, book.language ?? undefined)) {
     const { text } = blocks[piece.block]!;
-    texts.push(piece.sentences.map(({ start, end }) => text.slice(start, end)));
+    texts.push(piece.sentences.map((span) => sentenceText(text, span)));
     if (performance.now() - turn < 12) continue;
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (stop()) break;
@@ -829,6 +937,7 @@ function problemOf(error: unknown): ReaderProblem {
 }
 
 function failureText({ kind, cause }: PlayerFailure): string {
+  if (kind === "language") return getT()("native.readerVoiceLanguage");
   return kind === "speech" && cause instanceof Error
     ? cause.message
     : problemText("sound");
@@ -865,13 +974,21 @@ function voicesChanged() {
 function useVoiceFor(book: Book | null) {
   const { voices, voice: before, preferences } = useReaderStore.getState();
   if (!book || !voices) return;
-  const chosen = preferences.voices[baseLanguage(book.language)];
-  const voice = pickVoice(voices, book.language, chosen, getLocale());
+  const voice = pickVoice(
+    voices,
+    languageToRead(book),
+    preferences.voices[choiceKey(book)],
+    getLocale(),
+    scriptOfBlocks(book.blocks),
+  );
   if (voice?.id !== before?.id) {
     said = { characters: 0, ms: 0 };
     useReaderStore.setState({ msPerCharacter: null });
   }
   useReaderStore.setState({ voice });
+  // Also when the user added one to the system, or corrected the language.
+  if (voice && useReaderStore.getState().problem?.code === "noVoice")
+    useReaderStore.setState({ problem: null });
   // Without a voice, the one that is gone must not go on.
   if (!voice) player.pause();
   player.setVoice(voice?.id ?? "");
@@ -889,7 +1006,8 @@ async function speak(request: SpeechRequest): Promise<SpokenPiece> {
       () => useReaderStore.getState().voice?.id === voice,
     );
   const spoken = await native.speakSentences(voice, sentences, generation);
-  if (voice === useReaderStore.getState().voice?.id && spoken.durationMs) {
+  const isTimed = spoken.durationMs > 0 && !spoken.isUnsaid;
+  if (voice === useReaderStore.getState().voice?.id && isTimed) {
     said.characters += sentences.join(" ").length;
     said.ms += spoken.durationMs;
     useReaderStore.setState({ msPerCharacter: said.ms / said.characters });
@@ -989,6 +1107,8 @@ useProviderStore.subscribe((now, before) => {
   player.setSpeed(speed);
   player.setVolume(volume);
 }
+
+beforeDeletingAll(() => useReaderStore.getState().forgetDocuments());
 
 // The window closes, or the page is loaded again.
 if (typeof document !== "undefined")

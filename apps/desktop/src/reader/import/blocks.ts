@@ -9,7 +9,13 @@ import { MAX_BLOCK_CHARACTERS, MAX_CHARACTERS } from "./limits";
  * Persian (U+200C, U+200D) stay.
  */
 const UNSEEN =
-  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u200b\u2060\ufeff\ufffd\p{Co}\p{Cs}]/gu;
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u200b\u2060\ufeff\ufffd\p{Co}\p{Cs}]/gu;
+
+/**
+ * The ends of lines, of every kind. A line break inside a paragraph is a
+ * vertical tab when it is copied from PowerPoint or saved as text by Word.
+ */
+const LINE_END = /\r\n?|[\u000b\u000c\u2028\u2029]/g;
 
 /** The end of a sentence, or of what comes before a quotation. */
 export const SENTENCE_END = /[.!?…:؟۔][»”’"')\]\s]*$/u;
@@ -24,10 +30,10 @@ const LETTER_SHAPES =
  */
 export function cleanText(text: string): string {
   return text
+    .replace(LINE_END, "\n")
     .replace(UNSEEN, "")
     .replace(LETTER_SHAPES, (shapes) => shapes.normalize("NFKC"))
     .normalize("NFC")
-    .replace(/\r\n?|[\u2028\u2029]/g, "\n")
     .replace(/[\t ]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .trim();
@@ -51,7 +57,9 @@ export class BlockList {
 
   /** A text with blank lines gives several blocks, one without letters none. */
   add(block: Block) {
-    for (const part of block.text.split(/\n[^\S\n]*\n/)) {
+    for (const part of block.text
+      .replace(LINE_END, "\n")
+      .split(/\n[^\S\n]*\n/)) {
       const text = cleanText(part);
       if (text === "") continue;
       if (block.kind === "heading") {

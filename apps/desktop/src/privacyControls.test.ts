@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert";
 import {
   CAPTURE_RETENTION_KEY,
   applyCaptureRetention,
+  beforeDeletingAll,
   countExpiredCaptures,
   deleteAllLocalData,
   loadCaptureRetentionDays,
@@ -139,6 +140,34 @@ describe("delete all my data", () => {
     assert.deepEqual(result.problems, [problem]);
     assert.equal(calls.length, 5);
     assert.equal(storage.data.size, 0);
+  });
+
+  it("first stops what still works with the documents", async () => {
+    const order: string[] = [];
+    const { call } = recordingCalls();
+    const leave = [
+      beforeDeletingAll(() => {
+        order.push("reader stops");
+        throw new Error("already gone");
+      }),
+      beforeDeletingAll(() => void order.push("another stops")),
+    ];
+    const deleteAll = () =>
+      deleteAllLocalData(
+        async <T>(command: string, args?: Record<string, unknown>) => {
+          order.push(command);
+          return call<T>(command, args);
+        },
+        memoryStorage(),
+      );
+    const { problems } = await deleteAll();
+    assert.deepEqual(problems, [], "the native side stops it all the same");
+    assert.deepEqual(order.slice(0, 2), ["reader stops", "another stops"]);
+    assert.ok(order.includes("reader_purge_books"));
+    for (const stop of leave) stop();
+    order.length = 0;
+    await deleteAll();
+    assert.equal(order[0], "purge_local_captures");
   });
 
   it("forgets the sync key and state first, in a build with sync", async () => {

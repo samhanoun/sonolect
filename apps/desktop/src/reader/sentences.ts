@@ -256,6 +256,21 @@ export function splitSentences(text: string, language?: string): Span[] {
   return [...sentencesIn(text, baseLanguage(language))];
 }
 
+/** Signs in a row that a voice cannot say, beyond those worth keeping. */
+const MORE_SIGNS = /([^\p{L}\p{N}]{20})[^\p{L}\p{N}]+/gu;
+
+/**
+ * What the voice is given of a sentence. The signs around the words belong to
+ * it whatever their number, as in "Name: ______": thousands of them say
+ * nothing more, and the native side refuses a text that long.
+ */
+export function sentenceText(text: string, { start, end }: Span): string {
+  const sentence = text.slice(start, end);
+  return end - start > LONGEST_SENTENCE
+    ? sentence.replace(MORE_SIGNS, "$1")
+    : sentence;
+}
+
 /** The sentences of a block found so far, and how to find the others. */
 type Found = {
   language: string;

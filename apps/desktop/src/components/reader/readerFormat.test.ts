@@ -11,6 +11,7 @@ import {
   shareRead,
   sleepText,
   speedText,
+  textDirection,
   timeLeftText,
   voiceGroups,
   voiceToDownload,
@@ -63,6 +64,30 @@ describe("numbers", () => {
 
   it("writes the size of a download in megabytes", () => {
     assert.match(downloadSize(226_600_000, "en"), /^227\s?MB$/);
+  });
+});
+
+describe("the direction of a text", () => {
+  it("is that of its first letter", () => {
+    assert.equal(textDirection(""), "ltr");
+    assert.equal(
+      textDirection("Bonjour \u0645\u0631\u062d\u0628\u0627"),
+      "ltr",
+    );
+    assert.equal(
+      textDirection("\u0645\u0631\u062d\u0628\u0627 Bonjour"),
+      "rtl",
+    );
+    assert.equal(textDirection("12. \u05e9\u05dc\u05d5\u05dd"), "rtl");
+    assert.equal(textDirection("« Старый дом »"), "ltr");
+    assert.equal(textDirection("12 + 30"), "ltr");
+  });
+
+  it("costs nothing for a very long line", () => {
+    const line = "1".repeat(5_000_000);
+    const start = performance.now();
+    for (let key = 0; key < 100; key += 1) textDirection(line);
+    assert.ok(performance.now() - start < 100);
   });
 });
 

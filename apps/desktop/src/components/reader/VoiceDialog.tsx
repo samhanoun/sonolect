@@ -2,13 +2,13 @@ import { Cloud, Download, Square, Trash2, Volume2 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { languageName, useT, type Translator } from "../../i18n";
 import { useProviderStore } from "../../providerSettings";
-import { useReaderStore } from "../../reader/readerStore";
+import { languageToRead, useReaderStore } from "../../reader/readerStore";
 import { baseLanguage } from "../../reader/sentences";
 import type { Book, ReaderVoice, VoiceEngine } from "../../reader/types";
 import { useDesktopStore } from "../../store/appStore";
 import { ReaderDialog } from "./ReaderDialog";
 import { ReaderProblems } from "./ReaderProblems";
-import { downloadSize, voiceGroups } from "./readerFormat";
+import { downloadSize, howToAddVoice, voiceGroups } from "./readerFormat";
 
 /** Languages a document can be said to be in, besides those of the voices. */
 const LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "nl", "ar"];
@@ -38,7 +38,7 @@ export function VoiceDialog({
   const voices = useReaderStore((state) => state.voices);
   const { removeVoices } = useReaderStore.getState();
   const downloading = useReaderStore((state) => state.downloading !== null);
-  const wanted = book?.language ?? t.locale;
+  const wanted = (book && languageToRead(book)) || t.locale;
   const nameOf = (language: string) => nameOfLanguage(t, language);
   const local = voices?.filter(({ engine }) => engine !== "online") ?? [];
   const online = voices?.filter(({ engine }) => engine === "online") ?? [];
@@ -57,7 +57,9 @@ export function VoiceDialog({
           <p className="reader-note">{t("studio.reader.voicesLoading")}</p>
         )}
         {voices !== null && !local.length && (
-          <p className="reader-note">{t("studio.reader.voicesNone")}</p>
+          <p className="reader-note">
+            {t("studio.reader.voicesNone")} {howToAddVoice(t)}
+          </p>
         )}
         {groups.map((group, index) => (
           <details key={group.language} open={index === 0}>
@@ -73,20 +75,23 @@ export function VoiceDialog({
           </details>
         ))}
         <OnlineVoices voices={online} choice={!!book} onClose={onClose} />
+        {natural.length > 0 && (
+          <div className="reader-credits">
+            <p>{t("studio.reader.voiceCredit")}</p>
+            <p>{t("studio.reader.voiceRules")}</p>
+          </div>
+        )}
       </div>
-      {natural.length > 0 && (
+      {natural.some(({ installed }) => installed) && (
         <footer>
-          <p>{t("studio.reader.voiceCredit")}</p>
-          {natural.some(({ installed }) => installed) && (
-            <button
-              type="button"
-              className="studio-button ghost"
-              disabled={downloading}
-              onClick={remove}
-            >
-              <Trash2 size={15} /> {t("studio.reader.removeVoices")}
-            </button>
-          )}
+          <button
+            type="button"
+            className="studio-button ghost"
+            disabled={downloading}
+            onClick={remove}
+          >
+            <Trash2 size={15} /> {t("studio.reader.removeVoices")}
+          </button>
         </footer>
       )}
     </ReaderDialog>

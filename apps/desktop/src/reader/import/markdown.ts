@@ -6,11 +6,20 @@ import { MAX_BLOCK_CHARACTERS, MAX_CHARACTERS } from "./limits";
 import type { ReadDocument } from "./metadata";
 import type { Steps } from "./steps";
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+/** Code in a line can be written with three marks too: "```npm test``` says". */
+const FENCE = /^ {0,3}(`{3,}(?![^`]*`)|~{3,})(.*)$/;
+/** Text may follow it, if that cannot be a language: "``` (see below)". */
+const CLOSING_FENCE = /^(\s*)(`{3,}|~{3,})[ \t]*(?![\p{L}\p{N}{.`~ \t])(.*)$/u;
+const QUOTATION = /^(?: {0,3}>[ \t]?)+/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/;
 const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 const RULE = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
-const LINK_ADDRESS = /^ {0,3}\[[^\]^][^\]]*\]:\s*\S/;
+/** "[here]: ../page.html "Its title"", and nothing else on the line. */
+const LINK =
+  /^ {0,3}\[[^\]^][^\]]*\]:\s*(<[^<>]*>|\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*$/;
+/** "[Paul]: Yes." has the shape of a link, but "Yes." is not an address. */
+const ADDRESS =
+  /^(?:<|[a-z][a-z\d+.-]*:\/\/|(?:data|mailto|tel):|#|\.{0,2}\/)|[^.]\.[a-z][a-z\d]{1,5}(?:[/?#]|$)/i;
 const NOTE = /^ {0,3}\[\^[^\]]+\]:\s*/;
 const ITEM = /^\s*(?:[-*+]|(\d{1,9}[.)]))[ \t]+(?:\[[ xX]\][ \t]+)?/;
 const TABLE_RULE = /^[\s|:-]+$/;
@@ -21,12 +30,13 @@ export function* readMarkdown(source: string): Steps<ReadDocument> {
   const { body, title, author, language } = splitProperties(
     source.replace(/\r\n?/g, "\n"),
   );
-  const reader = new MarkdownReader();
-  for (const line of withoutComments(body).split("\n")) {
+  const lines = withoutComments(body).split("\n");
+  const reader = new MarkdownReader(yield* findClosings(lines));
+  for (const [at, line] of lines.entries()) {
     const pieces =
       line.length > MAX_BLOCK_CHARACTERS ? cutLongText(line) : [line];
     for (const piece of pieces) {
-      reader.read(piece);
+      reader.read(piece, at);
       yield;
     }
   }
@@ -79,23 +89,84 @@ function splitProperties(source: string) {
   };
 }
 
+/** In an item of a list, the marks of the code are further to the right. */
+type FencePlace = "margin" | "item";
+
+/** A line that can close code. */
+type Closing = { at: number; length: number };
+
+type Closings = Record<string, Closing[]>;
+
+function closingKind(mark: string, place: FencePlace): string {
+  return `${place} ${mark.charAt(0)}`;
+}
+
+function isClosingPlace(space: string, place: FencePlace): boolean {
+  return place === "item" || space.length <= 3;
+}
+
+/**
+ * The lines that can close code, by kind: a mark that nothing closes must not
+ * hide the rest of the file. They are listed from the end of the file up, and
+ * only when they are longer than all those under them: the last of a list is
+ * the longest one still to come.
+ */
+function* findClosings(lines: readonly string[]): Steps<Closings> {
+  const closings: Closings = {};
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    const [, space = "", mark = ""] = CLOSING_FENCE.exec(lines[at] ?? "") ?? [];
+    for (const place of ["margin", "item"] as const) {
+      if (mark === "" || !isClosingPlace(space, place)) continue;
+      const same = (closings[closingKind(mark, place)] ??= []);
+      if (mark.length > (same.at(-1)?.length ?? 0))
+        same.push({ at, length: mark.length });
+    }
+    yield;
+  }
+  return closings;
+}
+
+/** The code being skipped. */
+type Code = { mark: string; place: FencePlace; quoted: boolean };
+
+/** The text after the marks that close the code, or undefined without them. */
+function textAfterCode(
+  { mark, place }: Code,
+  line: string,
+): string | undefined {
+  const [, space = "", end = "", text] = CLOSING_FENCE.exec(line) ?? [];
+  return end.startsWith(mark) && isClosingPlace(space, place)
+    ? text
+    : undefined;
+}
+
 class MarkdownReader {
   private readonly list = new BlockList();
   private skipped = 0;
   private paragraph: string[] = [];
   private characters = 0;
   private kind: Block["kind"] = "paragraph";
-  /** The mark that ends the code being skipped. */
-  private fence: string | undefined;
+  private code: Code | undefined;
+  /** The line being read, and whether it is in a quotation. */
+  private at = 0;
+  private quoted = false;
   private table = false;
 
-  read(source: string) {
-    if (this.fence) {
-      const end = FENCE.exec(source)?.[1];
-      if (end?.startsWith(this.fence)) this.fence = undefined;
+  constructor(private readonly closings: Closings) {}
+
+  read(source: string, at: number) {
+    const line = source.replace(QUOTATION, "");
+    this.at = at;
+    this.quoted = line !== source;
+    const { code } = this;
+    // The code in a quotation ends with it.
+    if (code && (this.quoted || !code.quoted)) {
+      const text = textAfterCode(code, code.quoted ? line : source);
+      if (text !== undefined) this.code = undefined;
+      if (text) this.read(text, at);
       return;
     }
-    const line = source.replace(/^(?: {0,3}>[ \t]?)+/, "");
+    this.code = undefined;
     if (line.trim() === "") {
       this.close();
       return;
@@ -126,13 +197,7 @@ class MarkdownReader {
 
   /** Lines that are more than the text of a paragraph. */
   private readSpecial(line: string): boolean {
-    const fence = FENCE.exec(line)?.[1];
-    if (fence) {
-      this.close();
-      this.fence = fence;
-      this.skipped += 1;
-      return true;
-    }
+    if (this.readFence(line, "margin")) return true;
     const marks = HEADING.exec(line)?.[1];
     if (marks) {
       this.close();
@@ -147,11 +212,31 @@ class MarkdownReader {
       return true;
     }
     if (this.readTable(line)) return true;
-    if (RULE.test(line) || LINK_ADDRESS.test(line)) {
+    if (RULE.test(line) || ADDRESS.test(LINK.exec(line)?.[1] ?? "")) {
       this.close();
       return true;
     }
     return this.readItem(line);
+  }
+
+  private readFence(line: string, place: FencePlace): boolean {
+    const [, mark, after = ""] = FENCE.exec(line) ?? [];
+    if (!mark) return false;
+    const closed = this.quoted || this.isClosedLater(mark, place);
+    // One word is the language of the code; several are text to be read.
+    if (!closed && after.trim().includes(" ")) return false;
+    this.close();
+    if (closed) {
+      this.code = { mark, place, quoted: this.quoted };
+      this.skipped += 1;
+    }
+    return true;
+  }
+
+  private isClosedLater(mark: string, place: FencePlace): boolean {
+    const same = this.closings[closingKind(mark, place)] ?? [];
+    while ((same.at(-1)?.at ?? Infinity) <= this.at) same.pop();
+    return (same.at(-1)?.length ?? 0) >= mark.length;
   }
 
   private readItem(line: string): boolean {
@@ -159,9 +244,11 @@ class MarkdownReader {
     const item = ITEM.exec(line);
     if (!note && !item) return false;
     this.close();
+    const text = line.slice((note ?? item)?.[0].length);
+    if (this.readFence(text, "item")) return true;
     if (note) this.kind = "note";
     const number = item?.[1] ? `${item[1]} ` : "";
-    this.paragraph.push(number + line.slice((note ?? item)?.[0].length));
+    this.paragraph.push(number + text);
     return true;
   }
 

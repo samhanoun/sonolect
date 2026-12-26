@@ -1,4 +1,5 @@
 import { ImportError } from "./errors";
+import { MAX_TAGS } from "./limits";
 import type { Steps } from "./steps";
 import { decodeText } from "./text";
 
@@ -66,14 +67,40 @@ export function decodeMarkup(bytes: Uint8Array): string {
   return decodeText(bytes);
 }
 
+const TAG = "<".charCodeAt(0);
+const ATTRIBUTE = "=".charCodeAt(0);
+
+/**
+ * A small archive can hold sixty megabytes of empty tags. An attribute takes
+ * the web engine a third of the time of a tag.
+ */
+function checkTags(text: string) {
+  let tags = 0;
+  let attributes = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    if (code === TAG) tags += 1;
+    else if (code === ATTRIBUTE) attributes += 1;
+  }
+  if (tags + attributes / 3 > MAX_TAGS) throw new ImportError("tooLarge");
+}
+
+/** The XML of a file, or null when it is not well-formed. */
+function parseSafely(
+  text: string,
+  parsers: MarkupParsers,
+): MarkupElement | null {
+  checkTags(text);
+  // Neither format needs entities of its own, and they can expand for ever.
+  return /<!ENTITY/i.test(text) ? null : parsers.parseXml(text);
+}
+
 /** XML that the format needs; anything wrong in it is a damaged file. */
 export function parseXmlFile(
   bytes: Uint8Array,
   parsers: MarkupParsers,
 ): MarkupElement {
-  const text = withoutDeclaration(decodeMarkup(bytes));
-  // Neither format needs entities of its own, and they can expand for ever.
-  const root = /<!ENTITY/i.test(text) ? null : parsers.parseXml(text);
+  const root = parseSafely(withoutDeclaration(decodeMarkup(bytes)), parsers);
   if (!root) throw new ImportError("damaged");
   return root;
 }
@@ -91,9 +118,8 @@ export function parseChapter(
   parsers: MarkupParsers,
 ): MarkupElement | null {
   const text = withoutDeclaration(decodeMarkup(bytes));
-  const root = /<!ENTITY/i.test(text) ? null : parsers.parseXml(text);
   return (
-    root ??
+    parseSafely(text, parsers) ??
     parsers.parseHtml(
       text.replace(EMPTY_TAG, (tag, name: string, rest: string | undefined) =>
         NO_CONTENT.test(name) ? tag : `<${name}${rest ?? ""}></${name}>`,

@@ -105,6 +105,85 @@ describe("the text of a Markdown file", () => {
     );
   });
 
+  it("keeps what people say after their name or the time", () => {
+    assert.deepEqual(
+      lines(
+        "[Marie]: Bonjour Paul, comment allez-vous ?\n\n[Paul]: Bien.\n\n[00:01]: « Bonsoir »\n\n[1]: ce n'est pas une adresse",
+      ),
+      [
+        "[Marie]: Bonjour Paul, comment allez-vous ?",
+        "[Paul]: Bien.",
+        "[00:01]: « Bonsoir »",
+        "[1]: ce n'est pas une adresse",
+      ],
+    );
+  });
+
+  it("has no addresses of links, with a title or without", () => {
+    assert.deepEqual(
+      lines(
+        [
+          "[un]: https://exemple.fr/a_(b)",
+          '[deux]: ../page.html "Le titre"',
+          "  [trois]: <page deux.html> 'Le titre'",
+          "[quatre]: #ici (Le titre)  ",
+          "[cinq]: mailto:zoe@exemple.fr",
+          "[six]: photo.png",
+          "Fin",
+        ].join("\n"),
+      ),
+      ["Fin"],
+    );
+  });
+
+  it("only leaves out the code between two marks", () => {
+    const skipped = (count: number) => [{ code: "partsSkipped", count }];
+    const cases: [string, string[], object[]][] = [
+      // Code in a line, written with three marks.
+      [
+        "```pnpm install``` installe tout.\n\nFin",
+        ["pnpm install installe tout.", "Fin"],
+        [],
+      ],
+      // Only a mark with nothing after it closes the code.
+      ["```\nun\n```js\ndeux\n```\nFin", ["Fin"], skipped(1)],
+      ["````\nun\n```\ndeux\n````\nFin", ["Fin"], skipped(1)],
+      ["~~~ `js`\nun\n```\ndeux\n~~~~  \nFin", ["Fin"], skipped(1)],
+      // Unless what comes after it cannot be the language of the code.
+      [
+        "```rs\nun\n``` ([#12](https://exemple.fr))\nDeux\n\n```\ntrois\n```\nFin",
+        ["(#12) Deux", "Fin"],
+        skipped(2),
+      ],
+      ["```\nun\n``` python\ndeux\n```\nFin", ["Fin"], skipped(1)],
+      // In a quotation, which also ends the code when it ends.
+      ["> ```\n> un\n> ```\n> Oui\n\nFin", ["Oui", "Fin"], skipped(1)],
+      ["> ```\n> un\n\nFin", ["Fin"], skipped(1)],
+      // In an item of a list.
+      ["- ```js\n  un\n  ```\n\nFin", ["Fin"], skipped(1)],
+      ["10. ```\n    un\n    ```\n\nFin", ["Fin"], skipped(1)],
+    ];
+    for (const [source, texts, warnings] of cases) {
+      const document = read(source);
+      assert.deepEqual(outline(document), texts, source);
+      assert.deepEqual(document.warnings, warnings, source);
+    }
+  });
+
+  it("does not lose the end of a file to a mark that nothing closes", () => {
+    const { blocks, warnings } = read(
+      "Un\n\n```\ncode\n```\n\nDeux\n\n```js\n\nTrois\n\n# Quatre\n\n~~~\nCinq",
+    );
+    assert.deepEqual(outline({ blocks }).slice(0, 4), [
+      "Un",
+      "Deux",
+      "Trois",
+      "# Quatre",
+    ]);
+    assert.match(outline({ blocks }).at(-1) ?? "", /Cinq$/);
+    assert.deepEqual(warnings, [{ code: "partsSkipped", count: 1 }]);
+  });
+
   it("has a title: from its properties, else its first heading", () => {
     const { title, author, language, blocks } = read(
       '---\ntitle: "L’Île"\nauthor: Zoé\nlang: fr\n---\n# Un\n\nTexte',
@@ -146,6 +225,9 @@ describe("the text of a Markdown file", () => {
       "` a `` b ",
       "![",
       "~~a ",
+      "```a\n",
+      "`",
+      "[a]: b ",
     ])
       read(mark.repeat(100_000));
     assert.ok(performance.now() - started < 5_000);

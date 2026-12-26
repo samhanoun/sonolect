@@ -81,19 +81,26 @@ The installers ship no model. The app downloads them, each only when the user as
 
 Each pin of the first five is a `PinnedModel`: the URL, the size and the SHA-256. A download that does not match both is thrown away, and the speaker model is checked again before every load.
 
-The files of the reader's natural voices are `PinnedFile`s of the Hugging Face repository `kyutai/pocket-tts-without-voice-cloning`, each at a fixed revision. They go into `models/reader-voices/fr` and `models/reader-voices/en`; the voices of a language share its model. Two things differ from the other models:
+The files of the reader's natural voices are `PinnedFile`s of the Hugging Face repository `kyutai/pocket-tts-without-voice-cloning`, each at a fixed revision and pinned by its size and SHA-256 like the others. They go into `models/reader-voices/fr` and `models/reader-voices/en`; the voices of a language share its model. Two things differ from the other models:
 
-- Hugging Face publishes no SHA-256 for the two `tokenizer.json` files, only the name Git gives them (a SHA-1 of the size and the content), so that is what they are pinned by. Replace it with a SHA-256 when the files are first downloaded for a check.
-- The download can be cancelled, and goes on where it stopped after a lost connection. The tokenizer and the voice are checked against their pins again before every load; the weights only by their size.
+- The download can be cancelled, and goes on where it stopped after a lost connection or a server that was too busy.
+- The tokenizer and the voice are checked against their pins again before every load; the weights only by their size.
 
 Licences: the code of Pocket TTS is MIT, its weights are CC BY 4.0 by Kyutai, with a list of prohibited uses on the model card that the app has to pass on. The voices offered are CC0, except Alba (CC BY 4.0, by Alba MacKenna). Do not add `cosette` or `jean`: they come from recordings that are for non-commercial use only.
 
-Before a release that changes one of these files, or the `ptts` crate, run the ignored test with the real files, and listen to what it writes:
+The app does not offer the natural voices yet: `NATURAL_VOICES_ARE_READY` in `apps/desktop/src-tauri/src/reader_voices.rs` is off. The list then shows only those that are installed already, and a download is refused. `SONOLECT_NATURAL_VOICES=1` in the environment offers them in one run of the app, for the checks below. All of them come before the constant is turned on, and again before a release that changes one of these files or the `ptts` crate:
 
-```bash
-SONOLECT_VOICES=<folder with fr and en> SONOLECT_VOICES_OUT=<folder> \
-  cargo test --release real_voices -- --ignored --nocapture
-```
+1. Run the ignored test with the real files on Windows, macOS and Linux, in `apps/desktop/src-tauri`. CI has no such files and skips it. The folder is a copy of `models/reader-voices`, with at least one voice of each language:
+
+   ```bash
+   SONOLECT_VOICES=<folder with fr and en> SONOLECT_VOICES_OUT=<folder> \
+     cargo test --release --locked real_voices -- --ignored --nocapture
+   ```
+
+   For each voice it prints how long the first sentence takes, and how many times faster than speech it is. Below 1, the reader falls silent between sentences.
+
+2. Listen to every sound it wrote: no word is missing or said twice, the numbers and dates are right, nothing clicks, and the voice stops at the end of each sentence.
+3. In the app, with `SONOLECT_NATURAL_VOICES=1`: download a voice, cancel, start again, lose the connection, go on, then read and export a document of several pages.
 
 The speaker model URL today is the sherpa-onnx release on GitHub: `https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (the upstream tag really is spelt `recongition`). To serve it from a mirror, such as an asset on a release of this repository:
 
