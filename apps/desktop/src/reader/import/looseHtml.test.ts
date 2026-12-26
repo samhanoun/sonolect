@@ -5,7 +5,10 @@ import { tidyHtml } from "./looseHtml";
 describe("a chapter that is not quite XML", () => {
   it("keeps its text and its paragraphs", () => {
     const text = "<p>Un <b>mot</b>, <i>puis</i> un autre.<p>Fin &amp; suite";
-    assert.equal(tidyHtml(text), "<p>Un mot, puis un autre.<p>Fin &amp; suite");
+    assert.equal(
+      tidyHtml(text),
+      "<p>Un mot, puis un autre.</p><p>Fin &amp; suite",
+    );
   });
 
   it("keeps only the attributes that are read", () => {
@@ -13,7 +16,7 @@ describe("a chapter that is not quite XML", () => {
       tidyHtml(
         `<a class=x HREF='c.html#n"1' epub:type="noteref" id=n style="a>b" hidden>1</a>`,
       ),
-      '<a href="c.html#n&quot;1" type="noteref" id="n" hidden="">1</a>',
+      `<a href='c.html#n"1' type="noteref" id="n" hidden="">1</a>`,
     );
   });
 
@@ -29,6 +32,93 @@ describe("a chapter that is not quite XML", () => {
       tidyHtml(`<a id="${"n".repeat(1_000)}" href="#a">x`),
       '<a href="#a">x',
     );
+  });
+
+  it("keeps a tag of the look that is an anchor or a note", () => {
+    assert.equal(
+      tidyHtml(
+        '<p><b id="a">Le <b>départ</b> tôt</b>, <i>puis</i><small role="doc-noteref">1</small>',
+      ),
+      '<p><span id="a">Le départ tôt</span>, puis<span role="doc-noteref">1</span>',
+    );
+  });
+
+  it("closes each tag where a browser does", () => {
+    for (const [text, tidy] of [
+      [
+        "<ul><li>a<li>b<ul><li>c</ul>d</ul>",
+        "<ul><li>a</li><li>b<ul><li>c</li></ul>d</li></ul>",
+      ],
+      ["<p>a<div>b<p>c</div>d", "<p>a</p><div>b<p>c</p></div>d"],
+      [
+        "<table><tr><td>a<td>b<tr><td>c</table>d",
+        "<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>d",
+      ],
+      [
+        "<table><td><p>a<table><td>b</table>c</table>",
+        "<table><td><p>a</p><table><td>b</td></table>c</td></table>",
+      ],
+      ["<h2>a<h2>b<p>c", "<h2>a</h2><h2>b<p>c"],
+      ["<dl><dt>a<dd>b<dt>c</dl>", "<dl><dt>a</dt><dd>b</dd><dt>c</dt></dl>"],
+      ["<ruby>a<rt>b</ruby>", "<ruby>a<rt>b</rt></ruby>"],
+      // The end of what is around a paragraph does not end the paragraph.
+      ["<b id=x><p>a</b> b</p>c", '<span id="x"><p>a b</p>c'],
+      ["<p><a id=1>a<p><a id=2>b", '<p><a id="1">a</a></p><p><a id="2">b'],
+      ["a</div></i>b", "ab"],
+      ["<p>a<ul><li>b</ul>c</p>d", "<p>a</p><ul><li>b</li></ul>c</p>d"],
+    ] as const)
+      assert.equal(tidyHtml(text), tidy);
+  });
+
+  it("never holds many tags open", () => {
+    for (const piece of [
+      "<div>",
+      "<span>",
+      "<b id=1>",
+      "<rt>x<rp>x",
+      "<ul><li>",
+      "<table><td>",
+    ]) {
+      let depth = 0;
+      let deepest = 0;
+      const tags = tidyHtml(piece.repeat(3_000)).matchAll(/<(\/?)(\w+)/g);
+      for (const [, slash, name] of tags) {
+        // A browser closes a paragraph where the next one starts.
+        if (name !== "p") depth += slash ? -1 : 1;
+        deepest = Math.max(deepest, depth);
+      }
+      assert.ok(deepest <= 400, `${piece}: ${deepest}`);
+    }
+    // What is too deep still starts a new paragraph.
+    assert.match(
+      tidyHtml(`${"<div>".repeat(500)}a</div>b<div>c`),
+      /<p>a<\/p>b<p>c$/,
+    );
+    assert.equal(
+      tidyHtml("<span>".repeat(3_000)).length,
+      400 * "<span>".length,
+    );
+  });
+
+  it("keeps the text of a CDATA section", () => {
+    assert.equal(
+      tidyHtml("<pre>a&nbsp;<![CDATA[if (a < b && c > d) {}]]></pre>b"),
+      "<pre>a&nbsp;if (a &lt; b && c > d) {}</pre>b",
+    );
+  });
+
+  it("knows a formula by any name", () => {
+    assert.equal(
+      tidyHtml("<p>a<m:math><m:mi>x</m:mi></m:math>b"),
+      "<p>a<math><m:mi>x</m:mi></math>b",
+    );
+  });
+
+  it("does not grow", () => {
+    // Once six times as long, for its quotation marks.
+    const quotes = `<p id='${'"'.repeat(990)}'>`.repeat(100);
+    assert.ok(tidyHtml(quotes).length <= quotes.length * 1.1);
+    assert.equal(tidyHtml(`<p id=a"b'c>x`), "<p>x");
   });
 
   it("closes what is empty", () => {

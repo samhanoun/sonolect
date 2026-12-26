@@ -98,8 +98,21 @@ function characterOf(value: string): string | undefined {
   return code < 0x40 ? `&#${code};` : String.fromCodePoint(code);
 }
 
-/** What the file says before its first element, up to that "[". */
-const DECLARED = /^[^[]{0,2000}<!DOCTYPE[^[>]{0,1000}\[/i;
+/** Where the declarations of a file begin, after "<!DOCTYPE html [". */
+function startOfDeclarations(text: string): number | undefined {
+  let at = 0;
+  for (;;) {
+    while (/\s/.test(text.charAt(at))) at += 1;
+    const isComment = text.startsWith("<!--", at);
+    if (!isComment && !text.startsWith("<?", at)) break;
+    const end = text.indexOf(isComment ? "-->" : "?>", at + 2);
+    if (end < 0) return undefined;
+    at = end + (isComment ? 3 : 2);
+  }
+  const doctype = /<!DOCTYPE[^[>]{0,1000}\[/iy;
+  doctype.lastIndex = at;
+  return doctype.test(text) ? doctype.lastIndex : undefined;
+}
 
 /**
  * The text of a file, ready to be parsed. What a file declares goes: entities
@@ -111,7 +124,7 @@ function markupOf(bytes: Uint8Array): string {
   // Its encoding is the one of the file, no longer the one of this text.
   const text = decodeMarkup(bytes).replace(/^\ufeff?\s*<\?xml[^>]*\?>/i, "");
   checkTags(text);
-  const start = DECLARED.exec(text)?.[0].length;
+  const start = startOfDeclarations(text);
   if (!start) return text;
   const end = /\]\s*>/g;
   end.lastIndex = start;
@@ -164,7 +177,8 @@ export function parseChapter(
   parsers: MarkupParsers,
 ): MarkupElement | null {
   const text = markupOf(bytes);
-  const root = parseSafely(text, parsers);
+  // XML would take "P" and "TITLE" for tags of another kind.
+  const root = /<\/[A-Z]/.test(text) ? null : parseSafely(text, parsers);
   if (root) return root;
   // Counted again: an attribute without a value has no "=" before this.
   const tidy = tidyHtml(text);
@@ -172,13 +186,21 @@ export function parseChapter(
   return parsers.parseHtml(tidy);
 }
 
+/**
+ * More than any file has on one tag. The web engine goes through its whole
+ * list for each one that is asked for.
+ */
+const MOST_ATTRIBUTES = 50;
+
 /** An attribute by its name, with or without a prefix ("type", "epub:type"). */
 export function attribute(
   element: MarkupElement,
   name: string,
 ): string | undefined {
-  for (let at = 0; at < element.attributes.length; at += 1) {
-    const one = element.attributes[at];
+  const { attributes } = element;
+  const count = Math.min(attributes.length, MOST_ATTRIBUTES);
+  for (let at = 0; at < count; at += 1) {
+    const one = attributes[at];
     if (one && (one.localName === name || one.name.endsWith(`:${name}`)))
       return one.value;
   }
