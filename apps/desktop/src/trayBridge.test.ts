@@ -5,6 +5,7 @@ import type { DictationOutcome, DictationSource } from "./dictationBubble";
 import type { Translator } from "./i18n";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
 import {
+  hideBubbleFromSharing,
   restoreBubbleSharing,
   startTrayBridge,
   trayView,
@@ -129,8 +130,10 @@ const tauri = {
       listener = Number(args.handler);
       return listener;
     }
-    if (command === refuses)
+    if (command === refuses) {
+      commands.push(command);
       throw "The bubble could not be hidden from screen sharing.";
+    }
     if (command === "tray_update") views.push(args.view as TrayView);
     else commands.push(command);
     if (command === "dictation_target_remember") return { id: 7 };
@@ -344,7 +347,7 @@ describe("tray: what is chosen there", () => {
     assert.equal(latest().state, "idle");
   });
 
-  it("hides the bubble again at the start, or says that it did not", async () => {
+  it("hides the bubble again at the start, and keeps the choice when it cannot", async () => {
     useDictationSettings.setState({ hideBubbleFromSharing: false });
     await restoreBubbleSharing();
     assert.deepEqual(commands, []);
@@ -353,8 +356,20 @@ describe("tray: what is chosen there", () => {
     assert.deepEqual(commands, ["bubble_hide_from_sharing"]);
     refuses = "bubble_hide_from_sharing";
     await restoreBubbleSharing();
-    assert.equal(useDictationSettings.getState().hideBubbleFromSharing, false);
+    assert.equal(useDictationSettings.getState().hideBubbleFromSharing, true);
     assert.equal(useDesktopStore.getState().toasts.length, 1);
+  });
+
+  it("does not say that the bubble is hidden when Windows refused", async () => {
+    useDictationSettings.setState({ hideBubbleFromSharing: false });
+    refuses = "bubble_hide_from_sharing";
+    await assert.rejects(hideBubbleFromSharing(true));
+    assert.equal(useDictationSettings.getState().hideBubbleFromSharing, false);
+    // Asked to hide it, then to forget that again.
+    assert.deepEqual(commands, [
+      "bubble_hide_from_sharing",
+      "bubble_hide_from_sharing",
+    ]);
   });
 });
 

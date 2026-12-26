@@ -428,7 +428,15 @@ export function startTrayBridge({
  * is only kept when it was carried out.
  */
 export async function hideBubbleFromSharing(on: boolean): Promise<void> {
-  await nativeProviderCall<null>("bubble_hide_from_sharing", { on });
+  const set = (value: boolean) =>
+    nativeProviderCall<null>("bubble_hide_from_sharing", { on: value });
+  try {
+    await set(on);
+  } catch (error) {
+    // The switch stays off, and so does the bubble's own note of it.
+    if (on) await set(false).catch(() => undefined);
+    throw error;
+  }
   changeDictationSettings({ hideBubbleFromSharing: on });
 }
 
@@ -437,10 +445,9 @@ export async function restoreBubbleSharing(): Promise<void> {
   if (!isTauriRuntime()) return;
   if (!useDictationSettings.getState().hideBubbleFromSharing) return;
   try {
-    await hideBubbleFromSharing(true);
+    await nativeProviderCall<null>("bubble_hide_from_sharing", { on: true });
   } catch (error) {
-    // Nobody may believe that it is hidden when it is not.
-    useDictationSettings.setState({ hideBubbleFromSharing: false });
+    // The choice stays: the bubble is not shown while others would see it.
     store().addToast(error instanceof Error ? error.message : String(error));
   }
 }

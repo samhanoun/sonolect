@@ -152,7 +152,8 @@ mod one_copy {
     use std::time::{Duration, Instant};
     use windows_sys::core::w;
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM,
+        CloseHandle, GetLastError, SetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HWND,
+        LPARAM, LRESULT, WPARAM,
     };
     use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -160,8 +161,8 @@ mod one_copy {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AllowSetForegroundWindow, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW,
         DispatchMessageW, FindWindowExW, GetMessageW, GetWindowThreadProcessId, PostMessageW,
-        PostQuitMessage, RegisterClassW, SendMessageTimeoutW, HWND_MESSAGE, MSG, MSGFLT_ALLOW,
-        SMTO_ABORTIFHUNG, WM_CLOSE, WM_COPYDATA, WM_DESTROY, WNDCLASSW,
+        PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SendMessageTimeoutW, HWND_MESSAGE,
+        MSG, MSGFLT_ALLOW, SMTO_ABORTIFHUNG, WM_CLOSE, WM_COPYDATA, WM_DESTROY, WNDCLASSW,
     };
 
     /// "Local": one copy for each signed-in session of this computer.
@@ -186,6 +187,16 @@ mod one_copy {
         NotYet,
         /// It may still do it, so it is not asked twice.
         NoAnswer,
+        /// Windows lets no word through: the other copy has more rights.
+        Refused,
+    }
+
+    /// The one thing a program with fewer rights than this copy may ask for:
+    /// to see its window. A page in the sandbox of a browser is such a
+    /// program, and it must not start the microphone. 0 when there is none.
+    fn show_message() -> u32 {
+        // SAFETY: the name is a constant that ends with a zero.
+        unsafe { RegisterWindowMessageW(w!("com.sonolect.local.show")) }
     }
 
     pub fn claim(word: Option<Word>) -> Result<(), Leave> {
@@ -203,6 +214,10 @@ mod one_copy {
             match word.map(|word| send(CLASS, word)) {
                 None | Some(Sent::Done) => return Err(done),
                 Some(Sent::NoAnswer) => return Err(silent()),
+                Some(Sent::Refused) => {
+                    let why = "Sonolect runs with more rights than this command.";
+                    return Err(leave(3, why));
+                }
                 Some(Sent::NotYet) if Instant::now() >= until => return Err(silent()),
                 Some(Sent::NotYet) => std::thread::sleep(Duration::from_millis(50)),
             }
@@ -291,8 +306,8 @@ mod one_copy {
             if window.is_null() {
                 return;
             }
-            // Also from a start without the rights this copy has.
-            ChangeWindowMessageFilterEx(window, WM_COPYDATA, MSGFLT_ALLOW, null_mut());
+            // Words stay blocked from programs with fewer rights.
+            ChangeWindowMessageFilterEx(window, show_message(), MSGFLT_ALLOW, null_mut());
             if let Ok(mut shared) = WINDOW.lock() {
                 *shared = Some(window as usize);
             }
@@ -314,6 +329,10 @@ mod one_copy {
             WM_DESTROY => {
                 PostQuitMessage(0);
                 0
+            }
+            _ if message != 0 && message == show_message() => {
+                let shown = RECEIVER.get().is_some_and(|hear| hear(Word::Show.name()));
+                LRESULT::from(shown)
             }
             _ => DefWindowProcW(window, message, wparam, lparam),
         }
@@ -359,21 +378,27 @@ mod one_copy {
                 GetWindowThreadProcessId(window, &mut process);
                 AllowSetForegroundWindow(process);
             }
-            let mut answer = 0;
-            let sent = SendMessageTimeoutW(
-                window,
-                WM_COPYDATA,
-                0,
-                std::ptr::from_ref(&data) as LPARAM,
-                SMTO_ABORTIFHUNG,
-                ANSWER_MS,
-                &mut answer,
-            );
-            match (sent, answer) {
-                (0, _) => Sent::NoAnswer,
-                (_, 0) => Sent::NotYet,
-                _ => Sent::Done,
+            let words = std::ptr::from_ref(&data) as LPARAM;
+            match ask(window, WM_COPYDATA, words) {
+                Sent::Refused if word == Word::Show => ask(window, show_message(), 0),
+                sent => sent,
             }
+        }
+    }
+
+    /// # Safety
+    /// `lparam` is what `message` needs, and lives as long as this call.
+    unsafe fn ask(window: HWND, message: u32, lparam: LPARAM) -> Sent {
+        let mut answer = 0;
+        // Only this call may say that it was refused.
+        SetLastError(0);
+        let flags = SMTO_ABORTIFHUNG;
+        let sent = SendMessageTimeoutW(window, message, 0, lparam, flags, ANSWER_MS, &mut answer);
+        match (sent, answer) {
+            (0, _) if GetLastError() == ERROR_ACCESS_DENIED => Sent::Refused,
+            (0, _) => Sent::NoAnswer,
+            (_, 0) => Sent::NotYet,
+            _ => Sent::Done,
         }
     }
 
@@ -403,6 +428,13 @@ mod one_copy {
             assert!(matches!(send(class, Word::PasteLast), Sent::NotYet));
             assert!(matches!(send(class, Word::PasteLast), Sent::Done));
             assert_eq!(*HEARD.lock().unwrap(), ["paste-last", "paste-last"]);
+
+            // What a program with fewer rights can send says "show", only that.
+            let window = WINDOW.lock().unwrap().unwrap() as HWND;
+            // SAFETY: the message needs nothing.
+            let asked = unsafe { ask(window, show_message(), 0) };
+            assert!(matches!(asked, Sent::Done));
+            assert_eq!(HEARD.lock().unwrap().last().unwrap(), "show");
 
             // Taken as long as the first copy runs, and free after it.
             let first = HELD.lock().unwrap().take();

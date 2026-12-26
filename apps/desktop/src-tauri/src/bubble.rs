@@ -70,10 +70,18 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<(), String
             .map_err(|e| e.to_string())?;
     }
     if !window.is_visible().unwrap_or(false) {
+        // Before anybody can see it, and again after: some versions of
+        // Windows forget it while the window is hidden. No bubble at all is
+        // better than one that everybody in the meeting sees.
+        let private = HIDDEN_FROM_SHARING.load(Ordering::Relaxed);
+        if private {
+            hide_from_sharing(&window, true)?;
+        }
         window.show().map_err(|e| e.to_string())?;
-        // Some versions of Windows forget it while the window is hidden.
-        if HIDDEN_FROM_SHARING.load(Ordering::Relaxed) {
-            let _ = hide_from_sharing(&window, true);
+        if private {
+            hide_from_sharing(&window, true).inspect_err(|_| {
+                let _ = window.hide();
+            })?;
         }
     }
     // Some window managers drop the flag while the window is hidden.
@@ -81,6 +89,7 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<(), String
     Ok(())
 }
 
+/// What the user wants, also when Windows did not do it.
 static HIDDEN_FROM_SHARING: AtomicBool = AtomicBool::new(false);
 
 /// Keeps the bubble out of screen sharing, recordings and screenshots, or
@@ -88,9 +97,8 @@ static HIDDEN_FROM_SHARING: AtomicBool = AtomicBool::new(false);
 /// box in its place.
 #[tauri::command]
 pub fn bubble_hide_from_sharing(app: AppHandle, on: bool) -> Result<(), String> {
-    hide_from_sharing(&bubble_window(&app)?, on)?;
     HIDDEN_FROM_SHARING.store(on, Ordering::Relaxed);
-    Ok(())
+    hide_from_sharing(&bubble_window(&app)?, on)
 }
 
 /// Tauri can do this too, but does not say when Windows refuses.
