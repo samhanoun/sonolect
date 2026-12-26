@@ -14,10 +14,10 @@ export const useLearnedWords = create<{ words: DictionaryEntry[] }>(() => ({
   words: [],
 }));
 
-let stopFollowing: (() => void) | undefined;
+let stopFollowing: ReturnType<typeof followCorrections> | undefined;
 
-function stop() {
-  stopFollowing?.();
+function stop(unheard = false) {
+  stopFollowing?.(unheard);
   stopFollowing = undefined;
 }
 
@@ -79,8 +79,13 @@ export function startWordLearning(watch?: Watch): () => void {
     if (useDictationSettings.getState().learnWords)
       learnFrom(outcome.text, watch);
   });
+  // Switched off, it reads and learns nothing from that moment on.
+  const offSettings = useDictationSettings.subscribe(({ learnWords }) => {
+    if (!learnWords) stop(true);
+  });
   return () => {
     off();
+    offSettings();
     stop();
   };
 }

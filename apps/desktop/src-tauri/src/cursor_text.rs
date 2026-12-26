@@ -32,6 +32,8 @@ pub struct CursorText {
 pub struct FieldText {
     pub text: String,
     pub window: i64,
+    /// The field itself, only to tell it from another in the same window.
+    pub field: String,
 }
 
 /// What stands around the cursor, if the app in front tells it in time. Only
@@ -45,12 +47,13 @@ pub async fn cursor_text(window: tauri::WebviewWindow) -> Option<CursorText> {
 }
 
 /// All the text of the field the user is in, unless it is long or a password.
+/// With `field`, only while that is still the one: another is not read.
 #[tauri::command]
-pub async fn field_text(window: tauri::WebviewWindow) -> Option<FieldText> {
+pub async fn field_text(window: tauri::WebviewWindow, field: Option<String>) -> Option<FieldText> {
     if window.label() != "main" {
         return None;
     }
-    ask(system::whole).await
+    ask(move || system::whole(field)).await
 }
 
 async fn ask<T: Send + 'static>(
@@ -67,7 +70,7 @@ mod system {
     pub fn around() -> Option<super::CursorText> {
         None
     }
-    pub fn whole() -> Option<super::FieldText> {
+    pub fn whole(_field: Option<String>) -> Option<super::FieldText> {
         None
     }
 }
@@ -83,6 +86,7 @@ mod system {
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
     };
+    use windows::Win32::System::Ole::{SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetUBound};
     use windows::Win32::UI::Accessibility::{
         CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationElement,
         IUIAutomationTextPattern, IUIAutomationTextPattern2, IUIAutomationTextRange,
@@ -101,7 +105,8 @@ mod system {
 
     enum Question {
         Around(Sender<CursorText>),
-        Whole(Sender<String>),
+        /// Of this field only, if one is named. Answered with its name.
+        Whole(Option<String>, Sender<(String, String)>),
     }
 
     static WORKER: Mutex<Option<Sender<(Instant, Question)>>> = Mutex::new(None);
@@ -111,9 +116,14 @@ mod system {
         Some(CursorText { window, ..text })
     }
 
-    pub fn whole() -> Option<FieldText> {
-        let (text, window) = in_window(|| answer(LONG_PATIENCE, Question::Whole))?;
-        Some(FieldText { text, window })
+    pub fn whole(field: Option<String>) -> Option<FieldText> {
+        let ask = || answer(LONG_PATIENCE, |reply| Question::Whole(field, reply));
+        let ((text, field), window) = in_window(ask)?;
+        Some(FieldText {
+            text,
+            window,
+            field,
+        })
     }
 
     /// The answer of the window in front, and which one that is. None when it
@@ -174,9 +184,15 @@ mod system {
                             let _ = reply.send(text);
                         }
                     }
-                    Question::Whole(reply) => {
+                    Question::Whole(wanted, reply) => {
+                        let Some(name) = name_of(&field) else {
+                            continue;
+                        };
+                        if wanted.is_some_and(|wanted| wanted != name) {
+                            continue;
+                        }
                         if let Some(text) = whole_of(&field) {
-                            let _ = reply.send(text);
+                            let _ = reply.send((text, name));
                         }
                     }
                 }
@@ -297,6 +313,23 @@ mod system {
                 .is_ok_and(|bounds| (1..=44).contains(&(bounds.bottom - bounds.top)))
     }
 
+    /// The numbers by which Windows tells this field from every other one, for
+    /// as long as it is there.
+    pub(super) unsafe fn name_of(field: &IUIAutomationElement) -> Option<String> {
+        let numbers = field.GetRuntimeId().ok()?;
+        let name = SafeArrayGetUBound(numbers, 1).and_then(|last| {
+            (0..=last)
+                .map(|at| {
+                    let mut number = 0i32;
+                    SafeArrayGetElement(numbers, &at, std::ptr::from_mut(&mut number).cast())?;
+                    Ok(format!("{number}."))
+                })
+                .collect::<windows::core::Result<String>>()
+        });
+        let _ = SafeArrayDestroy(numbers);
+        name.ok().filter(|name| !name.is_empty())
+    }
+
     pub(super) unsafe fn whole_of(field: &IUIAutomationElement) -> Option<String> {
         if is_password(field) {
             return None;
@@ -311,7 +344,7 @@ mod system {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::system::{around_in, automation, whole_of};
+    use super::system::{around_in, automation, name_of, whole_of};
     use super::CursorText;
     use std::sync::mpsc::channel;
     use std::sync::Mutex;
@@ -442,6 +475,19 @@ mod tests {
             })
         );
         assert_eq!(whole, None);
+    }
+
+    #[test]
+    fn tells_one_field_from_another() {
+        let names = || {
+            with_field("same", 0, (0, 0), |field| unsafe {
+                (name_of(field), name_of(field))
+            })
+        };
+        let ((first, again), (other, _)) = (names(), names());
+        assert!(first.is_some());
+        assert_eq!(first, again);
+        assert_ne!(first, other);
     }
 
     #[test]
