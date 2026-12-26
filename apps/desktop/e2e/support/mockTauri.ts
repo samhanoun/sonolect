@@ -279,6 +279,7 @@ export async function installMockTauri(
         emit("capture-partial", { captureId: live.id, segments: heard });
       };
       let systemFeed: ReturnType<typeof setInterval> | undefined;
+      let withWindows = false;
       let aiTools = { enabled: false, dictations: false };
       // What the speaker model download weighs.
       const SPEAKER_MODEL_BYTES = 28_281_165;
@@ -527,6 +528,11 @@ export async function installMockTauri(
                 return null;
               case "shortcut_hook_set":
                 return args.accelerators;
+              case "start_with_windows":
+                withWindows = Boolean(args.on);
+              // The state, as it is now.
+              case "starts_with_windows":
+                return { supported: true, on: withWindows };
               case "set_ai_tools":
                 aiTools = args.settings as typeof aiTools;
               // The state, as it is now.

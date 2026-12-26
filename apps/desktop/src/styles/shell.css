@@ -1,0 +1,63 @@
+.studio-shell-volume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0 0 27px;
+}
+.studio-shell .studio-shell-volume label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-shell .studio-shell-volume input {
+  width: min(220px, 45vw);
+  margin: 0;
+  padding: 0;
+  accent-color: var(--n-accent);
+}
+.studio-shell .studio-shell-question {
+  margin: 22px 0 -6px;
+  color: var(--n-text-2);
+}
+.studio-shell .studio-shell-error {
+  margin: 14px 0 0;
+  color: var(--n-danger);
+  font-size: 13px;
+}
+.studio-shell-words {
+  margin-top: 20px;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-shell-words summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.studio-shell-words summary:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 3px;
+}
+.studio-shell .studio-shell-words p {
+  color: var(--n-text-2);
+}
+.studio-shell-words ul {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-shell-words li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.studio-shell-words code {
+  color: var(--n-text);
+  font-family: var(--n-mono);
+  font-size: 12px;
+}

@@ -601,8 +601,8 @@ export const fr: Record<LocaleKeys, string> = {
   // Note sync between devices
   "studio.sync.title": "Synchronisation entre appareils",
   "studio.sync.subtitle":
-    "Vos notes sur tous vos appareils, chiffrées de bout en bout : le serveur de synchronisation les conserve mais ne peut pas les lire.",
-  "studio.sync.server": "Serveur de synchronisation : {server}",
+    "Vos notes sur tous vos appareils, chiffrées de bout en bout\u00a0: le serveur de synchronisation les conserve mais ne peut pas les lire.",
+  "studio.sync.server": "Serveur de synchronisation\u00a0: {server}",
   "studio.sync.audioStays":
     "Les enregistrements restent sur l'appareil qui les a faits. Seules les notes se synchronisent.",
   "studio.sync.offState": "La synchronisation est désactivée.",
@@ -616,7 +616,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.sync.cancel": "Annuler",
   "studio.sync.warning":
     "Rejoindre partage chaque note avec quiconque détient ce code.",
-  "studio.sync.lastSync": "Dernière synchronisation : {time}.",
+  "studio.sync.lastSync": "Dernière synchronisation\u00a0: {time}.",
   "studio.sync.neverSynced": "Pas encore synchronisé.",
   "studio.sync.syncing": "Synchronisation…",
   "studio.sync.syncNow": "Synchroniser maintenant",
@@ -634,7 +634,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Vos autres appareils continuent de se synchroniser. Celui-ci pourra la rejoindre de nouveau avec le code.",
   "studio.sync.deleteServer": "Supprimer la copie du serveur",
   "studio.sync.deleteServerHint":
-    "Vos autres appareils voient « Cette synchronisation a été supprimée » et désactivent la synchronisation. Chaque appareil garde ses notes.",
+    "Vos autres appareils voient «\u00a0Cette synchronisation a été supprimée\u00a0» et désactivent la synchronisation. Chaque appareil garde ses notes.",
   "studio.sync.turningOff": "Désactivation…",
   "studio.sync.notesKept": "Vos notes restent sur cet appareil.",
   "studio.sync.error.unauthorized":
@@ -654,14 +654,15 @@ export const fr: Record<LocaleKeys, string> = {
     "Ce n'est pas un code de synchronisation Sonolect.",
   "studio.sync.pairing.version":
     "Mettez Sonolect à jour pour utiliser ce code.",
-  "studio.sync.pairing.length": "Vérifiez le code : il compte 56 caractères.",
+  "studio.sync.pairing.length":
+    "Vérifiez le code\u00a0: il compte 56 caractères.",
   "studio.sync.pairing.typo": "Un caractère est erroné.",
   "studio.sync.preview":
     "La synchronisation fonctionne dans l'application installée.",
   "studio.sync.deleteAllHint":
     "La synchronisation est aussi désactivée sur cet appareil.",
   "studio.sync.deleteAllServer":
-    "La synchronisation est activée. Supprimer aussi la copie de vos notes sur le serveur ? OK la supprime : vos autres appareils désactivent la synchronisation et gardent leurs notes. Annuler la conserve pour eux.",
+    "La synchronisation est activée. Supprimer aussi la copie de vos notes sur le serveur ? OK la supprime\u00a0: vos autres appareils désactivent la synchronisation et gardent leurs notes. Annuler la conserve pour eux.",
 
   // Studio models and providers
   "studio.task.stt": "Reconnaissance vocale",
@@ -1050,13 +1051,13 @@ export const fr: Record<LocaleKeys, string> = {
   "native.pcmFormatChanged":
     "Le format audio a changé pendant l'enregistrement.",
   "native.invalidQuality": "Qualité d'enregistrement non valide.",
-  "native.cannotConvert": "Impossible de convertir l'audio : {reason}",
+  "native.cannotConvert": "Impossible de convertir l'audio\u00a0: {reason}",
   "native.syncNotAvailable":
     "La synchronisation n'est pas disponible dans cette version de Sonolect.",
   "native.syncKeychainLinux":
-    "La synchronisation est indisponible sur ce système : elle garde sa clé dans un trousseau (Secret Service, comme GNOME Keyring ou KWallet), et aucun n'est lancé.",
+    "La synchronisation est indisponible sur ce système\u00a0: elle garde sa clé dans un trousseau (Secret Service, comme GNOME Keyring ou KWallet), et aucun n'est lancé.",
   "native.syncKeychainUnavailable":
-    "La synchronisation est indisponible sur ce système : le trousseau n'a pas pu être ouvert.",
+    "La synchronisation est indisponible sur ce système\u00a0: le trousseau n'a pas pu être ouvert.",
   "native.syncKeychainFailed":
     "La clé de synchronisation n'a pas pu être lue ou enregistrée dans le trousseau.",
   "native.syncInvalidKey": "Ce n'est pas une clé de synchronisation valide.",
@@ -1129,7 +1130,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dictationSettings.spaceAfter.effect":
     "Pour que la suivante ne la touche pas. Pas après un extrait dit seul, comme une adresse e-mail.",
   "toast.notSaved":
-    "Ce changement n’a pas pu être enregistré : l’espace réservé aux réglages est plein. Effacez du texte dans le Studio, puis réessayez.",
+    "Ce changement n’a pas pu être enregistré\u00a0: l’espace réservé aux réglages est plein. Effacez du texte dans le Studio, puis réessayez.",
   "studio.common.cancel": "Annuler",
   "studio.vocab.import": "Importer",
   "studio.vocab.export": "Exporter",
@@ -1298,11 +1299,11 @@ export const fr: Record<LocaleKeys, string> = {
   "toast.shortcutFails":
     "{keys} ne fonctionne pas sur cet ordinateur. Choisissez un autre raccourci dans les réglages.",
   "bubble.paste.elevated":
-    "Copié. Cette fenêtre est en mode administrateur : appuyez vous-même sur {key}.",
+    "Copié. Cette fenêtre est en mode administrateur\u00a0: appuyez vous-même sur {key}.",
   "bubble.paste.noField":
-    "Copié. Aucune zone de texte n’était ouverte : cliquez au bon endroit, puis appuyez sur {key}.",
+    "Copié. Aucune zone de texte n’était ouverte\u00a0: cliquez au bon endroit, puis appuyez sur {key}.",
   "bubble.paste.notTaken":
-    "Copié. L’application n’a pas pris le texte : cliquez au bon endroit, puis appuyez sur {key}.",
+    "Copié. L’application n’a pas pris le texte\u00a0: cliquez au bon endroit, puis appuyez sur {key}.",
   "bubble.paste.targetGone":
     "Copié. La fenêtre où vous dictiez est fermée. Appuyez sur {key} là où vous voulez le texte.",
   "bubble.paste.targetRefused":
@@ -1310,9 +1311,9 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.paste.switched":
     "Copié. Une autre fenêtre est passée devant. Appuyez sur {key} là où vous voulez le texte.",
   "bubble.paste.replaced":
-    "Autre chose a été copié entre-temps. Votre dictée est maintenant dans le presse-papiers : appuyez sur {key}.",
+    "Autre chose a été copié entre-temps. Votre dictée est maintenant dans le presse-papiers\u00a0: appuyez sur {key}.",
   "bubble.paste.lineBreak":
-    "Non collé : un simple retour à la ligne pourrait lancer une commande ici.",
+    "Non collé\u00a0: un simple retour à la ligne pourrait lancer une commande ici.",
   "bubble.paste.enterMissed": "Collé. Appuyez vous-même sur Entrée.",
   "bubble.paste.enterHeldBack": "Collé. Dans un terminal, Entrée est à vous.",
   "bubble.paste.linesJoined": "Collé sur une seule ligne, sans rien lancer.",
@@ -1322,7 +1323,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Sonolect colle la dictée dans l’application où vous écrivez.",
   "studio.paste.auto": "Coller automatiquement",
   "studio.paste.auto.effect":
-    "Désactivé : vos mots sont seulement copiés, et vous les collez où vous voulez.",
+    "Désactivé\u00a0: vos mots sont seulement copiés, et vous les collez où vous voulez.",
   "studio.paste.where": "Quelle fenêtre",
   "studio.paste.where.start": "La fenêtre du début",
   "studio.paste.where.start.effect":
@@ -1332,7 +1333,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Allez là où le texte doit arriver avant d’arrêter.",
   "studio.paste.keep": "Laisser la dictée dans le presse-papiers",
   "studio.paste.keep.effect":
-    "Désactivé : ce que vous aviez copié avant revient. Une dictée n’apparaît jamais dans Win+V.",
+    "Désactivé\u00a0: ce que vous aviez copié avant revient. Une dictée n’apparaît jamais dans Win+V.",
   "studio.paste.rules.title": "Applications à part",
   "studio.paste.rules.hint":
     "Sonolect connaît la plupart des terminaux et des éditeurs. Ajoutez une application si le collage y échoue, ou pour appuyer sur Entrée après chaque dictée. Dans un terminal, Entrée n’est jamais automatique.",
@@ -1350,7 +1351,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.paste.method.ctrlShiftV": "Ctrl+Maj+V",
   "studio.paste.method.shiftInsert": "Maj+Inser",
   "studio.paste.method.type": "La frappe, lettre par lettre",
-  "studio.paste.method.copy": "Rien : copier seulement",
+  "studio.paste.method.copy": "Rien\u00a0: copier seulement",
   "studio.paste.enter.none": "Rien",
   "studio.paste.enter.enter": "Entrée",
   "studio.paste.enter.ctrlEnter": "Ctrl+Entrée",
@@ -1415,4 +1416,60 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.aiTools.used": "Dernières demandes",
   "studio.aiTools.neverUsed": "Aucun outil n’a encore rien demandé.",
   "studio.aiTools.unnamed": "Outil sans nom",
+  "studio.tray.listening": "Sonolect\u00a0: à l’écoute",
+  "studio.tray.recording": "Sonolect\u00a0: enregistrement en cours",
+  "studio.tray.working": "Sonolect\u00a0: transcription en cours",
+  "studio.tray.problem": "Sonolect\u00a0: {detail}",
+  "studio.tray.start": "Démarrer la dictée",
+  "studio.tray.stop": "Arrêter la dictée",
+  "studio.tray.stopRecording": "Arrêter l’enregistrement",
+  "studio.tray.cancel": "Annuler la dictée",
+  "studio.tray.pasteLast": "Coller la dernière dictée",
+  "studio.tray.copyLast": "Copier la dernière dictée",
+  "studio.tray.copied": "La dernière dictée a été copiée, pas collée.",
+  "studio.tray.notCopied": "La dernière dictée n’a pas pu être copiée.",
+  "studio.tray.microphone": "Microphone",
+  "studio.tray.language": "Langue parlée",
+  "studio.tray.open": "Ouvrir Sonolect",
+  "studio.tray.settings": "Réglages",
+  "studio.tray.quit": "Quitter Sonolect",
+  "studio.sounds.title": "Sons et musique",
+  "studio.sounds.on": "Jouer des sons pendant la dictée",
+  "studio.sounds.on.effect":
+    "Quand le micro écoute, quand il s’arrête, quand le texte est en place et en cas de problème. Les enregistrements du Studio restent silencieux.",
+  "studio.sounds.volume": "Volume",
+  "studio.sounds.try": "Écouter",
+  "studio.sounds.media":
+    "La musique et les autres applications pendant la dictée",
+  "studio.sounds.media.off": "Ne rien changer",
+  "studio.sounds.media.off.effect": "Tout continue de jouer.",
+  "studio.sounds.media.pause": "Mettre en pause",
+  "studio.sounds.media.pause.effect":
+    "La musique et les vidéos reprennent ensuite. Fonctionne avec les lecteurs que Windows reconnaît.",
+  "studio.sounds.media.mute": "Couper le son",
+  "studio.sounds.media.mute.effect":
+    "Elles continuent sans le son. Les appels ne sont pas touchés.",
+  "studio.startup.title": "Sonolect dans Windows",
+  "studio.startup.withWindows": "Démarrer avec Windows",
+  "studio.startup.withWindows.effect":
+    "Sonolect attend alors dans la zone de notification, sans ouvrir sa fenêtre.",
+  "studio.startup.hideBubble": "Masquer la bulle lors d’un partage d’écran",
+  "studio.startup.hideBubble.effect":
+    "Vous la voyez toujours, mais pas les réunions, les enregistrements ni les captures d’écran. Sur un ancien Windows 10, un rectangle noir la remplace.",
+  "studio.startup.words":
+    "Piloter la dictée depuis un script ou un autre outil",
+  "studio.startup.words.hint":
+    "Relancez Sonolect avec l’un de ces mots. La copie déjà ouverte s’occupe du reste.",
+  "studio.startup.word.toggle": "démarre ou arrête une dictée",
+  "studio.startup.word.start": "démarre une dictée",
+  "studio.startup.word.stop": "l’arrête et écrit le texte",
+  "studio.startup.word.cancel": "l’abandonne",
+  "studio.startup.word.pasteLast": "colle de nouveau la dernière dictée",
+  "studio.startup.word.show": "affiche cette fenêtre",
+  "native.startupNotChanged":
+    "Windows n’a pas laissé Sonolect modifier les programmes lancés au démarrage.",
+  "native.startupOnlyWindows":
+    "Le lancement au démarrage ne fonctionne que sous Windows pour l’instant.",
+  "native.bubbleSharingNotChanged":
+    "Windows n’a pas laissé Sonolect changer qui voit la bulle.",
 };

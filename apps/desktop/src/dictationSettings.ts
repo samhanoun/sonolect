@@ -1,6 +1,7 @@
 /** How dictation behaves, as the user set it. */
 import { create } from "zustand";
 import type { TapToLock } from "./holdOrTap";
+import type { MediaWhileDictating } from "./mediaWhileDictating";
 import { parseAppRules, type AppRule } from "./pasteTarget";
 import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 import {
@@ -31,6 +32,14 @@ export type DictationSettings = {
   keepOnClipboard: boolean;
   /** Apps that need another way to paste, or an Enter after the text. */
   appRules: AppRule[];
+  /** Whether short sounds say how a dictation is going. */
+  sounds: boolean;
+  /** How loud they are, from 0 to 100. */
+  soundVolume: number;
+  /** What happens to music and other apps while a dictation is recorded. */
+  mediaWhileDictating: MediaWhileDictating;
+  /** Whether screen sharing and screenshots leave the bubble out. */
+  hideBubbleFromSharing: boolean;
   /** Who the user is, for the snippets that say so. Stays on this device. */
   name: string;
   email: string;
@@ -48,6 +57,10 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   pasteWhere: "start",
   keepOnClipboard: false,
   appRules: [],
+  sounds: true,
+  soundVolume: 40,
+  mediaWhileDictating: "off",
+  hideBubbleFromSharing: false,
   name: "",
   email: "",
   rules: DEFAULT_TEXT_RULES,
@@ -56,6 +69,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
 /** The settings that are one of a few words. */
 const CHOICES: Record<string, readonly unknown[] | undefined> = {
   tapToLock: ["tap", "doubleTap", "off"] satisfies TapToLock[],
+  mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */

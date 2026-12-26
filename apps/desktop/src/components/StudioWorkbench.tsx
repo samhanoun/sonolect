@@ -36,6 +36,8 @@ import { StudioSync } from "./StudioSync";
 import { StudioAiTools } from "./StudioAiTools";
 import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioPasteSettings } from "./StudioPasteSettings";
+import { StudioSoundSettings } from "./StudioSoundSettings";
+import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
 import { StudioModelSelector } from "./StudioModels";
@@ -1655,6 +1657,8 @@ export function StudioSettings({
       </section>
       <StudioDictationSettings />
       <StudioPasteSettings />
+      <StudioSoundSettings />
+      <StudioStartupSettings />
       <StudioWritingRules />
       <MicrophoneSettings />
       <StudioSync />
