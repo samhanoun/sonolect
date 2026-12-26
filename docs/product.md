@@ -77,6 +77,7 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 - **Settings in eight groups** with a list beside them. A search finds a setting by its name, its explanation or other words for it, in English and French, and leads to it.
 - **Command palette (Ctrl+K, Cmd+K on macOS):** pages, actions, settings, recordings by title and text, dictionary words and snippets. It works with the keyboard alone and shows what was used last first.
 - **First steps:** on a computer where Sonolect was never used, it opens with five steps: languages, speech model, microphone, shortcut, and a first dictation in a practice field. They can be left at any step and continued from Settings. They never open by themselves when there are recordings, a speech model or saved settings.
+- **Updates (Windows):** after five recordings, Sonolect asks once whether it may look for a new version every day. A new version is fetched in the background and installed when Sonolect is quit, or right away with **Restart and update**. It never interrupts a recording or a file that is being transcribed.
 
 ### Privacy Controls
 
@@ -120,7 +121,7 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 
 ### Privacy by Default
 
-- Zero network calls on first launch. The speech and speaker models are downloaded only when you ask for them, and each download must match the size and SHA-256 pinned in the app.
+- Zero network calls on first launch. Looking for updates needs a yes first, and sends nothing about the user. The speech and speaker models are downloaded only when you ask for them, and each download must match the size and SHA-256 pinned in the app.
 - Audio and transcript data stored in user-local directories with OS-level permissions
 - Note sync is end-to-end encrypted: the server cannot read content, and sees only ciphertext, sizes, times, IP addresses and opaque ids
 

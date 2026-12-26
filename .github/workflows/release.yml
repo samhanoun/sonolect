@@ -235,31 +235,120 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Installed copies only take an update with this signature. A job of its own:
+  # the build runs code of many packages, and none of it gets near the key.
+  sign:
+    name: Sign for the updater
+    needs:
+      - prepare
+      - build
+    if: needs.prepare.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - name: Look for the key
+        id: key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "there=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set in the environment 'release': installed copies will not find this release."
+          fi
+
+      - name: Checkout
+        if: steps.key.outputs.there == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        if: steps.key.outputs.there == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      # Only the Tauri command line is needed, and no package runs a script.
+      - name: Install the signing tool
+        if: steps.key.outputs.there == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @sonolect/desktop
+
+      - name: Download the installers for Windows
+        if: steps.key.outputs.there == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-desktop-windows
+          path: installers
+
+      - name: Sign them
+        if: steps.key.outputs.there == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p signatures
+          find "$PWD/installers" -type f \( -name '*-setup.exe' -o -name '*.msi' \) -print0 |
+            while IFS= read -r -d '' file; do
+              pnpm --filter @sonolect/desktop exec tauri signer sign --app-version "${RELEASE_TAG#v}" "$file" > /dev/null
+              mv "$file.sig" signatures/
+            done
+          ls -l signatures
+
+      - name: Upload the signatures
+        if: steps.key.outputs.there == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signatures
+          path: signatures/*.sig
+          if-no-files-found: warn
+          retention-days: 7
+
   publish:
     name: Publish GitHub Release
     needs:
       - prepare
       - build
+      - sign
+    # A test release is not signed: installed copies do not look at it.
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Download built installers
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: release-desktop-*
+          pattern: release-*
           path: release-assets
 
       - name: Flatten installers and generate SHA256SUMS.txt
+        env:
+          GITHUB_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p flat-assets
-          find release-assets -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \) -exec cp -v {} flat-assets/ \;
-          count=$(find flat-assets -maxdepth 1 -type f | wc -l)
+          find release-assets -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.deb' -o -name '*.sig' \) -exec cp -v {} flat-assets/ \;
+          count=$(find flat-assets -maxdepth 1 -type f ! -name '*.sig' | wc -l)
           if [ "$count" -eq 0 ]; then
             echo "::error::No installer files found in downloaded artifacts"
             exit 1
+          fi
+          # What an installed copy reads. Checks each signature as the app does.
+          if compgen -G 'flat-assets/*.sig' > /dev/null; then
+            notes="docs/release-notes/$RELEASE_TAG.md"
+            [ -f "$notes" ] || notes=""
+            node scripts/update-manifest.mjs flat-assets "$RELEASE_TAG" "$GITHUB_REPO" ${notes:+"$notes"}
           fi
           (cd flat-assets && sha256sum -- * > ../SHA256SUMS.txt)
           mv SHA256SUMS.txt flat-assets/SHA256SUMS.txt

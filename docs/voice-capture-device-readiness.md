@@ -172,3 +172,9 @@ Steps:
 20. The command palette and the settings search:
     - Dictate once, click into a text editor, return to Sonolect, press Ctrl+K and choose `Paste last dictation`: the text arrives in the editor.
     - With a screen reader: Ctrl+K, type, use the arrows. Each entry and the number of results are read out. In Settings, choose a search result: the setting gets the focus and is read out.
+21. Updates, on Windows, with an older version installed and a newer release published:
+    - Look for updates in Settings: the new version is fetched, and the sidebar and the tray offer it.
+    - Start a dictation, then open the tray: `Restart and update` cannot be chosen until the dictation is done.
+    - Choose it: Sonolect closes, a small window shows the progress, and the new version opens. Recordings, settings and models are still there.
+    - Do the same with `Quit Sonolect` instead: the update is installed, and Sonolect stays closed until it is started.
+    - Be offline and look for updates: a reason appears, and nothing else changes.

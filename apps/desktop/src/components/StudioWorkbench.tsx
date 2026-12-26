@@ -47,6 +47,7 @@ import { StudioCleanup } from "./StudioCleanup";
 import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
 import { StudioSummary } from "./StudioSummary";
+import { StudioUpdates, UpdateQuestion } from "./StudioUpdates";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
@@ -200,6 +201,7 @@ export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
         </div>
         <span className="studio-chip">{t("studio.overview.chip")}</span>
       </div>
+      <UpdateQuestion recordings={captures.length} />
       <div className="studio-hero">
         <div>
           <span className="studio-eyebrow">
@@ -1162,6 +1164,7 @@ export function StudioSettings({
               <StudioAppearance />
               {interfaceLanguage}
               <StudioStartupSettings />
+              <StudioUpdates />
               <FirstStepsCard />
               <StudioDiagnostics />
             </>

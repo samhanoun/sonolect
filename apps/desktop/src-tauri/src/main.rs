@@ -51,6 +51,7 @@ mod system_voice;
 mod target;
 mod text_engine;
 mod tray;
+mod updates;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -414,6 +415,9 @@ fn main() {
         .plugin(startup::init(start))
         .plugin(graphics_card::init())
         .plugin(reader_voices::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        // The last one: it hands over to the installer when Sonolect ends.
+        .plugin(updates::init())
         .on_window_event(file_import::on_window_event)
         .invoke_handler(tauri::generate_handler![
             file_import::audio_files_pick,
@@ -438,6 +442,8 @@ fn main() {
             media::media_restore,
             startup::starts_with_windows,
             startup::start_with_windows,
+            updates::update_look,
+            updates::update_restart,
             transcribe_audio,
             online::save_provider_key,
             online::provider_key_status,

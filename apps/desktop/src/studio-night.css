@@ -195,6 +195,13 @@ body,
   font-family: var(--n-mono);
 }
 
+/* Scroll bars: the wide ones of Windows would cut the panels in two. */
+.studio-shell,
+.studio-shell * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--n-line-strong) transparent;
+}
+
 /* Top bar */
 .studio-topbar {
   height: 64px;

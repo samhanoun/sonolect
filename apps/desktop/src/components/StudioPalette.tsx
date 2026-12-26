@@ -16,6 +16,7 @@ import {
   Mic,
   Palette,
   Quote,
+  RefreshCw,
   Search,
   Settings2,
   Sparkles,
@@ -78,6 +79,7 @@ import { shortcutKeyNames } from "../shortcuts";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { cancellable, rememberLast, type LastDictation } from "../trayBridge";
+import { lookForUpdate, openUpdates, updatesHere } from "../updates";
 import { useSettingEntries } from "./StudioSettingsGroups";
 import { saveSetup } from "./StudioSetup";
 import { dictationLanguageLabel } from "./StudioWorkbench";
@@ -410,6 +412,17 @@ function useCommands(
         words: t("studio.firstRun.card.hint"),
         Icon: ListChecks,
         run: openFirstSteps,
+      },
+      updatesHere() && {
+        id: "do:look-for-updates",
+        kind: "action",
+        title: t("studio.updates.look"),
+        words: t("studio.words.updates"),
+        Icon: RefreshCw,
+        run: () => {
+          openUpdates();
+          void lookForUpdate();
+        },
       },
     ];
     return [
