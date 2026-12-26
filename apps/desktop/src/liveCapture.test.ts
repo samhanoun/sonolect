@@ -6,6 +6,7 @@ import {
   parseMyLanguages,
   type LiveCaptureTransport,
   type LivePartialEvent,
+  type LivePreviewEvent,
   type PcmFormat,
 } from "./liveCapture";
 
@@ -17,6 +18,7 @@ type Fake = LiveCaptureTransport & {
   emit: (event: LivePartialEvent) => void;
   listening: () => boolean;
   failAppendWith?: string;
+  preview?: (event: LivePreviewEvent) => void;
   /** Resolves appends only when released, to model a slow recorder. */
   hold?: Promise<void>;
 };
@@ -29,9 +31,10 @@ function fakeTransport(): Fake {
     formats: [],
     emit: (event) => listener?.(event),
     listening: () => listener !== undefined,
-    listen: async (onPartial) => {
+    listen: async (onPartial, onPreview) => {
       fake.calls.push("listen");
       listener = onPartial;
+      fake.preview = onPreview;
       return () => {
         fake.calls.push("unlisten");
         listener = undefined;
@@ -182,6 +185,50 @@ describe("live capture session", () => {
     );
     await session.finish();
     assert.equal(transport.listening(), false);
+  });
+
+  it("shows the words still being spoken until their piece is final", async () => {
+    const transport = fakeTransport();
+    const seen: string[] = [];
+    const session = await LiveCaptureSession.start(
+      transport,
+      {},
+      {
+        onPartial: (segments, open) =>
+          seen.push(`${segments.map(({ text }) => text).join(" ")}|${open}`),
+      },
+    );
+    const now = () => seen.at(-1);
+    const preview = (startMs: number, text: string, captureId = "17-1") =>
+      transport.preview?.({ captureId, startMs, text });
+    const final = (startMs: number, text: string) =>
+      transport.emit({
+        captureId: "17-1",
+        segments: [{ startMs, endMs: startMs + 1500, text }],
+      });
+
+    preview(0, "The train");
+    preview(0, "Not ours", "another");
+    preview(0, "The train leaves");
+    assert.deepEqual(seen, ["|The train", "|The train leaves"]);
+    // A final piece can start later than it was cut: silence comes first.
+    final(300, "The train leaves at noon.");
+    assert.equal(now(), "The train leaves at noon.|");
+    preview(0, "The train leaves at");
+    assert.equal(now(), "The train leaves at noon.|", "too late");
+    // The next piece is already shown when the one before becomes final.
+    preview(3400, "We should");
+    preview(6800, "Bring coffee");
+    final(3500, "We should be early.");
+    assert.equal(
+      now(),
+      "The train leaves at noon. We should be early.|Bring coffee",
+    );
+    await session.finish();
+    const told = seen.length;
+    preview(9000, "Nothing more");
+    assert.equal(seen.length, told);
+    assert.equal(session.partialSegments.length, 2);
   });
 
   it("stops once when the recorder refuses audio, and still finishes", async () => {

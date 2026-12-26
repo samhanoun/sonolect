@@ -87,7 +87,7 @@ test.describe("the graphics card for local speech", () => {
   test("can be tried again after it was given up", async ({ page }) => {
     await openSettings(page, { names: [], chosen: null, problem: "stopped" });
     await expect(
-      page.getByText("Sonolect closed unexpectedly twice"),
+      page.getByText("The graphics card stopped the speech engine twice"),
     ).toBeVisible();
     await page
       .getByRole("button", { name: "Try the graphics card again" })

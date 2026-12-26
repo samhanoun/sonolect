@@ -178,3 +178,9 @@ Steps:
     - Choose it: Sonolect closes, a small window shows the progress, and the new version opens. Recordings, settings and models are still there.
     - Do the same with `Quit Sonolect` instead: the update is installed, and Sonolect stays closed until it is started.
     - Be offline and look for updates: a reason appears, and nothing else changes.
+22. The speech engine and the words while you speak, on Windows with a graphics card:
+    - Dictate two long sentences with a pause in the middle of each: the words appear in the bubble while you speak, and the pasted text has no full stop or capital at the pauses.
+    - Choose `Three lines` in Settings, Dictation, The bubble: the pill stays where it is while the text grows, on each edge of the screen.
+    - In the task manager, end the second, smaller Sonolect process without a window in the middle of a dictation: the text still arrives, later than usual, and the next dictation is as fast as before.
+    - End Sonolect itself in the task manager: the second process is gone too.
+    - Let the computer sleep for a minute, wake it up and dictate at once.

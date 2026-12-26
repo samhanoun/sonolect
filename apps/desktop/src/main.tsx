@@ -94,7 +94,7 @@ function App() {
   }, [modelPath, transcribesLocally]);
 
   // How dictations work, for the native side and the microphone.
-  const { languages, quietVoice, keepDictations, freeModelAfter } =
+  const { languages, quietVoice, keepDictations, freeModelAfter, bubbleText } =
     useDictationSettings();
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -103,8 +103,9 @@ function App() {
       quietVoice,
       keep: keepDictations,
       freeModelAfter,
+      hidesWords: bubbleText === "off",
     }).catch(() => undefined);
-  }, [languages, quietVoice, keepDictations, freeModelAfter]);
+  }, [languages, quietVoice, keepDictations, freeModelAfter, bubbleText]);
   const micReadySeconds = useDictationSettings(
     (state) => state.micReadySeconds,
   );

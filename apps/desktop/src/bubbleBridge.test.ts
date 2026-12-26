@@ -15,8 +15,10 @@ import {
   BUBBLE_STATE_EVENT,
   type BubbleAction,
   type BubbleState,
+  type BubbleText,
   type DictationSource,
 } from "./dictationBubble";
+import { useDictationSettings } from "./dictationSettings";
 import { useSelectionRewrite } from "./selectionRewrite";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
 import { useLearnedWords } from "./wordLearning";
@@ -107,6 +109,12 @@ function lastBubbleState(): BubbleState {
   const last = sent.at(-1);
   assert.ok(last, "the bridge sent a state to the bubble");
   return last.args.payload as BubbleState;
+}
+
+function lastShownSize() {
+  const last = invocations.filter(({ cmd }) => cmd === "bubble_show").at(-1);
+  assert.ok(last, "the bubble was shown");
+  return last.args as { width: number; height: number };
 }
 
 const registrations = () =>
@@ -284,6 +292,39 @@ describe("bubble bridge: cancelling", () => {
       await settle();
       assert.equal(lastBubbleState().detail, words, source);
       useDesktopStore.setState({ liveTranscript: "" });
+    }
+  });
+
+  it("shows as much of the words as the user asked for", async () => {
+    const shown = async (bubbleText: BubbleText) => {
+      useDictationSettings.setState({ bubbleText });
+      capture("hotkey", "recording");
+      useDesktopStore.setState({
+        liveTranscript: "The train leaves.",
+        liveOpen: "We should be there",
+      });
+      await settle();
+      const { detail, panel, provisional } = lastBubbleState();
+      const { width } = lastShownSize();
+      return { detail, panel, provisional, width };
+    };
+    const words = "The train leaves. We should be there";
+    try {
+      const line = await shown("line");
+      assert.deepEqual(line, {
+        detail: words,
+        panel: undefined,
+        provisional: 18,
+        width: 300,
+      });
+      const panel = await shown("panel");
+      assert.deepEqual(panel, { ...line, panel: true, width: 380 });
+      const off = await shown("off");
+      assert.equal(off.detail, null);
+      assert.equal(off.width, 300);
+    } finally {
+      useDictationSettings.setState({ bubbleText: "line" });
+      useDesktopStore.setState({ liveTranscript: "", liveOpen: "" });
     }
   });
 

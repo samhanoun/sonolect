@@ -5,21 +5,30 @@
 //! the large model 0.1 s there, 0.6 s on the graphics built into the processor
 //! and 7 s on the processor itself.
 //!
-//! The Vulkan code of the engine ends the whole app when the driver fails, so
-//! every use is noted in a file first and struck out after. When the app has
-//! ended during two uses, with no phrase that went well in between, Vulkan is
-//! left alone.
+//! The Vulkan code of the engine ends its process when the driver fails (see
+//! `speech_worker.rs`). The phrase is then transcribed on the processor, and
+//! the card gets another chance with the next recording. Every use is noted in
+//! a file first and struck out after, for a driver that takes the app or the
+//! computer along. After two uses that were never struck out, with no phrase
+//! that went well in between, Vulkan is left alone.
 use crate::diagnostics::line;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         Mutex, MutexGuard, OnceLock, PoisonError,
     },
+    thread,
+    time::Duration,
 };
 use tauri::{Manager, RunEvent};
+
+use super::{
+    local_engine, speech_supervisor,
+    speech_worker::{Failure, SpeechEngine},
+};
 
 /// Holds the name of the card chosen in Settings, or nothing for the
 /// processor. Without this file, the choice is automatic.
@@ -28,8 +37,11 @@ const CHOICE: &str = "graphics-card";
 const UNFINISHED: &str = "graphics-card-unfinished";
 /// One can be bad luck: the computer was shut down, for example.
 const MOST_UNFINISHED: u32 = 2;
+/// How often a card may end the engine before the app is started again, even
+/// if other phrases went well. Each time, somebody waited.
+const MOST_CRASHES: u32 = 3;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Card {
     /// Its place among the cards that whisper.cpp counts.
     pub index: i32,
@@ -57,7 +69,7 @@ enum Problem {
     Failed,
     /// The card has too little free memory for the model.
     NoRoom,
-    /// The app ended twice while it used a card.
+    /// The app or its speech engine ended twice while it used a card.
     Stopped,
     /// The same, but the cards are tried again once the app has been restarted.
     Restart,
@@ -75,9 +87,19 @@ pub enum Place {
 /// the processor unless `SONOLECT_GRAPHICS_CARD` names a card or says "auto".
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
-/// Set when a card failed without ending the app. None is used again until the
-/// next start, or until one is chosen.
+/// Set when a card failed. None is used again until the next start, or until
+/// one is chosen.
 static FAILED: AtomicBool = AtomicBool::new(false);
+
+/// How often a card has ended the engine since the app started.
+static CRASHES: AtomicU32 = AtomicU32::new(0);
+
+/// Whether Vulkan is left alone, once that was looked up. It does not change
+/// while a use is noted in the file.
+static STOPPED: Mutex<Option<bool>> = Mutex::new(None);
+
+/// The cards of this computer, once an engine has found them.
+static CARDS: Mutex<Option<Vec<Card>>> = Mutex::new(None);
 
 /// Set when the last model that was to be loaded on a card found no room there.
 static NO_ROOM: AtomicBool = AtomicBool::new(false);
@@ -107,48 +129,95 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Where to load a model of `model_bytes`.
-pub fn for_model(model_bytes: u64) -> Place {
-    let choice = match FOLDER.get() {
+fn choice() -> Option<String> {
+    match FOLDER.get() {
         Some(folder) => read_choice(folder),
         None => Some(std::env::var("SONOLECT_GRAPHICS_CARD").unwrap_or_default()),
-    };
-    let card = choose(cards(), choice.as_deref()).filter(|_| !FAILED.load(Ordering::Relaxed));
-    let place = match card {
-        None => Place::Processor,
-        Some(card) => {
-            let asking_the_driver = begin_loading();
-            let free = engine::free_bytes(card.index);
-            asking_the_driver.ended();
-            // Next to the weights, the engine needs room for its own work. That
-            // hardly depends on the model: over 100 MB for the smallest too.
-            // It ends the app when there turns out to be too little.
-            if free > model_bytes.saturating_add(model_bytes.max(400_000_000)) {
-                Place::Card(card.clone())
-            } else {
-                Place::NoRoom
-            }
-        }
-    };
+    }
+}
+
+/// Whether an engine that is started now should look for graphics cards. One
+/// that does not is ready sooner and takes less memory.
+pub fn is_wanted() -> bool {
+    !FAILED.load(Ordering::Relaxed)
+        && !is_stopped()
+        && choice().as_deref() != Some("")
+        && lock(&CARDS).as_ref().is_none_or(|cards| !cards.is_empty())
+}
+
+/// Where to load a model of `model_bytes`.
+pub fn for_model(model_bytes: u64, engine: &mut dyn SpeechEngine) -> Place {
+    let place = place_for(model_bytes, engine);
     NO_ROOM.store(matches!(place, Place::NoRoom), Ordering::Relaxed);
     place
 }
 
+fn place_for(model_bytes: u64, engine: &mut dyn SpeechEngine) -> Place {
+    if FAILED.load(Ordering::Relaxed) {
+        return Place::Processor;
+    }
+    let cards = cards(engine);
+    let Some(card) = choose(&cards, choice().as_deref()) else {
+        return Place::Processor;
+    };
+    let asking_the_driver = begin_loading();
+    let free = match engine.free_bytes(card.index) {
+        Ok(free) => free,
+        Err(failure) => {
+            asking_the_driver.failed(failure);
+            return Place::Processor;
+        }
+    };
+    asking_the_driver.ended();
+    // Next to the weights, the engine needs room for its own work. That
+    // hardly depends on the model: over 100 MB for the smallest too. It ends
+    // when there turns out to be too little.
+    if free > model_bytes.saturating_add(model_bytes.max(400_000_000)) {
+        Place::Card(card.clone())
+    } else {
+        Place::NoRoom
+    }
+}
+
 /// The cards the speech engine can use. They stay the same until the app ends.
-fn cards() -> &'static [Card] {
-    static CARDS: OnceLock<Vec<Card>> = OnceLock::new();
-    CARDS.get_or_init(|| {
+fn cards(engine: &mut dyn SpeechEngine) -> Vec<Card> {
+    if let Some(known) = lock(&CARDS).clone() {
+        return known;
+    }
+    if is_stopped() || !engine.sees_cards() {
+        return vec![];
+    }
+    let asking_the_driver = begin_loading();
+    match engine.cards() {
+        Ok(cards) => {
+            asking_the_driver.ended();
+            let cards = told_apart(cards);
+            note_cards(&cards);
+            *lock(&CARDS) = Some(cards.clone());
+            cards
+        }
+        Err(failure) => {
+            asking_the_driver.failed(failure);
+            vec![]
+        }
+    }
+}
+
+/// The same for Settings, which has no engine at hand.
+fn cards_to_choose_from() -> Vec<Card> {
+    loop {
+        if let Some(known) = lock(&CARDS).clone() {
+            return known;
+        }
         if is_stopped() {
-            line("graphics cards left alone, after two bad ends").write();
             return vec![];
         }
-        let asking_the_driver = begin_loading();
-        let cards = engine::cards();
-        asking_the_driver.ended();
-        let cards = told_apart(cards);
-        note_cards(&cards);
-        cards
-    })
+        if let Some(cards) = local_engine::ask_for_cards(|engine| cards(engine)) {
+            return cards;
+        }
+        // The engine is at work, and may have just asked for them.
+        thread::sleep(Duration::from_millis(50));
+    }
 }
 
 fn note_cards(cards: &[Card]) {
@@ -205,12 +274,13 @@ pub fn give_up(error: &str) {
 
 /// Notes that the card is used, until `ended`.
 ///
-/// Nothing is struck out when this is only dropped. An error of the driver can
-/// be a C++ exception: it goes through the Rust code, where it drops every
-/// value on its way, and then ends the app.
+/// Nothing is struck out when this is only dropped. In the app itself, an error
+/// of the driver can be a C++ exception: it goes through the Rust code, where
+/// it drops every value on its way, and then ends the app.
 #[must_use]
 pub struct Use {
     folder: Option<PathBuf>,
+    before: u32,
     /// What is left of the count when the use has ended.
     after: u32,
 }
@@ -234,6 +304,7 @@ fn begin(folder: Option<PathBuf>, keeps_count: bool) -> Use {
     }
     Use {
         folder,
+        before,
         after: if keeps_count { before } else { 0 },
     }
 }
@@ -241,9 +312,48 @@ fn begin(folder: Option<PathBuf>, keeps_count: bool) -> Use {
 impl Use {
     /// The card has done its work, or has returned an error.
     pub fn ended(self) {
+        self.leave(self.after);
+    }
+
+    /// It was cut short, or failed for another reason than the card.
+    pub fn says_nothing(self) {
+        self.leave(self.before);
+    }
+
+    fn leave(&self, count: u32) {
         if let Some(folder) = &self.folder {
             *lock(&IN_USE) = None;
-            note(folder, self.after);
+            note(folder, count);
+        }
+    }
+
+    /// The engine died of it: it stays in the count. Tells whether the card
+    /// gets another chance before the app is started again.
+    pub fn crashed(self, error: &str) -> bool {
+        line("speech engine ended while it used the graphics card")
+            .error(error)
+            .write();
+        *lock(&IN_USE) = None;
+        if self.folder.is_some() && self.before + 1 >= MOST_UNFINISHED {
+            *lock(&STOPPED) = Some(true);
+            return false;
+        }
+        if CRASHES.fetch_add(1, Ordering::Relaxed) + 1 >= MOST_CRASHES {
+            FAILED.store(true, Ordering::Relaxed);
+            return false;
+        }
+        true
+    }
+
+    fn failed(self, failure: Failure) {
+        match failure {
+            Failure::Died(error) => {
+                self.crashed(&error);
+            }
+            failure => {
+                self.ended();
+                give_up(&failure.into_text());
+            }
         }
     }
 }
@@ -264,23 +374,24 @@ fn unfinished(folder: &Path) -> u32 {
         .unwrap_or(0)
 }
 
-/// Whether Vulkan is left alone. Decided once: the speech engine asks the
-/// driver for its cards only the first time.
 fn is_stopped() -> bool {
-    static STOPPED: OnceLock<bool> = OnceLock::new();
-    *STOPPED.get_or_init(|| {
-        FOLDER
+    *lock(&STOPPED).get_or_insert_with(|| {
+        let stopped = FOLDER
             .get()
-            .is_some_and(|folder| unfinished(folder) >= MOST_UNFINISHED)
+            .is_some_and(|folder| unfinished(folder) >= MOST_UNFINISHED);
+        if stopped {
+            line("graphics cards left alone, after two bad ends").write();
+        }
+        stopped
     })
 }
 
 /// The graphics cards of this computer, and the one to use.
 #[tauri::command(async)]
 pub fn graphics_cards() -> CardsStatus {
-    let cards = cards();
+    let cards = cards_to_choose_from();
     let choice = FOLDER.get().and_then(|folder| read_choice(folder));
-    let chosen = choose(cards, choice.as_deref());
+    let chosen = choose(&cards, choice.as_deref());
     let problem = if is_stopped() {
         let retried = FOLDER.get().is_some_and(|folder| unfinished(folder) == 0);
         Some(if retried {
@@ -316,24 +427,52 @@ pub fn choose_graphics_card(
         .map_err(|e| e.to_string())?;
     // Only once nothing runs on the card used so far: if that fails now, it
     // says nothing about this one.
-    super::local_engine::unload(|| {
-        FAILED.store(false, Ordering::Relaxed);
-        NO_ROOM.store(false, Ordering::Relaxed);
-    });
+    local_engine::unload(give_another_chance);
     // No model installed is no error: there is nothing to load yet.
-    if let Ok(path) = super::local_engine::resolve_model(&app, model_path) {
-        super::local_engine::load_now(&path)?;
+    if let Ok(path) = local_engine::resolve_model(&app, model_path) {
+        local_engine::load_now(&path)?;
     }
     Ok(graphics_cards())
 }
 
-/// Tries the graphics cards again once the app has been restarted.
+fn give_another_chance() {
+    FAILED.store(false, Ordering::Relaxed);
+    NO_ROOM.store(false, Ordering::Relaxed);
+    CRASHES.store(0, Ordering::Relaxed);
+}
+
+/// Tries the graphics cards again: with the next recording, or once the app
+/// has been restarted where the engine is part of it. That one asks the driver
+/// for its cards only the first time.
 #[tauri::command(async)]
 pub fn retry_graphics_cards() -> CardsStatus {
     if let Some(folder) = FOLDER.get() {
         note(folder, 0);
     }
+    if speech_supervisor::is_apart() {
+        local_engine::unload(|| {
+            give_another_chance();
+            *lock(&STOPPED) = Some(false);
+            *lock(&CARDS) = None;
+        });
+    }
     graphics_cards()
+}
+
+/// Whether the engine in this process may look for graphics cards. It asks
+/// for them once, when its first model is loaded.
+static MAY_LOOK: AtomicBool = AtomicBool::new(false);
+
+pub fn let_engine_look(may: bool) {
+    MAY_LOOK.store(may, Ordering::Relaxed);
+}
+
+pub fn engine_cards() -> Vec<Card> {
+    engine::cards()
+}
+
+pub fn engine_free_bytes(card: i32) -> u64 {
+    engine::free_bytes(card)
 }
 
 #[cfg(not(all(feature = "vulkan", target_os = "windows")))]
@@ -434,7 +573,7 @@ mod engine {
     /// anyone may have put a library of that name. The function is not found in
     /// the app, which calls the other hook.
     unsafe fn driver() -> HMODULE {
-        if !super::is_stopped() {
+        if super::MAY_LOOK.load(std::sync::atomic::Ordering::Relaxed) {
             let name: Vec<u16> = "vulkan-1.dll\0".encode_utf16().collect();
             let library =
                 LoadLibraryExW(name.as_ptr(), ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -513,6 +652,18 @@ mod tests {
             ends_the_app(phrase(folder));
         }
         assert_eq!(unfinished(folder), MOST_UNFINISHED);
+    }
+
+    #[test]
+    fn an_engine_that_dies_of_the_card_counts_and_one_that_is_cut_short_does_not() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        assert!(phrase(folder).crashed("a test"), "it gets another chance");
+        assert_eq!(unfinished(folder), 1);
+        phrase(folder).says_nothing();
+        assert_eq!(unfinished(folder), 1, "neither good nor bad");
+        phrase(folder).ended();
+        assert_eq!(unfinished(folder), 0);
     }
 
     fn card(index: i32, name: &str, built_in: bool) -> Card {

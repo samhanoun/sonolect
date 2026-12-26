@@ -1,13 +1,18 @@
 //! Embedded Whisper, adapted from sonolect/sonolect's whisper.rs at 021a50b.
 //! No command shell, external service, or test-stub backend is used here.
-use serde::Serialize;
+//!
+//! `Here` is the engine itself. On Windows it works in a process of its own
+//! (see `speech_worker.rs`), and the rest of this file is in the app.
+use serde::{Deserialize, Serialize};
 use std::{
+    borrow::Cow,
+    cell::RefCell,
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex, MutexGuard, Once, OnceLock,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        Arc, Mutex, MutexGuard, Once, OnceLock,
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -20,8 +25,11 @@ use whisper_rs::{
 use super::{
     diagnostics::line,
     graphics_card::{self, Card, Place},
+    joining::{self, Before},
     model_download::{self, PinnedModel},
-    speech,
+    speech, speech_supervisor,
+    speech_worker::{Failure, SpeechEngine, Stop},
+    WhisperResult,
 };
 
 struct ModelPreset {
@@ -65,17 +73,23 @@ const PRESETS: [ModelPreset; 3] = [
     },
 ];
 
+/// The engine with the model it has loaded.
 struct LoadedEngine {
     path: PathBuf,
     on_card: bool,
     /// On the processor for now: the graphics card had no room, or its error
-    /// was not its fault.
+    /// was not its fault, or it may do better the next time.
     try_card_again: bool,
+    engine: Box<dyn SpeechEngine>,
+}
+
+/// A model in the memory of this process.
+struct Model {
     /// The fewest encoder frames it needs; see `shortest_window`.
     shortest_window: usize,
-    // Declared before `_context` so the state drops before its context.
+    // Declared before `context` so the state drops before its context.
     state: WhisperState,
-    _context: WhisperContext,
+    context: WhisperContext,
 }
 
 static ENGINE: OnceLock<Mutex<Option<LoadedEngine>>> = OnceLock::new();
@@ -159,58 +173,138 @@ fn is_ggml_model(path: &Path) -> bool {
             .unwrap_or(false)
 }
 
-fn load(model_path: &Path, card: Option<&Card>) -> Result<LoadedEngine, String> {
-    let mut config = WhisperContextParameters::default();
-    config.use_gpu(cfg!(target_os = "macos") || card.is_some());
-    config.gpu_device(card.map_or(0, |card| card.index));
-    config.flash_attn(true);
-    let context =
-        WhisperContext::new_with_params(model_path.to_str().ok_or("Invalid model path")?, config)
-            .map_err(|e| format!("Cannot load speech model: {e}"))?;
-    let state = context
-        .create_state()
+impl Model {
+    fn load(model_path: &Path, card: Option<i32>) -> Result<Self, String> {
+        let mut config = WhisperContextParameters::default();
+        config.use_gpu(cfg!(target_os = "macos") || card.is_some());
+        config.gpu_device(card.unwrap_or(0));
+        config.flash_attn(true);
+        let context = WhisperContext::new_with_params(
+            model_path.to_str().ok_or("Invalid model path")?,
+            config,
+        )
         .map_err(|e| format!("Cannot load speech model: {e}"))?;
-    Ok(LoadedEngine {
-        path: model_path.to_path_buf(),
-        on_card: card.is_some(),
-        try_card_again: false,
-        shortest_window: shortest_window(context.model_n_audio_layer(), card.is_some()),
-        state,
-        _context: context,
-    })
+        let state = context
+            .create_state()
+            .map_err(|e| format!("Cannot load speech model: {e}"))?;
+        Ok(Self {
+            shortest_window: shortest_window(context.model_n_audio_layer(), card.is_some()),
+            state,
+            context,
+        })
+    }
+}
+
+/// The speech engine in this process.
+pub struct Here {
+    model: Option<Model>,
+    sees_cards: bool,
+}
+
+impl Here {
+    pub fn new(sees_cards: bool) -> Self {
+        // Before anything of the engine runs: it asks for the cards at once.
+        graphics_card::let_engine_look(sees_cards);
+        Self {
+            model: None,
+            sees_cards,
+        }
+    }
+}
+
+impl SpeechEngine for Here {
+    fn sees_cards(&self) -> bool {
+        self.sees_cards
+    }
+
+    fn is_alive(&mut self) -> bool {
+        true
+    }
+
+    fn cards(&mut self) -> Result<Vec<Card>, Failure> {
+        Ok(graphics_card::engine_cards())
+    }
+
+    fn free_bytes(&mut self, card: i32) -> Result<u64, Failure> {
+        Ok(graphics_card::engine_free_bytes(card))
+    }
+
+    fn load(&mut self, model: &Path, card: Option<i32>) -> Result<(), Failure> {
+        self.model = None;
+        self.model = Some(Model::load(model, card)?);
+        Ok(())
+    }
+
+    fn transcribe(
+        &mut self,
+        samples: &[f32],
+        heard: &Heard,
+        stop: Stop<'_>,
+    ) -> Result<WhisperResult, Failure> {
+        let model = self
+            .model
+            .as_mut()
+            .ok_or_else(|| "Speech engine unavailable".to_owned())?;
+        run(model, samples, heard, stop).map_err(|error| {
+            if stop() {
+                Failure::Stopped
+            } else {
+                error.into()
+            }
+        })
+    }
 }
 
 /// Loads the model on the graphics card if there is one to use, or else for
 /// the processor.
 fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
-    let place = place_for(model_path);
+    let mut engine = speech_supervisor::open(graphics_card::is_wanted());
+    let place = graphics_card::for_model(size_of(model_path), engine.as_mut());
     let mut card_error = None;
+    let mut try_card_again = matches!(place, Place::NoRoom);
     if let Place::Card(card) = &place {
         let loading = graphics_card::begin_loading();
         // Its first phrase takes longer than the next ones, since the driver
         // prepares its programs then. A second of silence gets that done.
-        let ready = load(model_path, Some(card)).and_then(|mut engine| {
-            run(&mut engine, &[0.0; SHORTEST_INPUT], &Heard::in_english())?;
-            Ok(engine)
-        });
-        loading.ended();
+        let ready = engine
+            .load(model_path, Some(card.index))
+            .and_then(|()| engine.transcribe(&SILENCE, &Heard::in_english(), &|| false));
         match ready {
-            Ok(engine) => return Ok(engine),
-            Err(error) => card_error = Some(error),
+            Ok(_) => {
+                loading.ended();
+                return Ok(LoadedEngine {
+                    path: model_path.to_path_buf(),
+                    on_card: true,
+                    try_card_again: false,
+                    engine,
+                });
+            }
+            Err(Failure::Died(error)) => try_card_again = loading.crashed(&error),
+            Err(failure) => {
+                loading.ended();
+                card_error = Some(failure.into_text());
+            }
         }
     }
-    let mut engine = load(model_path, None)?;
-    engine.try_card_again = matches!(place, Place::NoRoom);
+    if !engine.is_alive() {
+        engine = speech_supervisor::open(false);
+    }
+    engine.load(model_path, None).map_err(Failure::into_text)?;
     // Not before: a file that does not load here either is a bad file, not a
     // bad card.
     if let Some(error) = card_error {
         graphics_card::give_up(&error);
     }
-    Ok(engine)
+    Ok(LoadedEngine {
+        path: model_path.to_path_buf(),
+        on_card: false,
+        try_card_again,
+        engine,
+    })
 }
 
-fn place_for(model_path: &Path) -> Place {
-    graphics_card::for_model(fs::metadata(model_path).map(|m| m.len()).unwrap_or(0))
+fn size_of(model_path: &Path) -> u64 {
+    fs::metadata(model_path).map(|m| m.len()).unwrap_or(0)
 }
 
 fn lock_engine() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
@@ -218,6 +312,33 @@ fn lock_engine() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
         .get_or_init(|| Mutex::new(None))
         .lock()
         .map_err(|_| "Speech engine lock failed".into())
+}
+
+/// How many threads wait for the engine with something that must be done. A
+/// preview makes way for them.
+static WANTED: AtomicUsize = AtomicUsize::new(0);
+
+fn lock_for_work() -> Result<MutexGuard<'static, Option<LoadedEngine>>, String> {
+    WANTED.fetch_add(1, Ordering::SeqCst);
+    let engine = lock_engine();
+    WANTED.fetch_sub(1, Ordering::SeqCst);
+    engine
+}
+
+/// Asks an engine that may look for graphics cards: the one that is loaded, or
+/// one only for this. Nothing when the engine is at work.
+pub fn ask_for_cards<T>(ask: impl FnOnce(&mut dyn SpeechEngine) -> T) -> Option<T> {
+    let mut loaded = ENGINE.get_or_init(|| Mutex::new(None)).try_lock().ok()?;
+    let loaded = loaded
+        .as_mut()
+        .map(|loaded| &mut loaded.engine)
+        .filter(|engine| engine.sees_cards());
+    if let Some(engine) = loaded {
+        if engine.is_alive() {
+            return Some(ask(engine.as_mut()));
+        }
+    }
+    Some(ask(speech_supervisor::open(true).as_mut()))
 }
 
 /// Frees the model, and does `then` before anything can load it again.
@@ -317,11 +438,15 @@ fn wake_model() -> bool {
         return false;
     };
     let phrase = graphics_card::begin_phrase();
-    let works = run(loaded, &[0.0; SHORTEST_INPUT], &Heard::in_english()).is_ok();
-    phrase.ended();
+    let works = loaded
+        .engine
+        .transcribe(&SILENCE, &Heard::in_english(), &|| false)
+        .is_ok();
     if works {
+        phrase.ended();
         return false;
     }
+    phrase.says_nothing();
     let path = loaded.path.clone();
     let _ = load_into(&mut engine, &path);
     true
@@ -342,9 +467,10 @@ pub fn free_local_model(app: tauri::AppHandle) -> Result<(), String> {
 /// moves to the graphics card if that is possible by now.
 pub fn load_now(model_path: &Path) -> Result<(), String> {
     let mut engine = lock_engine()?;
-    let stays = engine.as_ref().is_some_and(|loaded| {
+    let stays = engine.as_mut().is_some_and(|loaded| {
         loaded.path == model_path
-            && !(loaded.try_card_again && matches!(place_for(model_path), Place::Card(_)))
+            && loaded.engine.is_alive()
+            && !(loaded.try_card_again && card_may_take(loaded))
     });
     if !stays {
         load_into(&mut engine, model_path)?;
@@ -373,44 +499,177 @@ fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(),
     Ok(())
 }
 
-/// Runs `work` with the loaded model and persistent state, loading (or
-/// switching) the model first. When it fails on the graphics card, it is done
-/// again on the processor.
-fn with_engine<T>(
+/// Whether a model that is on the processor for now could move to the card.
+fn card_may_take(loaded: &mut LoadedEngine) -> bool {
+    graphics_card::is_wanted()
+        // An engine that sees no cards cannot tell. Loading finds it out.
+        && (!loaded.engine.sees_cards()
+            || matches!(
+                graphics_card::for_model(size_of(&loaded.path), loaded.engine.as_mut()),
+                Place::Card(_)
+            ))
+}
+
+/// Transcribes with this model, loading (or switching) it first. When that
+/// fails on the graphics card, it is done again on the processor.
+fn transcribe_with(
     model_path: &Path,
-    work: impl Fn(&mut LoadedEngine) -> Result<T, String>,
-) -> Result<T, String> {
-    let mut engine = lock_engine()?;
+    samples: &[f32],
+    heard: &Heard,
+    stop: Stop<'_>,
+) -> Result<WhisperResult, String> {
+    let mut engine = lock_for_work()?;
+    if stop() {
+        return Err(Failure::Stopped.into_text());
+    }
+    // One that has ended since is no reason to fail.
     if engine
-        .as_ref()
-        .map(|loaded| loaded.path != model_path)
-        .unwrap_or(true)
+        .as_mut()
+        .is_none_or(|loaded| loaded.path != model_path || !loaded.engine.is_alive())
     {
         load_into(&mut engine, model_path)?;
     }
     let loaded = engine.as_mut().ok_or("Speech engine unavailable")?;
-    if !loaded.on_card {
-        let result = work(loaded);
-        used();
-        return result;
-    }
-    let phrase = graphics_card::begin_phrase();
-    let result = work(loaded);
-    phrase.ended();
+    let result = transcribe_loaded(loaded, samples, heard, stop);
     used();
-    let Err(error) = result else {
-        return result;
+    let failure = match result {
+        Ok(result) => return Ok(result),
+        Err(failure) => failure,
     };
-    *engine = None;
-    let loaded = engine.insert(load(model_path, None)?);
-    let result = work(loaded);
-    if result.is_ok() {
-        graphics_card::give_up(&error);
-    } else {
-        // It was the recording, then.
-        loaded.try_card_again = true;
+    match failure {
+        Failed::Stopped => {
+            // It did not stop in time and was ended. The next recording should
+            // not wait for the model.
+            if !loaded.engine.is_alive() {
+                let _ = load_into(&mut engine, model_path);
+            }
+            Err(Failure::Stopped.into_text())
+        }
+        Failed::OnProcessor(error) => {
+            if !loaded.engine.is_alive() {
+                *engine = None;
+            }
+            Err(error)
+        }
+        Failed::OnCard(error, phrase) => {
+            *engine = None;
+            let (loaded, result) = again_on_processor(model_path, error, phrase, |engine| {
+                engine.transcribe(samples, heard, stop)
+            })?;
+            *engine = Some(loaded);
+            used();
+            result.map_err(Failure::into_text)
+        }
     }
-    result
+}
+
+enum Failed {
+    Stopped,
+    OnProcessor(String),
+    /// With the use of the card that is still to be judged.
+    OnCard(Failure, graphics_card::Use),
+}
+
+fn transcribe_loaded(
+    loaded: &mut LoadedEngine,
+    samples: &[f32],
+    heard: &Heard,
+    stop: Stop<'_>,
+) -> Result<WhisperResult, Failed> {
+    let phrase = loaded.on_card.then(graphics_card::begin_phrase);
+    match (loaded.engine.transcribe(samples, heard, stop), phrase) {
+        (Ok(result), phrase) => {
+            if let Some(phrase) = phrase {
+                phrase.ended();
+            }
+            Ok(result)
+        }
+        (Err(Failure::Stopped), phrase) => {
+            if let Some(phrase) = phrase {
+                phrase.says_nothing();
+            }
+            Err(Failed::Stopped)
+        }
+        (Err(failure), None) => Err(Failed::OnProcessor(failure.into_text())),
+        (Err(failure), Some(phrase)) => Err(Failed::OnCard(failure, phrase)),
+    }
+}
+
+/// Loads the model for the processor and does the work there that the card
+/// has failed at. What comes of it tells whether it was the fault of the card.
+fn again_on_processor<T>(
+    model_path: &Path,
+    failure: Failure,
+    phrase: graphics_card::Use,
+    work: impl FnOnce(&mut dyn SpeechEngine) -> Result<T, Failure>,
+) -> Result<(LoadedEngine, Result<T, Failure>), String> {
+    let mut engine = speech_supervisor::open(false);
+    if let Err(failure) = engine.load(model_path, None) {
+        phrase.says_nothing();
+        return Err(failure.into_text());
+    }
+    let result = work(engine.as_mut());
+    let try_card_again = match (&result, failure) {
+        // It was the recording, then, or nobody waits any longer.
+        (Err(_), _) => {
+            phrase.says_nothing();
+            true
+        }
+        (Ok(_), Failure::Died(error)) => phrase.crashed(&error),
+        (Ok(_), failure) => {
+            phrase.ended();
+            graphics_card::give_up(&failure.into_text());
+            false
+        }
+    };
+    let loaded = LoadedEngine {
+        path: model_path.to_path_buf(),
+        on_card: false,
+        try_card_again,
+        engine,
+    };
+    Ok((loaded, result))
+}
+
+/// What the open end of a dictation says so far, to show it while the user
+/// speaks. Only on a graphics card, and only when it has nothing else to do:
+/// anything that must be done stops it. It fails for no one.
+pub fn preview(
+    model_path: &Path,
+    samples: &[f32],
+    heard: &Heard,
+    stop: Stop<'_>,
+) -> Option<WhisperResult> {
+    let mut engine = ENGINE.get()?.try_lock().ok()?;
+    let loaded = engine
+        .as_mut()
+        .filter(|loaded| loaded.on_card && loaded.path == model_path)?;
+    if !loaded.engine.is_alive() {
+        return None;
+    }
+    let made_way = || WANTED.load(Ordering::SeqCst) > 0 || stop();
+    if made_way() {
+        return None;
+    }
+    let result = transcribe_loaded(
+        loaded,
+        &at_least_shortest(samples),
+        &heard.with_expected_words(),
+        &made_way,
+    );
+    used();
+    match result {
+        Ok(result) => return Some(result),
+        Err(Failed::OnCard(failure, phrase)) => {
+            // The piece that follows finds the engine ready again.
+            *engine = None;
+            *engine = again_on_processor(model_path, failure, phrase, |_| Ok(()))
+                .ok()
+                .map(|(loaded, _)| loaded);
+        }
+        Err(_) => {}
+    }
+    None
 }
 
 /// Loads a model in the background, so that a dictation does not wait for its
@@ -498,14 +757,14 @@ pub async fn download_local_model(
 pub fn transcribe(
     app: &tauri::AppHandle,
     payload: super::WhisperPayload,
-) -> Result<super::WhisperResult, String> {
+) -> Result<WhisperResult, String> {
     transcribe_with_model(default_model(app)?, payload)
 }
 
 pub fn transcribe_with_model(
     default_path: PathBuf,
     payload: super::WhisperPayload,
-) -> Result<super::WhisperResult, String> {
+) -> Result<WhisperResult, String> {
     if payload.audio_bytes.len() > 5_800_044 {
         return Err("Recording exceeds the three-minute limit.".into());
     }
@@ -561,6 +820,17 @@ pub fn resolve_model(app: &tauri::AppHandle, chosen: Option<String>) -> Result<P
 
 /// whisper.cpp returns nothing for less than a second of audio.
 const SHORTEST_INPUT: usize = 17_600;
+static SILENCE: [f32; SHORTEST_INPUT] = [0.0; SHORTEST_INPUT];
+
+/// A single short word: with silence after it, it is not dropped.
+fn at_least_shortest(samples: &[f32]) -> Cow<'_, [f32]> {
+    if samples.len() >= SHORTEST_INPUT {
+        return samples.into();
+    }
+    let mut padded = samples.to_vec();
+    padded.resize(SHORTEST_INPUT, 0.0);
+    padded.into()
+}
 /// Beyond 24.32 s at 16 kHz, use Whisper's full 1500-frame encoder context (0).
 const FULL_CTX_THRESHOLD_SAMPLES: usize = 389_120;
 
@@ -667,7 +937,7 @@ fn limit_language_detection(state: &mut WhisperState, audio_ctx: i32) {
     // arguments.
     unsafe { params.set_start_encoder_callback(Some(stop_before_encoding)) };
     // It has no result, and a failure only means a slower detection.
-    let _ = state.full(params, &[0.0; SHORTEST_INPUT]);
+    let _ = state.full(params, &SILENCE);
 }
 
 /// The names and spellings to expect, as whisper.cpp takes them: a line of
@@ -707,7 +977,7 @@ fn expected_words() -> Option<String> {
 }
 
 /// What is known of some speech before the engine hears it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Heard {
     /// Its language; the engine finds it out when this is `None` or "auto".
     pub language: Option<String>,
@@ -715,6 +985,10 @@ pub struct Heard {
     pub among: Vec<String>,
     /// Whispered or very soft speech is expected.
     pub quiet: bool,
+    /// What was said just before, perhaps in the same sentence.
+    pub before: Option<Before>,
+    /// The words to expect, as one line. Filled in for every recording.
+    pub words: Option<String>,
 }
 
 impl Heard {
@@ -724,6 +998,22 @@ impl Heard {
             ..Default::default()
         }
     }
+
+    fn with_expected_words(&self) -> Self {
+        Self {
+            words: expected_words(),
+            ..self.clone()
+        }
+    }
+}
+
+thread_local! {
+    static GIVEN_UP: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
+}
+
+/// Whatever this thread transcribes from now on stops when `given_up` is set.
+pub fn stop_with(given_up: Arc<AtomicBool>) {
+    GIVEN_UP.set(Some(given_up));
 }
 
 /// Whether the engine knows a language by this code.
@@ -736,23 +1026,24 @@ pub fn transcribe_samples(
     model_path: &Path,
     samples: &[f32],
     heard: &Heard,
-) -> Result<super::WhisperResult, String> {
+) -> Result<WhisperResult, String> {
     // Exact/near-digital silence should never manufacture a transcript.
     if samples.iter().all(|s| s.abs() < 0.0001) {
-        return Ok(super::WhisperResult {
+        return Ok(WhisperResult {
             text: String::new(),
             segments: vec![],
             language: heard.language.clone(),
             capture_id: None,
         });
     }
-    if samples.len() < SHORTEST_INPUT {
-        // A single short word: pad it with silence so it is not dropped.
-        let mut padded = samples.to_vec();
-        padded.resize(SHORTEST_INPUT, 0.0);
-        return with_engine(model_path, |engine| run(engine, &padded, heard));
-    }
-    with_engine(model_path, |engine| run(engine, samples, heard))
+    let given_up = GIVEN_UP.with_borrow(Clone::clone);
+    let stop = || {
+        given_up
+            .as_ref()
+            .is_some_and(|given_up| given_up.load(Ordering::SeqCst))
+    };
+    let samples = at_least_shortest(samples);
+    transcribe_with(model_path, &samples, &heard.with_expected_words(), &stop)
 }
 
 /// The likeliest of the languages `among` which the speech must be. It costs
@@ -796,13 +1087,66 @@ fn sureness(segment: &whisper_rs::WhisperSegment<'_>) -> f32 {
     (words.iter().sum::<f32>() / words.len() as f32).exp()
 }
 
+/// Asked by whisper.cpp between its steps; `asked` is the address of a `Stop`.
+unsafe extern "C" fn is_no_longer_wanted(asked: *mut std::ffi::c_void) -> bool {
+    // SAFETY: `run` sets this address, of a value that outlives the call.
+    unsafe { (*asked.cast::<Stop<'_>>())() }
+}
+
+/// So many samples go through the encoder in one go: 30 seconds.
+const HEARD_AT_ONCE: usize = 30 * 16_000;
+
+/// Whether the piece just heard, which says `text`, goes on with the sentence
+/// before it. A few steps of the decoder: about 10 ms on a card.
+fn goes_on(
+    context: &WhisperContext,
+    state: &mut WhisperState,
+    before: &Before,
+    text: &str,
+) -> Option<bool> {
+    const MOST: usize = 256;
+    let threads = default_threads() as usize;
+    let tokens = |text: &str| context.tokenize(text, MOST).ok();
+    let [lower, upper] = joining::first_word_in_both_ways(text)?.map(|word| {
+        let token = tokens(&word)?.first().copied()?;
+        usize::try_from(token).ok()
+    });
+    let (lower, upper) = (lower?, upper?);
+    let mut shown = vec![context.token_prev()];
+    shown.extend(tokens(&format!(" {}", before.text))?);
+    let kept = shown.len();
+    let language = whisper_rs::get_lang_id(&before.language)?;
+    let start = [
+        context.token_sot(),
+        context.token_lang(language),
+        context.token_transcribe(),
+    ];
+    let mut lower_over_upper = |tokens: &[i32], known: usize| {
+        state.decode(tokens, known, threads).ok()?;
+        // On its own: only the first token of a step can be read afterwards.
+        let last = [context.token_beg()];
+        state.decode(&last, known + tokens.len(), threads).ok()?;
+        let likely = state.get_logits().ok()?;
+        Some(likely.get(lower)? - likely.get(upper)?)
+    };
+    shown.extend(start);
+    let open = lower_over_upper(&shown, 0)?;
+    let stopped = || {
+        let mut stop = tokens(".")?;
+        stop.extend(start);
+        lower_over_upper(&stop, kept)
+    };
+    Some(joining::goes_on(before, open, stopped))
+}
+
 fn run(
-    engine: &mut LoadedEngine,
+    model: &mut Model,
     samples: &[f32],
     heard: &Heard,
-) -> Result<super::WhisperResult, String> {
-    let audio_ctx = audio_ctx_for_samples(samples.len(), engine.shortest_window);
-    let state = &mut engine.state;
+    mut stop: Stop<'_>,
+) -> Result<WhisperResult, String> {
+    let audio_ctx = audio_ctx_for_samples(samples.len(), model.shortest_window);
+    let state = &mut model.state;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     let mut language = heard
         .language
@@ -832,9 +1176,14 @@ fn run(
     let whispered = heard.quiet && speech::has_whisper(samples);
     // Only for a voice. Measured: with words to expect, the engine is sure of
     // the text it makes up for a hum, which is dropped without them.
-    let expected = expected_words().filter(|_| whispered || speech::has_voice(&voiced));
-    if let Some(words) = &expected {
-        params.set_initial_prompt(words);
+    let has_voice = whispered || speech::has_voice(&voiced);
+    if let Some(expected) = heard.words.as_deref().filter(|_| has_voice) {
+        params.set_initial_prompt(expected);
+    }
+    // SAFETY: the function only reads `stop`, which outlives the work.
+    unsafe {
+        params.set_abort_callback(Some(is_no_longer_wanted));
+        params.set_abort_callback_user_data((&raw mut stop).cast());
     }
     state.full(params, samples).map_err(|e| e.to_string())?;
     let mut segments = vec![];
@@ -860,13 +1209,22 @@ fn run(
             ..Default::default()
         });
     }
+    let language = whisper_rs::get_lang_str(state.full_lang_id_from_state()).map(str::to_owned);
+    // A longer piece was heard in several parts, and only the last is at hand.
+    let before = heard.before.as_ref().filter(|before| {
+        samples.len() <= HEARD_AT_ONCE && language.as_deref() == Some(before.language.as_str())
+    });
+    if let (Some(before), Some(first)) = (before, segments.first_mut()) {
+        if goes_on(&model.context, state, before, &first.text) == Some(true) {
+            first.text = joining::in_mid_sentence(&first.text);
+        }
+    }
     let text = segments
         .iter()
         .map(|s| s.text.as_str())
         .collect::<Vec<_>>()
         .join(" ");
-    let language = whisper_rs::get_lang_str(state.full_lang_id_from_state()).map(str::to_owned);
-    Ok(super::WhisperResult {
+    Ok(WhisperResult {
         text,
         segments,
         language,
@@ -1023,5 +1381,184 @@ mod tests {
         );
         assert!(find_preset("base-q5_1").is_none());
         assert!(find_preset("../etc/passwd").is_none());
+    }
+
+    /// Runs the real engine through everything that can happen to it, and
+    /// prints what it takes. `LAB_MODEL` names a model, `LAB_CLIP` a WAV file
+    /// of 16 kHz, `SONOLECT_GRAPHICS_CARD` a card and `SONOLECT_SPEECH_PROGRAM`
+    /// the program with the engine.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "needs a model, a card and a built program"]
+    fn the_real_engine_survives() {
+        use speech_supervisor::tests::STARTED;
+        use std::{process::Command, thread, time::Instant};
+        let model = PathBuf::from(std::env::var("LAB_MODEL").unwrap());
+        let clip: Vec<f32> = hound::WavReader::open(std::env::var("LAB_CLIP").unwrap())
+            .unwrap()
+            .into_samples::<i16>()
+            .map(|sample| f32::from(sample.unwrap()) / 32_768.0)
+            .take(16_000 * 12)
+            .collect();
+        let heard = Heard {
+            language: Some("en".into()),
+            ..Default::default()
+        };
+        let on_card = || lock_engine().unwrap().as_ref().map(|loaded| loaded.on_card);
+        let kill = || {
+            use windows_sys::Win32::System::Threading::{
+                OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+            };
+            // SAFETY: the process is the engine that this test has started.
+            unsafe {
+                let engine = OpenProcess(PROCESS_TERMINATE, 0, STARTED.load(Ordering::SeqCst));
+                assert_ne!(TerminateProcess(engine, 9), 0);
+                windows_sys::Win32::Foundation::CloseHandle(engine);
+            }
+        };
+        let step = |what: &str| {
+            let started = Instant::now();
+            let result = transcribe_samples(&model, &clip, &heard);
+            println!(
+                "STEP {what}: {} ms, card {:?}, {:?}",
+                started.elapsed().as_millis(),
+                on_card(),
+                result.as_ref().map(|result| &result.text)
+            );
+            result
+        };
+        load_now(&model).unwrap();
+        let first = step("first").unwrap().text;
+        assert_eq!(step("second").unwrap().text, first);
+        kill();
+        thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(step("after a kill while idle").unwrap().text, first);
+
+        // Killed at different moments of a phrase.
+        for (round, after) in [20, 60].into_iter().enumerate() {
+            thread::scope(|scope| {
+                scope.spawn(|| {
+                    thread::sleep(std::time::Duration::from_millis(after));
+                    kill();
+                });
+                assert!(!step("killed in the middle").unwrap().text.is_empty());
+            });
+            let started = Instant::now();
+            // As each new recording does.
+            load_now(&model).unwrap();
+            println!(
+                "STEP back on the card: {} ms",
+                started.elapsed().as_millis()
+            );
+            assert_eq!(on_card(), Some(true), "round {round}");
+            assert_eq!(step("the next one").unwrap().text, first);
+        }
+
+        // Two at a time, and one that begins while the engine starts again.
+        kill();
+        thread::sleep(std::time::Duration::from_millis(300));
+        thread::scope(|scope| {
+            let (step, first) = (&step, &first);
+            for name in ["one of two", "two of two"] {
+                scope.spawn(move || {
+                    for _ in 0..4 {
+                        assert_eq!(&step(name).unwrap().text, first);
+                    }
+                });
+            }
+        });
+
+        // A file beside a dictation: its pieces are long, and one of them can
+        // be under way when the dictation needs the engine.
+        let imported: Vec<f32> = clip.iter().chain(&clip).copied().collect();
+        thread::scope(|scope| {
+            let file = scope.spawn(|| {
+                let mut texts = vec![];
+                for _ in 0..6 {
+                    texts.push(transcribe_samples(&model, &imported, &heard).unwrap().text);
+                }
+                texts
+            });
+            for _ in 0..4 {
+                thread::sleep(std::time::Duration::from_millis(90));
+                assert_eq!(step("beside a file").unwrap().text, first);
+            }
+            let texts = file.join().unwrap();
+            assert!(texts
+                .iter()
+                .all(|text| *text == texts[0] && !text.is_empty()));
+        });
+
+        // Previews all the time: how long does a real piece wait for one?
+        let over = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let previews = scope.spawn(|| {
+                let (mut shown, mut made_way) = (0, 0);
+                while !over.load(Ordering::SeqCst) {
+                    match preview(&model, &clip, &heard, &|| false) {
+                        Some(_) => shown += 1,
+                        None => made_way += 1,
+                    }
+                    thread::sleep(std::time::Duration::from_millis(1));
+                }
+                (shown, made_way)
+            });
+            for pause in [150, 170, 190, 210, 230] {
+                thread::sleep(std::time::Duration::from_millis(pause));
+                assert_eq!(step("beside previews").unwrap().text, first);
+            }
+            over.store(true, Ordering::SeqCst);
+            println!(
+                "PREVIEWS shown and given up: {:?}",
+                previews.join().unwrap()
+            );
+        });
+
+        // Given up in the middle.
+        thread::spawn({
+            let (model, clip, heard) = (model.clone(), clip.clone(), heard.clone());
+            move || {
+                let given_up = Arc::new(AtomicBool::new(false));
+                stop_with(Arc::clone(&given_up));
+                thread::spawn(move || {
+                    thread::sleep(std::time::Duration::from_millis(30));
+                    given_up.store(true, Ordering::SeqCst);
+                });
+                let started = Instant::now();
+                assert!(transcribe_samples(&model, &clip, &heard).is_err());
+                println!(
+                    "STEP given up after 30 ms: {} ms",
+                    started.elapsed().as_millis()
+                );
+            }
+        })
+        .join()
+        .unwrap();
+        step("after that").unwrap();
+
+        // The third crash since the start is one too many.
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(std::time::Duration::from_millis(40));
+                kill();
+            });
+            step("killed once more").unwrap();
+        });
+        load_now(&model).unwrap();
+        assert!(!graphics_card::is_wanted());
+        assert_eq!(on_card(), Some(false));
+        step("on the processor from now on").unwrap();
+        let started = Instant::now();
+        unload(|| {});
+        println!("STEP freed: {} ms", started.elapsed().as_millis());
+        let id = STARTED.load(Ordering::SeqCst).to_string();
+        let left = Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {id}")])
+            .output()
+            .unwrap();
+        assert!(
+            !String::from_utf8_lossy(&left.stdout).contains(&id),
+            "it has ended"
+        );
     }
 }

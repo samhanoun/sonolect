@@ -28,6 +28,10 @@ export type BubbleVisibility = "always" | "dictating" | "off";
 export const BUBBLE_VISIBILITY_KEY = "sonolect.bubbleVisibility";
 export const DEFAULT_BUBBLE_VISIBILITY: BubbleVisibility = "dictating";
 
+export const BUBBLE_TEXTS = ["off", "line", "panel"] as const;
+/** How much of what is heard the bubble shows during a dictation. */
+export type BubbleText = (typeof BUBBLE_TEXTS)[number];
+
 export type BubblePhase =
   | "idle"
   | "listening"
@@ -68,6 +72,10 @@ export type BubbleState = {
   startedAt: number | null;
   /** Short status line under the pill (live text, result preview or error). */
   detail: string | null;
+  /** So many characters at its end are still being spoken, and can change. */
+  provisional?: number;
+  /** `detail` is live text in a panel of three lines. */
+  panel?: boolean;
   /** Accelerator shown in the idle hint, e.g. "Ctrl+Shift+M". */
   hotkey: string;
   /** Cancel shortcut shown in the cancel tooltip, e.g. "Esc" / "Échap". */
@@ -231,9 +239,18 @@ export function liveTail(text: string, max: number): string {
   return `…${WIDE.test(tail[0] ?? "") ? tail : tail.slice(tail.indexOf(" ") + 1)}`;
 }
 
+/** A bit more than three lines of the panel, which cuts them at the top. */
+const LIVE_PANEL_MAX = 220;
+
 /** The last words heard so far, or null before the first ones. */
-export function bubbleLiveDetail(text: string): string | null {
-  return liveTail(text, LIVE_DETAIL_MAX) || null;
+export function bubbleLiveDetail(
+  text: string,
+  how: BubbleText = "line",
+): string | null {
+  if (how === "off") return null;
+  return (
+    liveTail(text, how === "panel" ? LIVE_PANEL_MAX : LIVE_DETAIL_MAX) || null
+  );
 }
 
 /**
@@ -307,6 +324,8 @@ export const TRANSCRIBING_TIMER_DELAY_MS = 1000;
 /** Bubble window sizes in logical pixels (the window hugs the pill). */
 export const BUBBLE_IDLE_SIZE = { width: 132, height: 40 } as const;
 export const BUBBLE_ACTIVE_SIZE = { width: 300, height: 92 } as const;
+/** Room for three lines of live text, for who wants to read along. */
+export const BUBBLE_PANEL_SIZE = { width: 380, height: 132 } as const;
 /** Room for three lines under the pill. */
 export const BUBBLE_ERROR_SIZE = { width: 300, height: 124 } as const;
 /** And for the button that helps. */
@@ -315,11 +334,13 @@ export const BUBBLE_NOTICE_SIZE = { width: 300, height: 156 } as const;
 export function bubbleSizeFor(
   phase: BubblePhase,
   notice = false,
+  panel = false,
 ): {
   width: number;
   height: number;
 } {
   if (notice) return BUBBLE_NOTICE_SIZE;
+  if (panel) return BUBBLE_PANEL_SIZE;
   if (phase === "idle") return BUBBLE_IDLE_SIZE;
   return phase === "error" ? BUBBLE_ERROR_SIZE : BUBBLE_ACTIVE_SIZE;
 }

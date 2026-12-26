@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   BUBBLE_ACTIVE_SIZE,
   BUBBLE_IDLE_SIZE,
+  BUBBLE_PANEL_SIZE,
   bubbleDetailFor,
   bubbleLiveDetail,
   bubblePhaseFor,
@@ -199,6 +200,10 @@ describe("dictation bubble phases", () => {
   it("shows the last words heard, from the start of a word", () => {
     assert.equal(bubbleLiveDetail("  "), null);
     assert.equal(bubbleLiveDetail("Hello\nthere."), "Hello there.");
+    assert.equal(bubbleLiveDetail("Hello there.", "off"), null);
+    const long = "so many words ".repeat(12).trim();
+    assert.equal(bubbleLiveDetail(long, "panel"), long);
+    assert.ok((bubbleLiveDetail(long, "line") ?? "").length < 45);
     const line =
       bubbleLiveDetail(
         "The first sentence is long gone by now. These are the last words.",
@@ -281,6 +286,14 @@ describe("dictation bubble visibility and size", () => {
   it("uses a compact window when idle", () => {
     assert.deepEqual(bubbleSizeFor("idle"), BUBBLE_IDLE_SIZE);
     assert.deepEqual(bubbleSizeFor("listening"), BUBBLE_ACTIVE_SIZE);
+    assert.deepEqual(
+      bubbleSizeFor("listening", false, true),
+      BUBBLE_PANEL_SIZE,
+    );
+    assert.ok(
+      bubbleSizeFor("listening", true, true).height > BUBBLE_PANEL_SIZE.height,
+      "a notice needs room for its button",
+    );
     assert.ok(BUBBLE_IDLE_SIZE.width < BUBBLE_ACTIVE_SIZE.width);
   });
 
