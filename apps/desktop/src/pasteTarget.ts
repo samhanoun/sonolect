@@ -3,6 +3,7 @@ import { isMacPlatform, isTauriRuntime } from "./desktopNative";
 import type { DictationOutcome } from "./dictationBubble";
 import type { SpokenText } from "./dictationText";
 import { getT, type LocaleKeys, type Translator } from "./i18n";
+import { stepsBack } from "./snippetVariables";
 
 export const PASTE_METHODS = [
   "auto",
@@ -74,6 +75,8 @@ export type PasteResult = {
   /** Line breaks became spaces, so that they run nothing in a terminal. */
   linesJoined?: boolean;
   enter?: "pressed" | "held-back" | "missed";
+  /** Whether the cursor is where a snippet wants it. */
+  cursor?: "moved" | "at-the-end";
 };
 
 export type PasteOptions = {
@@ -179,6 +182,20 @@ export async function readSelection(): Promise<Selection> {
 }
 
 /**
+ * The text that was copied last, for a snippet that asks for it. Nothing when
+ * there is none, or when a password manager marked it as private.
+ */
+export async function clipboardText(): Promise<string | undefined> {
+  try {
+    return isTauriRuntime()
+      ? ((await native<string | null>("clipboard_text")) ?? undefined)
+      : await navigator.clipboard.readText();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Puts a text on the clipboard, on Windows without a trace in its history.
  * Says whether it is there.
  */
@@ -273,7 +290,7 @@ export function pasteOutcome(
  * copied, so that the words are never lost.
  */
 export async function pasteDictation(
-  { text, pressEnter }: SpokenText,
+  { text, pressEnter, cursorAt }: SpokenText,
   {
     target,
     onlyInFront = false,
@@ -288,6 +305,8 @@ export async function pasteDictation(
     method: "clipboard-fallback",
     status: "Native insertion is only available in the packaged desktop app.",
   };
+  const cursorBack =
+    cursorAt === undefined ? undefined : stepsBack(text, cursorAt);
   if (isTauriRuntime()) {
     try {
       result = await native<PasteResult>("insert_text_into_active_app", {
@@ -299,6 +318,7 @@ export async function pasteDictation(
           autoPaste,
           keepOnClipboard,
           rules: nativeRules(rules),
+          ...(cursorBack ? { cursorBack } : {}),
         },
       });
     } catch (error) {

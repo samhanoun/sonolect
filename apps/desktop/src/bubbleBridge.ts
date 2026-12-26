@@ -161,6 +161,7 @@ export function startDictationBubbleBridge(): () => void {
         return rewrite.state === "working"
           ? "rewriting"
           : phaseOfOutcome(rewrite.outcome);
+      if (phase === "idle" && st.cancelled) return "cancelled";
       const over = FINISHED.has(phase) && dismissedGeneration === generation;
       const { words } = useLearnedWords.getState();
       if (
@@ -310,7 +311,8 @@ export function startDictationBubbleBridge(): () => void {
         cancelKey: displayAccelerator(st.shortcuts.cancel, mac, keyNames),
         locale: getLocale(),
         dictation,
-        rewrite: rewrite?.state === "over",
+        rewrite: rewrite?.state === "over" && !rewrite.again,
+        ...(phase === "cancelled" ? { until: st.cancelled!.until } : {}),
         edge,
         movable: useBubblePlace.getState().placement?.movable === true,
         ...(panel ? { panel } : {}),
@@ -373,6 +375,7 @@ export function startDictationBubbleBridge(): () => void {
           st.liveTranscript === prev.liveTranscript &&
           st.liveOpen === prev.liveOpen &&
           st.voiceError === prev.voiceError &&
+          st.cancelled === prev.cancelled &&
           st.shortcuts === prev.shortcuts &&
           st.shortcutsSuspended === prev.shortcutsSuspended
         ) {
@@ -468,7 +471,14 @@ export function startDictationBubbleBridge(): () => void {
           case "forget-words":
             forgetLearnedWords();
             return;
+          case "undo-cancel":
+            store.undoCancel();
+            return;
           case "cancel":
+            if (computePhase() === "cancelled") {
+              store.forgetCancelled();
+              return;
+            }
             if (FINISHED.has(computePhase()) || computePhase() === "learned") {
               dismissedGeneration = generation;
               dismissedWords = useLearnedWords.getState().words;

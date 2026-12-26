@@ -192,7 +192,7 @@ function NoteEditor({
 
   useEffect(() => {
     /** Puts a dictation where the cursor is, or was when the user left. */
-    const insert = (spoken: string) => {
+    const insert = (spoken: string, cursorAt = spoken.length) => {
       const field = area.current;
       const scratchpad = useScratchpad.getState();
       const kept = scratchpad.notes.find((one) => one.id === id);
@@ -209,9 +209,16 @@ function NoteEditor({
       // The buttons beside it may have the focus. The cursor stayed.
       field.focus();
       // This way Ctrl+Z takes it out again. Not every web view has it.
-      if (document.execCommand("insertText", false, spoken)) return;
+      if (document.execCommand("insertText", false, spoken)) {
+        const at = field.selectionStart - spoken.length + cursorAt;
+        if (cursorAt < spoken.length) {
+          field.setSelectionRange(at, at);
+          cursorNext.current = at;
+        }
+        return;
+      }
       const { value, selectionStart, selectionEnd } = field;
-      cursorNext.current = selectionStart + spoken.length;
+      cursorNext.current = selectionStart + cursorAt;
       scratchpad.write(
         id,
         value.slice(0, selectionStart) + spoken + value.slice(selectionEnd),

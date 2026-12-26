@@ -87,6 +87,12 @@ describe("tray: what it says", () => {
     assert.equal(action(studio, "toggle").label, "studio.tray.stopRecording");
   });
 
+  it("offers to bring a dictation back in the place of the cancel", () => {
+    const view = trayView(facts({ undoable: true }), t);
+    assert.equal(action(view, "undo-cancel").enabled, true);
+    assert.equal(find(view.items, "cancel"), undefined);
+  });
+
   it("says what went wrong", () => {
     const view = trayView(facts({ state: "problem", problem: "No sound." }), t);
     assert.equal(view.tooltip, "studio.tray.problem No sound.");
@@ -470,7 +476,8 @@ describe("tray: the last dictation, when nobody else keeps it", () => {
     await settle();
     choose("paste-last");
     await settle();
-    assert.equal(commands.length, 0);
+    // The library may know one from before the restart. It does not.
+    assert.deepEqual(commands, ["last_dictation"]);
 
     // Only to be copied, as the user set it: "paste" pastes all the same.
     useDictationSettings.setState({ autoPaste: false });

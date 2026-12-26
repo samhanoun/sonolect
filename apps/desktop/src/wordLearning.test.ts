@@ -4,6 +4,7 @@ import { useDictationSettings } from "./dictationSettings";
 import { useDesktopStore } from "./store/appStore";
 import {
   forgetLearnedWords,
+  learnFromTranscript,
   startWordLearning,
   useLearnedWords,
 } from "./wordLearning";
@@ -94,6 +95,78 @@ describe("words learned from corrections", () => {
     looks = ["I use sono lect.", "I use Sonolect."];
     paste("I use sono lect.");
     await pause();
+    assert.deepEqual(words(), ["Ada"]);
+  });
+});
+
+describe("words learned from a transcript that was corrected", () => {
+  const long = Array.from({ length: 80 }, (_, at) => ({
+    startMs: at * 5000,
+    text: `And then we went on with part number ${at} of the plan.`,
+  }));
+  const corrected = (...changes: [at: number, text: string][]) => {
+    const segments = long.map((part, at) => ({
+      ...part,
+      text: changes.find(([place]) => place === at)?.[1] ?? part.text,
+    }));
+    return { segments, transcript: segments.map((one) => one.text).join(" ") };
+  };
+  beforeEach(() => {
+    useDictationSettings.setState({ learnWords: true });
+    useDesktopStore.setState({
+      dictionaryEntries: [{ id: "a", spoken: "Ada", replacement: "Ada" }],
+    });
+  });
+
+  it("come from its parts, far from each other", () => {
+    const before = corrected(
+      [2, "We write it with sono lect today."],
+      [70, "I asked kuber netties about it."],
+    );
+    const after = corrected(
+      [2, "We write it with Sonolect today."],
+      [70, "I asked Kubernetes about it."],
+    );
+    const learned = learnFromTranscript(before, after);
+    assert.deepEqual(learned?.words, ["Sonolect", "Kubernetes"]);
+    assert.deepEqual(words(), ["Ada", "Sonolect", "Kubernetes"]);
+    // Nothing new the second time.
+    assert.equal(learnFromTranscript(before, after), undefined);
+    learned?.undo();
+    assert.deepEqual(words(), ["Ada"]);
+  });
+
+  it("come from a text without parts too", () => {
+    assert.deepEqual(
+      learnFromTranscript(
+        { transcript: "I use sono lect." },
+        { transcript: "I use Sonolect.", segments: [] },
+      )?.words,
+      ["Sonolect"],
+    );
+  });
+
+  it("come from the right place in a text without times", () => {
+    const parts = (...texts: string[]) => ({
+      segments: texts.map((text) => ({ startMs: 0, text })),
+      transcript: texts.join(" "),
+    });
+    assert.deepEqual(
+      learnFromTranscript(
+        parts("I use sono lect.", "Grace asked Linus."),
+        parts("I use Sonolect.", "Grace asked Linus."),
+      )?.words,
+      ["Sonolect"],
+    );
+  });
+
+  it("are left alone when that is switched off, or nothing was corrected", () => {
+    const before = corrected([2, "We write it with sono lect today."]);
+    const after = corrected([2, "We write it with Sonolect today."]);
+    useDictationSettings.setState({ learnWords: false });
+    assert.equal(learnFromTranscript(before, after), undefined);
+    useDictationSettings.setState({ learnWords: true });
+    assert.equal(learnFromTranscript(before, before), undefined);
     assert.deepEqual(words(), ["Ada"]);
   });
 });

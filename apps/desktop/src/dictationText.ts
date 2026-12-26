@@ -96,6 +96,8 @@ export type SpokenText = {
   text: string;
   /** The dictation ended with "press enter". */
   pressEnter: boolean;
+  /** Where a snippet wants the cursor, when that is not the end. */
+  cursorAt?: number;
 };
 
 /** What was said before `text` ends, without its last sentence. */

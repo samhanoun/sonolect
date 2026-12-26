@@ -25,6 +25,7 @@ export type MockCapture = {
   pinned?: boolean;
   /** What only this computer knows, as local_history.rs keeps it. */
   kind?: "dictation" | "recording" | "file";
+  addedAtMs?: number;
   finalText?: string;
   finalIsOlder?: boolean;
   app?: string;
@@ -258,6 +259,8 @@ export async function installMockTauri(
     textAnswer?: string;
     /** What is selected in the app in front. Nothing by default. */
     selection?: string;
+    /** What was copied last, as a snippet may ask for it. Nothing by default. */
+    copied?: string;
     speechServices?: MockSpeechServices;
     /** false: windows cannot be placed here, as on Wayland. */
     placesWindows?: boolean;
@@ -295,6 +298,7 @@ export async function installMockTauri(
       textModels,
       textAnswer,
       selection,
+      copied,
       speechServices,
       placesWindows,
       models,
@@ -376,6 +380,8 @@ export async function installMockTauri(
       let live:
         | { id: string; bytes: number; segments: Segment[]; high: boolean }
         | undefined;
+      /** The one that was cancelled last, while that can be undone. */
+      let cancelled: typeof live;
       /** The audio files the page knows of. */
       const fileNames = new Map(pickedFiles.map(({ id, name }) => [id, name]));
       const cancelledFiles = new Set<string>();
@@ -730,7 +736,11 @@ export async function installMockTauri(
                   high: args.quality === "high",
                 };
                 return live.id;
+              // Undone, a dictation goes on as one that ended.
+              case "capture_cancel_undo":
               case "capture_finish": {
+                if (command === "capture_cancel_undo") live = cancelled;
+                cancelled = undefined;
                 if (!live || live.id !== args.id)
                   throw "This recording is no longer in progress.";
                 hear(true);
@@ -763,8 +773,37 @@ export async function installMockTauri(
                 };
               }
               case "capture_cancel":
+                cancelled = args.undo ? live : undefined;
                 live = undefined;
+                return cancelled !== undefined;
+              case "capture_cancel_over":
+                cancelled = undefined;
                 return null;
+              case "last_dictation":
+                return (
+                  library.find(({ finalText }) => finalText)?.finalText ?? null
+                );
+              case "clipboard_text":
+                return copied;
+              case "add_local_transcripts":
+                return (args.transcripts as Partial<MockCapture>[]).map(
+                  (transcript) => {
+                    const id = `1700000000002-${nextId++}`;
+                    library.unshift({
+                      durationMs: 0,
+                      createdAtMs: 0,
+                      transcript: "",
+                      error: null,
+                      language: null,
+                      ...transcript,
+                      kind: "file",
+                      addedAtMs: Date.now(),
+                      hasAudio: false,
+                      id,
+                    });
+                    return id;
+                  },
+                );
               case "audio_files_pick":
                 return pickedFiles;
               case "audio_files_forget":
@@ -1383,6 +1422,7 @@ export async function installMockTauri(
       textModels: options.textModels ?? [],
       textAnswer: options.textAnswer ?? "",
       selection: options.selection ?? "",
+      copied: options.copied ?? null,
       speechServices: options.speechServices ?? {},
       placesWindows: options.placesWindows ?? true,
       models: options.models ?? ["base-q8_0"],

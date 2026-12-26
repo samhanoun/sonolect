@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { CornerDownLeft, X } from "lucide-react";
-import { useT, type LocaleKeys } from "../i18n";
+import { useT, type LocaleKeys, type Translator } from "../i18n";
 import { useDesktopStore } from "../store/appStore";
 import {
   changeDictationSettings,
@@ -8,6 +8,8 @@ import {
 } from "../dictationSettings";
 import {
   SNIPPET_VARIABLES,
+  asksForClipboard,
+  clipboardSnippets,
   fillSnippet,
   unknownVariables,
   type SnippetVariable,
@@ -23,10 +25,12 @@ import {
   type SnippetRow,
   type WordRow,
 } from "../vocabularyFile";
+import { formsOf, mistakenForms } from "../dictionaryForms";
 import type { DictionaryEntry, Snippet } from "../wisprWorkflow";
 import { StudioEntryList } from "./StudioEntryList";
 import { StudioOption } from "./StudioOption";
 import { useVocabularyFile, type FileOf } from "./StudioVocabularyFile";
+import { StudioWordForms, allForms } from "./StudioWordForms";
 
 /** What can be said in a dictation, and what it does. */
 const SPOKEN_COMMANDS: [phrase: LocaleKeys, effect: LocaleKeys][] = [
@@ -50,9 +54,13 @@ function useUndoable<Item extends { id: string }>(
   saidAs: (item: Item) => string,
 ) {
   const t = useT();
-  const [done, setDone] = useState<{ what: string; before: Item[] }>();
+  const [done, setDone] = useState<{
+    what: string;
+    before: Item[];
+    after: Item[];
+  }>();
   const change = (next: Item[], what: string) => {
-    setDone({ what, before: list });
+    setDone({ what, before: list, after: next });
     setList(next);
   };
   const notice = done && (
@@ -62,7 +70,7 @@ function useUndoable<Item extends { id: string }>(
         type="button"
         className="studio-button secondary"
         onClick={() => {
-          setList(putBack(list, done.before, saidAs));
+          setList(putBack(list, done, saidAs));
           setDone(undefined);
         }}
       >
@@ -81,25 +89,64 @@ function useUndoable<Item extends { id: string }>(
 }
 
 const WORDS_FILE: FileOf<WordRow, DictionaryEntry> = {
+  kind: "words",
   filename: "sonolect-dictionary.csv",
   mimeType: "text/csv;charset=utf-8",
   accept: ".csv,.tsv,.txt,.json",
   write: wordsAsCsv,
   read: readWords,
   merge: mergeWords,
-  line: ({ spoken, replacement }) =>
-    spoken === replacement ? replacement : `${spoken} → ${replacement}`,
+  line: (row) => ({
+    from: mistakenForms(row).join(", "),
+    to: row.replacement,
+  }),
+  columns: {
+    first: "studio.dictionary.column.word",
+    second: "studio.dictionary.column.heard",
+    optional: true,
+  },
 };
 
 const SNIPPETS_FILE: FileOf<SnippetRow, Snippet> = {
+  kind: "snippets",
   filename: "sonolect-snippets.json",
   mimeType: "application/json;charset=utf-8",
   accept: ".json,.csv,.tsv",
   write: snippetsAsJson,
   read: readSnippets,
   merge: mergeSnippets,
-  line: ({ trigger, body }) => `${trigger} → ${body}`,
+  line: ({ trigger, body }) => ({ from: trigger, to: body }),
+  warning: (rows, t) => {
+    const names = clipboardSnippets(rows);
+    return names.length
+      ? t.count("studio.snippets.warnClipboard", names.length, {
+          name: names[0] ?? "",
+        })
+      : "";
+  },
+  columns: {
+    first: "studio.snippets.column.trigger",
+    second: "studio.snippets.column.body",
+    optional: false,
+  },
 };
+
+const NOT_HEARD = { forms: [], rest: "" };
+
+/** Whether the engine is told of the word, and not only of its mistakes. */
+const listensFor = (entry: DictionaryEntry) =>
+  formsOf(entry).includes(entry.replacement);
+
+/** "also when it hears “a”, “b” or “c”" */
+function heardAs(entry: DictionaryEntry, t: Translator): string {
+  const forms = mistakenForms(entry).map((form) =>
+    t("studio.dictionary.form", { form }),
+  );
+  if (!forms.length) return "";
+  return t("studio.dictionary.heardAs", {
+    forms: new Intl.ListFormat(t.locale, { type: "disjunction" }).format(forms),
+  });
+}
 
 function Dictionary() {
   const t = useT();
@@ -114,11 +161,14 @@ function Dictionary() {
   const { tools, card } = useVocabularyFile(WORDS_FILE, entries, imported);
   const [editing, setEditing] = useState<string>();
   const [word, setWord] = useState("");
-  const [heard, setHeard] = useState("");
+  /** The ways it is heard, and the one that is being typed. */
+  const [heard, setHeard] = useState<{ forms: string[]; rest: string }>(
+    NOT_HEARD,
+  );
   const reset = () => {
     setEditing(undefined);
     setWord("");
-    setHeard("");
+    setHeard(NOT_HEARD);
   };
   return (
     <div className="studio-page">
@@ -128,15 +178,18 @@ function Dictionary() {
       />
       <section className="studio-card">
         <form
-          className="studio-form-grid"
+          className="studio-form-grid studio-form-grid-words"
           onSubmit={(event) => {
             event.preventDefault();
             if (!word.trim()) return;
-            // "sono lect, sonnet lect" are two ways to hear one word.
-            const ways = heard.split(/[,;]/).filter((way) => way.trim());
-            (ways.length ? ways : [""]).forEach((way, index) =>
-              save(way, word, index ? undefined : editing),
-            );
+            const [form = "", ...more] = [
+              // The engine goes on listening for the word itself, if it did.
+              ...(entries.some((one) => one.id === editing && listensFor(one))
+                ? [word]
+                : []),
+              ...allForms(heard.forms, heard.rest),
+            ];
+            save(form, word, editing, more);
             forget();
             reset();
           }}
@@ -149,14 +202,12 @@ function Dictionary() {
               placeholder={t("studio.dictionary.replacementPlaceholder")}
             />
           </label>
-          <label>
-            {t("studio.dictionary.spokenLabel")}
-            <input
-              value={heard}
-              onChange={(event) => setHeard(event.target.value)}
-              placeholder={t("studio.dictionary.spokenPlaceholder")}
-            />
-          </label>
+          <StudioWordForms
+            label={t("studio.dictionary.spokenLabel")}
+            placeholder={t("studio.dictionary.spokenPlaceholder")}
+            {...heard}
+            onChange={(forms, rest) => setHeard({ forms, rest })}
+          />
           <FormButtons
             add={t("studio.dictionary.add")}
             ready={Boolean(word.trim())}
@@ -165,6 +216,7 @@ function Dictionary() {
           />
         </form>
         <p className="studio-form-hint">{t("studio.dictionary.hint")}</p>
+        <p className="studio-form-hint">{t("studio.dictionary.files")}</p>
       </section>
       {card}
       {notice}
@@ -174,10 +226,7 @@ function Dictionary() {
         entries={entries.map((entry) => ({
           id: entry.id,
           first: entry.replacement,
-          second:
-            entry.spoken === entry.replacement
-              ? ""
-              : t("studio.dictionary.heardAs", { spoken: entry.spoken }),
+          second: heardAs(entry, t),
           starred: entry.starred,
         }))}
         onStar={(id) => {
@@ -193,7 +242,7 @@ function Dictionary() {
           if (!entry) return;
           setEditing(id);
           setWord(entry.replacement);
-          setHeard(entry.spoken === entry.replacement ? "" : entry.spoken);
+          setHeard({ forms: mistakenForms(entry), rest: "" });
         }}
         onRemove={(ids) => {
           remove(ids);
@@ -226,7 +275,15 @@ function Snippets() {
     setTrigger("");
     setBody("");
   };
-  const values = { now: new Date(), language: t.locale, name, email };
+  // The clipboard is only read when a snippet is said.
+  const values = {
+    now: new Date(),
+    language: t.locale,
+    name,
+    email,
+    clipboard: `[${t("studio.snippets.variable.clipboard")}]`,
+    cursor: "|",
+  };
   const unknown = unknownVariables(body);
   const filled = fillSnippet(body, values);
   const insert = (variable: string) => {
@@ -300,6 +357,14 @@ function Snippets() {
             </button>
           ))}
         </div>
+        {asksForClipboard([body]) && (
+          <p className="studio-form-hint">
+            {t("studio.snippets.clipboardHint")}
+          </p>
+        )}
+        {/\{\{\s*cursor\s*\}\}/i.test(body) && (
+          <p className="studio-form-hint">{t("studio.snippets.cursorHint")}</p>
+        )}
         {filled !== body && (
           <p className="studio-form-hint" role="status">
             {t("studio.snippets.preview", { text: filled })}
@@ -311,6 +376,7 @@ function Snippets() {
           </p>
         )}
         <p className="studio-form-hint">{t("studio.snippets.hint")}</p>
+        <p className="studio-form-hint">{t("studio.snippets.files")}</p>
       </section>
       {card}
       {notice}
@@ -375,6 +441,8 @@ const VARIABLE_NAMES: Record<SnippetVariable, LocaleKeys> = {
   name: "studio.snippets.variable.name",
   first_name: "studio.snippets.variable.firstName",
   email: "studio.snippets.variable.email",
+  clipboard: "studio.snippets.variable.clipboard",
+  cursor: "studio.snippets.variable.cursor",
 };
 
 function SpokenCommands() {

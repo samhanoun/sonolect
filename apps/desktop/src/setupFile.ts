@@ -10,6 +10,7 @@ import {
 } from "./dictationSettings";
 import { isSupportedLocale, type SupportedLocale } from "./i18n";
 import {
+  EXTRA_ACTIONS,
   SHORTCUT_ACTIONS,
   combinationsOf,
   findShortcutConflict,
@@ -18,9 +19,11 @@ import {
   shortcutRefusal,
   transformUse,
   withCombinations,
+  withExtraShortcut,
   withTransformShortcut,
   type ShortcutConfig,
 } from "./shortcuts";
+import { clipboardSnippets } from "./snippetVariables";
 import { getLanguageByCode } from "./sttLanguages";
 import { MOST_OWN_TRANSFORMS } from "./transforms";
 import {
@@ -113,11 +116,7 @@ export function setupAsFile(setup: Setup, savedAt: Date): string {
       kind: "setup",
       version: VERSION,
       savedAt: savedAt.toISOString(),
-      words: setup.words.map(({ spoken, replacement, starred }) => ({
-        spoken,
-        replacement,
-        ...(starred ? { starred } : {}),
-      })),
+      words: setup.words.map(({ id: _id, ...word }) => word),
       snippets: setup.snippets.map(({ trigger, body }) => ({ trigger, body })),
       dictation: Object.fromEntries(
         SETUP_PARTS.flatMap(settingsOf).map((name) => [
@@ -242,6 +241,7 @@ export function changesOf(
 /** Every combination, in one order whatever was set first. */
 const usesIn = (config: ShortcutConfig) => [
   SHORTCUT_ACTIONS.map((action) => combinationsOf(config, action)),
+  EXTRA_ACTIONS.map((action) => config[action]),
   Object.entries(config.transforms ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)),
 ];
 
@@ -258,6 +258,8 @@ function usableShortcuts(
   let config = now;
   for (const id of Object.keys(now.transforms ?? {}))
     config = withTransformShortcut(config, id, undefined);
+  for (const action of EXTRA_ACTIONS)
+    config = withExtraShortcut(config, action, undefined);
   for (const action of SHORTCUT_ACTIONS)
     config = withCombinations(
       config,
@@ -276,6 +278,15 @@ function usableShortcuts(
       )
     )
       return now;
+  for (const action of EXTRA_ACTIONS) {
+    const keys = file[action];
+    if (
+      keys &&
+      !shortcutRefusal(keys, action) &&
+      !findShortcutConflict(config, action, keys)
+    )
+      config = withExtraShortcut(config, action, keys);
+  }
   for (const [id, keys] of Object.entries(file.transforms ?? {})) {
     const use = transformUse(id);
     if (!shortcutRefusal(keys, use) && !findShortcutConflict(config, use, keys))
@@ -318,15 +329,22 @@ function withThoseThere(
 
 /**
  * What the user should read before loading: instructions to the text model
- * from the file, whether something will press Enter by itself, and whether a
- * way to paste is chosen: in an editor, lines are then no longer joined.
+ * from the file, whether something will press Enter by itself, whether a way
+ * to paste is chosen (in an editor, lines are then no longer joined), and the
+ * snippets that are not from `there` and paste what was copied last.
  */
-export function setupWarnings(changes: SetupChanges): {
+export function setupWarnings(
+  changes: SetupChanges,
+  there: readonly Snippet[] = [],
+): {
   /** With the name of the transform, or the kind of app it is for. */
   prompts: { name?: string; kind?: AppKind; text: string }[];
   enter: boolean;
   method: boolean;
+  /** What they are called. */
+  clipboard: string[];
 } {
+  const { snippets } = changes;
   const { spokenEnter, appRules } = changes.switches?.dictation ?? {};
   const kinds = changes.writing?.appStyles?.kinds;
   return {
@@ -344,6 +362,9 @@ export function setupWarnings(changes: SetupChanges): {
       (appRules ?? []).some(({ enter }) => enter !== "none"),
     method: (appRules ?? []).some(
       ({ method }) => method !== "auto" && method !== "copy",
+    ),
+    clipboard: clipboardSnippets(
+      snippets ? changedItems(snippets, there).map(({ item }) => item) : [],
     ),
   };
 }

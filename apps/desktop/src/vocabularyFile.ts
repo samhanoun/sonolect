@@ -1,7 +1,15 @@
 /**
  * The dictionary and the snippets as files: written for a spreadsheet and for
- * Wispr Flow, and read from those, from OpenFlow and from a plain list.
+ * Wispr Flow, and read from those, from OpenFlow, from OpenWhispr, from a
+ * plain list and from any table.
  */
+import {
+  formsOf,
+  openDictionary,
+  type RowState,
+  type WordRow,
+} from "./dictionaryForms";
+import { htmlToText, looksFormatted } from "./htmlText";
 import {
   normalizeDictionaryEntry,
   normalizeSnippet,
@@ -9,22 +17,44 @@ import {
   type Snippet,
 } from "./wisprWorkflow";
 
-export const LARGEST_FILE = 3 * 1024 * 1024;
+export const LARGEST_FILE = 10 * 1024 * 1024;
 /** What the app stays fast with. */
 export const MOST_ENTRIES = 5000;
 const LONGEST_WORD = 120;
 const LONGEST_BODY = 4000;
+/** With its formatting, which takes more room than the words in it. */
+const LONGEST_FORMATTED = 5 * LONGEST_BODY;
+
+export type { WordRow };
+export type SnippetRow = Pick<Snippet, "trigger" | "body">;
+
+/** Where a table keeps what is read from it. */
+export type Columns = {
+  /** The word, or what a snippet is called. */
+  first: number;
+  /** What is heard in its place, or the text of a snippet. */
+  second: number | undefined;
+  /** Whether the first line names the columns. */
+  heading: boolean;
+};
 
 /** What a file holds, before it is compared with what is there. */
 export type ReadRows<Row> = {
   rows: Row[];
   /** Lines that are no entry: too long, or not understood. */
   skipped: number;
+  /** A table of several columns, and those that were read. */
+  table?: { cells: string[][]; width: number; columns: Columns };
+  /** Whether some texts carry formatting, as a web page does. */
+  formatted?: boolean;
 };
-export type WordRow = Pick<DictionaryEntry, "spoken" | "replacement"> & {
-  starred?: boolean;
+
+export type ReadOptions = {
+  /** Those the user chose, where the first guess was wrong. */
+  columns?: Columns | undefined;
+  /** Leave the formatting of a text as it is written. */
+  keepTags?: boolean | undefined;
 };
-export type SnippetRow = Pick<Snippet, "trigger" | "body">;
 
 /** Reads the bytes of a text file, whatever program wrote it. */
 export function decodeText(bytes: Uint8Array): string {
@@ -45,12 +75,18 @@ function readTable(content: string, separator: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
+  /** Whether the cell holds nothing yet, or spaces. */
+  let blank = true;
   let quoted = false;
-  const endRow = () => {
+  const endCell = () => {
     row.push(cell);
+    cell = "";
+    blank = true;
+  };
+  const endRow = () => {
+    endCell();
     rows.push(row);
     row = [];
-    cell = "";
   };
   for (let at = 0; at < content.length; at += 1) {
     const character = content[at]!;
@@ -60,14 +96,16 @@ function readTable(content: string, separator: string): string[][] {
         cell += '"';
         at += 1;
       } else quoted = false;
-    } else if (character === '"' && !cell.trim()) {
+    } else if (character === '"' && blank) {
       quoted = true;
+      blank = false;
       cell = "";
-    } else if (character === separator) {
-      row.push(cell);
-      cell = "";
-    } else if (character === "\n") endRow();
-    else if (character !== "\r") cell += character;
+    } else if (character === separator) endCell();
+    else if (character === "\n") endRow();
+    else if (character !== "\r") {
+      cell += character;
+      if (character.trim()) blank = false;
+    }
   }
   if (cell || row.length) endRow();
   return rows
@@ -85,32 +123,135 @@ function separatorOf(content: string): string {
   return ["\t", ";", ","].find((separator) => line.includes(separator)) ?? ",";
 }
 
-const HEADINGS = new Set(
-  (
-    "word words phrase vocabulary misspelling correction spoken heard written " +
-    "replacement trigger name text body snippet expansion mot mots entendu " +
-    "écrit remplacement déclencheur nom texte"
-  ).split(" "),
-);
-const isHeading = (row: readonly string[]) =>
-  row.every((cell) => HEADINGS.has(cell.toLowerCase()));
+/** What other apps and spreadsheets call each column, the surest first. */
+const WRITTEN = (
+  "correction replacement written output to correct correction écrit " +
+  "remplacement orthographe word words term vocabulary phrase spelling mot " +
+  "mots terme text texte"
+).split(" ");
+const HEARD = (
+  "misspelling misspellings spoken heard from original variants aliases " +
+  "alias soundslike soundsas sounds entendu variantes phrase word mot"
+).split(" ");
+const TRIGGER = (
+  "trigger shortcut abbreviation keyword déclencheur raccourci name nom " +
+  "phrase from key find title titre"
+).split(" ");
+const BODY = (
+  "body text snippet expansion replacement content value replace to texte " +
+  "contenu remplacement"
+).split(" ");
+const nameOf = (cell: string) => cell.toLowerCase().replace(/[\s_-]+/g, "");
+const HEADINGS = new Set([...WRITTEN, ...HEARD, ...TRIGGER, ...BODY]);
+/** Over a plain list, where "from" or "title" may well be a word. */
+const OVER_A_LIST = /^(?:words?|vocabulary|phrase|term|mots?)$/;
+const isHeading = (row: readonly string[], width: number) => {
+  const names = row.filter(Boolean).map(nameOf);
+  if (width < 2) return names.every((name) => OVER_A_LIST.test(name));
+  // A table of many columns has some that nobody here has heard of.
+  return width > 2
+    ? names.filter((name) => HEADINGS.has(name)).length >= 2
+    : names.every((name) => HEADINGS.has(name));
+};
+/** One cell can hold several ways to hear a word, in a larger table too. */
+const HOLDS_SEVERAL =
+  /^(?:soundslike|aliases|variants|variantes|misspellings)$/;
 
-const ARROW = /\s*(?:->|=>|→)\s*/;
+const ARROW = /->|=>|→/;
 
-function table(content: string): string[][] {
+function cellsOf(content: string): string[][] {
+  const lines = content.split(/\r?\n/).filter((line) => line.trim());
   // "sono lect -> Sonolect", all the way through.
-  const rows = content
-    .split(/\r?\n/)
-    .every((line) => !line.trim() || ARROW.test(line))
-    ? content
-        .split(/\r?\n/)
-        .map((line) => line.trim().split(ARROW))
-        .filter((cells) => cells.some(Boolean))
+  const rows = lines.every((line) => ARROW.test(line))
+    ? lines.map((line) => line.split(ARROW).map((cell) => cell.trim()))
     : readTable(content, separatorOf(content));
   // "Ada, Grace, Linus" on one line is a list, not a row.
-  if (rows.length === 1 && rows[0]!.length > 2)
-    return rows[0]!.filter(Boolean).map((word) => [word]);
-  return rows[0] && isHeading(rows[0]) ? rows.slice(1) : rows;
+  return rows.length === 1 && rows[0]!.length > 2
+    ? rows[0]!.filter(Boolean).map((word) => [word])
+    : rows;
+}
+
+/** How many columns most lines have, and two at least when some have. */
+function widthOf(cells: readonly string[][]): number {
+  const counts = new Map<number, number>();
+  for (const row of cells) {
+    let width = row.length;
+    while (width && !row[width - 1]) width -= 1;
+    counts.set(width, (counts.get(width) ?? 0) + 1);
+  }
+  const [most = 1] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+  return counts.size > 1 ? Math.max(2, most) : most;
+}
+
+/** A column with one of these names, the first name that is there. */
+function named(
+  headings: readonly string[],
+  names: readonly string[],
+  but?: number,
+): number | undefined {
+  for (const name of names) {
+    const at = headings.findIndex(
+      (heading, column) => heading === name && column !== but,
+    );
+    if (at >= 0) return at;
+  }
+  return undefined;
+}
+
+/**
+ * The columns to begin with: by their names, or else as Wispr Flow has them,
+ * what is said and then what to write.
+ */
+function guessed(
+  cells: readonly string[][],
+  width: number,
+  kind: "words" | "snippets",
+): Columns {
+  const heading = cells[0] !== undefined && isHeading(cells[0], width);
+  const names = heading ? cells[0]!.map(nameOf) : [];
+  if (kind === "snippets") {
+    const first = named(names, TRIGGER) ?? 0;
+    const second =
+      named(names, BODY, first) ?? (width > 1 ? (first ? 0 : 1) : undefined);
+    return { first, second, heading };
+  }
+  if (width < 2) return { first: 0, second: undefined, heading };
+  if (!heading) return { first: 1, second: 0, heading };
+  const first = named(names, WRITTEN) ?? 1;
+  return { first, second: named(names, HEARD, first), heading };
+}
+
+type Pair = { first: string; second: string; several: boolean };
+
+/** The two columns of a table that count, line by line. */
+function pairsOf(
+  content: string,
+  kind: "words" | "snippets",
+  chosen: Columns | undefined,
+): {
+  pairs: (Pair | undefined)[];
+  table?: NonNullable<ReadRows<unknown>["table"]>;
+} {
+  const cells = cellsOf(content);
+  const width = widthOf(cells);
+  const columns = chosen ?? guessed(cells, width, kind);
+  const { first, second, heading } = columns;
+  const several =
+    second !== undefined &&
+    (width > 2 ||
+      (heading && HOLDS_SEVERAL.test(nameOf(cells[0]?.[second] ?? ""))));
+  return {
+    pairs: cells.slice(heading ? 1 : 0).map((row) =>
+      row.slice(width).some(Boolean)
+        ? undefined
+        : {
+            first: row[first] ?? "",
+            second: second === undefined ? "" : (row[second] ?? ""),
+            several,
+          },
+    ),
+    ...(width > 1 ? { table: { cells, width, columns } } : {}),
+  };
 }
 
 const asText = (value: unknown) =>
@@ -134,71 +275,94 @@ function jsonItems(content: string, ...lists: string[]): unknown[] | undefined {
   }
 }
 
-function wordsOf(item: unknown): WordRow[] {
+function wordOf(item: unknown): WordRow | undefined {
   if (typeof item === "string")
-    return [{ spoken: item.trim(), replacement: item.trim() }];
-  if (!item || typeof item !== "object") return [];
+    return { spoken: item.trim(), replacement: item.trim() };
+  if (!item || typeof item !== "object") return undefined;
   const entry = item as Record<string, unknown>;
-  const replacement = field(entry, "replacement", "word", "correction", "text");
-  const starred = entry.starred === true ? { starred: true } : {};
-  // OpenFlow keeps a word with all the ways it is heard.
-  const alike = Array.isArray(entry.sounds_like)
-    ? entry.sounds_like.map(asText).filter(Boolean)
-    : [];
-  const spoken = field(entry, "spoken", "heard", "misspelling") || replacement;
-  return [spoken, ...alike].map((heard) => ({
-    spoken: heard,
-    replacement: replacement || heard,
-    ...starred,
-  }));
+  // A snippet of Wispr Flow: its text is no word.
+  if (field(entry, "name", "trigger") && field(entry, "text", "body"))
+    return undefined;
+  const written = field(
+    entry,
+    "replacement",
+    "correction",
+    "written",
+    "word",
+    "term",
+    "text",
+  );
+  const spoken =
+    field(entry, "spoken", "heard", "misspelling", "phrase") || written;
+  // OpenFlow keeps a word with all the ways it is heard, and so do we.
+  const alike = [entry.sounds_like, entry.heard]
+    .flat()
+    .map(asText)
+    .filter(Boolean);
+  if (!spoken) return undefined;
+  return {
+    spoken,
+    replacement: written || spoken,
+    ...(alike.length ? { heard: alike } : {}),
+    ...(entry.starred === true ? { starred: true } : {}),
+  };
 }
 
-/** Keeps what can be an entry, the last of those said the same way. */
-function kept<Row>(
-  found: (Row | undefined)[],
-  said: (row: Row) => string,
-): ReadRows<Row> {
-  const rows = new Map<string, Row>();
+/** Whether a word can be an entry: a way to hear it is not a whole page. */
+const fits = (row: WordRow) =>
+  row.spoken !== "" &&
+  row.replacement.length <= LONGEST_BODY &&
+  formsOf(row).every((form) => form.length <= LONGEST_WORD);
+
+/** Reads a dictionary: a table, JSON, or one word a line. */
+export function readWords(
+  content: string,
+  { columns }: ReadOptions = {},
+): ReadRows<WordRow> {
+  const items = jsonItems(content, "words", "dictionary", "vocabulary");
+  const { pairs, table } = items
+    ? { pairs: [], table: undefined }
+    : pairsOf(content, "words", columns);
+  const found = items
+    ? items.map(wordOf)
+    : pairs.map((pair): WordRow | undefined => {
+        if (!pair) return undefined;
+        const { first, second, several } = pair;
+        const [spoken = first, ...heard] = (
+          several ? second.split(/[|;,]/) : [second]
+        )
+          .map((form) => form.trim())
+          .filter(Boolean);
+        return {
+          spoken,
+          replacement: first || spoken,
+          ...(heard.length ? { heard } : {}),
+        };
+      });
+  // One entry for each word, with what the last line said of it.
+  const together = openDictionary([]);
   let skipped = 0;
   for (const row of found) {
-    if (row === undefined) skipped += 1;
-    else rows.set(said(row).toLowerCase(), row);
+    const entry = row && fits(row) ? normalizeDictionaryEntry(row) : null;
+    if (entry) together.put(entry, entry.id);
+    else skipped += 1;
   }
-  return { rows: [...rows.values()], skipped };
+  return {
+    rows: together.entries().map(({ id: _id, ...row }) => row),
+    skipped,
+    ...(table ? { table } : {}),
+  };
 }
 
-const saidWord = (row: WordRow) => row.spoken;
-const saidSnippet = (row: SnippetRow) => row.trigger;
-
-/** Reads a dictionary: CSV, JSON, or one word a line. */
-export function readWords(content: string): ReadRows<WordRow> {
-  const items = jsonItems(content, "words", "dictionary");
-  const found = items
-    ? items.flatMap((item): (WordRow | undefined)[] => {
-        const words = wordsOf(item);
-        return words.length ? words : [undefined];
-      })
-    : table(content).map((cells): WordRow | undefined => {
-        const [spoken, replacement = spoken, ...more] = cells.filter(Boolean);
-        return spoken && replacement && !more.length
-          ? { spoken, replacement }
-          : undefined;
-      });
-  return kept(
-    found.map((row) =>
-      row?.spoken &&
-      row.spoken.length <= LONGEST_WORD &&
-      row.replacement.length <= LONGEST_BODY
-        ? row
-        : undefined,
-    ),
-    saidWord,
-  );
-}
-
-/** Reads snippets: JSON as Wispr Flow has it, or a table of two columns. */
-export function readSnippets(content: string): ReadRows<SnippetRow> {
+/** Reads snippets: JSON as Wispr Flow has it, or a table. */
+export function readSnippets(
+  content: string,
+  { columns, keepTags = false }: ReadOptions = {},
+): ReadRows<SnippetRow> {
   const items = jsonItems(content, "snippets");
+  const { pairs, table } = items
+    ? { pairs: [], table: undefined }
+    : pairsOf(content, "snippets", columns);
   const found = items
     ? items.map((item) => {
         const entry = (item ?? {}) as Record<string, unknown>;
@@ -207,21 +371,37 @@ export function readSnippets(content: string): ReadRows<SnippetRow> {
           body: field(entry, "body", "text", "replacement", "expansion"),
         };
       })
-    : table(content).map(([trigger = "", body = "", ...more]) => ({
-        trigger,
-        body: more.some(Boolean) ? "" : body,
+    : pairs.map((pair) => ({
+        trigger: pair?.first ?? "",
+        body: pair?.second ?? "",
       }));
-  return kept(
-    found.map((row) =>
-      row.trigger &&
-      row.body &&
-      row.trigger.length <= LONGEST_WORD &&
-      row.body.length <= LONGEST_BODY
-        ? row
-        : undefined,
-    ),
-    saidSnippet,
+  const formatted = found.some(
+    ({ body }) => body.length <= LONGEST_FORMATTED && looksFormatted(body),
   );
+  const rows = new Map<string, SnippetRow>();
+  let skipped = 0;
+  for (const { trigger, body } of found) {
+    // Before anything reads it: whoever made the file chose how long it is.
+    const text =
+      !keepTags && body.length <= LONGEST_FORMATTED && looksFormatted(body)
+        ? htmlToText(body)
+        : body;
+    if (
+      trigger &&
+      text &&
+      trigger.length <= LONGEST_WORD &&
+      text.length <= LONGEST_BODY
+    )
+      // The last of those said the same way.
+      rows.set(trigger.toLowerCase(), { trigger, body: text });
+    else skipped += 1;
+  }
+  return {
+    rows: [...rows.values()],
+    skipped,
+    ...(table ? { table } : {}),
+    ...(formatted ? { formatted } : {}),
+  };
 }
 
 /** What a file changes in a list. */
@@ -232,54 +412,40 @@ export type Merged<Item> = {
   same: number;
   /** Left out: the list is full. */
   left: number;
+  /** What becomes of each row, in their order. */
+  states: RowState[];
 };
 
-function merged<Item extends { id: string }, Row>(
-  list: readonly Item[],
+function merged<Item, Row>(
   rows: readonly Row[],
-  saidItem: (item: Item) => string,
-  saidRow: (row: Row) => string,
-  isSame: (item: Item, row: Row) => boolean,
-  make: (row: Row, id?: string) => Item | null,
+  put: (row: Row) => RowState,
+  list: () => Item[],
 ): Merged<Item> {
-  const result = [...list];
-  const places = new Map(
-    list.map((item, place) => [saidItem(item).toLowerCase(), place]),
-  );
-  const counts = { added: 0, changed: 0, same: 0, left: 0 };
-  for (const row of rows) {
-    const place = places.get(saidRow(row).toLowerCase());
-    const present = place === undefined ? undefined : result[place];
-    if (present && isSame(present, row)) counts.same += 1;
-    else if (!present && result.length >= MOST_ENTRIES) counts.left += 1;
-    else {
-      const item = make(row, present?.id);
-      if (!item) continue;
-      if (place === undefined) {
-        result.push(item);
-        counts.added += 1;
-      } else {
-        result[place] = item;
-        counts.changed += 1;
-      }
-    }
-  }
-  return { list: result, ...counts };
+  const states = rows.map(put);
+  const count = (state: RowState) =>
+    states.filter((one) => one === state).length;
+  return {
+    list: list(),
+    added: count("new"),
+    changed: count("changed"),
+    same: count("same"),
+    left: count("left"),
+    states,
+  };
 }
 
 export function mergeWords(
   list: readonly DictionaryEntry[],
   rows: readonly WordRow[],
 ): Merged<DictionaryEntry> {
+  const dictionary = openDictionary(list, MOST_ENTRIES);
   return merged(
-    list,
     rows,
-    saidWord,
-    saidWord,
-    (entry, row) =>
-      entry.replacement === row.replacement &&
-      (!row.starred || entry.starred === true),
-    (row, id) => normalizeDictionaryEntry({ ...row, ...(id ? { id } : {}) }),
+    (row) => {
+      const entry = normalizeDictionaryEntry(row);
+      return entry ? dictionary.put(entry, entry.id) : "same";
+    },
+    dictionary.entries,
   );
 }
 
@@ -287,26 +453,44 @@ export function mergeSnippets(
   list: readonly Snippet[],
   rows: readonly SnippetRow[],
 ): Merged<Snippet> {
+  const result = [...list];
+  const places = new Map(
+    list.map(({ trigger }, place) => [trigger.toLowerCase(), place]),
+  );
   return merged(
-    list,
     rows,
-    saidSnippet,
-    saidSnippet,
-    (snippet, row) => snippet.body === row.body,
-    (row, id) => normalizeSnippet({ ...row, ...(id ? { id } : {}) }),
+    (row) => {
+      const place = places.get(row.trigger.toLowerCase());
+      const present = place === undefined ? undefined : result[place];
+      if (present?.body === row.body) return "same";
+      if (!present && result.length >= MOST_ENTRIES) return "left";
+      const snippet = normalizeSnippet({
+        ...row,
+        ...(present ? { id: present.id } : {}),
+      });
+      if (!snippet) return "same";
+      if (place !== undefined) {
+        result[place] = snippet;
+        return "changed";
+      }
+      places.set(snippet.trigger.toLowerCase(), result.length);
+      result.push(snippet);
+      return "new";
+    },
+    () => result,
   );
 }
 
 /**
- * Undoes a change to a list: `before` again, with what was added since. What
- * is said the same way as an entry of before stays out.
+ * Undoes the change of a list from `before` to `after`: what it was, with what
+ * was added since. What is said the same way as an entry of before stays out.
  */
 export function putBack<Item extends { id: string }>(
   now: readonly Item[],
-  before: readonly Item[],
+  { before, after }: { before: readonly Item[]; after: readonly Item[] },
   saidAs: (item: Item) => string,
 ): Item[] {
-  const old = new Set(before.map(({ id }) => id));
+  const old = new Set([...before, ...after].map(({ id }) => id));
   const said = new Set(before.map((item) => saidAs(item).toLowerCase()));
   return [
     ...before,
@@ -327,12 +511,12 @@ function csvCell(value: string): string {
 /** One word a line, or what is heard and what to write. */
 export function wordsAsCsv(entries: readonly DictionaryEntry[]): string {
   return entries
-    .map(({ spoken, replacement }) =>
-      (spoken === replacement ? [replacement] : [spoken, replacement])
-        .map(csvCell)
-        .join(","),
+    .flatMap((entry) =>
+      formsOf(entry).map((form) =>
+        form === entry.replacement ? [form] : [form, entry.replacement],
+      ),
     )
-    .map((line) => `${line}\r\n`)
+    .map((cells) => `${cells.map(csvCell).join(",")}\r\n`)
     .join("");
 }
 

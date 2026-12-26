@@ -25,17 +25,14 @@ import {
 import { dictationEnd } from "./dictationSounds";
 import { useFileQueue } from "./fileQueue";
 import { getT, useI18nStore, type Translator } from "./i18n";
+import { rememberLast, type LastDictation } from "./lastDictation";
 import { listMicrophones, microphoneName, type Microphone } from "./microphone";
-import {
-  copyText,
-  pasteDictation,
-  rememberTarget,
-  type PasteOutcome,
-} from "./pasteTarget";
 import { nativeProviderCall } from "./providerSettings";
 import { STT_LANGUAGES, type STTLanguage } from "./sttLanguages";
 import { useDesktopStore } from "./store/appStore";
 import { mayRestartNow, restartForUpdate, useUpdates } from "./updates";
+
+export { rememberLast, type LastDictation };
 
 const TRAY_ACTION_EVENT = "sonolect://tray/action";
 /** How long the icon shows that a dictation went wrong. */
@@ -59,6 +56,8 @@ export type TrayFacts = {
   /** What went wrong, for the state "problem". */
   problem?: string | undefined;
   cancellable: boolean;
+  /** One was just cancelled, and can still be brought back. */
+  undoable?: boolean;
   /** Whether there is a dictation to paste or copy again. */
   hasLast: boolean;
   microphones: Microphone[];
@@ -180,7 +179,9 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
     tooltip: tooltipFor(facts, t),
     items: [
       action("toggle", toggleLabel(facts, t)),
-      action("cancel", t("studio.tray.cancel"), facts.cancellable),
+      facts.undoable
+        ? action("undo-cancel", t("studio.tray.undoCancel"))
+        : action("cancel", t("studio.tray.cancel"), facts.cancellable),
       line,
       ...shared.last,
       line,
@@ -203,44 +204,6 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
       shared.settings,
       action("quit", t("studio.tray.quit")),
     ],
-  };
-}
-
-/** The last dictation, to paste or copy it once more. */
-export type LastDictation = {
-  text: () => string | undefined;
-  paste: () => Promise<PasteOutcome>;
-  copy: () => Promise<boolean>;
-};
-
-/** Remembers the last dictation as long as Sonolect runs, and nowhere else. */
-export function rememberLast(): LastDictation & { stop: () => void } {
-  let last: string | undefined;
-  const note = () => {
-    const { dictationOutcome: outcome } = useDesktopStore.getState();
-    if (outcome?.kind === "inserted" || outcome?.kind === "copied")
-      last = outcome.text;
-  };
-  note();
-  return {
-    stop: useDesktopStore.subscribe(note),
-    text: () => last,
-    copy: () => copyText(last ?? ""),
-    // The tray itself has the focus: the text goes to the window before it.
-    // It was asked for, so it is pasted also where dictations are copied.
-    paste: async () => {
-      const { keepOnClipboard, appRules } = useDictationSettings.getState();
-      const target = await rememberTarget();
-      return await pasteDictation(
-        { text: last ?? "", pressEnter: false },
-        {
-          target: target?.id,
-          autoPaste: true,
-          keepOnClipboard,
-          rules: appRules,
-        },
-      );
-    },
   };
 }
 
@@ -324,7 +287,7 @@ export function startTrayBridge({
 
     let last = given;
     if (!last) {
-      const remembered = rememberLast();
+      const remembered = rememberLast(() => push());
       cleanups.push(remembered.stop);
       last = remembered;
     }
@@ -364,6 +327,7 @@ export function startTrayBridge({
         dictation: isDictation(dictationSource),
         problem: state === "problem" ? problemDetail(t) : undefined,
         cancellable: cancellable(),
+        undoable: store().cancelled !== undefined,
         hasLast: Boolean(lastDictation.text()),
         microphones,
         micDeviceId,
@@ -440,6 +404,8 @@ export function startTrayBridge({
         case "cancel":
           if (cancellable()) store().cancelVoiceCapture();
           return;
+        case "undo-cancel":
+          return store().undoCancel();
         case "paste-last":
           return void pasteLast().catch(() => undefined);
         case "copy-last":

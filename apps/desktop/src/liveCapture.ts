@@ -108,7 +108,11 @@ export type LiveCaptureTransport = {
     format?: PcmFormat,
   ) => Promise<number>;
   finish: (captureId: string) => Promise<LiveCaptureNativeResult>;
-  cancel: (captureId: string) => Promise<void>;
+  /**
+   * Throws it away or, with `undo`, keeps it for some seconds. Says whether it
+   * was kept.
+   */
+  cancel: (captureId: string, undo?: boolean) => Promise<boolean | void>;
   /** Subscribes to live text; resolves with the unsubscribe function. */
   listen: (
     onPartial: (event: LivePartialEvent) => void,
@@ -130,6 +134,23 @@ export type LiveCaptureHandlers = {
    */
   onStalled?: (message: string) => void;
 };
+
+/** What the native side answers, as the web layer uses it. */
+export function asLiveResult(
+  result: LiveCaptureNativeResult,
+): LiveCaptureResult {
+  return {
+    text: result.text.trim(),
+    segments: normalizeWhisperSegments(result.segments ?? []),
+    ...(result.language ? { language: result.language } : {}),
+    // The native side leaves the id out when the user deleted the note
+    // while its last words were transcribed: there is nothing to open.
+    ...(result.captureId ? { captureId: result.captureId } : {}),
+    ...(result.problem ? { problem: result.problem } : {}),
+    ...(result.notKept ? { notKept: true } : {}),
+    ...(result.tookOver ? { tookOver: true } : {}),
+  };
+}
 
 /** Pieces that may wait to be sent before the recording is given up. */
 const MAX_WAITING_PIECES = 240;
@@ -314,33 +335,31 @@ export class LiveCaptureSession {
     this.closed = true;
     await this.queue;
     try {
-      const result = await this.transport.finish(this.captureId);
-      return {
-        text: result.text.trim(),
-        segments: normalizeWhisperSegments(result.segments ?? []),
-        ...(result.language ? { language: result.language } : {}),
-        // The native side leaves the id out when the user deleted the note
-        // while its last words were transcribed: there is nothing to open.
-        ...(result.captureId ? { captureId: result.captureId } : {}),
-        ...(result.problem ? { problem: result.problem } : {}),
-        ...(result.notKept ? { notKept: true } : {}),
-        ...(result.tookOver ? { tookOver: true } : {}),
-      };
+      return asLiveResult(await this.transport.finish(this.captureId));
     } finally {
       this.ended = true;
       this.unlisten();
     }
   }
 
-  /** Stops and throws the recording away. */
-  async cancel(): Promise<void> {
-    if (this.closed) return;
+  /**
+   * Stops and throws the recording away. With `undo` the native side keeps it
+   * for some seconds, with everything said so far; the answer is whether it
+   * does.
+   */
+  async cancel(undo = false): Promise<boolean> {
+    if (this.closed) return false;
+    const rest = undo && this.batcher.flush();
+    if (rest) this.send(rest);
     this.closed = true;
     this.ended = true;
-    this.stalled ??= "cancelled";
+    if (!undo) this.stalled ??= "cancelled";
     await this.queue;
     try {
-      await this.transport.cancel(this.captureId);
+      const kept = await (undo
+        ? this.transport.cancel(this.captureId, true)
+        : this.transport.cancel(this.captureId));
+      return kept === true;
     } finally {
       this.unlisten();
     }

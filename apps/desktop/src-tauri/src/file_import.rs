@@ -355,7 +355,7 @@ fn record(
         Ok(cut) => Ok((capture, recorded, cut)),
         Err(error) => {
             // Already gone when it was cancelled.
-            let _ = streaming::capture_cancel(app.clone(), capture);
+            let _ = streaming::capture_cancel(app.clone(), capture, None);
             Err(if job.is_cancelled() {
                 CANCELLED.into()
             } else {
@@ -407,7 +407,7 @@ pub fn audio_file_cancel(app: tauri::AppHandle, id: String) {
     });
     if let Some(capture) = capture {
         // Ended since: `audio_file_transcribe` sees the mark.
-        let _ = streaming::capture_cancel(app, capture);
+        let _ = streaming::capture_cancel(app, capture, None);
     }
 }
 

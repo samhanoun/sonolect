@@ -61,10 +61,13 @@ export async function throughOwnProgram(
   }
   if (!answer) return { spoken };
   if (answer.how !== "text") return { spoken, problem: answer };
+  if (answer.what === said) return { spoken };
   const start = spoken.text.indexOf(said);
+  // Where the cursor was to go is no longer known.
+  const { cursorAt: _, ...rest } = spoken;
   return {
     spoken: {
-      ...spoken,
+      ...rest,
       text:
         spoken.text.slice(0, start) +
         answer.what +

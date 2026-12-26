@@ -7,7 +7,7 @@
 //! (a window with administrator rights, no text field, another window in
 //! front) is told, and the text stays on the clipboard then.
 use crate::diagnostics::line;
-use crate::target::{App, Enter, Method, Rule};
+use crate::target::{App, Enter, Kind, Method, Plan, Rule};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -54,6 +54,16 @@ impl Reason {
     }
 }
 
+/// What became of a cursor that belongs somewhere inside the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub enum CursorOutcome {
+    Moved,
+    /// It stays after the text: here it cannot be moved for sure.
+    AtTheEnd,
+}
+
 /// What became of the Enter after the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -84,6 +94,8 @@ pub struct InsertionResult {
     pub lines_joined: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enter: Option<EnterOutcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<CursorOutcome>,
 }
 
 /// How the user wants a dictation to go into apps.
@@ -100,6 +112,8 @@ pub struct PasteOptions {
     auto_paste: bool,
     /// Whether the dictation stays on the clipboard after the paste.
     keep_on_clipboard: bool,
+    /// How many characters before the end of the text the cursor belongs.
+    cursor_back: usize,
     rules: Vec<Rule>,
 }
 
@@ -110,6 +124,7 @@ impl Default for PasteOptions {
             only_in_front: false,
             auto_paste: true,
             keep_on_clipboard: false,
+            cursor_back: 0,
             rules: Vec::new(),
         }
     }
@@ -131,6 +146,7 @@ struct Report {
     app: Option<App>,
     lines_joined: bool,
     enter: Option<EnterOutcome>,
+    cursor: Option<CursorOutcome>,
 }
 
 impl From<Outcome> for Report {
@@ -141,6 +157,7 @@ impl From<Outcome> for Report {
             app: None,
             lines_joined: false,
             enter: None,
+            cursor: None,
         }
     }
 }
@@ -195,6 +212,7 @@ fn result_for(report: Report) -> InsertionResult {
         app: report.app,
         lines_joined: report.lines_joined,
         enter: report.enter,
+        cursor: report.cursor,
     }
 }
 
@@ -238,6 +256,23 @@ pub async fn copy_text(text: String) -> Result<(), String> {
         .unwrap_or_else(|_| Err("The text could not be copied.".to_owned()))
 }
 
+/// The text the user has copied, for a snippet that asks for it. Nothing for
+/// what is no text, for a longer one, and for what the app that copied it wants
+/// to keep out of other hands, as password managers do.
+#[tauri::command]
+pub async fn clipboard_text() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    let text = tauri::async_runtime::spawn_blocking(|| {
+        let _turn = one_at_a_time();
+        crate::clipboard_win::text()
+    })
+    .await
+    .unwrap_or_default();
+    #[cfg(not(target_os = "windows"))]
+    let text = None;
+    text
+}
+
 /// Before Sonolect ends: gives back a clipboard that is still owed.
 pub fn before_exit() {
     #[cfg(target_os = "windows")]
@@ -251,6 +286,7 @@ mod vk {
     pub const ENTER: u16 = 0x0D;
     pub const SHIFT: u16 = 0x10;
     pub const CONTROL: u16 = 0x11;
+    pub const LEFT: u16 = 0x25;
     pub const INSERT: u16 = 0x2D;
     pub const V: u16 = 0x56;
     pub const LEFT_WINDOWS: u16 = 0x5B;
@@ -390,6 +426,32 @@ fn enter_keys(enter: Enter, held: impl Fn(u16) -> bool) -> Vec<Stroke> {
     }
 }
 
+/// Further back than this, the cursor stays at the end: a slow app would still
+/// be moving it while the user types.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const FURTHEST_BACK: usize = 200;
+
+/// Whether the Left key takes the cursor exactly `back` characters into the
+/// text. Not in a terminal, or in another computer that may still be pasting.
+/// An editor can indent the lines it is given, so not over a line break there.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn cursor_can_go(kind: Kind, plan: &Plan<'_>, text: &str, back: usize) -> bool {
+    let over: String = text.chars().rev().take(back).collect();
+    back <= FURTHEST_BACK
+        && plan.enter.is_none()
+        && plan.text == text
+        && match kind {
+            Kind::App => true,
+            Kind::Editor => !over.contains(['\n', '\r']),
+            Kind::Terminal | Kind::Remote | Kind::Shell => false,
+        }
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn back_keys(back: usize, held: impl Fn(u16) -> bool) -> Vec<Stroke> {
+    around(&[], &tap(vk::LEFT).repeat(back), held)
+}
+
 /// How many characters are typed in one go, between two looks at the window.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 const TYPED_AT_ONCE: usize = 50;
@@ -466,7 +528,9 @@ pub use platform::{one_at_a_time, press_copy};
 
 #[cfg(target_os = "windows")]
 mod platform {
-    use super::{only_copy, EnterOutcome, Outcome, PasteOptions, Reason, Report, Stroke};
+    use super::{
+        only_copy, CursorOutcome, EnterOutcome, Outcome, PasteOptions, Reason, Report, Stroke,
+    };
     use crate::clipboard_win::{self, Taken};
     use crate::target::{self, Enter, Kind, Lost, Method, Plan, Window};
     use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -499,6 +563,7 @@ mod platform {
         use super::vk;
         [
             vk::INSERT,
+            vk::LEFT,
             vk::RIGHT_CONTROL,
             vk::RIGHT_ALT,
             vk::LEFT_WINDOWS,
@@ -651,11 +716,35 @@ mod platform {
             }
             None => plan.enter_held_back.then_some(EnterOutcome::HeldBack),
         };
+        let back = options.cursor_back;
+        let cursor = (back > 0 && !text.is_empty()).then(|| {
+            if super::cursor_can_go(traits.kind, &plan, text, back)
+                && move_back(window, back, taken).is_ok()
+            {
+                CursorOutcome::Moved
+            } else {
+                CursorOutcome::AtTheEnd
+            }
+        });
         Report {
             lines_joined: plan.joined,
             enter,
+            cursor,
             ..Outcome::Pasted.into()
         }
+    }
+
+    fn move_back(window: &Window, back: usize, taken: Taken) -> Result<(), Reason> {
+        // The app has read the text, and still has to put it in.
+        std::thread::sleep(super::ENTER_AFTER);
+        if taken == Taken::BySomeone {
+            std::thread::sleep(UNSURE);
+        }
+        wait_for_release();
+        if !window.is_in_front() {
+            return Err(Reason::Switched);
+        }
+        send(super::back_keys(back, is_down))
     }
 
     fn press(window: &Window, enter: Enter) -> Result<(), Reason> {
@@ -1147,6 +1236,52 @@ mod tests {
     }
 
     #[test]
+    fn the_cursor_goes_back_only_where_each_step_is_one_character() {
+        use crate::target::{plan, traits};
+        let goes = |exe: &str, text: &str, enter, back| {
+            let traits = traits(None, Some(exe));
+            cursor_can_go(traits.kind, &plan(traits, None, text, enter), text, back)
+        };
+        assert!(goes("notepad.exe", "Dear ,\nthank you", false, 11));
+        assert!(goes("code.exe", "call()", false, 1));
+        // The lines may have been indented.
+        assert!(!goes("code.exe", "if () {\n}", false, 5));
+        assert!(goes("code.exe", "}\ncall()", false, 1));
+        for other in ["windowsterminal.exe", "mstsc.exe"] {
+            assert!(!goes(other, "call()", false, 1), "{other}");
+        }
+        let long = "a".repeat(FURTHEST_BACK + 2);
+        assert!(goes("notepad.exe", &long, false, FURTHEST_BACK));
+        assert!(!goes("notepad.exe", &long, false, FURTHEST_BACK + 1));
+        // The message was sent.
+        assert!(!goes("notepad.exe", "call()", true, 1));
+    }
+
+    #[test]
+    fn the_cursor_goes_back_without_selecting_anything() {
+        assert_eq!(
+            keys(back_keys(2, |_| false)),
+            [
+                (vk::LEFT, PRESS),
+                (vk::LEFT, LIFT),
+                (vk::LEFT, PRESS),
+                (vk::LEFT, LIFT),
+            ]
+        );
+        // With Shift held it would select, with Ctrl it would go by words.
+        let held = [vk::LEFT_CONTROL, vk::LEFT_SHIFT];
+        assert_eq!(
+            keys(back_keys(1, |key| held.contains(&key)))[2..6],
+            [
+                (vk::LEFT_CONTROL, LIFT),
+                (vk::LEFT_SHIFT, LIFT),
+                (vk::LEFT, PRESS),
+                (vk::LEFT, LIFT),
+            ]
+        );
+    }
+
+    #[test]
     fn a_selection_is_copied_without_ctrl_c() {
         assert_eq!(
             keys(copy_keys(|_| false)),
@@ -1209,6 +1344,7 @@ mod tests {
         let options: PasteOptions = serde_json::from_value(serde_json::json!({
             "target": 3,
             "onlyInFront": true,
+            "cursorBack": 7,
             "rules": [
                 { "exe": "slack.exe", "method": "ctrl-shift-v", "enter": "ctrl-enter" },
                 { "exe": "notes.exe" },
@@ -1217,12 +1353,14 @@ mod tests {
         .unwrap();
         assert!(options.auto_paste && !options.keep_on_clipboard);
         assert_eq!((options.target, options.only_in_front), (Some(3), true));
+        assert_eq!(options.cursor_back, 7);
         assert_eq!(options.rules[0].method, Some(Method::CtrlShiftV));
         assert_eq!(options.rules[0].enter, Some(Enter::CtrlEnter));
         assert_eq!(options.rules[1].method, None);
         let result = result_for(Report {
             enter: Some(EnterOutcome::HeldBack),
             lines_joined: true,
+            cursor: Some(CursorOutcome::AtTheEnd),
             ..Report::on_the_clipboard(Reason::NotTaken)
         });
         assert_eq!(
@@ -1234,6 +1372,7 @@ mod tests {
                 "reason": "not-taken",
                 "linesJoined": true,
                 "enter": "held-back",
+                "cursor": "at-the-end",
             })
         );
     }

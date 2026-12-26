@@ -12,12 +12,18 @@ import { SETTINGS_KEYS, loadSettings, saveSettings } from "./persistence";
 export type ShortcutAction =
   "toggle" | "pushToTalk" | "cancel" | "commandPalette";
 
+/** What has no combination until the user gives it one. */
+export const EXTRA_ACTIONS = ["pasteLast", "copyLast"] as const;
+export type ExtraAction = (typeof EXTRA_ACTIONS)[number];
+
 /** The shortcut that rewrites a selection: "transform:" and which way. */
 export type TransformShortcut = `transform:${string}`;
 /** Everything a combination can be used for. */
-export type ShortcutUse = ShortcutAction | TransformShortcut;
+export type ShortcutUse = ShortcutAction | ExtraAction | TransformShortcut;
 
 export type ShortcutConfig = Record<ShortcutAction, string> & {
+  [Action in ExtraAction]?: string;
+} & {
   /** More combinations that do the same, after the first one. */
   also?: Partial<Record<ShortcutAction, string[]>>;
   /** One combination for each transform that has one, by its id. */
@@ -116,10 +122,23 @@ export function withTransformShortcut(
   return Object.keys(transforms).length ? { ...rest, transforms } : rest;
 }
 
+/** `config` with this combination for an extra action, or with none. */
+export function withExtraShortcut(
+  config: ShortcutConfig,
+  action: ExtraAction,
+  accelerator: unknown,
+): ShortcutConfig {
+  const next = { ...config };
+  delete next[action];
+  const keys = normalizeSingle(accelerator);
+  if (keys) next[action] = keys;
+  return next;
+}
+
 /** Reads saved shortcuts; what is damaged or missing gets its default. */
 export function parseShortcuts(raw: string | null): ShortcutConfig {
   let config = defaultShortcuts();
-  let saved: Partial<Record<ShortcutAction, unknown>> & {
+  let saved: Partial<Record<ShortcutAction | ExtraAction, unknown>> & {
     also?: unknown;
     transforms?: unknown;
   };
@@ -136,6 +155,9 @@ export function parseShortcuts(raw: string | null): ShortcutConfig {
       ...(Array.isArray(more) ? (more as unknown[]) : []),
     ]);
   }
+  for (const action of EXTRA_ACTIONS)
+    if (!findShortcutConflict(config, action, String(saved[action])))
+      config = withExtraShortcut(config, action, saved[action]);
   for (const [id, keys] of Object.entries(saved.transforms ?? {}))
     if (!findShortcutConflict(config, transformUse(id), String(keys)))
       config = withTransformShortcut(config, id, keys);
@@ -336,6 +358,10 @@ export function findShortcutConflict(
       action,
       combinationsOf(config, action),
     ]),
+    ...EXTRA_ACTIONS.map((action): [ShortcutUse, string[]] => [
+      action,
+      config[action] ? [config[action]] : [],
+    ]),
     ...Object.entries(config.transforms ?? {}).map(
       ([id, keys]): [ShortcutUse, string[]] => [transformUse(id), [keys]],
     ),
@@ -452,6 +478,27 @@ const SUGGESTIONS: Record<ShortcutAction, readonly string[]> = {
   cancel: [DEFAULT_CANCEL_SHORTCUT, "CommandOrControl+Alt+Backspace", "F8"],
   commandPalette: [DEFAULT_COMMAND_PALETTE_SHORTCUT],
 };
+
+/**
+ * Offered, not taken: a global combination is lost to every other app, and
+ * Word marks an index entry with Alt+Shift+X.
+ */
+const EXTRA_SUGGESTIONS: Record<ExtraAction, readonly string[]> = {
+  pasteLast: ["Alt+Shift+Z", "CommandOrControl+Alt+Shift+Z"],
+  copyLast: ["Alt+Shift+X", "CommandOrControl+Alt+Shift+X"],
+};
+
+export function suggestExtra(
+  config: ShortcutConfig,
+  action: ExtraAction,
+  states: Readonly<Record<string, ShortcutState>>,
+): string | undefined {
+  return EXTRA_SUGGESTIONS[action].find(
+    (candidate) =>
+      (states[candidate] ?? "works") === "works" &&
+      !findShortcutConflict(config, action, candidate),
+  );
+}
 
 /** A combination for `action` that is not in use and not known to fail. */
 export function suggestShortcut(

@@ -262,6 +262,50 @@ describe("bubble bridge: cancelling", () => {
     assert.equal(useSelectionRewrite.getState().rewrite, undefined);
   });
 
+  it("offers to bring a cancelled dictation back, without taking Esc", async () => {
+    let back = 0;
+    let gone = 0;
+    const { undoCancel, forgetCancelled } = useDesktopStore.getState();
+    useDesktopStore.setState({
+      undoCancel: () => void (back += 1),
+      forgetCancelled: () => void (gone += 1),
+    });
+    capture("hotkey", "idle");
+    const until = Date.now() + 5000;
+    useDesktopStore.setState({ cancelled: { captureId: "17-1", until } });
+    await settle();
+    assert.equal(lastBubbleState().phase, "cancelled");
+    assert.equal(lastBubbleState().until, until);
+    assert.equal(escapeHeld, false);
+    bubbleSends("undo-cancel");
+    assert.deepEqual([back, gone], [1, 0]);
+    // The ✕ has nothing left to cancel: it ends the offer.
+    bubbleSends("cancel");
+    assert.deepEqual([back, gone], [1, 1]);
+    assert.equal(asked.cancel, 0);
+    useDesktopStore.setState({
+      cancelled: undefined,
+      undoCancel,
+      forgetCancelled,
+    });
+    await settle();
+    assert.equal(lastBubbleState().phase, "idle");
+  });
+
+  it("does not call a paste that failed a rewrite", async () => {
+    useSelectionRewrite.setState({
+      rewrite: {
+        state: "over",
+        outcome: { kind: "error", message: "No dictation yet." },
+        again: true,
+      },
+    });
+    await settle();
+    assert.equal(lastBubbleState().phase, "error");
+    assert.equal(lastBubbleState().rewrite, false);
+    useSelectionRewrite.setState({ rewrite: undefined });
+  });
+
   it("cancels a dictation from the bubble's ✕", async () => {
     capture("bubble", "recording");
     await settle();

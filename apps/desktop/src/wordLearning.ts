@@ -2,7 +2,8 @@
 import { create } from "zustand";
 import { followCorrections, type Watch } from "./appText";
 import { useDictationSettings } from "./dictationSettings";
-import type { LearnedWord } from "./learnWords";
+import { withWord, withoutWords } from "./dictionaryForms";
+import { wordsToLearn, type LearnedWord } from "./learnWords";
 import { useDesktopStore } from "./store/appStore";
 import {
   normalizeDictionaryEntry,
@@ -34,14 +35,12 @@ function learnFrom(pasted: string, watch?: Watch) {
         normalizeDictionaryEntry({ spoken, replacement }) ??
         [],
     );
-    // A word learned half typed goes again.
-    const before = new Set(added.map(({ id }) => id));
     const { dictionaryEntries, setDictionaryEntries } =
       useDesktopStore.getState();
-    setDictionaryEntries([
-      ...dictionaryEntries.filter(({ id }) => !before.has(id)),
-      ...next,
-    ]);
+    setDictionaryEntries(
+      // A word learned half typed goes again.
+      next.reduce(withWord, withoutWords(dictionaryEntries, added)),
+    );
     added = next;
     useLearnedWords.setState({ words: next });
   };
@@ -52,11 +51,69 @@ function learnFrom(pasted: string, watch?: Watch) {
 export function forgetLearnedWords() {
   // First, because it may still have something to tell.
   stop();
-  const learned = new Set(useLearnedWords.getState().words.map(({ id }) => id));
   const { dictionaryEntries, setDictionaryEntries } =
     useDesktopStore.getState();
-  setDictionaryEntries(dictionaryEntries.filter(({ id }) => !learned.has(id)));
+  setDictionaryEntries(
+    withoutWords(dictionaryEntries, useLearnedWords.getState().words),
+  );
   useLearnedWords.setState({ words: [] });
+}
+
+/** A transcript with its parts, before or after it was corrected. */
+type Corrected = {
+  transcript: string | null;
+  segments?: readonly { startMs: number; text: string }[] | undefined;
+};
+
+/**
+ * What the corrections of a transcript teach, part by part: a long one is
+ * corrected here and there, and most of its parts are as they were.
+ */
+export function wordsCorrected(
+  before: Corrected,
+  after: Corrected,
+): LearnedWord[] {
+  const known = useDesktopStore.getState().dictionaryEntries;
+  const was = new Map(
+    before.segments?.map(({ startMs, text }) => [Math.round(startMs), text]),
+  );
+  // An imported text has no times: its parts cannot be told apart by them.
+  if (!before.segments?.length || was.size < before.segments.length)
+    return wordsToLearn(before.transcript ?? "", after.transcript ?? "", known);
+  const found = new Map<string, LearnedWord>();
+  for (const { startMs, text } of after.segments ?? []) {
+    const old = was.get(Math.round(startMs));
+    if (old === undefined || old.trim() === text.trim()) continue;
+    for (const word of wordsToLearn(old, text, known))
+      found.set(word.spoken.toLowerCase(), word);
+  }
+  return [...found.values()];
+}
+
+/**
+ * Learns from a transcript that was corrected in the Studio, if the user
+ * wants that. Gives the words that were new, and what takes them back.
+ */
+export function learnFromTranscript(
+  before: Corrected,
+  after: Corrected,
+): { words: string[]; undo: () => void } | undefined {
+  if (!useDictationSettings.getState().learnWords) return undefined;
+  const added = wordsCorrected(before, after).flatMap(
+    (word) => normalizeDictionaryEntry(word) ?? [],
+  );
+  if (!added.length) return undefined;
+  const { dictionaryEntries, setDictionaryEntries } =
+    useDesktopStore.getState();
+  setDictionaryEntries(added.reduce(withWord, dictionaryEntries));
+  return {
+    words: [...new Set(added.map(({ replacement }) => replacement))],
+    undo: () => {
+      const { dictionaryEntries, setDictionaryEntries } =
+        useDesktopStore.getState();
+      setDictionaryEntries(withoutWords(dictionaryEntries, added));
+    },
+  };
 }
 
 /**

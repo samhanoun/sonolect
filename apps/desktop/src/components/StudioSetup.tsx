@@ -5,6 +5,7 @@ import {
   useDictationSettings,
   type DictationSettings,
 } from "../dictationSettings";
+import { formsOf } from "../dictionaryForms";
 import { useT, type LocaleKeys } from "../i18n";
 import { saveTextFile } from "../saveTextFile";
 import {
@@ -19,6 +20,7 @@ import {
   type SetupPart,
 } from "../setupFile";
 import {
+  EXTRA_ACTIONS,
   SHORTCUT_ACTIONS,
   combinationsOf,
   transformUse,
@@ -124,6 +126,10 @@ const usesOf = (config: ShortcutConfig) =>
     ...SHORTCUT_ACTIONS.map(
       (action) => [action, combinationsOf(config, action)] as const,
     ),
+    ...EXTRA_ACTIONS.flatMap((action) => {
+      const keys = config[action];
+      return keys ? [[action, [keys]] as const] : [];
+    }),
     ...Object.entries(config.transforms ?? {}).map(
       ([id, keys]) => [transformUse(id), [keys]] as const,
     ),
@@ -212,9 +218,12 @@ export function StudioSetup() {
   ): Row[] => {
     if (part === "words" && changes.words)
       return changedItems(changes.words, before.words).map(({ item, was }) => ({
-        name: item.spoken,
+        name: formsOf(item).join(", "),
         text: item.replacement,
-        was: was?.replacement,
+        was:
+          was?.replacement === item.replacement
+            ? formsOf(was).join(", ")
+            : was?.replacement,
       }));
     if (part === "snippets" && changes.snippets)
       return changedItems(changes.snippets, before.snippets).map(
@@ -264,7 +273,10 @@ export function StudioSetup() {
       .filter((part) => chosen.has(part))
       .map((part) => [part, opened?.changes[part]]),
   ) as SetupChanges;
-  const { prompts, enter, method } = setupWarnings(shown);
+  const { prompts, enter, method, clipboard } = setupWarnings(
+    shown,
+    opened?.before.snippets,
+  );
 
   return (
     <section className="studio-card" aria-labelledby="setup-settings">
@@ -330,6 +342,13 @@ export function StudioSetup() {
           )}
           {method && (
             <p className="studio-notice">{t("studio.setup.warnMethod")}</p>
+          )}
+          {clipboard.length > 0 && (
+            <p className="studio-notice">
+              {t.count("studio.snippets.warnClipboard", clipboard.length, {
+                name: clipboard[0] ?? "",
+              })}
+            </p>
           )}
           {prompts.length > 0 && (
             <SetupList

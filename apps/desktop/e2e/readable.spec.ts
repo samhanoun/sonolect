@@ -54,6 +54,12 @@ async function openWith(page: Page, saved: Record<string, string>) {
   await page.goto("/");
 }
 
+const file = (name: string, content: string) => ({
+  name,
+  mimeType: "text/plain",
+  buffer: Buffer.from(content),
+});
+
 const pageButton = (page: Page, position: number) =>
   page.locator(".studio-nav-group nav button").nth(position);
 
@@ -72,6 +78,39 @@ async function* states(page: Page) {
   await pageButton(page, library).click();
   await page.getByRole("checkbox").first().check({ force: true });
   yield "chosen recordings";
+  await page
+    .getByLabel("Import transcripts")
+    .setInputFiles([
+      file("Weekly.srt", "1\n00:00:01,000 --> 00:00:03,500\nAda: Hello.\n"),
+      file("picture.json", "{}"),
+    ]);
+  await expect(page.locator(".words-problems")).toBeVisible();
+  yield "transcripts from files";
+  await page.getByRole("button", { name: "Add 1 transcript" }).click();
+  await expect(page.locator(".studio-undoable")).toBeVisible();
+  yield "added transcripts";
+  await pageButton(page, library + 3).click();
+  await page.getByLabel("Word or name").fill("Linus");
+  await page.getByLabel("Often heard as").fill("line us, linen us, li");
+  await page
+    .getByLabel("Import", { exact: true })
+    .setInputFiles(
+      file(
+        "words.csv",
+        "Word,Heard,Note\nkubectl,cube cuttle,a tool\nGrace,,\nGrace,,",
+      ),
+    );
+  await expect(page.locator(".words-columns")).toBeVisible();
+  yield "words from a file";
+  await pageButton(page, library + 4).click();
+  await page.getByLabel("Text to insert").fill("<{{clipboard}}> {{cursor}}");
+  await page
+    .getByLabel("Import", { exact: true })
+    .setInputFiles(
+      file("other.json", '[{"name":"my link","text":"<{{clipboard}}>"}]'),
+    );
+  await expect(page.getByText(/copied last. Read it/)).toBeVisible();
+  yield "a snippet that pastes what was copied";
   await pageButton(page, library + 1).click();
   await page.getByRole("button", { name: "New note" }).click();
   await page.keyboard.type("Shopping");

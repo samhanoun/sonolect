@@ -1109,20 +1109,6 @@ body {
 .studio-star[aria-pressed="true"] svg {
   fill: currentColor;
 }
-.studio-vocabulary-file ul {
-  margin: 14px 0;
-  padding: 12px 15px;
-  border-radius: 8px;
-  background: var(--n-raised);
-  color: var(--n-text-2);
-  font: 12px/1.9 var(--n-mono);
-  list-style: none;
-}
-.studio-vocabulary-file li {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .studio-undoable {
   display: flex;
   align-items: center;

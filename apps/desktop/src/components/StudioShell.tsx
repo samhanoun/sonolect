@@ -243,7 +243,7 @@ function RecordingDock() {
         </button>
       ) : cancellable ? (
         // A start that was cancelled ends once the microphone has answered.
-        <button onClick={cancelVoiceCapture} disabled={startCancelled}>
+        <button onClick={() => cancelVoiceCapture()} disabled={startCancelled}>
           {t("studio.dock.cancel")}
         </button>
       ) : (
@@ -329,7 +329,7 @@ export default function StudioShell() {
   }, [setActiveView]);
   const pages: Partial<Record<ViewId, React.ReactNode>> = {
     home: <StudioOverview captures={captures} />,
-    transcribe: <StudioTranscribe onSaved={refresh} />,
+    transcribe: <StudioTranscribe captures={captures} onSaved={refresh} />,
     speech: <StudioSpeech />,
     library: (
       <StudioLibrary captures={captures} refresh={refresh} error={error} />

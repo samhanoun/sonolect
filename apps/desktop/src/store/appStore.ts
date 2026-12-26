@@ -33,7 +33,9 @@ import {
   loadShortcuts,
   serializeShortcuts,
   withCombinations,
+  withExtraShortcut,
   withTransformShortcut,
+  type ExtraAction,
   type ShortcutAction,
   type ShortcutConfig,
 } from "../shortcuts";
@@ -80,6 +82,7 @@ import {
   type SavedCaptureSegment,
   type TranscriptSegment,
 } from "../segmentEditor";
+import { withWord } from "../dictionaryForms";
 import { detectSpeakerTurns } from "../speakersNative";
 import {
   parseWhisperConfig,
@@ -91,6 +94,7 @@ import {
   type TranscriptUndoSnapshot,
 } from "../transcriptUndo";
 import {
+  meant,
   normalizeDictionaryEntry,
   normalizeSnippet,
   polishDictation,
@@ -98,11 +102,22 @@ import {
   type OnboardingChecklist,
   type Snippet,
 } from "../wisprWorkflow";
-import type { SnippetValues } from "../snippetVariables";
-import type { SpokenText } from "../dictationText";
-import { lastApp, pasteDictation, rememberTarget } from "../pasteTarget";
+import { asksForClipboard, type SnippetValues } from "../snippetVariables";
+import { holdSnippets, type SpokenText } from "../dictationText";
+import {
+  clipboardText,
+  lastApp,
+  pasteDictation,
+  rememberTarget,
+} from "../pasteTarget";
 import { practiceField } from "../practice";
 import { cursorAt, readCursorText, type DictationPlace } from "../appText";
+import {
+  cancelSpeaking,
+  cancelWriting,
+  UNDO_CANCEL_MS,
+  type CancelledDictation,
+} from "../cancelledDictation";
 import { useDictationSettings } from "../dictationSettings";
 import {
   CLEANUP_JOB,
@@ -110,6 +125,7 @@ import {
   cleanupFrom,
   cleanupNote,
   warmCleanup,
+  type CleanedDictation,
 } from "../cleanup";
 import { cancelTextTask } from "../textEngine";
 import { isTauriRuntime, type ShortcutState } from "../desktopNative";
@@ -245,6 +261,8 @@ export type DesktopState = {
   ) => void;
   /** One combination for a transform, by its id, or none. */
   setTransformShortcut: (id: string, accelerator?: string) => void;
+  /** One combination for an extra action, or none. */
+  setExtraShortcut: (action: ExtraAction, accelerator?: string) => void;
   /** Puts all of them in the place of those there are. */
   setShortcuts: (config: ShortcutConfig) => void;
   resetShortcuts: () => void;
@@ -291,8 +309,17 @@ export type DesktopState = {
     remembered?: DictationPlace,
   ) => Promise<void>;
   stopVoiceCapture: () => void;
-  /** Stop listening and throw the audio away (bubble ✕ / Esc). */
-  cancelVoiceCapture: () => void;
+  /**
+   * Stop listening and throw the audio away (bubble ✕ / Esc). A dictation can
+   * be brought back for some seconds, unless `undo` is false.
+   */
+  cancelVoiceCapture: (options?: { undo?: boolean }) => void;
+  /** The dictation that was just cancelled, as long as it can come back. */
+  cancelled?: { captureId: string; until: number } | undefined;
+  /** Brings it back: its text is made and pasted as usual. */
+  undoCancel: () => void;
+  /** Removes it at once. */
+  forgetCancelled: () => void;
   resetVoiceCapture: () => void;
   setActiveView: (view: ViewId) => void;
   setPrivacyLevel: (level: PrivacyLevel) => void;
@@ -308,6 +335,8 @@ export type DesktopState = {
     spoken: string,
     replacement: string,
     id?: string,
+    /** What else is heard in its place. */
+    heard?: string[],
   ) => void;
   /** Puts a whole list in the place of the one there is. */
   setDictionaryEntries: (entries: DictionaryEntry[]) => void;
@@ -444,6 +473,22 @@ let cleanupReady: ReturnType<typeof warmDictationModel> | undefined;
 let queuedPlace: DictationPlace | undefined;
 /** The app's own recording that was stopped last. */
 let finishingCapture: string | undefined;
+/** What it will give, and how long it is. */
+let finishingWork: ReturnType<LiveRecording["finish"]> | undefined;
+let finishingMs = 0;
+/** The dictation that `cancelled` offers to bring back. */
+let undoable:
+  | {
+      dictation: CancelledDictation;
+      source: DictationSource;
+      place: DictationPlace | undefined;
+      ready: typeof cleanupReady;
+      format: CaptureFormat;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  | undefined;
+/** Those offered once: whoever offers them removes them too. */
+const offeredBack = new Set<string>();
 let meterContext: AudioContext | undefined;
 
 /**
@@ -453,12 +498,47 @@ let meterContext: AudioContext | undefined;
  * leaves nothing there; one that did goes from the other devices too.
  */
 function discardCancelledCapture(captureId: string | undefined) {
-  if (!captureId) return;
+  if (!captureId || offeredBack.has(captureId)) return;
   void nativeProviderCall("delete_local_capture", { id: captureId })
     .catch(() => undefined)
     // The library may have listed it meanwhile, as one to retry.
     .finally(() => useNotesChanged.getState().bump());
 }
+
+/** Offers to bring a dictation back that was just cancelled. */
+function offerBack(dictation: CancelledDictation, format: CaptureFormat) {
+  const { captureId } = dictation;
+  offeredBack.add(captureId);
+  const { forgetCancelled, dictationSource } = useDesktopStore.getState();
+  undoable = {
+    dictation,
+    source: dictationSource,
+    place: dictationPlace,
+    ready: cleanupReady,
+    format,
+    timer: setTimeout(forgetCancelled, UNDO_CANCEL_MS),
+  };
+  useDesktopStore.setState({
+    cancelled: { captureId, until: Date.now() + UNDO_CANCEL_MS },
+  });
+  void dictation.kept.then((kept) => {
+    if (!kept && undoable?.dictation === dictation) forgetCancelled();
+  });
+}
+
+/** Takes the offer back. What was offered is left to the caller. */
+function takeOffer() {
+  const offer = undoable;
+  undoable = undefined;
+  clearTimeout(offer?.timer);
+  if (offer) useDesktopStore.setState({ cancelled: undefined });
+  return offer;
+}
+
+/** Only what is spoken into an app comes back, and not a try of the first steps. */
+const canComeBack = () =>
+  isDictation(useDesktopStore.getState().dictationSource) &&
+  !dictationPlace?.practice;
 
 /**
  * Starts the dictation asked for while the last one was still being
@@ -654,6 +734,10 @@ async function warmDictationModel({
   );
 }
 
+/** The window a dictation goes into: the one it began in, or that in front. */
+const pasteWhereOf = (place: DictationPlace | undefined) =>
+  place?.broughtBack ? "start" : useDictationSettings.getState().pasteWhere;
+
 /** The note in Sonolect a dictation goes into, instead of another app. */
 function noteOf(place: DictationPlace | undefined, where: "start" | "current") {
   return where === "start" ? place?.note : noteForDictation();
@@ -672,11 +756,12 @@ async function deliverDictation(
     place.practice(spoken.text);
     return { kind: "inserted", text: spoken.text };
   }
-  const { autoPaste, pasteWhere, keepOnClipboard, appRules } =
+  const { autoPaste, keepOnClipboard, appRules } =
     useDictationSettings.getState();
+  const pasteWhere = pasteWhereOf(place);
   const note = noteOf(place, pasteWhere);
   if (note && spoken.text) {
-    note.insert(spoken.text);
+    note.insert(spoken.text, spoken.cursorAt);
     return { kind: "inserted", text: spoken.text };
   }
   return await pasteDictation(spoken, {
@@ -687,14 +772,20 @@ async function deliverDictation(
   });
 }
 
-/** Keeps in the library what became of a dictation, and where it went. */
+/**
+ * Keeps in the library what became of a dictation, and where it went. What a
+ * snippet took from the clipboard is not the user's to keep: only its place is.
+ */
 async function keepResult(
   captureId: string,
-  by: "model" | "rules",
-  outcome: DictationOutcome,
+  { by, kept: text }: CleanedDictation,
+  pasted: DictationOutcome,
   place: DictationPlace | undefined,
 ) {
-  const { pasteWhere, cleanupLevel } = useDictationSettings.getState();
+  const outcome =
+    text !== undefined && "text" in pasted ? { ...pasted, text } : pasted;
+  const { cleanupLevel } = useDictationSettings.getState();
+  const pasteWhere = pasteWhereOf(place);
   const app = noteOf(place, pasteWhere)
     ? "Sonolect"
     : (pasteWhere === "start" ? (await place?.target)?.app : await lastApp())
@@ -802,6 +893,13 @@ export async function completeCapture(
   const settings = useDictationSettings.getState();
   const language = api.language ?? sttLanguage;
   const app = (await place?.target)?.app;
+  const { rules } = settings;
+  const values = snippetValues(language);
+  // Read before the paste, which goes through the clipboard itself.
+  const wanted = asksForClipboard(
+    holdSnippets(meant(spoken, { language, rules }), snippets).bodies,
+  );
+  const copied = wanted ? await clipboardText() : undefined;
   const cleaned = await cleanUpDictation(
     spoken,
     withSpokenNames(
@@ -812,11 +910,11 @@ export async function completeCapture(
         language,
         spokenEnter: settings.spokenEnter,
         spaceAfter: settings.spaceAfter,
-        values: snippetValues(language),
-        rules: settings.rules,
+        values: wanted ? { ...values, clipboard: copied ?? "" } : values,
+        rules,
         cursor:
-          noteOf(place, settings.pasteWhere)?.cursor() ??
-          (place && (await cursorAt(place, settings.pasteWhere))),
+          noteOf(place, pasteWhereOf(place))?.cursor() ??
+          (place && (await cursorAt(place, pasteWhereOf(place)))),
       },
       kindOfApp(app, settings.appStyles.apps) === "code",
     ),
@@ -826,13 +924,15 @@ export async function completeCapture(
     ? { spoken: cleaned }
     : await throughOwnProgram(cleaned, { language, app: app?.exe });
   const outcome = await deliverDictation(changed, place);
-  if (api.captureId) void keepResult(api.captureId, cleaned.by, outcome, place);
+  if (api.captureId) void keepResult(api.captureId, cleaned, outcome, place);
   // Without a word, they still say why.
   if (outcome.kind !== "empty") clearNotice("muted", "silent");
   // How the paste went matters more than why the text is as it was said.
   const note = problem
     ? getT()(OWN_PROBLEMS[problem.how])
-    : cleanupNote(cleaned, settings.translateTo, getT());
+    : wanted && !copied
+      ? getT()("bubble.snippet.nothingCopied")
+      : cleanupNote(cleaned, settings.translateTo, getT());
   const shown =
     note && outcome.kind === "inserted" ? { note, ...outcome } : outcome;
   // Not when the next recording has started meanwhile: that one would show
@@ -917,6 +1017,7 @@ function polishedForState(
     dictionary: state.dictionaryEntries,
     snippets: state.snippets,
     language: state.sttLanguage,
+    // Not what was copied: this text is kept.
     values: snippetValues(state.sttLanguage),
     rules: useDictationSettings.getState().rules,
   });
@@ -1145,6 +1246,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
     set({ shortcuts: next });
   },
+  setExtraShortcut: (action, accelerator) =>
+    get().setShortcuts(withExtraShortcut(get().shortcuts, action, accelerator)),
   setShortcuts: (config) => {
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(config));
     set({ shortcuts: config });
@@ -1278,6 +1381,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       return;
     }
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
+    // The next one is there: the last one is not missed.
+    get().forgetCancelled();
+    finishingCapture = undefined;
     capturesStarted += 1;
     startNext = undefined;
     dictationPlace = placeNow();
@@ -1682,6 +1788,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       stopActiveStream();
       set({ recordingState: "uploading" });
       finishingCapture = live.captureId;
+      finishingWork = finishing;
+      finishingMs = elapsedMs;
       void finishing
         .then(async (result) => {
           if (generation !== captureGeneration) {
@@ -1747,7 +1855,42 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     activeRecorder = undefined;
     set({ recordingState: "idle" });
   },
-  cancelVoiceCapture: () => {
+  undoCancel: () => {
+    const offer = takeOffer();
+    if (!offer) return;
+    const { dictation, source, place, ready, format } = offer;
+    const { sttLanguage, whisperConfig, privacyLevel } = get();
+    // As the settings are now: "Local only" may have been chosen meanwhile.
+    const cloud = privacyLevel === "cloud";
+    const online = usesSpeechService(cloud);
+    const { provider, model } = useProviderStore.getState().preferences.stt;
+    dictationPlace = place && { ...place, broughtBack: true };
+    cleanupReady = ready;
+    activeLive = {
+      captureId: dictation.captureId,
+      finish: async () => {
+        if (online) await setProviderMode(cloud);
+        return await dictation.finish({
+          language: sttLanguage,
+          modelPath: whisperConfig.modelPath,
+          ...(online ? { provider, model } : {}),
+        });
+      },
+      cancel: async () => undefined,
+    };
+    activeLiveOnline = online;
+    activeLiveFormat = format;
+    stallNotice = undefined;
+    set({
+      dictationSource: source,
+      dictationOutcome: undefined,
+      voiceError: undefined,
+      voiceCapture: undefined,
+    });
+    get().stopVoiceCapture();
+  },
+  forgetCancelled: () => takeOffer()?.dictation.forget(),
+  cancelVoiceCapture: ({ undo = true } = {}) => {
     const { recordingState } = get();
     // Waiting for the clean-up: the text is pasted at once, without it.
     if (recordingState === "completed" && !get().dictationOutcome)
@@ -1765,8 +1908,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (recordingState === "recording" && activeLive) {
       const live = activeLive;
       activeLive = undefined;
+      const elapsedMs = Date.now() - activeStartedAt;
+      if (undo && canComeBack() && elapsedMs >= SHORTEST_CAPTURE_MS)
+        offerBack(
+          cancelSpeaking(live, elapsedMs, nativeProviderCall),
+          activeLiveFormat,
+        );
       // Deletes the recording on the native side too.
-      void live.cancel().catch(() => undefined);
+      else void live.cancel().catch(() => undefined);
       stopActiveStream();
       set({ recordingState: "idle", liveTranscript: "" });
       return;
@@ -1786,10 +1935,26 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       cloudAbort?.abort();
       // What is still to be transcribed is skipped: the next dictation does
       // not wait for it.
-      if (finishingCapture)
+      if (finishingCapture && finishingWork && undo && canComeBack())
+        offerBack(
+          cancelWriting(
+            finishingCapture,
+            finishingWork,
+            finishingMs,
+            nativeProviderCall,
+            (id) => {
+              offeredBack.delete(id);
+              discardCancelledCapture(id);
+            },
+          ),
+          activeLiveFormat,
+        );
+      else if (finishingCapture) {
+        offeredBack.delete(finishingCapture);
         void nativeProviderCall("capture_cancel", {
           id: finishingCapture,
         }).catch(() => undefined);
+      }
       set({
         recordingState: "idle",
         liveTranscript: "",
@@ -1945,19 +2110,16 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         syncTranscriptText(polished, state.transcriptSegments),
       );
     }),
-  addDictionaryEntry: (spoken, replacement, id) => {
+  addDictionaryEntry: (spoken, replacement, id, heard) => {
     const entry = normalizeDictionaryEntry({
       spoken,
       replacement,
+      ...(heard ? { heard } : {}),
       ...(id ? { id } : {}),
     });
     if (!entry) return;
     set((state) => {
-      const dictionaryEntries = saved(
-        state.dictionaryEntries,
-        entry,
-        ({ spoken: heard }) => heard,
-      );
+      const dictionaryEntries = withWord(state.dictionaryEntries, entry);
       saveJsonSetting(SETTINGS_KEYS.dictionaryEntries, dictionaryEntries);
       return {
         dictionaryEntries,

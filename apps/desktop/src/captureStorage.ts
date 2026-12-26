@@ -48,6 +48,8 @@ export type SavedCapture = {
   // What only this device knows; none of it syncs.
   /** Absent on recordings from before it was kept, and on synced ones. */
   kind?: CaptureKind;
+  /** A transcript from a file, and when it came in: it never had a sound. */
+  addedAtMs?: number;
   /** The text as it was pasted or copied. */
   finalText?: string;
   /** The transcript was changed after `finalText` was made from it. */

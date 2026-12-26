@@ -41,6 +41,8 @@ export type BubblePhase =
   | "inserted"
   | "copied"
   | "error"
+  /** The user cancelled a dictation, and can still bring it back. */
+  | "cancelled"
   /** A word the user corrected went into the dictionary. */
   | "learned";
 
@@ -82,6 +84,8 @@ export type BubbleState = {
   cancelKey?: string;
   /** It is about a selection that is rewritten, not about a dictation. */
   rewrite?: boolean;
+  /** Epoch ms until which a cancelled dictation can be brought back. */
+  until?: number;
   /** `detail` says that something is wrong. This helps, if anything does. */
   notice?: { action?: string };
   /**
@@ -105,6 +109,7 @@ export type BubbleAction =
   | "finish"
   | "cancel"
   | "forget-words"
+  | "undo-cancel"
   /** Does what the notice offers. */
   | "notice"
   /** The right click. */
@@ -121,6 +126,7 @@ const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "finish",
   "cancel",
   "forget-words",
+  "undo-cancel",
   "notice",
   "menu",
   "drag",

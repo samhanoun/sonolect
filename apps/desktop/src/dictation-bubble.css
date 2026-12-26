@@ -396,6 +396,24 @@ html[data-edge="right"] .bubble {
   background: rgba(38, 54, 44, 0.96);
 }
 
+/* How long a cancelled dictation can still come back. */
+.bubble__left {
+  position: absolute;
+  inset: auto 22px 5px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--lime);
+  opacity: 0.55;
+  transform-origin: left;
+  animation: bubble-left linear forwards;
+}
+
+@keyframes bubble-left {
+  to {
+    transform: scaleX(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bubble,
   .bubble__starting,
@@ -405,5 +423,8 @@ html[data-edge="right"] .bubble {
   }
   .bubble__wave span {
     transition: none;
+  }
+  .bubble__left {
+    display: none;
   }
 }

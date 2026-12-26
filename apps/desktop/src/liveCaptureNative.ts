@@ -257,8 +257,11 @@ export const nativeLiveCapture: LiveCaptureTransport = {
     nativeProviderCall<LiveCaptureNativeResult>("capture_finish", {
       id: captureId,
     }),
-  cancel: (captureId) =>
-    nativeProviderCall<void>("capture_cancel", { id: captureId }),
+  cancel: (captureId, undo) =>
+    nativeProviderCall<boolean>("capture_cancel", {
+      id: captureId,
+      ...(undo ? { undo } : {}),
+    }),
   listen: async (onPartial, onPreview) => {
     const { listen } = await import("@tauri-apps/api/event");
     const unlisteners = [
@@ -277,8 +280,11 @@ export type LiveRecording = {
   captureId: string;
   /** Stops the microphone feed and resolves with the whole transcript. */
   finish: () => Promise<LiveCaptureResult & { durationMs: number }>;
-  /** Stops and throws the recording away. */
-  cancel: () => Promise<void>;
+  /**
+   * Stops and throws the recording away, or keeps it for an undo. Says
+   * whether it was kept.
+   */
+  cancel: (undo?: boolean) => Promise<boolean | void>;
 };
 
 /** How long the first block of microphone audio may take to arrive. */
@@ -382,6 +388,14 @@ export async function recordLive(
   }
   const session = started.value;
   const source = opened.value;
+  /** What the microphone has given, but not handed over yet. */
+  const lastBlocks = async () => {
+    if (source.flush)
+      await Promise.race([
+        source.flush().catch(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, FLUSH_MS)),
+      ]);
+  };
   recorder = session;
   for (const block of early) session.push(...block);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -401,20 +415,17 @@ export async function recordLive(
     captureId: session.captureId,
     finish: async () => {
       await lastWord.over(settings.tailMs ?? 0);
-      if (source.flush)
-        await Promise.race([
-          source.flush().catch(() => undefined),
-          new Promise<void>((resolve) => setTimeout(resolve, FLUSH_MS)),
-        ]);
+      await lastBlocks();
       // No block arrives from here on. The transcript does not wait for the
       // audio device to close.
       void source.close().catch(() => undefined);
       const result = await session.finish();
       return { ...result, durationMs: session.durationMs };
     },
-    cancel: async () => {
+    cancel: async (undo) => {
+      if (undo) await lastBlocks();
       await source.close().catch(() => undefined);
-      await session.cancel();
+      return await session.cancel(undo);
     },
   };
 }

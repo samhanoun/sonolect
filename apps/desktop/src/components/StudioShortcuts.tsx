@@ -17,6 +17,7 @@ import type { TapToLock } from "../holdOrTap";
 import { useT, type LocaleKeys } from "../i18n";
 import { askForSetting } from "../settingsPage";
 import {
+  EXTRA_ACTIONS,
   MOST_COMBINATIONS,
   SHORTCUT_ACTIONS,
   combinationsOf,
@@ -25,21 +26,26 @@ import {
   shortcutKeyNames,
   shortcutRefusal,
   shortcutWarning,
+  suggestExtra,
   suggestShortcut,
   transformOf,
   transformUse,
+  type ExtraAction,
   type ShortcutAction,
   type ShortcutUse,
 } from "../shortcuts";
 import { useDesktopStore } from "../store/appStore";
 import { transformName } from "../transforms";
+import { OptionalShortcut } from "./OptionalShortcut";
 import "../styles/keys.css";
 
-const LABELS: Record<ShortcutAction, LocaleKeys> = {
+const LABELS: Record<ShortcutAction | ExtraAction, LocaleKeys> = {
   toggle: "studio.settings.shortcutToggle",
   pushToTalk: "studio.settings.shortcutHold",
   cancel: "studio.settings.shortcutCancel",
   commandPalette: "studio.settings.shortcutNav",
+  pasteLast: "studio.tray.pasteLast",
+  copyLast: "studio.tray.copyLast",
 };
 /** When a shortcut works that does not always do so. */
 const LIMITS: Partial<Record<ShortcutAction, LocaleKeys>> = {
@@ -60,7 +66,7 @@ export function useShortcutName() {
   return (use: ShortcutUse): string => {
     const id = transformOf(use);
     return id === undefined
-      ? t(LABELS[use as ShortcutAction])
+      ? t(LABELS[use as ShortcutAction | ExtraAction])
       : (transformName(id, own, t) ?? id);
   };
 }
@@ -421,6 +427,34 @@ export function StudioShortcuts() {
           </div>
         );
       })}
+      {isTauriRuntime() &&
+        EXTRA_ACTIONS.map((action) => {
+          const label = t(LABELS[action]);
+          return (
+            <div
+              className="studio-keys-row"
+              key={action}
+              role="group"
+              aria-label={label}
+            >
+              <div>
+                <h4>{label}</h4>
+                <p className="studio-keys-note">
+                  {t(`studio.shortcuts.${action}.what`)}
+                </p>
+              </div>
+              <OptionalShortcut
+                use={action}
+                name={label}
+                accelerator={shortcuts[action]}
+                suggestion={suggestExtra(shortcuts, action, states)}
+                onChange={(keys) =>
+                  useDesktopStore.getState().setExtraShortcut(action, keys)
+                }
+              />
+            </div>
+          );
+        })}
       <label>
         {t("studio.shortcuts.tap")}
         <select
@@ -511,6 +545,10 @@ export function ShortcutSheet() {
         ),
         // Outside the app nothing takes it.
         ...(isTauriRuntime() ? [rowOf("cancel")] : []),
+        ...(isTauriRuntime() ? EXTRA_ACTIONS : []).flatMap((action) => {
+          const keys = shortcuts[action];
+          return keys ? [{ label: t(LABELS[action]), keys: [keys] }] : [];
+        }),
       ],
     },
     ...(isTauriRuntime() && rewrites.length

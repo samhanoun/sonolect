@@ -32,6 +32,14 @@ let finishedWith: Record<string, unknown> = {};
 /** How many samples each recording got. */
 const recorded = new Map<string, number>();
 let modelReady = true;
+/** Whether a cancelled dictation is kept for an undo. */
+let keepsCancelled = false;
+/** What it was brought back with. */
+let broughtBackWith: Record<string, unknown> = {};
+/** What the library was told of the last dictation. */
+let keptResult: Record<string, unknown> = {};
+/** What the clipboard holds that may be read. */
+let copied: string | null = null;
 /** The commands that fail, and what they say. */
 const failing = new Set<string>();
 let failWith = "The recorder failed.";
@@ -75,6 +83,14 @@ const tauri = {
         captureId: args.id,
         ...finishedWith,
       };
+    }
+    if (command === "clipboard_text") return copied;
+    if (command === "save_dictation_result")
+      keptResult = args.result as Record<string, unknown>;
+    if (command === "capture_cancel") return keepsCancelled && args.undo;
+    if (command === "capture_cancel_undo") {
+      broughtBackWith = args;
+      return { text: heard, segments: [], captureId: args.id };
     }
     if (command === "dictation_target_remember")
       return { id: front, window: front, app: appInFront };
@@ -216,6 +232,8 @@ describe("a dictation from the key press to the paste", () => {
     held.clear();
     failing.clear();
     openMicrophones = 0;
+    keepsCancelled = false;
+    state().forgetCancelled();
     useDesktopStore.setState({
       recordingState: "idle",
       transcript: "",
@@ -262,6 +280,176 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(count("dictation_target_remember"), 0);
     assert.equal(count("cursor_text"), 0);
     assert.equal(count("insert_text_into_active_app"), 0);
+  });
+
+  describe("that was cancelled", () => {
+    /** Speaks long enough for a dictation, and cancels it. */
+    const cancelled = async () => {
+      keepsCancelled = true;
+      start();
+      await recording();
+      await pause(320);
+      state().cancelVoiceCapture();
+      assert.equal(state().recordingState, "idle");
+      assert.ok(state().cancelled);
+      await waitFor("the cancel", () => count("capture_cancel") === 1);
+      await waitFor("the microphone", () => openMicrophones === 0);
+    };
+
+    it("comes back with its text, in the window it was started for", async () => {
+      useDictationSettings.setState({ pasteWhere: "current" });
+      front = 7;
+      await cancelled();
+      // The click on Undo led elsewhere.
+      front = 9;
+      state().undoCancel();
+      assert.equal(state().cancelled, undefined);
+      assert.equal(state().recordingState, "uploading");
+      await pasted();
+      assert.match(String(broughtBackWith.id), /^capture-/);
+      assert.equal((pastedArgs.options as { target: number }).target, 7);
+      assert.equal(count("save_dictation_result"), 1);
+      assert.equal(count("capture_cancel_over"), 0);
+      assert.equal(count("delete_local_capture"), 0);
+      front = 7;
+      useDictationSettings.setState({ pasteWhere: "start" });
+    });
+
+    it("goes for good once nobody wants it back, or at the next one", async () => {
+      await cancelled();
+      state().forgetCancelled();
+      assert.equal(state().cancelled, undefined);
+      await waitFor("the end", () => count("capture_cancel_over") === 1);
+      state().undoCancel();
+      assert.equal(state().recordingState, "idle", "it is too late");
+
+      commands.length = 0;
+      await cancelled();
+      start();
+      assert.equal(state().cancelled, undefined);
+      await waitFor("the end", () => count("capture_cancel_over") === 1);
+      await recording();
+      state().cancelVoiceCapture({ undo: false });
+      assert.equal(state().cancelled, undefined);
+      assert.equal(count("capture_cancel_undo"), 0);
+    });
+
+    it("comes back too when its text was being made", async () => {
+      keepsCancelled = true;
+      start();
+      await recording();
+      hold("capture_finish");
+      state().stopVoiceCapture();
+      state().cancelVoiceCapture();
+      assert.ok(state().cancelled);
+      state().undoCancel();
+      await pasted();
+      assert.equal(count("capture_cancel_undo"), 1);
+      // What was still going on ends without a text, and takes nothing along.
+      failing.add("capture_finish");
+      release("capture_finish");
+      await pause();
+      assert.equal(count("delete_local_capture"), 0);
+      assert.equal(state().dictationOutcome?.kind, "inserted");
+    });
+
+    it("shows the text again that was as good as made", async () => {
+      start();
+      await recording();
+      hold("capture_finish");
+      state().stopVoiceCapture();
+      state().cancelVoiceCapture();
+      state().undoCancel();
+      release("capture_finish");
+      await pasted();
+      assert.equal(count("capture_cancel_undo"), 0);
+      assert.equal(count("delete_local_capture"), 0);
+    });
+
+    it("can be cancelled and brought back again", async () => {
+      await cancelled();
+      hold("capture_cancel_undo");
+      state().undoCancel();
+      await waitFor("the work", () => count("capture_cancel_undo") === 1);
+      state().cancelVoiceCapture();
+      assert.ok(state().cancelled);
+      release("capture_cancel_undo");
+      await waitFor("the cancel", () => count("capture_cancel") === 2);
+      state().undoCancel();
+      await pasted();
+      assert.equal(count("capture_cancel_undo"), 2);
+      assert.equal(count("insert_text_into_active_app"), 1);
+    });
+
+    it("is not offered back when it was not kept", async () => {
+      start();
+      await recording();
+      await pause(320);
+      state().cancelVoiceCapture();
+      await waitFor("the answer", () => state().cancelled === undefined);
+      assert.equal(count("capture_cancel_over"), 0);
+    });
+
+    it("leaves nothing of a try of the first steps", async () => {
+      globals.document = { hasFocus: () => true };
+      const stop = practiseIn(() => undefined);
+      start();
+      await recording();
+      await pause(320);
+      state().cancelVoiceCapture();
+      stop();
+      delete globals.document;
+      assert.equal(state().cancelled, undefined);
+    });
+  });
+
+  it("reads the clipboard only for a snippet that asks for it", async () => {
+    useDesktopStore.setState({
+      snippets: [
+        { id: "1", trigger: "my quote", body: "“{{clipboard}}” {{cursor}}!" },
+        { id: "2", trigger: "goodbye", body: "Yours, Ada" },
+      ],
+    });
+    const dictated = async (said: string) => {
+      heard = said;
+      commands.length = 0;
+      state().resetVoiceCapture();
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await pasted();
+    };
+    copied = "Well said.";
+    keptResult = {};
+    await dictated("My quote.");
+    assert.equal(count("clipboard_text"), 1);
+    assert.equal(pastedArgs.text, "“Well said.” !");
+    assert.equal((pastedArgs.options as { cursorBack?: number }).cursorBack, 1);
+    // It is pasted, and not kept.
+    await waitFor("the library", () => Boolean(keptResult.finalText));
+    assert.equal(keptResult.finalText, "“{{clipboard}}” !");
+    assert.equal(state().transcript.includes("Well said."), false);
+    await dictated("Goodbye.");
+    assert.equal(count("clipboard_text"), 0);
+    assert.equal(pastedArgs.text, "Yours, Ada");
+    assert.equal("cursorBack" in (pastedArgs.options as object), false);
+    // Empty, or marked as private: said, and nothing is made up.
+    copied = null;
+    await dictated("My quote.");
+    assert.equal(pastedArgs.text, "“” !");
+    assert.match(
+      (state().dictationOutcome as { note?: string }).note ?? "",
+      /Nothing copied/,
+    );
+    // Nor does it go into the text of the Studio.
+    commands.length = 0;
+    state().setTranscript("My quote.");
+    state().applyPolishedPreview();
+    assert.equal(state().transcript, "“{{clipboard}}” !");
+    assert.equal(count("clipboard_text"), 0);
+    state().setTranscript("");
+    heard = "Hello there.";
+    useDesktopStore.setState({ snippets: [] });
   });
 
   it("tells the recorder whether the words go into another app", async () => {
@@ -686,6 +874,10 @@ describe("a dictation from the key press to the paste", () => {
     state().cancelVoiceCapture();
     assert.equal(state().queuedCapture, undefined);
     release("capture_finish");
+    // As long as it can be brought back, it stays.
+    await pause();
+    assert.equal(count("delete_local_capture"), 0);
+    state().forgetCancelled();
     await waitFor("the note to go", () => count("delete_local_capture") === 1);
     assert.equal(count("capture_begin"), 1);
     assert.equal(state().recordingState, "idle");

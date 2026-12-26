@@ -191,6 +191,33 @@ test("snippets are held out of the text and come back to the letter", async () =
   assert.equal(lost.why, "changed");
 });
 
+test("what was copied is in the text to paste, and not in the one to keep", async () => {
+  const { options, asked } = model((task) =>
+    task.text.replace(/<\/?dictation>/g, "").replace("um ", ""),
+  );
+  const values = { now: new Date(), language: "en", clipboard: "hunter2" };
+  const snippets = [
+    { id: "1", trigger: "my link", body: "<{{clipboard}}>{{cursor}} {{name}}" },
+  ];
+  const said = "please open my link before the um meeting of tomorrow";
+  for (const how of [options, { ...options, level: "off" as const }]) {
+    const cleaned = await cleanUpDictation(said, { snippets, values }, how);
+    assert.match(cleaned.text, /^Please open <hunter2> \{\{name\}\} before/);
+    assert.equal(
+      cleaned.kept,
+      cleaned.text.replace("hunter2", "{{clipboard}}"),
+    );
+  }
+  assert.doesNotMatch(asked[0]!.text, /hunter2/);
+  // Without it, there is one text.
+  const plain = await cleanUpDictation(
+    said,
+    { snippets, values: { ...values, clipboard: undefined } },
+    options,
+  );
+  assert.equal(plain.kept, undefined);
+});
+
 test("the user's own rules still hold for the model's text", async () => {
   const cleaned = await cleanUpDictation(
     "um well we meet at the station tomorrow morning",

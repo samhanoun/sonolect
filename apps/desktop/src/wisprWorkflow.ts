@@ -16,14 +16,21 @@ import {
   withoutStumbles,
   type TextRules,
 } from "./textRules";
-import { fillSnippet, type SnippetValues } from "./snippetVariables";
+import {
+  fillSnippet,
+  takeCursor,
+  type SnippetValues,
+} from "./snippetVariables";
 import { fitToCursor, type CursorText } from "./cursorFit";
+import { mistakenForms, withForms } from "./dictionaryForms";
 
 export type DictionaryEntry = {
   id: string;
   /** What is heard. The same as `replacement` for a word to know. */
   spoken: string;
   replacement: string;
+  /** What else is heard in its place. */
+  heard?: string[];
   /** The speech engine is told of these first. */
   starred?: boolean;
 };
@@ -127,12 +134,18 @@ export function normalizeDictionaryEntry(
   const spoken = entry.spoken?.trim() || entry.replacement?.trim();
   const replacement = entry.replacement?.trim() || spoken;
   if (!spoken || !replacement) return null;
-  return {
-    id: entry.id?.trim() || createId("dict"),
-    spoken,
-    replacement,
-    ...(entry.starred === true ? { starred: true } : {}),
-  };
+  const heard = Array.isArray(entry.heard)
+    ? entry.heard.filter((form) => typeof form === "string")
+    : [];
+  return withForms(
+    {
+      id: entry.id?.trim() || createId("dict"),
+      spoken,
+      replacement,
+      ...(entry.starred === true ? { starred: true } : {}),
+    },
+    [spoken, ...heard],
+  );
 }
 
 export function normalizeSnippet(snippet: Partial<Snippet>): Snippet | null {
@@ -147,25 +160,40 @@ export function normalizeSnippet(snippet: Partial<Snippet>): Snippet | null {
 }
 
 /**
- * Replaces each entry where it stands as a whole word. A word given alone is
- * left to `applyKnownWords`, which knows it from an everyday one.
+ * Replaces what is heard in the place of each word, where it stands as a
+ * whole word. The word itself is left to `applyKnownWords`, which knows it
+ * from an everyday one.
  */
 export function applyDictionary(
   text: string,
   entries: DictionaryEntry[],
 ): string {
-  return entries.reduce((current, entry) => {
-    if (
-      entry.spoken === entry.replacement ||
-      // Far cheaper than the pattern, with a dictionary of thousands.
-      !current.toLowerCase().includes(entry.spoken.toLowerCase())
-    )
-      return current;
-    return current.replace(
-      new RegExp(wholeWord(entry.spoken), "giu"),
-      (_match, before: string) => `${before}${entry.replacement}`,
+  let current = text;
+  let said = text.toLowerCase();
+  for (const entry of entries) {
+    // Far cheaper than the pattern, with a dictionary of thousands.
+    const heard = mistakenForms(entry).filter((form) =>
+      said.includes(form.toLowerCase()),
     );
-  }, text);
+    if (!heard.length) continue;
+    // All in one go, the longest first, so that no form is found in what
+    // another one wrote. Nor in the word where it is already right: "Ada"
+    // is not written out again in "Ada Lovelace".
+    const forms = [...heard, entry.replacement].sort(
+      (a, b) => b.length - a.length,
+    );
+    current = current.replace(
+      new RegExp(forms.map((form) => wholeWord(form)).join("|"), "giu"),
+      (match, ...groups: unknown[]) => {
+        const found = groups.findIndex((group) => typeof group === "string");
+        return forms[found] === entry.replacement
+          ? match
+          : `${String(groups[found])}${entry.replacement}`;
+      },
+    );
+    said = current.toLowerCase();
+  }
+  return current;
 }
 
 export function expandSnippets(text: string, snippets: Snippet[]): string {
@@ -307,7 +335,8 @@ export function polishDictation(
   raw: string,
   options: PolishOptions = {},
 ): string {
-  return tidy(meant(raw, options), options);
+  // Nothing is pasted, so there is no cursor to place.
+  return takeCursor(tidy(meant(raw, options), options)).text;
 }
 
 /**
@@ -336,13 +365,14 @@ export function composeDictation(
   const written = breaks(start) + body + breaks(end) + (spaced ? " " : "");
   const { cursor, language, dictionary = [], snippets } = options;
   return {
-    text:
+    ...takeCursor(
       cursor && !isOnlySnippet(said, snippets)
         ? fitToCursor(written, cursor, {
             language,
             names: dictionary.map(({ replacement }) => replacement),
           })
         : written,
+    ),
     pressEnter,
   };
 }

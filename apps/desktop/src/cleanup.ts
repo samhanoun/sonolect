@@ -13,7 +13,7 @@ import {
 import { fitToCursor } from "./cursorFit";
 import { foldWord, vocabularyOf, type SpokenText } from "./dictationText";
 import type { LocaleKeys } from "./i18n";
-import { fillSnippet } from "./snippetVariables";
+import { fillSnippet, takeCursor } from "./snippetVariables";
 import { numbersAsDigits } from "./spokenNumbers";
 import { getLanguageByCode } from "./sttLanguages";
 import {
@@ -102,6 +102,11 @@ export function cleanupFrom(
 }
 
 export type CleanedDictation = SpokenText & {
+  /**
+   * The same text for the library, when a snippet put in what was copied:
+   * "{{clipboard}}" is still in its place there.
+   */
+  kept?: string;
   by: "model" | "rules";
   /** Only with `by: "rules"`. */
   why?: CleanupReason;
@@ -296,12 +301,20 @@ export async function cleanUpDictation(
   how: CleanupOptions,
 ): Promise<CleanedDictation> {
   const ruled = composeDictation(spoken, options);
+  const { values } = options;
+  const withoutCopied =
+    values?.clipboard === undefined
+      ? undefined
+      : { ...options, values: { ...values, clipboard: undefined } };
   const keep = (
     why: CleanupReason,
     ms = 0,
     error?: string,
   ): CleanedDictation => ({
     ...ruled,
+    ...(withoutCopied
+      ? { kept: composeDictation(spoken, withoutCopied).text }
+      : {}),
     by: "rules",
     why,
     ms,
@@ -352,8 +365,11 @@ export async function cleanUpDictation(
           });
     if (fault) return keep("changed", took(), fault);
     const { text: whole } = composeDictation(spoken, apart);
+    const finished = (as: PolishOptions) =>
+      takeCursor(finish(answer, whole, as, snippets, how.translateTo));
     return {
-      text: finish(answer, whole, options, snippets, how.translateTo),
+      ...finished(options),
+      ...(withoutCopied ? { kept: finished(withoutCopied).text } : {}),
       pressEnter: ruled.pressEnter,
       by: "model",
       ms: took(),

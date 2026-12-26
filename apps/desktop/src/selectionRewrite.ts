@@ -21,7 +21,12 @@ import {
 
 export type Rewrite =
   | { state: "working"; name: string; since: number }
-  | { state: "over"; outcome: DictationOutcome };
+  | {
+      state: "over";
+      outcome: DictationOutcome;
+      /** It is about the last dictation, pasted or copied once more. */
+      again?: boolean;
+    };
 
 export const useSelectionRewrite = create<{ rewrite: Rewrite | undefined }>(
   () => ({ rewrite: undefined }),
@@ -46,6 +51,9 @@ function whyNot(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The user is speaking, or a dictation is about to be pasted. */
+export const dictationRuns = () => dictationIsBusy(useDesktopStore.getState());
+
 /** The shortcut of `id` was pressed. A second press while it works is one too many. */
 export async function rewriteSelection(id: TransformId): Promise<void> {
   const t = getT();
@@ -53,8 +61,7 @@ export async function rewriteSelection(id: TransformId): Promise<void> {
   const name = transformName(id, settings.transforms, t);
   if (!name || useSelectionRewrite.getState().rewrite?.state === "working")
     return;
-  // The user is speaking, or a dictation is about to be pasted.
-  if (dictationIsBusy(useDesktopStore.getState())) return;
+  if (dictationRuns()) return;
   const fail = (message: string) =>
     show({ state: "over", outcome: { kind: "error", message } });
   if (document.hasFocus()) return fail(t("bubble.rewrite.here"));
