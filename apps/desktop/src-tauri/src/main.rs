@@ -5,9 +5,8 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+#[cfg(target_os = "macos")]
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::Manager;
 mod ai_tools;
 mod assistant_window;
 mod audio_feed;
@@ -60,8 +59,6 @@ mod target;
 mod text_engine;
 mod tray;
 mod updates;
-
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
 struct WhisperPayload {
@@ -181,128 +178,6 @@ fn open_accessibility_settings() -> Result<(), String> {
     }
     // Linux and Windows: no-op — no special settings page needed.
     Ok(())
-}
-
-// ── Edge TTS command ─────────────────────────────────────────────────
-
-/// Edge voices are a Microsoft online service, so this honours Local only like
-/// every other online request, and returns the MP3 as a raw binary response.
-/// It runs off the main thread: the voice service can take seconds.
-#[tauri::command(async)]
-fn edge_tts_synthesize(
-    app: tauri::AppHandle,
-    text: String,
-    voice: String,
-    rate: f64,
-) -> Result<tauri::ipc::Response, String> {
-    if !online::cloud_enabled() {
-        return Err(
-            "Local only is enabled. Edge voices are an online service; choose cloud processing first."
-                .to_owned(),
-        );
-    }
-    let trimmed = text.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > 12000 {
-        return Err("Enter between 1 and 12,000 characters to synthesize.".to_owned());
-    }
-    if voice.is_empty()
-        || voice.len() > 80
-        || !voice
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    {
-        return Err("Choose a valid Edge voice name.".to_owned());
-    }
-    if !rate.is_finite() || !(0.25..=4.0).contains(&rate) {
-        return Err("Choose a speaking rate between 0.25x and 4x.".to_owned());
-    }
-    // The app's cache folder belongs to this user (0700 on Unix). Both the
-    // input text and output audio live in private files so private notes never
-    // appear on the OS process command line (/proc/<pid>/cmdline or ps).
-    let directory = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
-        .join("tts");
-    local_history::create_private_dir(&directory).map_err(|e| e.to_string())?;
-    let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let stem = format!("speech-{}-{counter}", std::process::id());
-    let in_path = directory.join(format!("{stem}.txt"));
-    let out_path = directory.join(format!("{stem}.mp3"));
-
-    struct TempCleanup(PathBuf, PathBuf);
-    impl Drop for TempCleanup {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
-            let _ = fs::remove_file(&self.1);
-        }
-    }
-    let _cleanup = TempCleanup(in_path.clone(), out_path.clone());
-
-    {
-        use std::io::Write;
-        let mut input = local_history::create_private_file(&in_path).map_err(|e| e.to_string())?;
-        input
-            .write_all(trimmed.as_bytes())
-            .map_err(|e| e.to_string())?;
-    }
-
-    let rate_str = if (rate - 1.0).abs() < 0.01 {
-        "+0%".to_owned()
-    } else if rate > 1.0 {
-        format!("+{}%", ((rate - 1.0) * 100.0).round() as i32)
-    } else {
-        format!("-{}%", ((1.0 - rate) * 100.0).round() as i32)
-    };
-    let mut command = Command::new("edge-tts");
-    command
-        .arg(format!("--voice={voice}"))
-        .arg(format!("--rate={rate_str}"))
-        .arg("--file")
-        .arg(&in_path)
-        .arg("--write-media")
-        .arg(&out_path)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped());
-    // The app has no console on Windows: without this, edge-tts would open
-    // a console window of its own each time.
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("Failed to run edge-tts: {e}. Install with: pip install edge-tts"))?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if std::time::Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("edge-tts timed out after 60 seconds.".to_owned());
-            }
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("Failed while waiting for edge-tts: {error}"));
-            }
-        }
-    };
-    if !status.success() {
-        let mut stderr_bytes = Vec::new();
-        if let Some(stderr) = child.stderr.take() {
-            use std::io::Read;
-            let _ = stderr.take(4096).read_to_end(&mut stderr_bytes);
-        }
-        let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_owned();
-        return Err(format!("edge-tts failed: {stderr}"));
-    }
-    let audio = fs::read(&out_path).map_err(|e| format!("Failed to read TTS output: {e}"))?;
-    Ok(tauri::ipc::Response::new(audio))
 }
 
 /// The command-line modes: diagnostics that print their answer and exit
@@ -605,7 +480,6 @@ fn main() {
             input_hook::shortcut_hook_set,
             check_accessibility_permission,
             open_accessibility_settings,
-            edge_tts_synthesize,
             system_audio::check_system_audio_available,
             system_audio::start_system_audio_capture,
             system_audio::stop_system_audio_capture
