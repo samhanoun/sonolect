@@ -543,16 +543,22 @@ test.describe("The assistant", () => {
       })) {
         await answers.setViewportSize({ width: 340, height: 300 });
         await expect(answers.locator("html")).toHaveAttribute("lang", locale);
-        const wider = await answers.evaluate(() =>
-          [
-            ...document.querySelectorAll(
-              ".assistant, .assistant-list, .assistant-card, .assistant-buttons, .assistant button",
-            ),
-          ]
-            .filter((part) => part.scrollWidth > part.clientWidth + 1)
-            .map((part) => part.className),
-        );
-        expect.soft(wider, state).toEqual([]);
+        // The fonts of the systems are not equally wide.
+        for (const font of ["", "Verdana, 'DejaVu Sans', sans-serif"]) {
+          const wider = await answers.evaluate((font) => {
+            document.querySelector<HTMLElement>(
+              ".assistant",
+            )!.style.fontFamily = font;
+            return [
+              ...document.querySelectorAll(
+                ".assistant, .assistant-list, .assistant-card, .assistant-buttons, .assistant button",
+              ),
+            ]
+              .filter((part) => part.scrollWidth > part.clientWidth + 1)
+              .map((part) => part.className);
+          }, font);
+          expect.soft(wider, `${state} ${font}`).toEqual([]);
+        }
         // The way out is always there.
         await expect(
           answers.locator(".assistant > header button"),

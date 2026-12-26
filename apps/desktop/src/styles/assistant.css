@@ -6,6 +6,8 @@
 .assistant {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Or the question field, as wide as its font wants, moves the buttons out. */
+  grid-template-columns: minmax(0, 1fr);
   zoom: var(--n-zoom);
   height: calc(100vh / var(--n-zoom));
   container: assistant / inline-size;
