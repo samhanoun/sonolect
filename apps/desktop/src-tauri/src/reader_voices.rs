@@ -51,12 +51,13 @@ const NOT_SAVED: &str = "The audio file could not be saved in the Downloads fold
 const NATURAL: &str = "natural:";
 const SYSTEM: &str = "system:";
 
-/// Whether the app offers the natural voices for download. The tests that run
-/// everywhere only have made-up files, so before this is turned on,
-/// `real_voices_speak` has to run with the real ones on Windows, macOS and
-/// Linux, and somebody has to listen to every sound it writes (docs/release.md,
-/// "Downloadable models"). Off, a voice that is installed already still reads.
-const NATURAL_VOICES_ARE_READY: bool = false;
+/// Whether the app offers the natural voices for download: on Windows, where
+/// they were tested. The tests that run everywhere only have made-up files, so
+/// before another system is added, `real_voices_speak` has to run there with the
+/// real ones, and somebody has to listen to every sound it writes
+/// (docs/release.md, "Downloadable models"). Where they are not offered, a voice
+/// that is installed already still reads.
+const NATURAL_VOICES_ARE_READY: bool = cfg!(windows);
 /// Set to 1, this copy offers them all the same, for that test.
 const OFFER_NATURAL_VOICES: &str = "SONOLECT_NATURAL_VOICES";
 

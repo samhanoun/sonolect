@@ -88,9 +88,9 @@ The files of the reader's natural voices are `PinnedFile`s of the Hugging Face r
 
 Licences: the code of Pocket TTS is MIT, its weights are CC BY 4.0 by Kyutai, with a list of prohibited uses on the model card that the app has to pass on. The voices offered are CC0, except Alba (CC BY 4.0, by Alba MacKenna). Do not add `cosette` or `jean`: they come from recordings that are for non-commercial use only.
 
-The app does not offer the natural voices yet: `NATURAL_VOICES_ARE_READY` in `apps/desktop/src-tauri/src/reader_voices.rs` is off. The list then shows only those that are installed already, and a download is refused. `SONOLECT_NATURAL_VOICES=1` in the environment offers them in one run of the app, for the checks below. All of them come before the constant is turned on, and again before a release that changes one of these files or the `ptts` crate:
+The app offers the natural voices on Windows only: `NATURAL_VOICES_ARE_READY` in `apps/desktop/src-tauri/src/reader_voices.rs`. On macOS and Linux the list shows only those that are installed already, and a download is refused. `SONOLECT_NATURAL_VOICES=1` in the environment offers them in one run of the app, for the checks below. All of them come before another system is added, and again before a release that changes one of these files or the `ptts` crate:
 
-1. Run the ignored test with the real files on Windows, macOS and Linux, in `apps/desktop/src-tauri`. CI has no such files and skips it. The folder is a copy of `models/reader-voices`, with at least one voice of each language:
+1. Run the ignored test with the real files on the system in question, in `apps/desktop/src-tauri`. CI has no such files and skips it. The folder is a copy of `models/reader-voices`, with at least one voice of each language:
 
    ```bash
    SONOLECT_VOICES=<folder with fr and en> SONOLECT_VOICES_OUT=<folder> \
