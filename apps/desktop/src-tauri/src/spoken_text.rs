@@ -48,6 +48,7 @@ pub fn is_sayable(text: &str) -> bool {
 pub fn speakable(text: &str, language: Language) -> String {
     let shouted = is_shouted(text);
     let text = plain_characters(text, language);
+    let text = pauses_after_years(&text);
     let text = addresses(&text, language);
     let text = roman_numerals(&text, language);
     let text = abbreviations(&text, language);
@@ -995,14 +996,15 @@ fn money(text: &str, language: Language) -> String {
     .replace_all(&text, |found: &Captures| {
         let scale = |at: usize| found.get(at).map_or("", |scale| scale.as_str());
         let (first, last) = (scale(3), scale(7));
-        // In "$5-$10 million", both are millions.
-        let shared = if first.is_empty() { last } else { first };
+        // In "$5-$10 million", both are millions, but not in "$500-$1 million".
+        let is_shared = first.is_empty() && value(&found[2], "") < value(&found[6], "");
+        let shared = if is_shared { last } else { first };
         let dash = dash(&found[4], value(&found[2], shared), value(&found[6], last));
         let first = if dash == "–" { shared } else { first };
         format!("{}{}{first}{dash}{}{}{last}", &found[1], &found[2], &found[5], &found[6])
     });
     let text = pattern!(
-        r"(\d+(?:[.,]\d+)?)( ?(?:[kKM]|Mds?|bn)?)( ?[€$£¥])([-–]| [-–—] )(\d+(?:[.,]\d+)?)( ?(?:[kKM]|Mds?|bn)?)( ?[€$£¥])"
+        r"(\d+(?:[.,]\d+)?)( ?(?:[kKM]|Mds?|bn|millions?|milliards?)?)( ?[€$£¥])([-–]| [-–—] )(\d+(?:[.,]\d+)?)( ?(?:[kKM]|Mds?|bn|millions?|milliards?)?)( ?[€$£¥])"
     )
     .replace_all(&text, |found: &Captures| {
         let dash = dash(&found[4], value(&found[1], &found[2]), value(&found[5], &found[6]));
@@ -1290,15 +1292,23 @@ static UNITS: LazyLock<HashMap<Language, Units>> = LazyLock::new(|| {
     ])
 });
 
+/// Whether a number is a year by what stands before it: "in", "the end of" or
+/// a month, but not "a power of".
+fn names_a_year(before: &str) -> bool {
+    let before = the_last(before, 40);
+    pattern!(r"(?:^|\PL)(?i:in|en|since|depuis|dès|by|of|january|february|march|april|may|june|july|august|september|october|november|december|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) $")
+        .is_match(before)
+        && !pattern!(r"(?i:power|output|input|voltage|wattage|tension|load|rating|maximum|minimum|max|min|total|peak|average|motor|engine|heater|bulb|lamp|supply|consumption|capacity|current|level|distance|height|length|width|weight|altitude|speed) of $")
+            .is_match(before)
+}
+
 /// Letters after a number that only look like a unit: the elision of "En 1945
 /// l'Allemagne", which is no litre, the initial of "En 1998 V. Hugo" and the
 /// west of "60 W. Main Street".
 fn is_no_unit(before: &str, figures: &str, sign: &str, after: &str) -> bool {
     // "1450 W" is a power, unless the text says that it is a year.
-    let is_a_year = figures.len() == 4
-        && (1000..=2100).contains(&number(figures))
-        && pattern!(r"(?:^|\PL)(?i:in|en|since|depuis|dès|by|(?:spring|summer|autumn|fall|winter|class|year) of|january|february|march|april|may|june|july|august|september|october|november|december|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) $")
-            .is_match(before);
+    let is_a_year =
+        figures.len() == 4 && (1000..=2100).contains(&number(figures)) && names_a_year(before);
     // A quote that closes, as in "'5 km', he said", has no letter after it.
     pattern!(r"^'\pL").is_match(after)
         || is_a_year && sign.len() == 1 && is_like_an_initial(after)
@@ -1461,28 +1471,106 @@ fn is_minus(before: &str, dash: &str, after: &str) -> bool {
     if dash.contains('−') {
         return true;
     }
+    let before = the_last(before, 200);
+    let after = the_first(after, 200);
     // Numbers, each with a unit or a currency, and the signs between them.
     let first_of_a_sum = pattern!(
-        r"^\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*(?: ?[-–−+×x*/÷] ?\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*)*\s*=\s*(?:[-–−(]*\d|\?|\pL\b)"
+        r"^\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*(?: ?[-–−+×x*/÷] ?\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*)*\s*=\s*(?:[-–−(]*\d|\?|\pL)"
     );
     let end_of_a_sum = pattern!(
         r"=\s*\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*(?: ?[-–−+×x*/÷] ?\(*\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\)*)*$"
     );
+    let goes_up = ends(before) < starts(after);
+    // "90–100 = A", "0-10 = 2 points": a higher number taken away would leave
+    // less than nothing.
+    let names_a_range = goes_up
+        && pattern!(r"^\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}\s*=\s*[^\s\-–−?]").is_match(after)
+        && !pattern!(r"[-–−+×x*/÷] ?\d+(?:[.,]\d+)?(?: \pL{2,}){0,2}$").is_match(before);
     let is_tight = !dash.contains(' ');
-    first_of_a_sum.is_match(after)
-        || end_of_a_sum.is_match(before) && !(is_tight && ends(before) < starts(after))
+    first_of_a_sum.is_match(after) && !names_a_range
+        || end_of_a_sum.is_match(before) && !(is_tight && goes_up)
+}
+
+fn the_first(text: &str, most: usize) -> &str {
+    text.char_indices()
+        .nth(most)
+        .map_or(text, |(at, _)| &text[..at])
+}
+
+fn the_last(text: &str, most: usize) -> &str {
+    text.char_indices()
+        .nth_back(most - 1)
+        .map_or(text, |(at, _)| &text[at..])
 }
 
 /// "1914 - 1918" is a range, but "She died in 1945 - 12 years after him" and
-/// "in 1945 – 50 million people" have a pause after the year.
-fn is_range(before: &str, dash: &str, after: &str) -> bool {
-    let year = pattern!(r"(?:^|\D)(1\d{3}|20\d\d)$").captures(before);
-    let (Some(year), true) = (year, dash.contains(' ')) else {
+/// "in 1945—50 million people" have a pause after the year.
+fn pauses_after_years(text: &str) -> String {
+    let after_a_year =
+        pattern!(r"\b(1\d{3}|20\d\d)( [-–—] |—)(\d{1,3}(?:[ ,.\u{a0}\u{202f}]\d{3})+\b|\d+\b)");
+    after_a_year
+        .replace_all(text, |found: &Captures| {
+            let before = the_last(text_before(text, found), 200);
+            let after = &text[text.len() - rest_after(text, found, 0).len() - found[3].len()..];
+            let is_a_year = !pattern!(r"(?:[$€£¥] ?|\d[.,:/–-])$").is_match(before);
+            let until = format!("{before}{}", &found[1]);
+            if !is_a_year
+                || is_minus(&until, &found[2], after)
+                || ends_a_range(before, &found[1], &found[3], rest_after(text, found, 0))
+            {
+                return found[0].to_string();
+            }
+            format!("{}, {}", &found[1], &found[3])
+        })
+        .into_owned()
+}
+
+/// Whether what follows a year and a dash is the end of a range.
+fn ends_a_range(before: &str, year: &str, last: &str, after: &str) -> bool {
+    let is_dated = names_a_year(before);
+    let year = number(year);
+    let is_grouped = !last.bytes().all(|b| b.is_ascii_digit());
+    let count = number(&last.replace(|c: char| !c.is_ascii_digit(), ""));
+    if pattern!(r"(?:^|\PL)(?i:between|from|entre|de) $").is_match(the_last(before, 40)) {
         return true;
-    };
-    let (year, last) = (number(&year[1]), starts(after) as u64);
-    let is_short = pattern!(r"^\d\d(?:$|[^\pL\d ]| *$| \PL)").is_match(after);
-    last > year || is_short && last > year % 100
+    }
+    // Years before Christ go down.
+    if pattern!(r"^ ?(?:BC|B\. ?C|av\. ?J|avant J)").is_match(after) {
+        return true;
+    }
+    let is_measured = pattern!(
+        r"^ ?(?:[%€$£¥°]|(?:k?m|cm|mm|k?g|mg|ft|k?cal|k?Wh?|V|rpm|[kMG]?Hz|px|hPa|mbar|ml|cl|l)\b)"
+    )
+    .is_match(after);
+    if is_measured && !is_dated {
+        return true;
+    }
+    // "12 years after", "50 million people", "46 men", "28 June".
+    let is_a_count = pattern!(
+        r"(?i)^ (?:hundred|thousand|(?:m|b|tr)illion|milliard|mille|percent|pour cent|years?|ans?|années?|months?|mois|weeks?|semaines?|days?|jours?|hours?|heures?|minutes?|seconde?s?|people|persons?|personnes?|m[ae]n|wom[ae]n|hommes?|femmes?|child|enfants?|dead|morts?|of (?:the|them|his|her|their|our|us)|d'entre|january|february|march|april|may|june|july|august|september|october|november|december|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)"
+    )
+    .is_match(after);
+    // Any other name in the plural: "ships", "navires".
+    let is_a_plural = pattern!(r"^ (\p{Ll}{3,}[sx])\b")
+        .captures(after)
+        .is_some_and(|word| {
+            !pattern!(
+                r"^(?:was|has|does|crisis|series|class|census|dans|sans|puis|mais|vers|plus|alors|lors|depuis|après|très|sous|always|perhaps|across|versus|seasons|winters|budgets?)$"
+            )
+            .is_match(&word[1])
+        });
+    match last.len() {
+        // "1999 – 02", but "1912 – 15 ships".
+        2 if last.starts_with('0') => true,
+        2 if count == (year + 1) % 100 => !is_a_count,
+        2 => count > year % 100 && !is_a_count && !is_a_plural,
+        4 if !is_grouped && (year..=2100).contains(&count) => true,
+        // "Between 1500 – 3000 calories", but "in 1945 – 3000 people".
+        4 if !is_grouped => !is_dated || !pattern!(r"^ \p{Ll}{3}").is_match(after),
+        // "The years 1200 – 800".
+        3 => !pattern!(r"^ \pL").is_match(after),
+        _ => is_grouped && !is_dated && (year..year * 5).contains(&count),
+    }
 }
 
 /// The number a text ends with, before the name of a unit.
@@ -1517,28 +1605,26 @@ fn between_numbers(text: &str, language: Language) -> String {
     });
     let codes = pattern!(r"\b\d+(?:-\d+){2,}\b");
     let text = codes.replace_all(&text, |found: &Captures| found[0].replace('-', ", "));
-    // In "5 pounds–10 pounds", the name of the money came between. Twice: in
-    // "10 - 3 - 2", the "3" belongs to both.
-    let mut text = text.into_owned();
-    for _ in 0..2 {
-        text = pattern!(r"(\pL)–(\d)|(\d)( ?[-–—−] ?)(\d)")
-            .replace_all(&text, |found: &Captures| {
-                let part = |at: usize| found.get(at).map_or("", |part| part.as_str());
-                let (first, last) = (part(1).to_owned() + part(3), part(2).to_owned() + part(5));
-                let dash = found.get(4).map_or("–", |dash| dash.as_str());
-                let before = &text[..text_before(&text, found).len() + first.len()];
-                let after = &text[text.len() - rest_after(&text, found, 0).len() - last.len()..];
-                let word = if is_minus(before, dash, after) {
-                    language.pick(" moins ", " minus ")
-                } else if is_range(before, dash, after) {
-                    language.pick(" à ", " to ")
-                } else {
-                    ", "
-                };
-                format!("{first}{word}{last}")
-            })
-            .into_owned();
+    let mut said = String::with_capacity(text.len());
+    let mut done = 0;
+    for dash in pattern!(r" ?[-–—−] ?").find_iter(&text) {
+        let (before, after) = (&text[..dash.start()], &text[dash.end()..]);
+        // In "5 pounds–10 pounds", the name of the money came between.
+        let is_after_one = before.ends_with(|c: char| c.is_ascii_digit())
+            || dash.as_str() == "–" && before.ends_with(char::is_alphabetic);
+        if !is_after_one || !after.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        said.push_str(&text[done..dash.start()]);
+        said.push_str(if is_minus(before, dash.as_str(), after) {
+            language.pick(" moins ", " minus ")
+        } else {
+            language.pick(" à ", " to ")
+        });
+        done = dash.end();
     }
+    said.push_str(&text[done..]);
+    let text = said;
     let text = pattern!(r"(^|[\s(\[:=/])[-–−](\d)")
         .replace_all(&text, language.pick("${1}moins $2", "${1}minus $2"));
     let text = pattern!(r"(\d) ?[x×] ?(\d)")
@@ -1803,7 +1889,7 @@ fn with_the_rest(said: String, rest: u64, words: fn(u64) -> String) -> String {
 /// "nineteen eighty-four", "twenty twenty-six". "1500 people" is said this
 /// way too, but not "$1,500", "1500 m" or "1500.5".
 fn english_years(text: &str) -> String {
-    let years = pattern!(r"\b(\d{4})(?:( ?[-–—] ?)(\d{4}|\d{2}))?\b");
+    let years = pattern!(r"\b(\d{4})(?: ?[-–—] ?(\d{1,3}(?:,\d{3})+|\d{2,4}))?\b");
     years
         .replace_all(text, |found: &Captures| {
             let (before, after) = (text_before(text, found), rest_after(text, found, 0));
@@ -1816,16 +1902,26 @@ fn english_years(text: &str) -> String {
             });
             let part_of_a_number = pattern!(r"(?:[$€£¥] ?|\d[.,:/–-])$").is_match(before)
                 || pattern!(r"^(?:[.,:/-]\d| ?[%‰€$£¥°])").is_match(after);
-            let first = english_year(&found[1]).filter(|_| !counted && !part_of_a_number);
-            match (first, found.get(3)) {
+            let (_, rest) = text.split_at(before.len() + found[1].len());
+            let part_of_a_sum =
+                pattern!(r"^ ?[-–−] ?\(*\d[\d .,+×*/÷()–−-]{0,100}=").is_match(rest);
+            let is_a_year = !counted && !part_of_a_number && !part_of_a_sum;
+            let first = english_year(&found[1]).filter(|_| is_a_year).or_else(|| {
+                let is_early = is_a_year && found.get(2).is_some() && found[1].starts_with("200");
+                is_early.then(|| in_words(&found[1], English))
+            });
+            match (first, found.get(2)) {
                 (None, _) => found[0].to_string(),
                 (Some(first), None) => first,
                 (Some(first), Some(last)) => {
-                    let (last, rest) = (last.as_str(), &text[last.start()..]);
-                    if !is_range(&found[1], &found[2], rest) {
-                        return format!("{first}, {last}");
-                    }
-                    let last = english_year(last).unwrap_or_else(|| in_words(last, English));
+                    let last = last.as_str();
+                    let last = match last.strip_prefix('0') {
+                        // "2007 – 08", "1999–00"
+                        Some("0") => "two thousand".to_string(),
+                        Some(digit) => format!("oh {}", in_words(digit, English)),
+                        None => english_year(last)
+                            .unwrap_or_else(|| in_words(&last.replace(',', ""), English)),
+                    };
                     format!("{first} to {last}")
                 }
             }
@@ -1862,6 +1958,8 @@ fn english_decades(text: &str) -> String {
         };
         format!("{many} of")
     });
+    let text = pattern!(r"\b10'?s of ((?:hundred|thousand|million|billion)s)\b")
+        .replace_all(&text, "tens of $1");
     let text = after_a_word.replace_all(&text, |found: &Captures| {
         let is_ones = found.get(4).is_some_and(|word| {
             pattern!(r"^(?i:his|her|their|my|your|our)").is_match(word.as_str())
@@ -1870,7 +1968,7 @@ fn english_decades(text: &str) -> String {
         let is_a_time = found
             .get(5)
             .is_some_and(|years| years.as_str().starts_with(['0', '1']))
-            || pattern!(r"^[ -](?:are (?:up|over)|(?:lead|gap|advantage|penalty|plank|hold|rest|sprint|set|round|run|lap|dash|wait|ad|advert|spot|commercial|clip|video|demo|nap|trailer|teaser|pitch|speech|sample|recording|loop|exposure|head start|warm-?up|cool-?down|time)s?\b)")
+            || pattern!(r"^[ -](?:are (?:up|over)|(?:radio |tv |video |work |bonus )?(?:head start|recovery|effort|breather|jog|intro|outro|jingle|message|margin|cushion|phase|burst|stretch|tease|snippet|preview|lead|gap|advantage|penalty|plank|hold|rest|sprint|set|round|run|lap|dash|wait|ad|advert|spot|commercial|clip|video|demo|nap|trailer|teaser|pitch|speech|sample|recording|loop|exposure|warm-?up|cool-?down|time)s?\b)")
                 .is_match(rest_after(&text, found, 0));
         if found.get(6).is_some() || is_ones && is_a_time {
             return found[0].to_string();
@@ -3091,6 +3189,27 @@ mod tests {
                 ("x = 5 - 3", "X equals five minus three."),
                 ("BMI = 18-25", "BMI equals eighteen to twenty-five."),
                 (
+                    "Grades: 90–100 = A, 80–89 = B.",
+                    "Grades: ninety to one hundred equals A, eighty to eighty-nine equals B.",
+                ),
+                ("3 - 5 = -2", "Three minus five equals minus two."),
+                (
+                    "20 - 5 - 3 - 2 = 10",
+                    "Twenty minus five minus three minus two equals ten.",
+                ),
+                (
+                    "2024 - 1999 = 25",
+                    "Two thousand twenty-four minus one thousand nine hundred ninety-nine equals twenty-five.",
+                ),
+                (
+                    "Salaries of $500,000–$1 million are common.",
+                    "Salaries of five hundred thousand dollars to one million dollars are common.",
+                ),
+                (
+                    "Laptops cost $900–$1.2k.",
+                    "Laptops cost nine hundred dollars to one thousand two hundred dollars.",
+                ),
+                (
                     "The company is worth $5-$10 million.",
                     "The company is worth five million dollars to ten million dollars.",
                 ),
@@ -3119,6 +3238,38 @@ mod tests {
                     "From nineteen fourteen to nineteen eighteen he was away.",
                 ),
                 (
+                    "She died in 1945—12 years after him.",
+                    "She died in nineteen forty-five, twelve years after him.",
+                ),
+                (
+                    "In 2004 – 230,000 people died.",
+                    "In two thousand four, two hundred thirty thousand people died.",
+                ),
+                (
+                    "In 1912 – 15 ships sank.",
+                    "In nineteen twelve, fifteen ships sank.",
+                ),
+                (
+                    "The 1914 – 18 war was over.",
+                    "The nineteen fourteen to eighteen war was over.",
+                ),
+                (
+                    "The 2007 – 08 crisis hit hard.",
+                    "The two thousand seven to oh eight crisis hit hard.",
+                ),
+                (
+                    "The dynasty (1550 – 1292 BC) fell.",
+                    "The dynasty (fifteen fifty to twelve ninety-two BC) fell.",
+                ),
+                (
+                    "Between 1500 – 2,000 people came.",
+                    "Between fifteen hundred to two thousand people came.",
+                ),
+                (
+                    "At the end of 1941 W. Churchill sailed.",
+                    "At the end of nineteen forty-one W. Churchill sailed.",
+                ),
+                (
                     "It has a power of 1500 W. Do not cover it.",
                     "It has a power of one thousand five hundred watts. Do not cover it.",
                 ),
@@ -3144,6 +3295,22 @@ mod tests {
                     "De mille neuf cent quatorze à mille neuf cent dix-huit, il fut absent.",
                 ),
                 ("50 € - 30 € = 20 €", "Cinquante euros moins trente euros égale vingt euros."),
+                (
+                    "La guerre de 1914 – 18 fut longue.",
+                    "La guerre de mille neuf cent quatorze à dix-huit fut longue.",
+                ),
+                (
+                    "Le 6 juin 1944 – 156 000 hommes débarquèrent.",
+                    "Le six juin mille neuf cent quarante-quatre, cent cinquante-six mille hommes débarquèrent.",
+                ),
+                (
+                    "La dynastie (1550 – 1292 av. J.-C.) régna.",
+                    "La dynastie, mille cinq cent cinquante à mille deux cent quatre-vingt-douze avant Jésus-Christ, régna.",
+                ),
+                (
+                    "Entre 5 Md€ - 7 Md€ de pertes.",
+                    "Entre cinq milliards d'euros à sept milliards d'euros de pertes.",
+                ),
             ],
         );
     }
@@ -3191,6 +3358,14 @@ mod tests {
                     "Throughout his twenties Kafka worked.",
                 ),
                 ("Your 30s are up.", "Your thirty seconds are up."),
+                (
+                    "Take your 60s recovery.",
+                    "Take your sixty seconds recovery.",
+                ),
+                (
+                    "10s of thousands of people marched.",
+                    "Tens of thousands of people marched.",
+                ),
                 (
                     "There were 100s of people.",
                     "There were hundreds of people.",
