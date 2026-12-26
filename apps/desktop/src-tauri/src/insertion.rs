@@ -583,11 +583,16 @@ mod platform {
         if traits.kind == Kind::Shell {
             return only_copy(text, Reason::NoField);
         }
-        if window.is_elevated() {
-            return only_copy(text, Reason::Elevated);
-        }
         let rule = target::rule_for(&options.rules, window.exe());
         let plan = target::plan(traits, rule, text, press_enter);
+        // Pasted by hand, it must not run anything either.
+        let copied = |reason| Report {
+            lines_joined: plan.joined,
+            ..only_copy(&plan.text, reason)
+        };
+        if window.is_elevated() {
+            return copied(Reason::Elevated);
+        }
         if plan.text.is_empty() && !press_enter {
             return Report::nothing(Reason::LineBreak);
         }
@@ -595,7 +600,7 @@ mod platform {
             Ok(Taken::ByTarget)
         } else {
             match plan.method {
-                Method::Copy => return only_copy(text, Reason::CopyOnly),
+                Method::Copy => return copied(Reason::CopyOnly),
                 Method::Type => type_text(window, &plan),
                 _ => paste(window, &plan, options.keep_on_clipboard),
             }

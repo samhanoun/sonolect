@@ -359,6 +359,7 @@ pub fn plan<'a>(traits: Traits, rule: Option<&Rule>, text: &'a str, spoken: bool
         // The terminal in VS Code checks several lines only on Ctrl+V.
         method = Method::CtrlV;
     }
+    let enter = enter.filter(|_| method != Method::Copy);
     let may_run = match traits.kind {
         // A typed line break is an Enter. An Enter after several lines would
         // answer the question whether to paste them.
@@ -367,11 +368,12 @@ pub fn plan<'a>(traits: Traits, rule: Option<&Rule>, text: &'a str, spoken: bool
         Kind::Editor => (!traits.guarded && chosen.is_none()) || enter.is_some(),
         _ => false,
     };
-    let one_line = may_run && method != Method::Copy;
-    let joined = one_line && text.trim_matches(is_break).contains(is_break);
-    let text = if one_line && (lines || terminal) {
+    let joined = may_run && text.trim_matches(is_break).contains(is_break);
+    let text = if may_run && (lines || terminal) {
         Cow::Owned(on_one_line(text))
-    } else if terminal && method != Method::Copy {
+    } else if terminal || traits.kind == Kind::Editor {
+        // One line with a break at its end is not asked about: the terminal
+        // in VS Code runs it.
         Cow::Borrowed(text.trim_end_matches(is_break))
     } else {
         Cow::Borrowed(text)
@@ -380,8 +382,8 @@ pub fn plan<'a>(traits: Traits, rule: Option<&Rule>, text: &'a str, spoken: bool
     Plan {
         method,
         joined,
-        enter: enter.filter(|_| method != Method::Copy),
-        enter_held_back: automatic.is_some() && enter.is_none(),
+        enter,
+        enter_held_back: automatic.is_some() && terminal && !spoken,
         // The other computer must hear of the new clipboard before the keys.
         settle: Duration::from_millis(if remote { 300 } else { 0 }),
         patience: Duration::from_millis(if remote { 5000 } else { 2000 }),
@@ -1059,6 +1061,11 @@ mod tests {
         assert!(!several.joined);
         // An Enter would answer its question, and typing is no paste.
         assert_eq!(plan(guarded, None, "one\ntwo", true).text, "one two");
+        // What is only copied for a terminal is pasted there by hand.
+        let copied = rule("cmd.exe", Some(Method::Copy), None);
+        let copied = plan(console, Some(&copied), "one\ntwo\n", true);
+        assert_eq!((copied.text.as_ref(), copied.joined), ("one two", true));
+        assert_eq!(copied.enter, None);
         let typed = rule("windowsterminal.exe", Some(Method::Type), None);
         assert_eq!(
             plan(guarded, Some(&typed), "one\ntwo", false).text,
@@ -1073,6 +1080,9 @@ mod tests {
         // Several lines: only this way does it check them.
         let several = plan(code, None, "one\ntwo", false);
         assert_eq!((several.method, several.joined), (Method::CtrlV, false));
+        // One line with a break at its end would run without a question.
+        let one = plan(code, None, "git status\n", false);
+        assert_eq!((one.text.as_ref(), one.joined), ("git status", false));
         let jetbrains = of("SunAwtFrame", "pycharm64.exe");
         assert!(plan(jetbrains, None, "one\ntwo", false).joined);
         let chosen = rule("pycharm64.exe", Some(Method::CtrlV), None);
