@@ -222,6 +222,10 @@ test.describe("notes", () => {
     await nav(page, "Library").click();
     await nav(page, "Notes").click();
     await expect(text).toHaveValue("Shopping\nMilk");
+    // The next words go on from the end.
+    expect(
+      await text.evaluate((area: HTMLTextAreaElement) => area.selectionStart),
+    ).toBe("Shopping\nMilk".length);
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByText("“Shopping” is deleted.")).toBeVisible();
     await page.getByRole("button", { name: "Undo" }).click();

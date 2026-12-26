@@ -162,8 +162,12 @@ function NoteEditor({
   const t = useT();
   const { id, text } = note;
   const area = useRef<HTMLTextAreaElement>(null);
-  /** Where the cursor goes once the text that was put in is drawn. */
-  const cursorNext = useRef<number>(undefined);
+  /**
+   * Where the cursor goes once the text is drawn: after a dictation that was
+   * put in, and at the end of a note that is opened. A web view starts at the
+   * top, and the next dictation would go in before the rest.
+   */
+  const cursorNext = useRef<number | undefined>(text.length);
   const capturing = useDesktopStore(
     ({ recordingState }) =>
       recordingState === "recording" ||
