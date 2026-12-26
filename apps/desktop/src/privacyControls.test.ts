@@ -104,6 +104,7 @@ describe("delete all my data", () => {
       { command: "purge_local_captures", args: { olderThanDays: null } },
       { command: "delete_provider_key", args: { provider: "openrouter" } },
       { command: "delete_provider_key", args: { provider: "opencode" } },
+      { command: "forget_ai_tools" },
     ]);
   });
 
@@ -140,7 +141,7 @@ describe("delete all my data", () => {
     );
     assert.deepEqual(result.problems, []);
     assert.equal(order[0], "forget sync");
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 4);
     assert.equal(storage.data.size, 0);
   });
 

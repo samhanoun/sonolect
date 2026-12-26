@@ -279,6 +279,7 @@ export async function installMockTauri(
         emit("capture-partial", { captureId: live.id, segments: heard });
       };
       let systemFeed: ReturnType<typeof setInterval> | undefined;
+      let aiTools = { enabled: false, dictations: false };
       // What the speaker model download weighs.
       const SPEAKER_MODEL_BYTES = 28_281_165;
       let speakerModelReady = speakerModel;
@@ -526,6 +527,26 @@ export async function installMockTauri(
                 return null;
               case "shortcut_hook_set":
                 return args.accelerators;
+              case "set_ai_tools":
+                aiTools = args.settings as typeof aiTools;
+              // The state, as it is now.
+              case "ai_tools_state":
+                return {
+                  ...aiTools,
+                  program: "C:\\Sonolect\\sonolect_desktop.exe",
+                  used: aiTools.enabled
+                    ? [
+                        {
+                          atMs: 1_700_000_000_000,
+                          client: "Example assistant",
+                          tool: "search_recordings",
+                        },
+                      ]
+                    : [],
+                };
+              case "forget_ai_tools":
+                aiTools = { enabled: false, dictations: false };
+                return null;
               case "insert_text_into_active_app":
                 return {
                   ok: true,

@@ -1400,4 +1400,19 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dictationSettings.learnWords": "Apprendre les mots que vous corrigez",
   "studio.dictationSettings.learnWords.effect":
     "Corrigez un nom dans la demi-minute après une dictée, et il entre dans votre dictionnaire. Vous le voyez aussitôt et pouvez l’annuler. Seul le mot est enregistré.",
+  "studio.aiTools.title": "Outils d’IA",
+  "studio.aiTools.hint":
+    "Un outil d’IA de cet ordinateur, comme un assistant de code, peut chercher dans votre bibliothèque Sonolect. Il lance lui-même le lecteur de Sonolect\u00a0: aucun port n’est ouvert, et il ne peut que lire.",
+  "studio.aiTools.enabled": "Autoriser les outils d’IA à lire ma bibliothèque",
+  "studio.aiTools.enabled.effect":
+    "L’outil peut envoyer ce qu’il lit à son propre service en ligne, même si Sonolect ne travaille que sur cet ordinateur.",
+  "studio.aiTools.dictations": "Les dictées aussi",
+  "studio.aiTools.dictations.effect":
+    "Ce que vous avez dicté dans d’autres applications\u00a0: messages, e-mails, documents. Les anciens enregistrements et les notes vocales du téléphone en font partie, car ils n’indiquent pas ce qu’ils sont.",
+  "studio.aiTools.configure":
+    "Mettez ceci dans la configuration de votre outil d’IA\u00a0:",
+  "studio.aiTools.copied": "Configuration copiée.",
+  "studio.aiTools.used": "Dernières demandes",
+  "studio.aiTools.neverUsed": "Aucun outil n’a encore rien demandé.",
+  "studio.aiTools.unnamed": "Outil sans nom",
 };

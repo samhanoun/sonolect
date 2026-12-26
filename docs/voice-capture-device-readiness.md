@@ -110,3 +110,4 @@ Steps:
    - Put the cursor in the middle of a sentence and dictate: a small letter, one space on each side, no full stop. After a full stop: a capital. Over selected text: it is replaced.
    - Dictate a name that comes out wrong, and correct it: within a few seconds the bubble says which word was learned. `Undo` takes it out of the dictionary again.
    - In VS Code nothing asks about a screen reader. In a password field the text goes in as it was said.
+10. AI tools: switch on Settings, AI tools, and put the configuration shown there into an AI tool. Ask it for your last recordings: it lists them, and Settings shows the request. Dictations are missing until `Dictations too` is on, and so are recordings made before this version. A new Studio recording and a new audio file are there at once. Switched off, the tool is told that nothing is allowed.

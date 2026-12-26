@@ -1314,6 +1314,20 @@ export const en = {
   "studio.dictationSettings.learnWords": "Learn the words you correct",
   "studio.dictationSettings.learnWords.effect":
     "Correct a name within half a minute of a dictation, and it goes in your dictionary. You see it when it happens, and can undo it. Only the word is saved.",
+  "studio.aiTools.title": "AI tools",
+  "studio.aiTools.hint":
+    "An AI tool on this computer, such as a coding assistant, can look things up in your Sonolect library. It starts Sonolect’s reader itself: no port is opened, and it can only read.",
+  "studio.aiTools.enabled": "Let AI tools read my library",
+  "studio.aiTools.enabled.effect":
+    "The tool may send what it reads to its own online service, also when Sonolect works on this computer only.",
+  "studio.aiTools.dictations": "Dictations too",
+  "studio.aiTools.dictations.effect":
+    "What you dictated into other apps: messages, emails, documents. Older recordings and voice notes from the phone belong here too, because they do not say what they are.",
+  "studio.aiTools.configure": "Put this in the configuration of your AI tool:",
+  "studio.aiTools.copied": "Configuration copied.",
+  "studio.aiTools.used": "Last requests",
+  "studio.aiTools.neverUsed": "No tool has asked for anything yet.",
+  "studio.aiTools.unnamed": "Unnamed tool",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

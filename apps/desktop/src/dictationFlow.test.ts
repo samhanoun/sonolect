@@ -43,7 +43,10 @@ const tauri = {
     if (held.has(command))
       await new Promise<void>((resolve) => held.get(command)!.push(resolve));
     if (failing.has(command)) throw new Error("The recorder failed.");
-    if (command === "capture_begin") return `capture-${++captures}`;
+    if (command === "capture_begin") {
+      begunArgs = args;
+      return `capture-${++captures}`;
+    }
     if (command === "capture_append") return 1000;
     if (command === "capture_finish") {
       return { text: heard, segments: [], captureId: args.id };
@@ -66,6 +69,8 @@ const tauri = {
     return undefined;
   },
 };
+
+let begunArgs: Record<string, unknown> = {};
 
 const hold = (command: string) => held.set(command, []);
 function release(command: string) {
@@ -210,6 +215,20 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(count("capture_finish"), 1);
     assert.equal(count("capture_cancel"), 0);
     assert.equal(openMicrophones, 0);
+  });
+
+  it("tells the recorder whether the words go into another app", async () => {
+    for (const [source, intoApp] of [
+      ["hotkey", true],
+      ["app", false],
+    ] as const) {
+      commands.length = 0;
+      start(source);
+      await recording();
+      assert.equal(begunArgs.intoApp, intoApp);
+      state().cancelVoiceCapture();
+      await waitFor("the end", () => count("capture_cancel") === 1);
+    }
   });
 
   it("throws away a key that was only touched", async () => {

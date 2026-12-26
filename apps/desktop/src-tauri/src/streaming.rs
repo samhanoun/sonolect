@@ -1039,11 +1039,42 @@ fn title_of_file(name: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
+/// The record of a recording that begins, marked for retry until it ends
+/// well. It says whether it is a dictation into another app, among the fields
+/// that every synced device keeps as they are. Without that word nobody may
+/// take it for a mere recording (see `ai_tools`).
+pub(super) fn begun(
+    id: &str,
+    created_at_ms: u64,
+    language: Option<String>,
+    file: Option<&str>,
+    into_app: Option<bool>,
+) -> local_history::Capture {
+    let dictated = if file.is_some() {
+        Some(false)
+    } else {
+        into_app
+    };
+    local_history::Capture {
+        id: id.to_owned(),
+        created_at_ms,
+        error: Some(INTERRUPTED.into()),
+        language,
+        title: file.and_then(title_of_file),
+        extra: dictated
+            .map(|dictated| ("dictated".to_owned(), dictated.into()))
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    }
+}
+
 /// Starts a live recording and returns its ID. `quality` is "speech" (the
 /// default) or "high", which keeps a 48 kHz Opus copy of what is recorded.
 /// `dictation` tells somebody at the microphone from the sound of the
 /// computer. `file` is the name of the file the audio comes from, if it does:
 /// it is transcribed beside a recording and gives way to a dictation.
+/// `into_app` says whether what is said goes into another app.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)] // They are the names the page sends.
 pub fn capture_begin(
@@ -1055,6 +1086,7 @@ pub fn capture_begin(
     quality: Option<String>,
     dictation: Option<bool>,
     file: Option<String>,
+    into_app: Option<bool>,
 ) -> Result<String, String> {
     let quality = Quality::parse(quality.as_deref())?;
     let source = match (&file, dictation) {
@@ -1081,16 +1113,13 @@ pub fn capture_begin(
         .map_err(|e| e.to_string())?;
     let id = format!("{}-{}", now.as_nanos(), std::process::id());
     let directory = local_history::directory(&app)?;
-    let mut record = local_history::Capture {
-        id: id.clone(),
-        created_at_ms: now.as_millis() as u64,
-        duration_ms: 0,
-        transcript: None,
-        error: Some(INTERRUPTED.into()),
+    let mut record = begun(
+        &id,
+        now.as_millis() as u64,
         language,
-        title: file.as_deref().and_then(title_of_file),
-        ..Default::default()
-    };
+        file.as_deref(),
+        into_app,
+    );
     let hold = compact_audio::hold(&id);
     let audio = LiveAudio::begin(
         &directory,

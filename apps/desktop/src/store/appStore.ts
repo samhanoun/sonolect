@@ -87,6 +87,7 @@ import { useDictationSettings } from "../dictationSettings";
 import { isTauriRuntime, type ShortcutState } from "../desktopNative";
 import { formatDuration } from "../lib/format";
 import {
+  isDictation,
   levelFromSamples,
   type DictationOutcome,
   type DictationSource,
@@ -1099,6 +1100,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             language: get().sttLanguage,
             modelPath: get().whisperConfig.modelPath,
             quality: captureQuality(format),
+            intoApp: false,
             ...(online ? { provider: stt.provider, model: stt.model } : {}),
           },
           {
@@ -1199,6 +1201,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             language: captureSettings.language,
             modelPath: captureSettings.modelPath,
             quality: captureQuality(liveFormat),
+            intoApp: isDictation(source),
             ...(online
               ? { provider: onlineChoice.provider, model: onlineChoice.model }
               : {}),

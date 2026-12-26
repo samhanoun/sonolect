@@ -175,6 +175,7 @@ export const nativeLiveCapture: LiveCaptureTransport = {
       model: settings.model,
       quality: settings.quality,
       dictation: settings.dictation,
+      intoApp: settings.intoApp,
     }),
   append: (captureId, pcm, format) =>
     nativeProviderCall<number>(

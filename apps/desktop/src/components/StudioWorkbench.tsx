@@ -33,6 +33,7 @@ import {
 } from "../providerSettings";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
+import { StudioAiTools } from "./StudioAiTools";
 import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioPasteSettings } from "./StudioPasteSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
@@ -1658,6 +1659,7 @@ export function StudioSettings({
       <MicrophoneSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />
+      <StudioAiTools />
       <StudioShortcuts />
       {message && (
         <p role="status" className="studio-notice">

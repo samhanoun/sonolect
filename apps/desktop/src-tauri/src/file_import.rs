@@ -312,6 +312,7 @@ fn record(
         None,
         None,
         Some(name),
+        None,
     )?;
     job.records_as(&capture);
     let _ = app.emit_to(
