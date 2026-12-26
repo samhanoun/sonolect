@@ -202,6 +202,18 @@ describe("a dictation under each set of rules", () => {
   });
 });
 
+describe("a list in a language nobody named", () => {
+  it('keeps its first number, although "um" is a filler elsewhere', () => {
+    const said = "Número um, leite. Número dois, ovos.";
+    for (const language of ["pt", "auto", undefined])
+      assert.equal(
+        composeDictation(said, language ? { language } : {}).text,
+        "1. Leite.\n2. Ovos.",
+        language,
+      );
+  });
+});
+
 describe("the saved rules", () => {
   it("are read one by one", () => {
     assert.deepEqual(parseTextRules(null), DEFAULT_TEXT_RULES);

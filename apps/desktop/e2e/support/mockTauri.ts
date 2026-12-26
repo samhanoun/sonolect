@@ -318,6 +318,7 @@ export async function installMockTauri(
       /** What stopped downloads have left, in bytes. */
       const partial = new Map<string, number>();
       let modelStopped = false;
+      let stoppedAttempt: unknown;
       const OWN_MODEL = "D:/models/ggml-own.bin";
       const keys = new Set(speechServices.keys);
       // The one of an own server is saved together with its address.
@@ -1202,6 +1203,7 @@ export async function installMockTauri(
                     doneBytes,
                     totalBytes,
                   });
+                if (args.attempt === stoppedAttempt) return null;
                 modelStopped = false;
                 tell(partial.get(preset) ?? 0);
                 partial.set(preset, totalBytes * 0.4);
@@ -1215,6 +1217,7 @@ export async function installMockTauri(
               }
               case "stop_model_download":
                 modelStopped = true;
+                stoppedAttempt = args.attempt;
                 release("download_local_model");
                 return null;
               case "discard_model_download":

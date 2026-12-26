@@ -752,8 +752,28 @@ pub fn list_local_models(app: tauri::AppHandle) -> Result<Vec<LocalModelPresetSt
 }
 
 const UNKNOWN_MODEL: &str = "Choose a valid model from the catalog.";
-/// Set to stop the download that runs.
-static DOWNLOAD_STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// The latest download, by the number the page gives it, and whether it is to
+/// stop. A stop may arrive before the download it means.
+struct Latest(Option<(u64, Arc<AtomicBool>)>);
+static DOWNLOAD: Mutex<Latest> = Mutex::new(Latest(None));
+
+impl Latest {
+    fn stop_sign(&mut self, attempt: u64) -> Arc<AtomicBool> {
+        match &self.0 {
+            Some((latest, sign)) if *latest == attempt => sign.clone(),
+            // Too late: it is over, and the next one goes on.
+            Some((latest, _)) if *latest > attempt => Arc::default(),
+            _ => self.0.insert((attempt, Arc::default())).1.clone(),
+        }
+    }
+}
+
+fn stop_sign(attempt: u64) -> Arc<AtomicBool> {
+    let mut latest = DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner());
+    latest.stop_sign(attempt)
+}
+
 /// Often enough for a bar that moves, not for a page that does nothing else.
 const TELL_EVERY: Duration = Duration::from_millis(200);
 
@@ -763,6 +783,7 @@ const TELL_EVERY: Duration = Duration::from_millis(200);
 pub async fn download_local_model(
     app: tauri::AppHandle,
     preset: Option<String>,
+    attempt: u64,
 ) -> Result<Option<ModelStatus>, String> {
     let preset_id = preset
         .as_deref()
@@ -770,7 +791,10 @@ pub async fn download_local_model(
         .filter(|id| !id.is_empty())
         .unwrap_or(DEFAULT_PRESET_ID);
     let chosen = find_preset(preset_id).ok_or(UNKNOWN_MODEL)?;
-    DOWNLOAD_STOPPED.store(false, Ordering::SeqCst);
+    let stopped = stop_sign(attempt);
+    if stopped.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let path = models_dir(&app)?.join(chosen.filename);
         let mut told: Option<Instant> = None;
@@ -788,7 +812,7 @@ pub async fn download_local_model(
             }
         };
         let file = (&chosen.pin).into();
-        match model_download::download_resumable(&file, &path, &DOWNLOAD_STOPPED, &mut progress) {
+        match model_download::download_resumable(&file, &path, &stopped, &mut progress) {
             Ok(()) => local_model_status(app, Some(path.to_string_lossy().into_owned())).map(Some),
             Err(DownloadError::Cancelled) => Ok(None),
             Err(DownloadError::Failed(message)) => Err(message),
@@ -800,8 +824,8 @@ pub async fn download_local_model(
 
 /// Stops the download of a model. What came until now is kept.
 #[tauri::command]
-pub fn stop_model_download() {
-    DOWNLOAD_STOPPED.store(true, Ordering::SeqCst);
+pub fn stop_model_download(attempt: u64) {
+    stop_sign(attempt).store(true, Ordering::SeqCst);
 }
 
 /// Throws away what a stopped download has left of a model.
@@ -1335,6 +1359,23 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stop_reaches_its_download_in_either_order_and_no_later_one() {
+        let mut latest = Latest(None);
+        let set = |sign: Arc<AtomicBool>| sign.store(true, Ordering::SeqCst);
+        let stopped = |sign: Arc<AtomicBool>| sign.load(Ordering::SeqCst);
+        let running = latest.stop_sign(7);
+        set(latest.stop_sign(7));
+        assert!(stopped(running));
+        // The stop was faster than the download.
+        set(latest.stop_sign(8));
+        assert!(stopped(latest.stop_sign(8)));
+        // A stop that comes when the next one has begun.
+        let next = latest.stop_sign(9);
+        set(latest.stop_sign(8));
+        assert!(!stopped(next));
+    }
 
     #[test]
     fn the_words_to_expect_are_one_clean_line() {

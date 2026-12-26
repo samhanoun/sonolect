@@ -192,6 +192,35 @@ describe("the speech models and their download", () => {
     assert.equal(asked.at(-1), `discard_model_download ${SMALL.id}`);
   });
 
+  it("names the download that a stop means, also before it has begun", async () => {
+    const attempts: unknown[] = [];
+    const native = globals.__TAURI_INTERNALS__ as {
+      invoke: (command: string, args?: { attempt?: number }) => unknown;
+    };
+    const { invoke } = native;
+    native.invoke = (command, args) => {
+      if (args?.attempt) attempts.push(args.attempt);
+      // The native side has been told to stop this one already.
+      return command === "download_local_model" ? null : invoke(command, args);
+    };
+    try {
+      for (let time = 0; time < 2; time++) {
+        const done = installModel(SMALL.id);
+        await stopInstall(false);
+        await done;
+        assert.equal(state().installing, null);
+        assert.equal(state().installed, null);
+        assert.equal(asked.at(-1), `discard_model_download ${SMALL.id}`);
+      }
+    } finally {
+      native.invoke = invoke;
+    }
+    const [first, same, next, sameAgain] = attempts as number[];
+    assert.equal(first, same);
+    assert.equal(next, sameAgain);
+    assert.ok(next! > first!);
+  });
+
   it("takes another model when the one in use is removed", async () => {
     const small = { ...SMALL, path: "ggml-small-q8_0.bin", installed: true };
     models = [BASE, small];

@@ -140,6 +140,11 @@ export function selectModel(id: string, path: string): void {
 
 /** What came of a download that was stopped goes too. */
 let throwAway = false;
+/**
+ * Names the download that runs, so that a stop is not lost when it arrives
+ * first. Later ones have higher numbers, also after the page was loaded again.
+ */
+let attempt = 0;
 
 type ModelProgress = { preset: string; doneBytes: number; totalBytes: number };
 
@@ -162,6 +167,7 @@ export async function installModel(id: string): Promise<void> {
     error: "",
   });
   throwAway = false;
+  attempt = Math.max(attempt + 1, Date.now());
   let arrivals: Arrival[] = [];
   let lastAt = performance.now();
   const watch = setInterval(() => {
@@ -192,7 +198,7 @@ export async function installModel(id: string): Promise<void> {
     );
     const status = await nativeProviderCall<ModelStatus | null>(
       "download_local_model",
-      { preset: id },
+      { preset: id, attempt },
     );
     if (status) {
       selectModel(id, status.path);
@@ -212,7 +218,7 @@ export async function installModel(id: string): Promise<void> {
 /** Stops the download. `keep`: what has come stays, to go on from there. */
 export async function stopInstall(keep: boolean): Promise<void> {
   throwAway = !keep;
-  await nativeProviderCall("stop_model_download");
+  await nativeProviderCall("stop_model_download", { attempt });
 }
 
 /** Throws away what a stopped download has left. */
