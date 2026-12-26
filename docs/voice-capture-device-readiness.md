@@ -184,3 +184,6 @@ Steps:
     - In the task manager, end the second, smaller Sonolect process without a window in the middle of a dictation: the text still arrives, later than usual, and the next dictation is as fast as before.
     - End Sonolect itself in the task manager: the second process is gone too.
     - Let the computer sleep for a minute, wake it up and dictate at once.
+23. A program of your own (Settings, Writing and clean-up), on Windows:
+    - Choose a PowerShell script that changes a word, try it, then dictate that word into another app.
+    - Rename the script and dictate again: the text is pasted as it was said, and the bubble says why.

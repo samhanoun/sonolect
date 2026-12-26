@@ -323,6 +323,9 @@ export const SETTINGS: readonly SettingEntry[] = [
     { words: ["studio.styles.hint", "studio.styles.tone"] },
     { apps: ["studio.styles.apps", { words: ["studio.styles.apps.hint"] }] },
   ),
+  ...card("writing", "own-program", "studio.ownProgram.title", {
+    words: ["studio.ownProgram.hint", "studio.words.ownProgram"],
+  }),
   ...card(
     "tools",
     "ai-tools",

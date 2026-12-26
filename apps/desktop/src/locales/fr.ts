@@ -1974,6 +1974,38 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dictationSettings.learnWords": "Apprendre les mots que vous corrigez",
   "studio.dictationSettings.learnWords.effect":
     "Corrigez un nom dans la demi-minute après une dictée, et il entre dans votre dictionnaire. Vous le voyez aussitôt et pouvez l’annuler. Seul le mot est enregistré.",
+  "studio.ownProgram.title": "Votre propre programme",
+  "studio.ownProgram.hint":
+    "Pour les personnes qui écrivent des scripts\u00a0: chaque dictée passe par votre programme avant d’être collée. Il tourne sur cet ordinateur avec vos droits\u00a0: choisissez-en un en qui vous avez confiance.",
+  "studio.ownProgram.gone":
+    "Ce programme n’est plus là. Les dictées sont collées telles quelles.",
+  "studio.ownProgram.kind": "Programmes et scripts",
+  "studio.ownProgram.choose": "Choisir un programme",
+  "studio.ownProgram.another": "En choisir un autre",
+  "studio.ownProgram.remove": "Ne plus l’utiliser",
+  "studio.ownProgram.try": "L’essayer avec ce texte",
+  "studio.ownProgram.sample": "Envoyez-moi le rapport ASAP.",
+  "studio.ownProgram.run": "Essayer",
+  "studio.ownProgram.answer": "La réponse\u00a0:",
+  "studio.ownProgram.how": "Comment en écrire un",
+  "studio.ownProgram.how.windows":
+    "Un script PowerShell (.ps1) ou un programme (.exe). Il reçoit le texte en entrée, et ce qu’il écrit est collé. Ce script remplace un mot\u00a0:",
+  "studio.ownProgram.how.others":
+    "Un script ou un programme exécutable. Il reçoit le texte en entrée, et ce qu’il écrit est collé. Ce script remplace un mot\u00a0:",
+  "studio.ownProgram.how.more":
+    "SONOLECT_LANGUAGE contient la langue parlée, SONOLECT_APP l’application dans laquelle vous dictez. Il a 5 secondes. S’il est plus lent, échoue ou n’écrit rien, le texte est collé tel quel. Ce qu’il lance s’arrête avec lui. Un programme ne fait pas partie d’un fichier de configuration.",
+  "bubble.ownProgram.notStarted":
+    "Inchangé\u00a0: votre programme n’a pas pu démarrer.",
+  "bubble.ownProgram.failed":
+    "Inchangé\u00a0: votre programme a signalé une erreur.",
+  "bubble.ownProgram.slow":
+    "Inchangé\u00a0: votre programme a pris plus de 5 secondes.",
+  "bubble.ownProgram.unusable":
+    "Inchangé\u00a0: votre programme n’a écrit aucun texte.",
+  "studio.words.ownProgram":
+    "script, PowerShell, automatiser, commande, remplacer",
+  "native.ownProgramKind":
+    "Choisissez un programme (.exe) ou un script PowerShell (.ps1).",
   "studio.aiTools.title": "Outils d’IA",
   "studio.aiTools.hint":
     "Un outil d’IA de cet ordinateur, comme un assistant de code, peut chercher dans votre bibliothèque Sonolect. Il lance lui-même le lecteur de Sonolect\u00a0: aucun port n’est ouvert, et il ne peut que lire.",

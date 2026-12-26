@@ -60,6 +60,7 @@ import { useReaderStore } from "../reader/readerStore";
 import "../studio.css";
 import "../studio-night.css";
 import "../studio-day.css";
+import "../styles/own-program.css";
 import "../styles/paste.css";
 import "../styles/library.css";
 import "../styles/textai.css";
