@@ -40,6 +40,8 @@ import { StudioSoundSettings } from "./StudioSoundSettings";
 import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
+import { StudioCleanup } from "./StudioCleanup";
+import { StudioSummary } from "./StudioSummary";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
@@ -761,6 +763,13 @@ export function StudioTranscribe({
           )}
         </section>
         <aside className="studio-editor-tools">
+          <StudioSummary
+            transcript={state.transcript}
+            onInsert={(summary) => {
+              const { transcript, setTranscript } = useDesktopStore.getState();
+              setTranscript(`${summary}\n\n${transcript}`);
+            }}
+          />
           <section className="studio-card">
             <h3>{t("studio.transcribe.recognition")}</h3>
             <StudioModelSelector task="stt" inlineStatus />
@@ -1660,6 +1669,7 @@ export function StudioSettings({
       <StudioSoundSettings />
       <StudioStartupSettings />
       <StudioWritingRules />
+      <StudioCleanup />
       <MicrophoneSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />

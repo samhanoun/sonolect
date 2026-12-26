@@ -1472,4 +1472,261 @@ export const fr: Record<LocaleKeys, string> = {
     "Le lancement au démarrage ne fonctionne que sous Windows pour l’instant.",
   "native.bubbleSharingNotChanged":
     "Windows n’a pas laissé Sonolect changer qui voit la bulle.",
+  "bubble.cleanup.changed": "Sans retouche\u00a0: le modèle changeait le sens.",
+  "bubble.cleanup.failed":
+    "Sans retouche\u00a0: le modèle de texte n’a pas répondu.",
+  "bubble.cleanup.loading":
+    "Sans retouche\u00a0: le modèle de texte se charge encore.",
+  "bubble.cleanup.notTranslated":
+    "Pas traduit\u00a0: voici ce que vous avez dit.",
+  "bubble.cleanup.slow": "Sans retouche\u00a0: le modèle était trop lent.",
+  "studio.cleanup.title": "Retouche des dictées",
+  "studio.cleanup.hint":
+    "Un modèle de texte enlève les hésitations et les répétitions et corrige la ponctuation, avant que le texte soit collé. Il ne répond jamais à ce que vous dites.",
+  "studio.cleanup.said": "Vous dites\u00a0:",
+  "studio.cleanup.example":
+    "alors euh je pense qu’on on devrait se voir lundi, non, mardi, et et apporter les plans",
+  "studio.cleanup.off": "Désactivée",
+  "studio.cleanup.off.effect": "Seulement les règles d’écriture.",
+  "studio.cleanup.off.example":
+    "Alors je pense qu’on devrait se voir lundi, non, mardi, et apporter les plans.",
+  "studio.cleanup.light": "Légère",
+  "studio.cleanup.light.effect": "Vos mots, sans les accrocs.",
+  "studio.cleanup.light.example":
+    "Je pense qu’on devrait se voir mardi, et apporter les plans.",
+  "studio.cleanup.medium": "Moyenne",
+  "studio.cleanup.medium.effect":
+    "Les phrases maladroites sont aussi arrangées.",
+  "studio.cleanup.medium.example":
+    "Je pense qu’on devrait se voir mardi et apporter les plans.",
+  "studio.cleanup.strong": "Forte",
+  "studio.cleanup.strong.effect": "Réécrit, court et clair.",
+  "studio.cleanup.strong.example":
+    "Nous devrions nous voir mardi avec les plans.",
+  "studio.cleanup.needsModel":
+    "Choisissez un modèle de texte ci-dessous. En attendant, vos dictées suivent seulement les règles d’écriture.",
+  "studio.cleanup.try": "Essayer",
+  "studio.cleanup.try.said": "Ce que vous dites",
+  "studio.cleanup.try.result": "Ce qui est collé",
+  "studio.cleanup.try.took": "Fait par le modèle en {time}.",
+  "studio.cleanup.why.skipped":
+    "Rien à retoucher\u00a0: les règles d’écriture suffisent pour ce texte.",
+  "studio.cleanup.why.loading":
+    "Le modèle se charge encore. Voici le texte des règles d’écriture.",
+  "studio.cleanup.why.slow":
+    "Le modèle était trop lent. Voici le texte des règles d’écriture.",
+  "studio.cleanup.why.cancelled":
+    "Annulé. Voici le texte des règles d’écriture.",
+  "studio.cleanup.why.failed":
+    "Le modèle n’a pas répondu. Voici le texte des règles d’écriture.",
+  "studio.cleanup.why.changed":
+    "Le modèle a changé ce que vous avez dit, donc son texte n’a pas été gardé. Voici le texte des règles d’écriture.",
+  "studio.cleanup.limits": "Durée et langues",
+  "studio.cleanup.seconds": "Attente maximale pour une dictée courte",
+  "studio.cleanup.seconds.hint":
+    "Une fois ce délai passé, le texte est collé sans retouche. Les longues dictées ont un peu plus de temps, et les très courtes n’attendent pas du tout.",
+  "studio.cleanup.translate": "Traduire mes dictées en",
+  "studio.cleanup.translate.no": "Ne pas traduire",
+  "studio.cleanup.languages.all": "Langues\u00a0: toutes",
+  "studio.cleanup.languages.some": "Langues\u00a0: {languages}",
+  "studio.cleanup.languages.hint":
+    "Retoucher seulement ces langues. Si rien n’est coché, toutes le sont.",
+  "studio.textModel.title": "Modèle de texte",
+  "studio.textModel.hint":
+    "Il fait la retouche, les transformations et les résumés. Avec Ollama, votre texte reste sur cet ordinateur, sauf si le modèle porte la mention «\u00a0fonctionne en ligne\u00a0».",
+  "studio.textModel.source": "Où il tourne",
+  "studio.textModel.source.ollama": "Cet ordinateur, avec Ollama",
+  "studio.textModel.source.server":
+    "Un autre serveur local (LM Studio, llama.cpp)",
+  "studio.textModel.source.openrouter": "En ligne, avec OpenRouter",
+  "studio.textModel.source.opencode": "En ligne, avec OpenCode Zen",
+  "studio.textModel.model": "Modèle",
+  "studio.textModel.choose": "Choisissez un modèle",
+  "studio.textModel.runsOnline": "fonctionne en ligne",
+  "studio.textModel.none":
+    "Choisissez d’abord un modèle de texte dans les réglages.",
+  "studio.textModel.looking": "Recherche du modèle de texte…",
+  "studio.textModel.loading":
+    "Chargement du modèle. La première fois, cela peut prendre une minute ou deux.",
+  "studio.textModel.running":
+    "En marche à l’adresse {address}. Le modèle se charge quand il est utile.",
+  "studio.textModel.ready": "Prêt\u00a0: le modèle est en mémoire.",
+  "studio.textModel.partlyOnCard":
+    "Le modèle est en mémoire, mais seulement {percent}\u00a0% tient sur la carte graphique. Un plus petit est plus rapide.",
+  "studio.textModel.stopped": "Ollama est installé, mais il n’est pas lancé.",
+  "studio.textModel.notInstalled":
+    "Ollama n’est pas sur cet ordinateur. Il est gratuit\u00a0: installez-le depuis ollama.com, puis cherchez à nouveau.",
+  "studio.textModel.noServer": "Aucun serveur ne répond à cette adresse.",
+  "studio.textModel.noAddress": "Indiquez l’adresse du serveur.",
+  "studio.textModel.noModels":
+    "Il n’y a pas encore de modèle de texte. Ajoutez-en un ci-dessous.",
+  "studio.textModel.gone":
+    "Le modèle choisi n’est plus là. Choisissez-en un autre.",
+  "studio.textModel.start": "Lancer Ollama",
+  "studio.textModel.look": "Chercher à nouveau",
+  "studio.textModel.unload": "Libérer la mémoire",
+  "studio.textModel.keep": "Garder le modèle en mémoire après usage pendant",
+  "studio.textModel.address": "Adresse",
+  "studio.textModel.address.hint":
+    "LM Studio est en général à http://127.0.0.1:1234, et llama.cpp à http://127.0.0.1:8080. En mode local uniquement, seul cet ordinateur est permis.",
+  "studio.textModel.connect": "Se connecter",
+  "studio.textModel.online.sends":
+    "Le texte de vos dictées est envoyé à ce service.",
+  "studio.textModel.online.blocked":
+    "Le mode local uniquement est activé\u00a0: rien n’est envoyé et ce modèle n’est pas utilisé.",
+  "studio.textModel.loadList": "Charger la liste",
+  "studio.textModel.noKey":
+    "Enregistrez d’abord une clé pour {provider} sur la page Modèles.",
+  "studio.textModel.more": "Ajouter un petit modèle",
+  "studio.textModel.more.hint":
+    "Ils sont gratuits, même au travail, et parlent de nombreuses langues. Les plus petits répondent plus vite et prennent moins de mémoire.",
+  "studio.textModel.download": "Télécharger",
+  "studio.textModel.download.name": "Télécharger {model}",
+  "studio.textModel.downloading": "Téléchargement de {model}",
+  "studio.styles.title": "Styles par application",
+  "studio.styles.hint":
+    "On n’écrit pas un message comme un e-mail. Choisissez où les dictées sont retouchées, et sur quel ton.",
+  "studio.styles.chat": "Messageries",
+  "studio.styles.chat.examples": "Slack, WhatsApp, Discord, Teams",
+  "studio.styles.email": "E-mail",
+  "studio.styles.email.examples": "Outlook, Gmail, Thunderbird",
+  "studio.styles.documents": "Documents",
+  "studio.styles.documents.examples": "Word, Notion, Obsidian, Google Docs",
+  "studio.styles.code": "Code et terminaux",
+  "studio.styles.code.examples": "VS Code, Cursor, Windows Terminal",
+  "studio.styles.rest": "Tout le reste",
+  "studio.styles.rest.examples": "Les applications inconnues",
+  "studio.styles.tone": "Ton",
+  "studio.styles.tone.asSpoken": "Comme vous parlez",
+  "studio.styles.tone.casual": "Détendu",
+  "studio.styles.tone.neutral": "Neutre",
+  "studio.styles.tone.formal": "Soutenu",
+  "studio.styles.note": "Demander aussi",
+  "studio.styles.note.placeholder": "Utiliser le vouvoiement",
+  "studio.styles.apps": "Autres applications et sites",
+  "studio.styles.apps.hint":
+    "Rangez une application dans l’un des groupes ci-dessus.",
+  "studio.styles.apps.kind": "Groupe de {app}",
+  "studio.styles.apps.match": "Programme, ou mots du titre de sa fenêtre",
+  "studio.styles.apps.placeholder": "appli.exe ou Intranet",
+  "studio.styles.apps.add": "Ajouter",
+  "studio.styles.apps.last": "Ajouter l’application que je viens d’utiliser",
+  "studio.styles.apps.none":
+    "Aucune autre application n’a encore été utilisée.",
+  "studio.styles.apps.added": "{app} est ajouté. Choisissez son groupe.",
+  "studio.styles.apps.already": "{app} est déjà dans la liste.",
+  "studio.styles.apps.remove": "Retirer {app}",
+  "studio.styles.apps.removed": "{app} est retiré.",
+  "studio.transforms.eyebrow": "ÉCRITURE",
+  "studio.transforms.title": "Transformations",
+  "studio.transforms.hint":
+    "Faites réécrire un texte\u00a0: plus clair, plus court, sur un autre ton ou dans une autre langue.",
+  "studio.transforms.try": "Réécrire un texte",
+  "studio.transforms.which": "Que faire du texte",
+  "studio.transforms.language": "Traduire en",
+  "studio.transforms.text": "Votre texte",
+  "studio.transforms.text.placeholder": "Saisissez ou collez un texte",
+  "studio.transforms.result": "Nouveau texte",
+  "studio.transforms.run": "Réécrire",
+  "studio.transforms.again": "Continuer avec ce texte",
+  "studio.transforms.copied": "Le nouveau texte est copié.",
+  "studio.transforms.part": "Partie {part} sur {all}…",
+  "studio.transforms.shortcuts": "Raccourcis",
+  "studio.transforms.shortcuts.hint":
+    "Sélectionnez un texte dans n’importe quelle application et appuyez sur le raccourci\u00a0: le nouveau texte prend sa place. Une réponse est seulement copiée.",
+  "studio.transforms.polish": "Améliorer",
+  "studio.transforms.polish.effect": "Clair et correct, sur votre ton.",
+  "studio.transforms.shorter": "Raccourcir",
+  "studio.transforms.shorter.effect": "Environ deux fois plus court.",
+  "studio.transforms.longer": "Développer",
+  "studio.transforms.longer.effect":
+    "Les notes deviennent des phrases complètes.",
+  "studio.transforms.formal": "Soutenu",
+  "studio.transforms.formal.effect": "Poli, pour le travail.",
+  "studio.transforms.friendly": "Amical",
+  "studio.transforms.friendly.effect": "Chaleureux et détendu.",
+  "studio.transforms.spelling": "Orthographe seulement",
+  "studio.transforms.spelling.effect": "Corrige les fautes, garde vos mots.",
+  "studio.transforms.list": "Liste à puces",
+  "studio.transforms.list.effect": "Un point court par ligne.",
+  "studio.transforms.translate": "Traduire",
+  "studio.transforms.translate.effect": "Dans la langue de votre choix.",
+  "studio.transforms.reply": "Répondre",
+  "studio.transforms.reply.effect": "Propose une réponse à un message.",
+  "studio.transforms.own": "Vos transformations",
+  "studio.transforms.own.hint":
+    "Dites avec vos mots ce qu’il faut faire d’un texte.",
+  "studio.transforms.own.add": "Nouvelle transformation",
+  "studio.transforms.own.name": "Nom",
+  "studio.transforms.own.prompt": "Que faire du texte",
+  "studio.transforms.own.prompt.placeholder":
+    "En faire un message pour un client qui ne connaît rien aux logiciels.",
+  "studio.transforms.own.save": "Enregistrer",
+  "studio.transforms.own.saved": "{name} est enregistré.",
+  "studio.transforms.own.edit": "Modifier {name}",
+  "studio.transforms.own.delete": "Supprimer {name}",
+  "studio.transforms.own.deleted": "{name} est supprimé.",
+  "studio.transforms.fault.empty": "Il n’y a pas de texte à réécrire.",
+  "studio.transforms.fault.terminal":
+    "Les textes d’un terminal ne sont pas réécrits\u00a0: ce qui y est collé pourrait s’exécuter.",
+  "studio.transforms.fault.tooLong":
+    "Ce texte est trop long. Essayez avec une partie.",
+  "studio.transforms.fault.unknown": "Cette transformation n’existe plus.",
+  "studio.transforms.fault.noAnswer": "Le modèle n’a rien écrit. Réessayez.",
+  "studio.transforms.fault.cut":
+    "Le modèle n’a pas terminé son texte. Essayez avec un texte plus court.",
+  "studio.transforms.fault.changed":
+    "Le modèle a écrit autre chose, donc votre texte reste tel quel.",
+  "studio.summary.title": "Résumé",
+  "studio.summary.hint":
+    "Le modèle de texte lit la transcription et note l’essentiel.",
+  "studio.summary.template": "Type d’enregistrement",
+  "studio.summary.template.general": "Général",
+  "studio.summary.template.meeting": "Réunion",
+  "studio.summary.template.lecture": "Cours",
+  "studio.summary.template.interview": "Entretien",
+  "studio.summary.template.tasks": "Tâches seulement",
+  "studio.summary.sameLanguage": "Celle de la transcription",
+  "studio.summary.create": "Résumer",
+  "studio.summary.again": "Résumer à nouveau",
+  "studio.summary.part": "Partie {part} sur {all}…",
+  "studio.summary.nothing": "Il n’y a rien à résumer dans cette transcription.",
+  "studio.summary.check":
+    "Écrit par un modèle de texte. Vérifiez les noms, les chiffres et les décisions dans la transcription.",
+  "studio.summary.tooLong":
+    "Seul le début de cette très longue transcription a été lu.",
+  "studio.summary.insert": "Ajouter à la transcription",
+  "studio.summary.inserted": "Le résumé est dans la transcription.",
+  "studio.summary.copied": "Le résumé est copié.",
+  "studio.summary.section.summary": "Résumé",
+  "studio.summary.section.points": "Points principaux",
+  "studio.summary.section.decisions": "Décisions",
+  "studio.summary.section.tasks": "Tâches",
+  "studio.summary.section.questions": "Questions ouvertes",
+  "native.textCancelled": "Annulé.",
+  "native.textTooSlow": "Le modèle de texte a mis trop de temps.",
+  "native.textNoAnswer":
+    "Le serveur du modèle de texte ne répond pas. Vérifiez qu’il est lancé.",
+  "native.textBadAnswer":
+    "La réponse du serveur du modèle de texte est illisible.",
+  "native.textLocalOnly":
+    "Le mode local uniquement est activé. Ce modèle de texte tourne sur un autre ordinateur, donc rien n’a été envoyé.",
+  "native.textAddress":
+    "Indiquez l’adresse du serveur, par exemple http://127.0.0.1:1234.",
+  "native.textChooseModel": "Choisissez d’abord un modèle de texte.",
+  "native.textConnection":
+    "Impossible de préparer la connexion au modèle de texte.",
+  "native.textRefusedWhy":
+    "Le serveur du modèle de texte a refusé\u00a0: {reason}",
+  "native.textRefused": "Le serveur du modèle de texte a refusé la demande.",
+  "native.textStopped":
+    "Le modèle de texte s’est arrêté au milieu de sa réponse.",
+  "native.textModelGone":
+    "Ce modèle de texte n’est plus installé. Choisissez-en un autre.",
+  "native.textTooLong": "Ce texte est trop long pour le modèle de texte.",
+  "native.textOllamaOnly":
+    "Les modèles ne peuvent être ajoutés qu’à l’Ollama de cet ordinateur.",
+  "native.textNoOllama": "Ollama n’est pas installé sur cet ordinateur.",
+  "native.textOllamaStart":
+    "Impossible de lancer Ollama. Ouvrez-le vous-même, puis cherchez à nouveau.",
 };

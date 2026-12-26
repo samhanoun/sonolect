@@ -32,6 +32,8 @@ export type TargetApp = {
   exe: string;
   name: string;
   kind: "app" | "terminal" | "editor" | "remote" | "shell";
+  /** The title of its window. Only to choose a style, never to keep. */
+  title?: string;
 };
 
 /** The window a dictation was started for. */

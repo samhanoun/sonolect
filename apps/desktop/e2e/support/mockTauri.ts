@@ -67,6 +67,13 @@ export type MockGraphicsCards = {
 /** An audio or video file on the user's computer. */
 export type MockFile = { id: string; name: string; sizeBytes: number };
 
+/** A model that cleans up and rewrites texts, as Ollama lists it. */
+export type MockTextModel = {
+  id: string;
+  /** It runs on somebody else's computer. */
+  online?: boolean;
+};
+
 export type MockTauriCall = { command: string; args: unknown };
 
 /** Who speaks from `startMs` to `endMs`, as speaker detection reports it. */
@@ -133,6 +140,9 @@ const toneOpus = readFileSync(
  * every three seconds, saved under its name. One called "broken" cannot be
  * read. `hold` stops it after its first part.
  *
+ * With `textModels`, a text model server runs on this computer and answers
+ * every request with `textAnswer`. Without them there is none.
+ *
  * The dictation shortcuts register with the global-shortcut plugin as they
  * do in the app; `pressShortcut` fires them.
  */
@@ -170,6 +180,10 @@ export async function installMockTauri(
     fileSeconds?: number;
     /** These commands stop halfway until `releaseNative` lets them finish. */
     hold?: HeldCommand[];
+    /** The text models on this computer. None by default. */
+    textModels?: MockTextModel[];
+    /** What the text model answers. */
+    textAnswer?: string;
   } = {},
 ) {
   await page.addInitScript(
@@ -194,6 +208,8 @@ export async function installMockTauri(
       pickedFiles,
       fileSeconds,
       hold,
+      textModels,
+      textAnswer,
     }) => {
       window.localStorage.clear();
       const library = structuredClone(captures);
@@ -553,6 +569,22 @@ export async function installMockTauri(
               case "forget_ai_tools":
                 aiTools = { enabled: false, dictations: false };
                 return null;
+              case "text_engine_status":
+                return {
+                  running: textModels.length > 0,
+                  installed: textModels.length > 0,
+                  address: "http://127.0.0.1:11434",
+                  models: textModels.map(({ id, online = false }) => ({
+                    id,
+                    bytes: online ? 400 : 5.2e9,
+                    parameters: online ? "" : "8.2B",
+                    online,
+                    loaded: !online,
+                    onCard: online ? 0 : 100,
+                  })),
+                };
+              case "text_engine_run":
+                return { text: textAnswer, complete: true, ms: 40 };
               case "insert_text_into_active_app":
                 return {
                   ok: true,
@@ -897,6 +929,8 @@ export async function installMockTauri(
       pickedFiles: options.pickedFiles ?? [],
       fileSeconds: options.fileSeconds ?? 9,
       hold: options.hold ?? [],
+      textModels: options.textModels ?? [],
+      textAnswer: options.textAnswer ?? "",
     },
   );
 }

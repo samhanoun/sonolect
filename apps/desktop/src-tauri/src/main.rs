@@ -40,6 +40,7 @@ mod system_audio;
 #[cfg(target_os = "windows")]
 mod system_loopback;
 mod target;
+mod text_engine;
 mod tray;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -425,6 +426,12 @@ fn main() {
             online::provider_transcribe,
             online::provider_speak,
             online::provider_rewrite,
+            text_engine::text_engine_status,
+            text_engine::text_engine_run,
+            text_engine::text_engine_cancel,
+            text_engine::text_engine_unload,
+            text_engine::text_engine_download,
+            text_engine::text_engine_start_ollama,
             local_engine::local_model_status,
             local_engine::list_local_models,
             local_engine::download_local_model,

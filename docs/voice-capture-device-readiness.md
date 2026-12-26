@@ -118,3 +118,10 @@ Steps:
     - Open Sonolect twice: the first window comes to the front. Run `sonolect_desktop.exe --toggle` from a terminal twice: a dictation starts and ends. `--stop` without a running Sonolect says so, with exit code 3.
     - Switch on `Start with Windows` and sign in again: the tray icon is there, no window. Switched off in the Task Manager, the setting shows it.
     - Share the screen with the bubble hidden: you see it, the others do not.
+12. Clean-up by a text model, with Ollama running and a small model chosen in Settings:
+    - Dictate "um so we meet on Monday, no, Tuesday" into a chat: the text is clean, and says Tuesday. Note how long it takes from the end of the speech, with the speech model and the text model on the same graphics card.
+    - Dictate right after the start of the computer, while the model still loads: the text comes within about a second, without the clean-up, and the bubble says so.
+    - Press Esc while the bubble works: the text comes at once, as it was said.
+    - Dictate into a terminal and a code editor: nothing is cleaned up. In a browser, the tone follows the website.
+    - Close Ollama and dictate: the text of the writing rules is pasted, and the bubble says that the model did not answer.
+    - Sum up a real meeting, and check names, numbers and decisions against the transcript.

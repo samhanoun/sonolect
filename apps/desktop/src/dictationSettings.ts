@@ -1,5 +1,11 @@
 /** How dictation behaves, as the user set it. */
 import { create } from "zustand";
+import { DEFAULT_APP_STYLES, parseAppStyles } from "./appStyles";
+import {
+  CLEANUP_LEVELS,
+  CLEANUP_SECONDS,
+  type CleanupSettings,
+} from "./cleanup";
 import type { TapToLock } from "./holdOrTap";
 import type { MediaWhileDictating } from "./mediaWhileDictating";
 import { parseAppRules, type AppRule } from "./pasteTarget";
@@ -9,8 +15,14 @@ import {
   parseTextRules,
   type TextRules,
 } from "./textRules";
+import { KEEP_MINUTES, TEXT_SOURCES } from "./textEngine";
+import { parseOwnTransforms, type OwnTransform } from "./transforms";
 
-export type DictationSettings = {
+export type DictationSettings = CleanupSettings & {
+  /** Rewrites the user described in his own words. */
+  transforms: OwnTransform[];
+  /** The language the transform "Translate" writes in. */
+  transformLanguage: string;
   /**
    * Whether "press enter" at the end of a dictation presses it. Off until it
    * is asked for: an Enter can send a message or run a command.
@@ -64,11 +76,26 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   name: "",
   email: "",
   rules: DEFAULT_TEXT_RULES,
+  cleanupLevel: "off",
+  cleanupSeconds: 2.5,
+  cleanupLanguages: [],
+  translateTo: "",
+  appStyles: DEFAULT_APP_STYLES,
+  textSource: "ollama",
+  textAddress: "",
+  textModel: "",
+  textKeepMinutes: 10,
+  transforms: [],
+  transformLanguage: "en",
 };
 
 /** The settings that are one of a few words. */
 const CHOICES: Record<string, readonly unknown[] | undefined> = {
   tapToLock: ["tap", "doubleTap", "off"] satisfies TapToLock[],
+  cleanupLevel: CLEANUP_LEVELS,
+  cleanupSeconds: CLEANUP_SECONDS,
+  textSource: TEXT_SOURCES,
+  textKeepMinutes: KEEP_MINUTES,
   mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],
 };
 
@@ -96,6 +123,11 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
     pasteWhere: saved.pasteWhere === "current" ? "current" : "start",
     appRules: parseAppRules(saved.appRules),
     rules: parseTextRules(saved.rules),
+    cleanupLanguages: Array.isArray(saved.cleanupLanguages)
+      ? saved.cleanupLanguages.filter((code) => typeof code === "string")
+      : [],
+    appStyles: parseAppStyles(saved.appStyles),
+    transforms: parseOwnTransforms(saved.transforms),
   };
 }
 

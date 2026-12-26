@@ -1382,6 +1382,252 @@ export const en = {
     "Starting with the computer only works on Windows so far.",
   "native.bubbleSharingNotChanged":
     "Windows did not let Sonolect change who sees the bubble.",
+  "bubble.cleanup.changed": "Not cleaned up: the model changed the meaning.",
+  "bubble.cleanup.failed": "Not cleaned up: the text model did not answer.",
+  "bubble.cleanup.loading":
+    "Not cleaned up yet: the text model is still loading.",
+  "bubble.cleanup.notTranslated": "Not translated: this is what you said.",
+  "bubble.cleanup.slow": "Not cleaned up: the model took too long.",
+  "studio.cleanup.title": "Clean-up of dictations",
+  "studio.cleanup.hint":
+    "A text model removes hesitations and repetitions and fixes the punctuation, before the text is pasted. It never answers what you say.",
+  "studio.cleanup.said": "You say:",
+  "studio.cleanup.example":
+    "so um I think we we should meet on Monday, no, Tuesday, and and bring the drawings",
+  "studio.cleanup.off": "Off",
+  "studio.cleanup.off.effect": "Only the fixed writing rules.",
+  "studio.cleanup.off.example":
+    "So I think we should meet on Monday, no, Tuesday, and bring the drawings.",
+  "studio.cleanup.light": "Light",
+  "studio.cleanup.light.effect": "Your words, without the slips.",
+  "studio.cleanup.light.example":
+    "I think we should meet on Tuesday, and bring the drawings.",
+  "studio.cleanup.medium": "Medium",
+  "studio.cleanup.medium.effect": "Clumsy sentences read well too.",
+  "studio.cleanup.medium.example":
+    "I think we should meet on Tuesday and bring the drawings.",
+  "studio.cleanup.strong": "Strong",
+  "studio.cleanup.strong.effect": "Rewritten, short and clear.",
+  "studio.cleanup.strong.example":
+    "We should meet on Tuesday with the drawings.",
+  "studio.cleanup.needsModel":
+    "Choose a text model below. Until then, your dictations follow the writing rules only.",
+  "studio.cleanup.try": "Try it",
+  "studio.cleanup.try.said": "What you say",
+  "studio.cleanup.try.result": "What is pasted",
+  "studio.cleanup.try.took": "Done by the model in {time}.",
+  "studio.cleanup.why.skipped":
+    "Nothing to clean up: this text only needs the writing rules.",
+  "studio.cleanup.why.loading":
+    "The model is still loading. This is the text of the writing rules.",
+  "studio.cleanup.why.slow":
+    "The model took too long. This is the text of the writing rules.",
+  "studio.cleanup.why.cancelled":
+    "Cancelled. This is the text of the writing rules.",
+  "studio.cleanup.why.failed":
+    "The model did not answer. This is the text of the writing rules.",
+  "studio.cleanup.why.changed":
+    "The model changed what you said, so its text was not used. This is the text of the writing rules.",
+  "studio.cleanup.limits": "Time and languages",
+  "studio.cleanup.seconds": "Longest wait for a short dictation",
+  "studio.cleanup.seconds.hint":
+    "When the time is up, the text is pasted without the clean-up. Long dictations get a little more time, and very short ones do not wait at all.",
+  "studio.cleanup.translate": "Translate my dictations into",
+  "studio.cleanup.translate.no": "Do not translate",
+  "studio.cleanup.languages.all": "Languages: all of them",
+  "studio.cleanup.languages.some": "Languages: {languages}",
+  "studio.cleanup.languages.hint":
+    "Clean up only these languages. With none ticked, all of them.",
+  "studio.textModel.title": "Text model",
+  "studio.textModel.hint":
+    "It does the clean-up, the transforms and the summaries. With Ollama, your text stays on this computer, unless the model is marked “runs online”.",
+  "studio.textModel.source": "Where it runs",
+  "studio.textModel.source.ollama": "This computer, with Ollama",
+  "studio.textModel.source.server":
+    "Another local server (LM Studio, llama.cpp)",
+  "studio.textModel.source.openrouter": "Online, with OpenRouter",
+  "studio.textModel.source.opencode": "Online, with OpenCode Zen",
+  "studio.textModel.model": "Model",
+  "studio.textModel.choose": "Choose a model",
+  "studio.textModel.runsOnline": "runs online",
+  "studio.textModel.none": "Choose a text model in the settings first.",
+  "studio.textModel.looking": "Looking for the text model…",
+  "studio.textModel.loading":
+    "Loading the model. The first time can take a minute or two.",
+  "studio.textModel.running":
+    "Running at {address}. The model loads when it is needed.",
+  "studio.textModel.ready": "Ready: the model is in memory.",
+  "studio.textModel.partlyOnCard":
+    "The model is in memory, but only {percent}% of it fits on the graphics card. A smaller one is faster.",
+  "studio.textModel.stopped": "Ollama is installed, but it is not running.",
+  "studio.textModel.notInstalled":
+    "Ollama is not on this computer. It is free: install it from ollama.com, then look again.",
+  "studio.textModel.noServer": "No server answers at this address.",
+  "studio.textModel.noAddress": "Enter the address of the server.",
+  "studio.textModel.noModels": "There is no text model yet. Add one below.",
+  "studio.textModel.gone":
+    "The model you chose is not there any more. Choose another one.",
+  "studio.textModel.start": "Start Ollama",
+  "studio.textModel.look": "Look again",
+  "studio.textModel.unload": "Free the memory",
+  "studio.textModel.keep": "Keep the model in memory after use for",
+  "studio.textModel.address": "Address",
+  "studio.textModel.address.hint":
+    "LM Studio usually is at http://127.0.0.1:1234, and llama.cpp at http://127.0.0.1:8080. With Local only on, just this computer is allowed.",
+  "studio.textModel.connect": "Connect",
+  "studio.textModel.online.sends":
+    "The text of your dictations is sent to this service.",
+  "studio.textModel.online.blocked":
+    "Local only is on, so nothing is sent and this model is not used.",
+  "studio.textModel.loadList": "Load the list",
+  "studio.textModel.noKey":
+    "Save a key for {provider} on the Models page first.",
+  "studio.textModel.more": "Add a small model",
+  "studio.textModel.more.hint":
+    "These are free to use, also at work, and speak many languages. The smaller ones answer faster and take less memory.",
+  "studio.textModel.download": "Download",
+  "studio.textModel.download.name": "Download {model}",
+  "studio.textModel.downloading": "Downloading {model}",
+  "studio.styles.title": "Styles by app",
+  "studio.styles.hint":
+    "A chat is not written like an email. Choose where dictations are cleaned up, and in which tone.",
+  "studio.styles.chat": "Chats",
+  "studio.styles.chat.examples": "Slack, WhatsApp, Discord, Teams",
+  "studio.styles.email": "Email",
+  "studio.styles.email.examples": "Outlook, Gmail, Thunderbird",
+  "studio.styles.documents": "Documents",
+  "studio.styles.documents.examples": "Word, Notion, Obsidian, Google Docs",
+  "studio.styles.code": "Code and terminals",
+  "studio.styles.code.examples": "VS Code, Cursor, Windows Terminal",
+  "studio.styles.rest": "Everything else",
+  "studio.styles.rest.examples": "Apps that are not known",
+  "studio.styles.tone": "Tone",
+  "studio.styles.tone.asSpoken": "As you speak",
+  "studio.styles.tone.casual": "Relaxed",
+  "studio.styles.tone.neutral": "Neutral",
+  "studio.styles.tone.formal": "Formal",
+  "studio.styles.note": "Also ask for",
+  "studio.styles.note.placeholder": "Use British spelling",
+  "studio.styles.apps": "Other apps and websites",
+  "studio.styles.apps.hint": "Put an app in one of the groups above.",
+  "studio.styles.apps.kind": "Group of {app}",
+  "studio.styles.apps.match": "Program, or words from the title of its window",
+  "studio.styles.apps.placeholder": "app.exe or Intranet",
+  "studio.styles.apps.add": "Add",
+  "studio.styles.apps.last": "Add the app I just used",
+  "studio.styles.apps.none": "No other app was used yet.",
+  "studio.styles.apps.added": "{app} is added. Choose its group.",
+  "studio.styles.apps.already": "{app} is in the list already.",
+  "studio.styles.apps.remove": "Remove {app}",
+  "studio.styles.apps.removed": "{app} is removed.",
+  "studio.transforms.eyebrow": "WRITING",
+  "studio.transforms.title": "Transforms",
+  "studio.transforms.hint":
+    "Have a text rewritten: clearer, shorter, in another tone or another language.",
+  "studio.transforms.try": "Rewrite a text",
+  "studio.transforms.which": "What to do with the text",
+  "studio.transforms.language": "Translate into",
+  "studio.transforms.text": "Your text",
+  "studio.transforms.text.placeholder": "Type or paste a text",
+  "studio.transforms.result": "New text",
+  "studio.transforms.run": "Rewrite",
+  "studio.transforms.again": "Continue with this text",
+  "studio.transforms.copied": "The new text is copied.",
+  "studio.transforms.part": "Part {part} of {all}…",
+  "studio.transforms.shortcuts": "Shortcuts",
+  "studio.transforms.shortcuts.hint":
+    "Select a text in any app and press the shortcut: the new text takes its place. A reply is copied instead.",
+  "studio.transforms.polish": "Polish",
+  "studio.transforms.polish.effect": "Clear and correct, in your tone.",
+  "studio.transforms.shorter": "Shorter",
+  "studio.transforms.shorter.effect": "About half as long.",
+  "studio.transforms.longer": "Longer",
+  "studio.transforms.longer.effect": "Notes become full sentences.",
+  "studio.transforms.formal": "Formal",
+  "studio.transforms.formal.effect": "Polite, for work.",
+  "studio.transforms.friendly": "Friendly",
+  "studio.transforms.friendly.effect": "Warm and relaxed.",
+  "studio.transforms.spelling": "Spelling only",
+  "studio.transforms.spelling.effect": "Fixes mistakes, keeps your words.",
+  "studio.transforms.list": "Bullet list",
+  "studio.transforms.list.effect": "One short point per line.",
+  "studio.transforms.translate": "Translate",
+  "studio.transforms.translate.effect": "Into the language you choose.",
+  "studio.transforms.reply": "Reply",
+  "studio.transforms.reply.effect": "Drafts an answer to a message.",
+  "studio.transforms.own": "Your own transforms",
+  "studio.transforms.own.hint":
+    "Say in your own words what should happen with a text.",
+  "studio.transforms.own.add": "New transform",
+  "studio.transforms.own.name": "Name",
+  "studio.transforms.own.prompt": "What to do with the text",
+  "studio.transforms.own.prompt.placeholder":
+    "Turn it into a message for a customer who knows nothing about software.",
+  "studio.transforms.own.save": "Save",
+  "studio.transforms.own.saved": "{name} is saved.",
+  "studio.transforms.own.edit": "Edit {name}",
+  "studio.transforms.own.delete": "Delete {name}",
+  "studio.transforms.own.deleted": "{name} is deleted.",
+  "studio.transforms.fault.empty": "There is no text to rewrite.",
+  "studio.transforms.fault.terminal":
+    "Texts in a terminal are not rewritten: what is pasted there could run.",
+  "studio.transforms.fault.tooLong": "This text is too long. Try a part of it.",
+  "studio.transforms.fault.unknown": "This transform does not exist any more.",
+  "studio.transforms.fault.noAnswer": "The model gave no text. Try again.",
+  "studio.transforms.fault.cut":
+    "The model did not finish its text. Try a shorter one.",
+  "studio.transforms.fault.changed":
+    "The model wrote something else, so your text stays as it is.",
+  "studio.summary.title": "Summary",
+  "studio.summary.hint":
+    "The text model reads the transcript and notes what matters.",
+  "studio.summary.template": "Kind of recording",
+  "studio.summary.template.general": "General",
+  "studio.summary.template.meeting": "Meeting",
+  "studio.summary.template.lecture": "Lecture",
+  "studio.summary.template.interview": "Interview",
+  "studio.summary.template.tasks": "Tasks only",
+  "studio.summary.sameLanguage": "Same as the transcript",
+  "studio.summary.create": "Sum up",
+  "studio.summary.again": "Sum up again",
+  "studio.summary.part": "Part {part} of {all}…",
+  "studio.summary.nothing": "There is nothing to sum up in this transcript.",
+  "studio.summary.check":
+    "Written by a text model. Check names, numbers and decisions against the transcript.",
+  "studio.summary.tooLong":
+    "Only the first part of this very long transcript was read.",
+  "studio.summary.insert": "Add to the transcript",
+  "studio.summary.inserted": "The summary is in the transcript.",
+  "studio.summary.copied": "The summary is copied.",
+  "studio.summary.section.summary": "Summary",
+  "studio.summary.section.points": "Main points",
+  "studio.summary.section.decisions": "Decisions",
+  "studio.summary.section.tasks": "Tasks",
+  "studio.summary.section.questions": "Open questions",
+  "native.textCancelled": "Cancelled.",
+  "native.textTooSlow": "The text model took too long.",
+  "native.textNoAnswer":
+    "The text model server does not answer. Check that it is running.",
+  "native.textBadAnswer":
+    "The text model server gave an answer that cannot be read.",
+  "native.textLocalOnly":
+    "Local only is on. This text model runs on another computer, so nothing was sent.",
+  "native.textAddress":
+    "Enter the address of the server, such as http://127.0.0.1:1234.",
+  "native.textChooseModel": "Choose a text model first.",
+  "native.textConnection":
+    "Could not prepare the connection to the text model.",
+  "native.textRefusedWhy": "The text model server refused: {reason}",
+  "native.textRefused": "The text model server refused the request.",
+  "native.textStopped": "The text model stopped in the middle of its answer.",
+  "native.textModelGone":
+    "This text model is no longer installed. Choose another one.",
+  "native.textTooLong": "This text is too long for the text model.",
+  "native.textOllamaOnly":
+    "Models can only be added to the Ollama on this computer.",
+  "native.textNoOllama": "Ollama is not installed on this computer.",
+  "native.textOllamaStart":
+    "Ollama could not be started. Open it yourself, then look again.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

@@ -71,7 +71,6 @@ import {
   type TranscriptUndoSnapshot,
 } from "../transcriptUndo";
 import {
-  composeDictation,
   normalizeDictionaryEntry,
   normalizeSnippet,
   polishDictation,
@@ -84,6 +83,14 @@ import type { SpokenText } from "../dictationText";
 import { pasteDictation, rememberTarget } from "../pasteTarget";
 import { cursorAt, readCursorText, type DictationPlace } from "../appText";
 import { useDictationSettings } from "../dictationSettings";
+import {
+  CLEANUP_JOB,
+  cleanUpDictation,
+  cleanupFrom,
+  cleanupNote,
+  warmCleanup,
+} from "../cleanup";
+import { cancelTextTask } from "../textEngine";
 import { isTauriRuntime, type ShortcutState } from "../desktopNative";
 import { formatDuration } from "../lib/format";
 import {
@@ -126,6 +133,7 @@ export type ViewId =
   | "settings"
   | "dictionary"
   | "snippets"
+  | "transforms"
   | "onboarding"
   | "team"
   | "meeting"
@@ -379,6 +387,8 @@ let captureGeneration = 0;
 let capturesStarted = 0;
 /** The window the last dictation was started for. */
 let dictationPlace: DictationPlace | undefined;
+/** Resolves once the text model of the last dictation is in memory. */
+let cleanupReady: ReturnType<typeof warmDictationModel> | undefined;
 /** The same for the dictation that waits: the paste before it changes windows. */
 let queuedPlace: DictationPlace | undefined;
 /** The app's own recording that was stopped last. */
@@ -510,6 +520,19 @@ function stopLevelMeter() {
   levelListeners.forEach((listener) => listener(0));
 }
 
+const cloudAllowed = () => useDesktopStore.getState().privacyLevel === "cloud";
+
+/** Loads the text model while the user speaks. Nothing when it is not used. */
+async function warmDictationModel({
+  target,
+}: DictationPlace): Promise<string | undefined> {
+  const app = (await target)?.app;
+  return await warmCleanup(
+    { dictionary: useDesktopStore.getState().dictionaryEntries },
+    cleanupFrom(useDictationSettings.getState(), app, cloudAllowed),
+  );
+}
+
 /**
  * Pastes one bubble or hotkey dictation into the window it was started for, or
  * into the one in front if the user prefers that.
@@ -550,6 +573,7 @@ export async function completeCapture(
   const started = capturesStarted;
   // Before anything is waited for: the next dictation has its own.
   const place = dictationPlace;
+  const ready = cleanupReady;
   const { dictationSource } = useDesktopStore.getState();
   const apart = dictationSource !== "app" && Boolean(api.captureId);
   // Sent to a transcription job: no text yet, only the message saying so.
@@ -614,25 +638,34 @@ export async function completeCapture(
     (api.segments ?? []).map((segment) => segment.text).join(" ");
   const { dictionaryEntries, snippets, sttLanguage } =
     useDesktopStore.getState();
-  const { spokenEnter, spaceAfter, rules, pasteWhere } =
-    useDictationSettings.getState();
-  const outcome = await deliverDictation(
-    composeDictation(spoken, {
+  const settings = useDictationSettings.getState();
+  const language = api.language ?? sttLanguage;
+  const cleaned = await cleanUpDictation(
+    spoken,
+    {
       dictionary: dictionaryEntries,
       snippets,
-      language: api.language ?? sttLanguage,
-      spokenEnter,
-      spaceAfter,
-      values: snippetValues(api.language ?? sttLanguage),
-      rules,
-      cursor: place && (await cursorAt(place, pasteWhere)),
-    }),
-    place,
+      language,
+      spokenEnter: settings.spokenEnter,
+      spaceAfter: settings.spaceAfter,
+      values: snippetValues(language),
+      rules: settings.rules,
+      cursor: place && (await cursorAt(place, settings.pasteWhere)),
+    },
+    {
+      ...cleanupFrom(settings, (await place?.target)?.app, cloudAllowed),
+      ready,
+    },
   );
+  const outcome = await deliverDictation(cleaned, place);
+  // How the paste went matters more than why the text is as it was said.
+  const note = cleanupNote(cleaned, settings.translateTo, getT());
+  const shown =
+    note && outcome.kind === "inserted" ? { note, ...outcome } : outcome;
   // Not when the next recording has started meanwhile: that one would show
   // what became of this one.
   if (started === capturesStarted)
-    useDesktopStore.setState({ dictationOutcome: outcome });
+    useDesktopStore.setState({ dictationOutcome: shown });
 }
 
 const preferredAudioMimeTypes = [
@@ -1024,6 +1057,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         stoppedAt = undefined;
         muteOpeningStream(false);
         dictationPlace = placeNow();
+        cleanupReady = dictationPlace && warmDictationModel(dictationPlace);
       }
       set({
         dictationSource: source,
@@ -1036,6 +1070,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     capturesStarted += 1;
     startNext = undefined;
     dictationPlace = placeNow();
+    cleanupReady = dictationPlace && warmDictationModel(dictationPlace);
     set({
       dictationSource: source,
       dictationOutcome: undefined,
@@ -1423,6 +1458,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   },
   cancelVoiceCapture: () => {
     const { recordingState } = get();
+    // Waiting for the clean-up: the text is pasted at once, without it.
+    if (recordingState === "completed" && !get().dictationOutcome)
+      void cancelTextTask(CLEANUP_JOB);
     get().queueCapture(undefined);
     if (recordingState === "requesting-permission") {
       permissionCancelled = true;

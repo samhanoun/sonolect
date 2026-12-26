@@ -66,6 +66,9 @@ pub struct App {
     pub exe: String,
     pub name: String,
     pub kind: Kind,
+    /// The title of its window, which tells one website from another. Used at
+    /// once for the style of the text, never saved or shown.
+    pub title: String,
 }
 
 /// The window a dictation was started for.
@@ -510,7 +513,7 @@ mod system {
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumChildWindows, FindWindowExW, GetClassNameW, GetForegroundWindow,
+        EnumChildWindows, FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowTextW,
         GetWindowThreadProcessId, IsIconic, IsWindow, SetForegroundWindow, ShowWindowAsync,
         EVENT_SYSTEM_FOREGROUND, SW_RESTORE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
     };
@@ -726,7 +729,18 @@ mod system {
                 exe: exe.to_owned(),
                 name: described(self.path.as_deref()?).unwrap_or_else(|| stem.to_owned()),
                 kind: self.traits().kind,
+                title: self.title(),
             })
+        }
+
+        fn title(&self) -> String {
+            let mut title = [0u16; 256];
+            // SAFETY: Windows writes no more than fits, and answers for a
+            // window that hangs without asking it.
+            let length = unsafe {
+                GetWindowTextW(self.handle as HWND, title.as_mut_ptr(), title.len() as i32)
+            };
+            String::from_utf16_lossy(&title[..length.max(0) as usize])
         }
 
         fn is_passing(&self) -> bool {
