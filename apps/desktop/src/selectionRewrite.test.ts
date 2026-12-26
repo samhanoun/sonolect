@@ -75,6 +75,9 @@ describe("rewriting the selection in another app", () => {
     useDictationSettings.setState({
       ...DEFAULT_DICTATION_SETTINGS,
       textModel: "small:2b",
+      appRules: [
+        { exe: "notes.exe", name: "Notes", method: "type", enter: "enter" },
+      ],
     });
     useDesktopStore.setState({
       recordingState: "idle",
@@ -92,6 +95,8 @@ describe("rewriting the selection in another app", () => {
     const options = paste?.options as Record<string, unknown>;
     assert.equal(options.target, 7);
     assert.equal(options.autoPaste, true);
+    // The way to paste is kept, the Enter is for what the user said.
+    assert.deepEqual(options.rules, [{ exe: "notes.exe", method: "type" }]);
     assert.equal(outcome().kind, "inserted");
   });
 

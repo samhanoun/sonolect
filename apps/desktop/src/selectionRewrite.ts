@@ -93,7 +93,13 @@ export async function rewriteSelection(id: TransformId): Promise<void> {
         const { keepOnClipboard, appRules } = useDictationSettings.getState();
         return await pasteDictation(
           { text, pressEnter: false },
-          { target, autoPaste: !copyOnly, keepOnClipboard, rules: appRules },
+          {
+            target,
+            autoPaste: !copyOnly,
+            keepOnClipboard,
+            // Nobody has read the new text yet: it is not sent off by itself.
+            rules: appRules.map((rule) => ({ ...rule, enter: "none" })),
+          },
         );
       },
     );
