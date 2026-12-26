@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Manager;
+mod ai_tools;
 mod audio_feed;
 mod audio_file;
 mod bubble;
@@ -310,6 +311,14 @@ fn attach_console() {}
 fn main() {
     // A local diagnostic path exercises the exact production engine without UI automation.
     let args: Vec<String> = std::env::args().collect();
+    // Before anything is written: an AI tool reads this output line by line.
+    if args.get(1).map(String::as_str) == Some("--mcp") {
+        if let Err(error) = ai_tools::serve() {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args
         .get(1)
         .is_some_and(|mode| COMMAND_LINE_MODES.contains(&mode.as_str()))
@@ -413,6 +422,9 @@ fn main() {
             local_history::delete_local_capture,
             local_history::retry_local_capture,
             local_history::purge_local_captures,
+            ai_tools::ai_tools_state,
+            ai_tools::set_ai_tools,
+            ai_tools::forget_ai_tools,
             local_history::read_local_capture_audio,
             local_history::update_local_capture,
             local_history::compress_local_captures,

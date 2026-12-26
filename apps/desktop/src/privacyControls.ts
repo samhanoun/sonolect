@@ -105,7 +105,7 @@ export type DeleteAllResult = {
 
 /**
  * Deletes everything Sonolect keeps about the user on this device: recordings
- * and transcripts, saved API keys, the dictionary, snippets, drafts and
+ * and transcripts, saved API keys, the access of AI tools, the dictionary, snippets, drafts and
  * preferences. Downloaded speech models are not personal data and are kept.
  * In a build with sync, `forgetSync` forgets the sync key and the sync state
  * first, so that nothing syncs to or from this device again.
@@ -149,6 +149,15 @@ export async function deleteAllLocalData(
         problems.push(`API key (${provider}): ${reason}`);
       }
     }
+  }
+  try {
+    await call("forget_ai_tools");
+  } catch (error) {
+    problems.push(
+      getT()("studio.privacy.problemSettings", {
+        reason: error instanceof Error ? error.message : String(error),
+      }),
+    );
   }
   let settingsRemoved = 0;
   try {
