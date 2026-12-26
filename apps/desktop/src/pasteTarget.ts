@@ -1,8 +1,9 @@
 /** Where a dictation goes: the window, the way to paste there, the outcome. */
-import { isMacPlatform, isTauriRuntime } from "./desktopNative";
+import { isTauriRuntime } from "./desktopNative";
 import type { DictationOutcome } from "./dictationBubble";
 import type { SpokenText } from "./dictationText";
 import { getT, type LocaleKeys, type Translator } from "./i18n";
+import { pasteKeys } from "./shortcuts";
 import { stepsBack } from "./snippetVariables";
 
 export const PASTE_METHODS = [
@@ -329,11 +330,6 @@ export async function pasteDictation(
     result.method === "clipboard-fallback" &&
     result.reason !== "line-break" &&
     (await copyText(text));
-  return pasteOutcome(
-    result,
-    text,
-    copied,
-    getT(),
-    isMacPlatform() ? "⌘V" : "Ctrl+V",
-  );
+  const t = getT();
+  return pasteOutcome(result, text, copied, t, pasteKeys(t));
 }

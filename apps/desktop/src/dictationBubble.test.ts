@@ -225,8 +225,8 @@ describe("dictation bubble phases", () => {
     const t = getT();
     // Another error key is translated; a plain message is shown as it is.
     assert.equal(
-      bubbleDetailFor("error", undefined, "error.historyLoadFailed", t),
-      t("error.historyLoadFailed"),
+      bubbleDetailFor("error", undefined, "voice.uploadFailed", t),
+      t("voice.uploadFailed"),
     );
     assert.equal(
       bubbleDetailFor("error", undefined, "Backend offline", t),

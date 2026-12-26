@@ -39,6 +39,10 @@ for (const [said, written] of [
     "Open userProfile.tsx and main.tsx.",
   ],
   ["Ouvre le fichier index point html.", "Ouvre le fichier index.html."],
+  ["Öffne die Datei index Punkt html.", "Öffne die Datei index.html."],
+  ["Abre el archivo index punto html.", "Abre el archivo index.html."],
+  ["Apri il file index punto html.", "Apri il file index.html."],
+  ["Abra o arquivo index ponto html.", "Abra o arquivo index.html."],
   [
     "um put it in camel case user um name, then stop",
     "Put it in userName, then stop.",
@@ -61,6 +65,17 @@ test("files are tagged only where code is written", () => {
   const said = "Look at tag main.tsx and tag app dot go, not dot env.";
   assert.equal(write(said, true), "Look at @main.tsx and @app.go, not .env.");
   assert.equal(write(said), said);
+});
+
+test("files are tagged in the words of each language", () => {
+  for (const [said, written] of [
+    ["Mentionne main point tsx.", "@main.tsx"],
+    ["Erwähne main Punkt tsx.", "@main.tsx"],
+    ["Menciona main punto tsx.", "@main.tsx"],
+    ["Menziona main punto tsx.", "@main.tsx"],
+    ["Mencione main ponto tsx.", "@main.tsx"],
+  ] as const)
+    assert.equal(write(said, true), written);
 });
 
 test("a file is written each time it is said", () => {

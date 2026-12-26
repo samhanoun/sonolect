@@ -1,0 +1,173 @@
+import { expect, test, type Page } from "@playwright/test";
+import { LAUNCH_LOCALES, LOCALE_NAMES } from "../src/i18n";
+import { TEXTS } from "../scripts/locales";
+import { installMockTauri, type MockCapture } from "./support/mockTauri";
+
+const PAGES = 11;
+
+const recordings: MockCapture[] = [
+  {
+    id: "1700000000000-42",
+    createdAtMs: Date.UTC(2026, 10, 19, 9, 30),
+    durationMs: 61_000,
+    transcript: "Good morning everyone. Shall we start?",
+    error: null,
+    language: "en",
+  },
+  {
+    id: "1700000000000-43",
+    createdAtMs: Date.UTC(2026, 10, 18, 9, 30),
+    durationMs: 1000,
+    transcript: null,
+    error: "The speech model could not be loaded.",
+    language: null,
+  },
+];
+
+const openIn = async (page: Page, locale: string, textSize = "100") => {
+  await installMockTauri(page, recordings, {
+    textModels: [{ id: "llama3.2" }],
+    update: { state: "ready", version: "0.2.0", notes: "Faster start." },
+  });
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
+  );
+  await page.addInitScript(
+    ([locale = "", textSize = ""]) => {
+      localStorage.setItem("sonolect.locale", locale);
+      localStorage.setItem("sonolect.textSize", textSize);
+    },
+    [locale, textSize],
+  );
+  await page.goto("/");
+};
+
+const pageButton = (page: Page, position: number) =>
+  page.locator(".studio-nav-group nav button").nth(position);
+
+/** The parts of the window that are wider than their place. */
+const tooWide = (page: Page) =>
+  page.evaluate(() =>
+    [".studio-main", ".studio-sidebar", ".studio-topbar"].filter((place) => {
+      const element = document.querySelector(place)!;
+      return element.scrollWidth > element.clientWidth + 1;
+    }),
+  );
+
+/** What a button or a field cuts off. */
+const cutOff = (page: Page) =>
+  page.evaluate(() => {
+    const cut = [
+      ...document.querySelectorAll(
+        ".studio-shell :is(button, label, h1, h2, h3, legend, summary, .studio-tabs *)",
+      ),
+    ].filter(
+      (element) =>
+        element.scrollWidth > element.clientWidth + 1 &&
+        element.clientWidth > 1 &&
+        getComputedStyle(element).overflowX !== "visible",
+    );
+    // A menu and an empty field do not tell that their text is cut: measure it.
+    const pen = document.createElement("canvas").getContext("2d")!;
+    const arrow = 18;
+    const fields = [
+      ...document.querySelectorAll<HTMLSelectElement | HTMLInputElement>(
+        "select, input[placeholder]",
+      ),
+    ].flatMap((field) => {
+      const style = getComputedStyle(field);
+      pen.font = style.font;
+      const menu = field instanceof HTMLSelectElement;
+      // From the outside in: whether the inner width of a field counts its
+      // padding depends on the version of the browser.
+      const room =
+        field.offsetWidth -
+        parseFloat(style.borderLeftWidth) -
+        parseFloat(style.borderRightWidth) -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight) -
+        (menu ? arrow : 0);
+      const texts = menu
+        ? [...field.options].map(({ text }) => text)
+        : [field.placeholder];
+      return texts.flatMap((text) => {
+        const { width } = pen.measureText(text);
+        return width > room
+          ? [`${text} (${Math.ceil(width)} px, room for ${Math.floor(room)})`]
+          : [];
+      });
+    });
+    return [...cut.map(({ textContent }) => textContent ?? ""), ...fields];
+  });
+
+for (const locale of LAUNCH_LOCALES) {
+  if (locale === "en") continue;
+  const text = (key: string) => TEXTS[locale][key]!;
+
+  test.describe(LOCALE_NAMES[locale], () => {
+    for (const textSize of ["100", "125"])
+      test(`every page fits a small window at ${textSize} %`, async ({
+        page,
+      }) => {
+        test.setTimeout(60_000);
+        await page.setViewportSize({ width: 900, height: 760 });
+        await openIn(page, locale, textSize);
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        for (let position = 0; position < PAGES; position++) {
+          const where = `page ${position + 1}`;
+          await pageButton(page, position).click();
+          await page.evaluate(() => {
+            for (const more of document.querySelectorAll("details"))
+              more.open = true;
+          });
+          expect.soft(await tooWide(page), where).toEqual([]);
+          // With the largest texts, an example in a field may be cut.
+          if (textSize === "100")
+            expect.soft(await cutOff(page), where).toEqual([]);
+        }
+      });
+
+    test("it is chosen in the settings, at once and for later", async ({
+      page,
+    }) => {
+      await openIn(page, "en");
+      await page
+        .getByRole("button", { name: "Settings", exact: true })
+        .last()
+        .click();
+      await page.getByLabel("Interface language").selectOption(locale);
+      const here = page.getByRole("heading", {
+        name: text("studio.settings.title"),
+      });
+      await expect(here.first()).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      expect(
+        await page.evaluate(() => localStorage.getItem("sonolect.locale")),
+      ).toBe(locale);
+    });
+
+    test.describe("on a computer in this language", () => {
+      test.use({ locale: `${locale}-${locale.toUpperCase()}` });
+
+      test("it starts in it", async ({ page }) => {
+        await page.goto("/");
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        await expect(
+          page.getByText(text("studio.nav.library"), { exact: true }).first(),
+        ).toBeVisible();
+      });
+    });
+  });
+}
+
+test("a small window still has the buttons that fill in a snippet", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 760 });
+  await openIn(page, "en");
+  await page.getByRole("button", { name: "Snippets", exact: true }).click();
+  const parts = page.getByRole("group", { name: "Fills itself in:" });
+  await expect(parts.getByRole("button")).toHaveCount(10);
+  await parts.getByRole("button", { name: "Date", exact: true }).click();
+  await expect(page.getByLabel("Text to insert")).toHaveValue("{{date}}");
+});

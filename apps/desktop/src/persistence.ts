@@ -14,7 +14,6 @@ export const SETTINGS_KEYS = {
   whisperConfig: `${KEY_PREFIX}whisperConfig`,
   dictionaryEntries: `${KEY_PREFIX}dictionaryEntries`,
   snippets: `${KEY_PREFIX}snippets`,
-  onboardingChecklist: `${KEY_PREFIX}onboardingChecklist`,
   transcriptDraft: `${KEY_PREFIX}transcriptDraft`,
   shortcuts: `${KEY_PREFIX}shortcuts`,
   dictation: `${KEY_PREFIX}dictation.v1`,

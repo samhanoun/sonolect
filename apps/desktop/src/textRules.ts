@@ -91,7 +91,7 @@ const END = "(?![\\p{L}\\p{M}\\p{N}_'’-])";
 const STUMBLES =
   "a|an|and|at|but|for|from|i|if|my|of|the|to|we|with|" +
   "au|ce|dans|de|des|du|et|il|je|le|les|mais|ma|mon|où|par|pour|que|" +
-  "qui|sur|un|une|los|las|und|ich";
+  "qui|sur|un|une|los|las|und|ich|os|uma";
 /** Said again and again on purpose. */
 const ON_PURPOSE =
   "no|yes|very|really|bye|ha|he|hey|go|la|na|non|oui|si|très|sí|nein|ja|muy";
@@ -111,17 +111,32 @@ export function withoutStumbles(text: string): string {
 
 /** Marks said by name, in the languages the app is in. */
 const MARKS: [mark: string, names: string][] = [
-  [",", "comma|virgule|coma|komma"],
-  [".", "full stop|period|point|point final|punto|punto final|punkt"],
-  ["?", "question mark|signo de interrogación|fragezeichen"],
+  [",", "comma|virgule|coma|komma|virgola|vírgula"],
+  [
+    ".",
+    "full stop|period|point|point final|punto|punto final|punkt|ponto|ponto final",
+  ],
+  [
+    "?",
+    "question mark|signo de interrogación|fragezeichen|punto interrogativo|ponto de interrogação",
+  ],
   [" ?", "point d['’]interrogation"],
-  ["!", "exclamation (?:mark|point)|signo de exclamación|ausrufezeichen"],
+  [
+    "!",
+    "exclamation (?:mark|point)|signo de exclamación|ausrufezeichen|punto esclamativo|ponto de exclamação",
+  ],
   [" !", "point d['’]exclamation"],
-  [":", "colon|dos puntos|doppelpunkt"],
+  [":", "colon|dos puntos|doppelpunkt|due punti|dois pontos"],
   [" :", "deux[- ]points"],
-  [";", "semi-?colon|punto y coma|semikolon|strichpunkt"],
+  [
+    ";",
+    "semi-?colon|punto y coma|semikolon|strichpunkt|punto e virgola|ponto e vírgula",
+  ],
   [" ;", "point[- ]virgule"],
-  ["…", "ellipsis|dot dot dot|points de suspension|puntos suspensivos"],
+  [
+    "…",
+    "ellipsis|dot dot dot|points de suspension|puntos suspensivos|puntini di sospensione|reticências",
+  ],
 ];
 /** What the speaker puts between two pauses, or at the end. */
 const SPOKEN_MARK = new RegExp(
@@ -140,6 +155,8 @@ const PAIRS: [pattern: RegExp, open: string, close: string][] = [
   ["ouvre[rz]? les guillemets", "ferme[rz]? les guillemets", "« ", " »"],
   ["abre comillas|abrir comillas", "cierra comillas|cerrar comillas", "«", "»"],
   ["anführungszeichen auf", "anführungszeichen zu", "„", "“"],
+  ["apri(?: le)? virgolette", "chiudi(?: le)? virgolette", "«", "»"],
+  ["abr(?:e|ir|a) aspas", "fech(?:a|ar|e) aspas", "“", "”"],
   [
     "open (?:parenthes[ie]s|brackets?)",
     "close (?:parenthes[ie]s|brackets?)",
@@ -159,6 +176,8 @@ const PAIRS: [pattern: RegExp, open: string, close: string][] = [
     ")",
   ],
   ["klammer auf", "klammer zu", "(", ")"],
+  ["apri(?: la)? parentesi", "chiudi(?: la)? parentesi", "(", ")"],
+  ["abr(?:e|ir|a) parênteses", "fech(?:a|ar|e) parênteses", "(", ")"],
 ].map(([from, to, open, close]) => [
   new RegExp(
     `${START}(?:${from})${END}[ ,.;:]*(.+?)[ ,;:]*?([ \u00a0]?[!?…]|[.]?)[ ,.;:]*(?:${to})${END}`,
@@ -205,14 +224,21 @@ export function applySpokenPunctuation(text: string): string {
   return result + marked.slice(copied);
 }
 
-const ONES = "one two three four five six seven eight nine ten".split(" ");
-const UNS = "un deux trois quatre cinq six sept huit neuf dix".split(" ");
+/** "Number one" to "number ten", in the languages the app is in. */
+const COUNTED = [
+  ["number", "one two three four five six seven eight nine ten"],
+  ["numéro", "un deux trois quatre cinq six sept huit neuf dix"],
+  ["nummer", "eins zwei drei vier fünf sechs sieben acht neun zehn"],
+  ["número", "uno dos tres cuatro cinco seis siete ocho nueve diez"],
+  ["numero", "uno due tre quattro cinque sei sette otto nove dieci"],
+  ["número", "um dois três quatro cinco seis sete oito nove dez"],
+].map(([word = "", names = ""]) => ({ word, names: names.split(" ") }));
 const LIST_ITEM = new RegExp(
-  `(^|[.,;:!?…\\n])[ \\t]*(?:and |then |et |puis )?(?:number (${ONES.join("|")}|\\d+)|numéro (${UNS.join("|")}|\\d+))${END}[ \\t]*[.,;:…]*[ \\t]*`,
+  `(^|[.,;:!?…\\n])[ \\t]*(?:(?:and|then|et|puis|und|dann|y|luego|e|poi|depois) )?(?:${COUNTED.map(({ word, names }) => `${word} (${names.join("|")}|\\d+)`).join("|")})${END}[ \\t]*[.,;:…]*[ \\t]*`,
   "giu",
 );
 const BULLET = new RegExp(
-  `(^|[.,;:!?…\\n ])[ \\t]*(?:bullet point|nouvelle puce)${END}[ \\t]*[.,;:…]*[ \\t]*`,
+  `(^|[.,;:!?…\\n ])[ \\t]*(?:bullet point|nouvelle puce|aufzählungspunkt|nueva viñeta|punto elenco|novo tópico)${END}[ \\t]*[.,;:…]*[ \\t]*`,
   "giu",
 );
 
@@ -231,9 +257,10 @@ function asList(lead: string, items: string[], mark: (at: number) => string) {
 /** "Number one, milk. Number two, eggs." as two numbered lines. */
 export function applyLists(text: string): string {
   const numbered = [...text.matchAll(LIST_ITEM)];
-  const counted = numbered.map(([, , one, un]) => {
-    const said = (one ?? un ?? "").toLowerCase();
-    return Number(said) || (one ? ONES : UNS).indexOf(said) + 1;
+  const counted = numbered.map(([, , ...said]) => {
+    const at = said.findIndex((name) => name !== undefined);
+    const name = said[at]?.toLowerCase() ?? "";
+    return Number(name) || (COUNTED[at]?.names.indexOf(name) ?? -1) + 1;
   });
   const inOrder = counted.every((number, at) => number === at + 1);
   const isNumbered = numbered.length > 1 && inOrder;

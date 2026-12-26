@@ -407,7 +407,8 @@ export function displayAccelerator(
   }
   return parts
     .map((p) => {
-      if (p === "CommandOrControl" || p === "Control") return "Ctrl";
+      if (p === "CommandOrControl" || p === "Control")
+        return names.Ctrl ?? "Ctrl";
       if (p === "Escape" || p === "Esc") return escapeLabel;
       return Object.hasOwn(names, p) ? (names[p] ?? p) : p;
     })

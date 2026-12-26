@@ -10,6 +10,7 @@
  */
 
 import { getT, type LocaleKeys } from "./i18n";
+import { localizeNativeMessage } from "./nativeMessages";
 import { KEY_OWNERS } from "./speechServices";
 
 /** 0 keeps recordings until the user deletes them. */
@@ -18,6 +19,8 @@ export type RetentionDays = (typeof RETENTION_DAY_CHOICES)[number];
 
 export const CAPTURE_RETENTION_KEY = "sonolect.captureRetentionDays";
 const STORAGE_PREFIX = "sonolect.";
+/** What the native side says when the system keeps no keys. */
+const NO_KEYRING = "OS credential storage is unavailable.";
 
 type StorageLike = Pick<
   Storage,
@@ -181,9 +184,15 @@ export async function deleteAllLocalData(
       await call("delete_provider_key", { provider });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      // Ignore platforms without an available OS keyring; report real deletion failures.
-      if (!/requires Windows|unavailable/i.test(reason)) {
-        problems.push(`API key (${provider}): ${reason}`);
+      // Without a keyring there is no key to delete. That is no problem, in
+      // whichever language it is said.
+      if (
+        !/requires Windows|unavailable/i.test(reason) &&
+        reason !== localizeNativeMessage(NO_KEYRING)
+      ) {
+        problems.push(
+          getT()("studio.privacy.problemKey", { provider, reason }),
+        );
       }
     }
   }

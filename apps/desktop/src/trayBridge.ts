@@ -9,12 +9,11 @@ import {
   useBubblePlace,
 } from "./bubblePlace";
 import { CLEANUP_LEVELS, type CleanupLevel } from "./cleanup";
-import { isMacPlatform, isTauriRuntime } from "./desktopNative";
+import { isTauriRuntime } from "./desktopNative";
 import {
   bubbleDetailFor,
   bubblePhaseFor,
   canCancel,
-  displayAccelerator,
   isDictation,
   type DictationSource,
 } from "./dictationBubble";
@@ -28,6 +27,7 @@ import { getT, useI18nStore, type Translator } from "./i18n";
 import { rememberLast, type LastDictation } from "./lastDictation";
 import { listMicrophones, microphoneName, type Microphone } from "./microphone";
 import { nativeProviderCall } from "./providerSettings";
+import { pasteKeys } from "./shortcuts";
 import { STT_LANGUAGES, type STTLanguage } from "./sttLanguages";
 import { useDesktopStore } from "./store/appStore";
 import { mayRestartNow, restartForUpdate, useUpdates } from "./updates";
@@ -308,7 +308,7 @@ export function startTrayBridge({
           dictationOutcome,
           voiceError,
           t,
-          displayAccelerator("CommandOrControl+V", isMacPlatform()),
+          pasteKeys(t),
         ) ??
         undefined
       );

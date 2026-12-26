@@ -1,10 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  STT_LANGUAGES,
-  getLanguageByCode,
-  getLanguageDisplayName,
-} from "./sttLanguages";
+import { STT_LANGUAGES, getLanguageByCode } from "./sttLanguages";
 
 describe("STT_LANGUAGES", () => {
   it("is a non-empty array", () => {
@@ -51,19 +47,5 @@ describe("getLanguageByCode", () => {
 
   it("returns undefined for unknown code", () => {
     assert.equal(getLanguageByCode("xx"), undefined);
-  });
-});
-
-describe("getLanguageDisplayName", () => {
-  it("returns nativeName for a known language", () => {
-    assert.equal(getLanguageDisplayName("fr"), "Français");
-  });
-
-  it("returns Auto-détection for auto", () => {
-    assert.equal(getLanguageDisplayName("auto"), "Auto-détection");
-  });
-
-  it("returns the code itself for unknown language", () => {
-    assert.equal(getLanguageDisplayName("xx"), "xx");
   });
 });

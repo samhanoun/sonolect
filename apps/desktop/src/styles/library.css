@@ -6,8 +6,15 @@
   gap: 10px 12px;
   margin: 0 0 22px;
 }
+/* A long word for "Sort by" goes to the next line with its menu. */
+.studio-library-sort {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
 .studio-shell .studio-library-tools label {
-  margin: 0 0 0 auto;
+  margin: 0;
 }
 .studio-shell .studio-library-tools select {
   width: auto;

@@ -416,7 +416,7 @@ test.describe("transcripts of other apps", () => {
   test("other files in the same preview are looked at afresh", async ({
     page,
   }) => {
-    await installMockTauri(page);
+    await installMockTauri(page, []);
     await page.goto("/");
     await nav(page, "Library").click();
     const files = page.getByLabel("Import transcripts");

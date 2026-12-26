@@ -105,7 +105,7 @@ export async function openPcmSource(
   ready?: PreparedContext,
 ): Promise<PcmSource> {
   const prepared = ready ?? (await prepareContext(quality));
-  if (!prepared) throw new Error("This webview cannot read a microphone.");
+  if (!prepared) throw new Error("error.micUnavailable");
   const { context, worklets } = prepared;
   const sampleRate = context.sampleRate;
   const channels = captureChannels(stream, quality);

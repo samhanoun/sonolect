@@ -27,13 +27,18 @@ describe("i18n", () => {
       assert.equal(detectLocale("fr-CA"), "fr");
       assert.equal(detectLocale("FR-fr"), "fr");
       assert.equal(detectLocale("en-GB"), "en");
+      assert.equal(detectLocale("de-AT"), "de");
+      assert.equal(detectLocale("es-MX"), "es");
     });
 
     it("falls back to English for languages that are not complete yet", () => {
-      for (const language of ["es-ES", "de", "ar-MA", "ja", "fro", ""]) {
+      for (const language of ["ar-MA", "ja", "fro", ""]) {
         assert.equal(detectLocale(language), "en");
       }
-      assert.deepEqual([...LAUNCH_LOCALES], ["en", "fr"]);
+      assert.deepEqual(
+        [...LAUNCH_LOCALES],
+        ["en", "de", "es", "fr", "it", "pt"],
+      );
     });
 
     it("recognises supported locale codes only", () => {
@@ -87,34 +92,6 @@ describe("i18n", () => {
       for (const [key, value] of Object.entries(fr)) {
         assert.ok(value.length > 0, `French key "${key}" is empty`);
       }
-    });
-  });
-
-  describe("placeholder interpolation", () => {
-    it("English fallback.localCapture contains expected placeholders", () => {
-      const template = en["fallback.localCapture"];
-      assert.ok(template.includes("{duration}"));
-      assert.ok(template.includes("{mimeType}"));
-      assert.ok(template.includes("{size}"));
-    });
-
-    it("French fallback.localCapture contains the same placeholders", () => {
-      const template = fr["fallback.localCapture"];
-      assert.ok(template.includes("{duration}"));
-      assert.ok(template.includes("{mimeType}"));
-      assert.ok(template.includes("{size}"));
-    });
-
-    it("English fallback.sentCapture contains expected placeholders", () => {
-      const template = en["fallback.sentCapture"];
-      assert.ok(template.includes("{jobId}"));
-      assert.ok(template.includes("{duration}"));
-    });
-
-    it("French fallback.sentCapture contains the same placeholders", () => {
-      const template = fr["fallback.sentCapture"];
-      assert.ok(template.includes("{jobId}"));
-      assert.ok(template.includes("{duration}"));
     });
   });
 

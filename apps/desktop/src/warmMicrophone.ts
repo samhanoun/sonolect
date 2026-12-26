@@ -236,7 +236,7 @@ export function createMicrophoneKeeper(parts: KeeperParts): MicrophoneKeeper {
       release,
       read: async (_stream, onBlock) => {
         const { source } = listening;
-        if (!source) throw new Error("The microphone cannot be read.");
+        if (!source) throw new Error("error.micUnavailable");
         listening.readWith(onBlock);
         return {
           ...source,

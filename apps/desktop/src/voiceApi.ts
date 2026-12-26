@@ -268,8 +268,6 @@ export async function submitCapturedAudio(
   }
 }
 
-export const submitTranscriptJob = submitCapturedAudio;
-
 const TRANSCRIBE_PATH = "/v1/transcribe";
 const POLISH_PATH = "/v1/polish";
 
