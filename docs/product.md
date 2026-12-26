@@ -87,6 +87,7 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 - A recording's audio, as the Opus or WAV file it is kept as (desktop Library › Save audio)
 - AI tools on the same computer (coding assistants and other clients of the Model Context Protocol) can search and read the library, once the user allows it in Settings. Read only, and dictations into other apps only with a second switch
 - Clipboard copy with formatting preserved
+- The setup as one file (desktop Settings › Your setup): dictionary, snippets, writing rules and styles, transforms, shortcuts and switches, to load on another computer. Loading shows what would change, part by part, adds to the lists instead of emptying them, and can be undone. API keys, recordings, the user's name and email, and the address and name of the text model stay out of it.
 - Future: PDF, DOCX, direct integrations
 
 ---

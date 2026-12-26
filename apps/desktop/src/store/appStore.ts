@@ -217,6 +217,8 @@ export type DesktopState = {
   ) => void;
   /** One combination for a transform, by its id, or none. */
   setTransformShortcut: (id: string, accelerator?: string) => void;
+  /** Puts all of them in the place of those there are. */
+  setShortcuts: (config: ShortcutConfig) => void;
   resetShortcuts: () => void;
   setShortcutsSuspended: (suspended: boolean) => void;
   /** The list of shortcuts, over the whole window. */
@@ -976,11 +978,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
     set({ shortcuts: next });
   },
-  resetShortcuts: () => {
-    const next = defaultShortcuts();
-    saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(next));
-    set({ shortcuts: next });
+  setShortcuts: (config) => {
+    saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(config));
+    set({ shortcuts: config });
   },
+  resetShortcuts: () => get().setShortcuts(defaultShortcuts()),
   setShortcutsSuspended: (suspended) => set({ shortcutsSuspended: suspended }),
   micDeviceId: loadMicDeviceId(),
   captureSource: loadCaptureSource(),

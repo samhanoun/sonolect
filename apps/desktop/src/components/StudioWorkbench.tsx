@@ -41,6 +41,7 @@ import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
 import { StudioCleanup } from "./StudioCleanup";
+import { StudioSetup } from "./StudioSetup";
 import { StudioSummary } from "./StudioSummary";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
@@ -1674,6 +1675,7 @@ export function StudioSettings({
       <MicrophoneSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />
+      <StudioSetup />
       <StudioAiTools />
       <StudioShortcuts />
       {message && (

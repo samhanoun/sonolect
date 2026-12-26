@@ -92,7 +92,11 @@ const SOURCE_NAMES: Record<TextSource, LocaleKeys> = {
   opencode: "studio.textModel.source.opencode",
 };
 
-const KIND_NAMES: Record<AppKind, [name: LocaleKeys, examples: LocaleKeys]> = {
+/** How each kind of app is called, with some that belong to it. */
+export const KIND_NAMES: Record<
+  AppKind,
+  [name: LocaleKeys, examples: LocaleKeys]
+> = {
   chat: ["studio.styles.chat", "studio.styles.chat.examples"],
   email: ["studio.styles.email", "studio.styles.email.examples"],
   documents: ["studio.styles.documents", "studio.styles.documents.examples"],
