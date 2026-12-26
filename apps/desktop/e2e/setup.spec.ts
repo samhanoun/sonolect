@@ -49,6 +49,9 @@ test.describe("the setup as a file", () => {
       dictation: {
         ...setup.dictation,
         spokenEnter: true,
+        appRules: [
+          { exe: "code.exe", name: "Code", method: "ctrl-v", enter: "none" },
+        ],
         transforms: [
           { id: "own", name: "Pirate", prompt: "Write like a pirate." },
         ],
@@ -59,6 +62,15 @@ test.describe("the setup as a file", () => {
     await expect(changes.getByRole("checkbox")).toHaveCount(4);
     await expect(changes).toContainText("1 new");
     await expect(changes).toContainText("press Enter after some dictations");
+    await expect(changes).toContainText("chooses how text gets into some apps");
+    // Everything can be read before it is taken.
+    const lists = changes.getByText("See what is in it");
+    await expect(lists).toHaveCount(3);
+    await expect(changes).not.toContainText("Ada Lovelace");
+    for (const list of await lists.all()) await list.click();
+    await expect(changes).toContainText("Ada Lovelace");
+    await expect(changes).toContainText("F8Before:");
+    await expect(changes).toContainText("Paste with: Ctrl+V");
     await changes.getByText("1 instruction to the text model").click();
     await expect(changes).toContainText("Write like a pirate.");
     // What is not wanted stays as it is, and is not warned of.

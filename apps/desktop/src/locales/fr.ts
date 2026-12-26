@@ -1778,4 +1778,10 @@ export const fr: Record<LocaleKeys, string> = {
     "Une version plus récente de Sonolect a enregistré ce fichier. Mettez d’abord Sonolect à jour ici.",
   "studio.setup.tooLarge":
     "Ce fichier est trop volumineux pour être une configuration.",
+  "studio.setup.see": "Voir le contenu",
+  "studio.setup.was": "Avant\u00a0: {text}",
+  "studio.setup.warnMethod":
+    "Ce fichier choisit comment le texte arrive dans certaines applications. Dans un éditeur avec un terminal, plusieurs lignes peuvent alors s’exécuter comme des commandes.",
+  "studio.setup.rule":
+    "Coller avec\u00a0: {method}\nPuis appuyer sur\u00a0: {enter}",
 };

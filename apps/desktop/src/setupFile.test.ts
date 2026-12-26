@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_DICTATION_SETTINGS } from "./dictationSettings";
 import {
+  changedItems,
   changesOf,
   setupAsFile,
   setupWarnings,
@@ -175,11 +176,63 @@ test("what acts by itself is said before it is loaded", () => {
       ],
     },
   };
-  const { prompts, enter } = setupWarnings(read(file(strange)));
-  assert.equal(enter, true);
+  const { prompts, enter, method } = setupWarnings(read(file(strange)));
+  assert.deepEqual([enter, method], [true, false]);
   assert.deepEqual(prompts, [
     { name: "Pirate", text: "Write like a pirate." },
     { kind: "email", text: "Be brief." },
   ]);
   assert.equal(setupWarnings(read(file(FULL))).enter, false);
+  // Lines are no longer joined where a way to paste was chosen.
+  const chosen = {
+    ...strange.dictation,
+    appRules: [
+      { exe: "code.exe", name: "Code", method: "ctrl-v", enter: "none" },
+    ],
+  };
+  const { switches } = read(file(FULL, { dictation: chosen }));
+  assert.ok(switches);
+  const warned = setupWarnings({ switches });
+  assert.deepEqual([warned.enter, warned.method], [false, true]);
+});
+
+test("a file takes no shortcut that could not be recorded", () => {
+  const now: Setup = {
+    ...BARE,
+    shortcuts: withCombinations(defaultShortcuts(), "toggle", ["F7"]),
+  };
+  const loaded = (change: object) =>
+    read(file(BARE, { shortcuts: { ...defaultShortcuts(), ...change } }), now)
+      .shortcuts;
+  assert.equal(loaded({ toggle: 5 }), undefined);
+  // "A" would no longer be typed anywhere.
+  assert.equal(loaded({ toggle: "A" })?.toggle, undefined);
+  const both = loaded({ toggle: "Space", also: { toggle: ["F8"] } });
+  assert.equal(both?.toggle, "F8");
+  assert.equal(both?.also, undefined);
+  const own = loaded({ transforms: { own: "B", other: "F9" } });
+  assert.deepEqual(own?.transforms, { other: "F9" });
+  // F7 stays for the first one, so it cannot be had for the second.
+  assert.equal(loaded({ toggle: "A", pushToTalk: "F7" }), undefined);
+});
+
+test("what a file puts in the place of something is told", () => {
+  const now: Setup = {
+    ...BARE,
+    words: [
+      { id: "8", spoken: "ada", replacement: "Ada King" },
+      { id: "9", spoken: "grace", replacement: "Grace Hopper" },
+    ],
+  };
+  const { words } = read(file(FULL), now);
+  assert.deepEqual(
+    changedItems(words!, now.words).map(({ item, was }) => [
+      item.replacement,
+      was?.replacement,
+    ]),
+    [
+      ["Ada Lovelace", "Ada King"],
+      ["Sonolect", undefined],
+    ],
+  );
 });

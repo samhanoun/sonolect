@@ -1675,6 +1675,11 @@ export const en = {
   "studio.setup.newer":
     "A newer version of Sonolect saved this file. Update Sonolect here first.",
   "studio.setup.tooLarge": "This file is too large to be a setup.",
+  "studio.setup.see": "See what is in it",
+  "studio.setup.was": "Before: {text}",
+  "studio.setup.warnMethod":
+    "This file chooses how text gets into some apps. In an editor with a terminal, several lines can then run as commands.",
+  "studio.setup.rule": "Paste with: {method}\nThen press: {enter}",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

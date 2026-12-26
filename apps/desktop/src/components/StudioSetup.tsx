@@ -10,6 +10,7 @@ import { saveTextFile } from "../saveTextFile";
 import {
   LARGEST_SETUP,
   SETUP_PARTS,
+  changedItems,
   changesOf,
   setupAsFile,
   setupWarnings,
@@ -17,10 +18,19 @@ import {
   type SetupChanges,
   type SetupPart,
 } from "../setupFile";
+import {
+  SHORTCUT_ACTIONS,
+  combinationsOf,
+  transformUse,
+  type ShortcutConfig,
+  type ShortcutUse,
+} from "../shortcuts";
 import { useDesktopStore } from "../store/appStore";
 import { decodeText, type Merged } from "../vocabularyFile";
 import { KIND_NAMES } from "./StudioCleanup";
 import { StudioOption } from "./StudioOption";
+import { ENTER_NAMES, METHOD_NAMES } from "./StudioPasteSettings";
+import { useKeysText, useShortcutName } from "./StudioShortcuts";
 import "../styles/setup.css";
 
 const NAMES: Record<SetupPart, LocaleKeys> = {
@@ -96,13 +106,53 @@ function load(changes: SetupChanges, chosen: ReadonlySet<SetupPart>) {
   return () => undo.forEach((step) => step());
 }
 
+type Row = { name: string; text: string; was?: string | undefined };
+
+/** Every combination there is, by what it is for. */
+const usesOf = (config: ShortcutConfig) =>
+  new Map<ShortcutUse, readonly string[]>([
+    ...SHORTCUT_ACTIONS.map(
+      (action) => [action, combinationsOf(config, action)] as const,
+    ),
+    ...Object.entries(config.transforms ?? {}).map(
+      ([id, keys]) => [transformUse(id), [keys]] as const,
+    ),
+  ]);
+
+/** A list to look into. It can be long, so it is only made once it is open. */
+function SetupList({ title, rows }: { title: string; rows: readonly Row[] }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{title}</summary>
+      {open && (
+        <ul>
+          {rows.map(({ name, text, was }, index) => (
+            <li key={index}>
+              <strong>{name}</strong>
+              {text}
+              {was !== undefined && (
+                <small>{t("studio.setup.was", { text: was })}</small>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
 /** Saves words, snippets and settings as a file, and loads such a file. */
 export function StudioSetup() {
   const t = useT();
+  const keysText = useKeysText();
+  const shortcutName = useShortcutName();
   const input = useRef<HTMLInputElement>(null);
   const [opened, setOpened] = useState<{
     name: string;
     changes: SetupChanges;
+    before: Setup;
   }>();
   const [left, setLeft] = useState<ReadonlySet<SetupPart>>(new Set());
   const [message, setMessage] = useState("");
@@ -115,15 +165,16 @@ export function StudioSetup() {
     setMessage("");
     if (file.size > LARGEST_SETUP)
       return setMessage(t("studio.setup.tooLarge"));
+    const before = setupNow();
     const changes = await file
       .arrayBuffer()
-      .then((bytes) => changesOf(decodeText(new Uint8Array(bytes)), setupNow()))
+      .then((bytes) => changesOf(decodeText(new Uint8Array(bytes)), before))
       .catch(() => "unknown" as const);
     if (changes === "unknown")
       setMessage(t("studio.setup.unknown", { name: file.name }));
     else if (changes === "newer") setMessage(t("studio.setup.newer"));
     else if (Object.keys(changes).length)
-      setOpened({ name: file.name, changes });
+      setOpened({ name: file.name, changes, before });
     else setMessage(t("studio.setup.nothing"));
   };
   const counts = ({ added, changed, left }: Merged<unknown>) =>
@@ -141,6 +192,56 @@ export function StudioSetup() {
     const effect = EFFECTS[part];
     return effect ? t(effect) : "";
   };
+  /** What a part holds, to be read before it is taken. */
+  const rowsOf = (
+    part: SetupPart,
+    changes: SetupChanges,
+    before: Setup,
+  ): Row[] => {
+    if (part === "words" && changes.words)
+      return changedItems(changes.words, before.words).map(({ item, was }) => ({
+        name: item.spoken,
+        text: item.replacement,
+        was: was?.replacement,
+      }));
+    if (part === "snippets" && changes.snippets)
+      return changedItems(changes.snippets, before.snippets).map(
+        ({ item, was }) => ({
+          name: item.trigger,
+          text: item.body,
+          was: was?.body,
+        }),
+      );
+    if (part === "shortcuts" && changes.shortcuts) {
+      const text = (keys: readonly string[] = []) =>
+        keys.map(keysText).join(", ");
+      const former = usesOf(before.shortcuts);
+      const own = new Map<ShortcutUse, string>(
+        changes.transforms?.transforms?.map(({ id, name }) => [
+          transformUse(id),
+          name,
+        ]),
+      );
+      return [...usesOf(changes.shortcuts)]
+        .map(([use, keys]) => ({
+          name: own.get(use) ?? shortcutName(use),
+          text: text(keys),
+          was: former.has(use) ? text(former.get(use)) : undefined,
+        }))
+        .filter(({ text, was }) => text !== was);
+    }
+    if (part === "switches")
+      return (changes.switches?.dictation.appRules ?? []).map(
+        ({ name, method, enter }) => ({
+          name,
+          text: t("studio.setup.rule", {
+            method: t(METHOD_NAMES[method]),
+            enter: t(ENTER_NAMES[enter]),
+          }),
+        }),
+      );
+    return [];
+  };
   const parts = opened
     ? SETUP_PARTS.filter((part) => opened.changes[part] !== undefined)
     : [];
@@ -150,7 +251,7 @@ export function StudioSetup() {
       .filter((part) => chosen.has(part))
       .map((part) => [part, opened?.changes[part]]),
   ) as SetupChanges;
-  const { prompts, enter } = setupWarnings(shown);
+  const { prompts, enter, method } = setupWarnings(shown);
 
   return (
     <section className="studio-card" aria-labelledby="setup-settings">
@@ -197,37 +298,41 @@ export function StudioSetup() {
       {opened && (
         <div role="group" aria-label={opened.name} className="studio-setup">
           <h4>{t("studio.setup.changes", { name: opened.name })}</h4>
-          {parts.map((part) => (
-            <StudioOption
-              key={part}
-              title={t(NAMES[part])}
-              effect={effectOf(part, opened.changes)}
-              checked={!left.has(part)}
-              onChange={(taken) => {
-                const next = new Set(left);
-                if (taken) next.delete(part);
-                else next.add(part);
-                setLeft(next);
-              }}
-            />
-          ))}
+          {parts.map((part) => {
+            const rows = rowsOf(part, opened.changes, opened.before);
+            return (
+              <div key={part} className="studio-setup-part">
+                <StudioOption
+                  title={t(NAMES[part])}
+                  effect={effectOf(part, opened.changes)}
+                  checked={!left.has(part)}
+                  onChange={(taken) => {
+                    const next = new Set(left);
+                    if (taken) next.delete(part);
+                    else next.add(part);
+                    setLeft(next);
+                  }}
+                />
+                {rows.length > 0 && (
+                  <SetupList title={t("studio.setup.see")} rows={rows} />
+                )}
+              </div>
+            );
+          })}
           {enter && (
             <p className="studio-notice">{t("studio.setup.warnEnter")}</p>
           )}
+          {method && (
+            <p className="studio-notice">{t("studio.setup.warnMethod")}</p>
+          )}
           {prompts.length > 0 && (
-            <details>
-              <summary>
-                {t.count("studio.setup.prompts", prompts.length)}
-              </summary>
-              <ul>
-                {prompts.map(({ name, kind, text }, index) => (
-                  <li key={index}>
-                    <strong>{kind ? t(KIND_NAMES[kind][0]) : name}</strong>
-                    {text}
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <SetupList
+              title={t.count("studio.setup.prompts", prompts.length)}
+              rows={prompts.map(({ name = "", kind, text }) => ({
+                name: kind ? t(KIND_NAMES[kind][0]) : name,
+                text,
+              }))}
+            />
           )}
           <div className="studio-form-buttons">
             <button

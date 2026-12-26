@@ -10,8 +10,15 @@ import {
 } from "./dictationSettings";
 import { isSupportedLocale, type SupportedLocale } from "./i18n";
 import {
+  SHORTCUT_ACTIONS,
+  combinationsOf,
+  findShortcutConflict,
   parseShortcuts,
   serializeShortcuts,
+  shortcutRefusal,
+  transformUse,
+  withCombinations,
+  withTransformShortcut,
   type ShortcutConfig,
 } from "./shortcuts";
 import { getLanguageByCode } from "./sttLanguages";
@@ -191,9 +198,10 @@ export function changesOf(
   const transforms = settings("transforms");
   if (transforms)
     changes.transforms = withThoseThere(transforms, now.dictation);
-  if (Object.keys(fields(file.shortcuts)).length) {
-    const shortcuts = parseShortcuts(JSON.stringify(file.shortcuts));
-    if (serializeShortcuts(shortcuts) !== serializeShortcuts(now.shortcuts))
+  const keys = fields(file.shortcuts);
+  if (Object.keys(keys).length) {
+    const shortcuts = usableShortcuts(keys, now.shortcuts);
+    if (!same(usesIn(shortcuts), usesIn(now.shortcuts)))
       changes.shortcuts = shortcuts;
   }
 
@@ -210,6 +218,62 @@ export function changesOf(
   if (switches || "sttLanguage" in spoken || "locale" in shown)
     changes.switches = { dictation: switches ?? {}, ...spoken, ...shown };
   return changes;
+}
+
+/** Every combination, in one order whatever was set first. */
+const usesIn = (config: ShortcutConfig) => [
+  SHORTCUT_ACTIONS.map((action) => combinationsOf(config, action)),
+  Object.entries(config.transforms ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)),
+];
+
+/**
+ * The shortcuts of a file, held to what holds for one that is recorded: keys
+ * this computer can watch, that still type what they type, each with one use.
+ * An action left without any keeps the ones it has here.
+ */
+function usableShortcuts(
+  written: Record<string, unknown>,
+  now: ShortcutConfig,
+): ShortcutConfig {
+  const file = parseShortcuts(JSON.stringify(written));
+  let config = now;
+  for (const id of Object.keys(now.transforms ?? {}))
+    config = withTransformShortcut(config, id, undefined);
+  for (const action of SHORTCUT_ACTIONS)
+    config = withCombinations(
+      config,
+      action,
+      combinationsOf(file, action).filter(
+        (keys) =>
+          // What is damaged gets the default when it is read.
+          typeof written[action] === "string" && !shortcutRefusal(keys, action),
+      ),
+    );
+  // Two actions on the same keys, one of them perhaps from here.
+  for (const action of SHORTCUT_ACTIONS)
+    if (
+      combinationsOf(config, action).some((keys) =>
+        findShortcutConflict(config, action, keys),
+      )
+    )
+      return now;
+  for (const [id, keys] of Object.entries(file.transforms ?? {})) {
+    const use = transformUse(id);
+    if (!shortcutRefusal(keys, use) && !findShortcutConflict(config, use, keys))
+      config = withTransformShortcut(config, id, keys);
+  }
+  return config;
+}
+
+/** What a file adds to a list or changes in it, with what was there. */
+export function changedItems<Item extends { id: string }>(
+  { list }: Merged<Item>,
+  before: readonly Item[],
+): { item: Item; was: Item | undefined }[] {
+  const known = new Map(before.map((item) => [item.id, item]));
+  return list
+    .map((item) => ({ item, was: known.get(item.id) }))
+    .filter(({ item, was }) => item !== was);
 }
 
 /** The transforms of a file beside those that are only on this computer. */
@@ -231,12 +295,14 @@ function withThoseThere(
 
 /**
  * What the user should read before loading: instructions to the text model
- * from the file, and whether something will press Enter by itself.
+ * from the file, whether something will press Enter by itself, and whether a
+ * way to paste is chosen: in an editor, lines are then no longer joined.
  */
 export function setupWarnings(changes: SetupChanges): {
   /** With the name of the transform, or the kind of app it is for. */
   prompts: { name?: string; kind?: AppKind; text: string }[];
   enter: boolean;
+  method: boolean;
 } {
   const { spokenEnter, appRules } = changes.switches?.dictation ?? {};
   const kinds = changes.writing?.appStyles?.kinds;
@@ -253,5 +319,8 @@ export function setupWarnings(changes: SetupChanges): {
     enter:
       spokenEnter === true ||
       (appRules ?? []).some(({ enter }) => enter !== "none"),
+    method: (appRules ?? []).some(
+      ({ method }) => method !== "auto" && method !== "copy",
+    ),
   };
 }

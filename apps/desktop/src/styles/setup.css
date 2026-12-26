@@ -44,6 +44,19 @@
   color: var(--n-text);
   font-weight: 500;
 }
+.studio-setup details small {
+  display: block;
+  margin-top: 6px;
+  color: var(--n-text-3, var(--n-text-2));
+}
+.studio-setup-part details {
+  margin: 2px 0 8px 24px;
+}
+.studio-setup-part summary {
+  width: max-content;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
 .studio-setup-status {
   display: flex;
   gap: 10px;
