@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AudioLines,
   BookOpen,
+  ChartNoAxesColumn,
   Command,
   FileAudio,
   Folder,
   LayoutDashboard,
   Mic,
+  NotebookPen,
   Search,
   Settings2,
   ShieldCheck,
@@ -39,10 +41,11 @@ import StudioModels from "./StudioModels";
 import {
   StudioOverview,
   StudioTranscribe,
-  StudioLibrary,
   StudioSettings,
-  useSavedCaptures,
 } from "./StudioWorkbench";
+import { StudioInsights } from "./StudioInsights";
+import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
+import { StudioScratchpad } from "./StudioScratchpad";
 import { StudioSpeech } from "./StudioSpeech";
 import { StudioTransforms } from "./StudioTransforms";
 import { TransformShortcut } from "./TransformShortcut";
@@ -50,6 +53,7 @@ import { StudioVocabulary } from "./StudioVocabulary";
 import "../studio.css";
 import "../studio-night.css";
 import "../styles/paste.css";
+import "../styles/library.css";
 import "../styles/textai.css";
 
 type NavigationGroup = "workspace" | "personalize";
@@ -81,6 +85,18 @@ const navigation: {
     id: "library",
     label: "studio.nav.library",
     Icon: Folder,
+    group: "workspace",
+  },
+  {
+    id: "notes",
+    label: "studio.nav.notes",
+    Icon: NotebookPen,
+    group: "workspace",
+  },
+  {
+    id: "insights",
+    label: "studio.nav.insights",
+    Icon: ChartNoAxesColumn,
     group: "workspace",
   },
   {
@@ -311,6 +327,7 @@ function StudioNotices() {
 export default function StudioShell() {
   // Not the whole store: this draws the open page again, and the transcript
   // changes on every key press.
+  const main = useRef<HTMLElement>(null);
   const { activeView, privacyLevel, recordingState, shortcuts } =
     useDesktopStore(
       useShallow((state) => ({
@@ -324,6 +341,10 @@ export default function StudioShell() {
     useDesktopStore.getState();
   const t = useT();
   const { captures, refresh, error } = useSavedCaptures();
+  // A long library would leave the next page scrolled to its middle.
+  useLayoutEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [activeView]);
   const refreshKeyStatus = useProviderStore((s) => s.refreshKeyStatus);
   useEffect(() => {
     void refreshKeyStatus();
@@ -348,6 +369,8 @@ export default function StudioShell() {
     library: (
       <StudioLibrary captures={captures} refresh={refresh} error={error} />
     ),
+    notes: <StudioScratchpad />,
+    insights: <StudioInsights captures={captures} />,
     dictionary: <StudioVocabulary />,
     snippets: <StudioVocabulary snippets />,
     transforms: (
@@ -435,7 +458,7 @@ export default function StudioShell() {
           </p>
         </div>
       </aside>
-      <main className="studio-main">
+      <main ref={main} className="studio-main">
         <header className="studio-topbar">
           <div>
             {t("studio.group.workspace")} <span>/</span>

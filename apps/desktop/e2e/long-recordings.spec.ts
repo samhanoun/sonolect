@@ -55,6 +55,7 @@ test.describe("audio and video files", () => {
     ).toBeVisible();
 
     await nav(page, "Library").click();
+    await page.getByRole("button", { name: "Show all", exact: true }).click();
     await expect(page.getByText(/Part 79\. Part 80\./)).toBeVisible();
     await expect(page.getByText("meeting", { exact: true })).toBeVisible();
     expect(errors).toEqual([]);
