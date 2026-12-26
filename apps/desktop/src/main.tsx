@@ -1,6 +1,10 @@
 import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { saveTranscriptDraft, clearTranscriptDraft } from "./persistence";
+import {
+  saveTranscriptDraft,
+  clearTranscriptDraft,
+  whenSaveFails,
+} from "./persistence";
 import { transcriptUndoAction } from "./transcriptUndo";
 import {
   isTauriRuntime,
@@ -53,6 +57,16 @@ function App() {
   const redoTranscriptEdit = useDesktopStore(
     (state) => state.redoTranscriptEdit,
   );
+
+  // Said once a minute at most: a full storage refuses every change.
+  useEffect(() => {
+    let said = -60_000;
+    whenSaveFails(() => {
+      if (performance.now() - said < 60_000) return;
+      said = performance.now();
+      useDesktopStore.getState().addToast("toast.notSaved");
+    });
+  }, []);
 
   useEffect(() => {
     void loadTranscriptHistory();

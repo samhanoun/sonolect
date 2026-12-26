@@ -269,3 +269,52 @@ describe("words the dictionary teaches", () => {
     assert.equal(words.at(-1), "Name199");
   });
 });
+
+describe("the space after a dictation", () => {
+  const spaced = (text: string, ...snippets: ReturnType<typeof snippet>[]) =>
+    composeDictation(text, { spaceAfter: true, spokenEnter: true, snippets })
+      .text;
+
+  it("keeps the next one apart, and only then", () => {
+    assert.equal(spaced("one two"), "One two. ");
+    assert.equal(spaced("Ça va ?"), "Ça va ? ");
+    assert.equal(composeDictation("one two").text, "One two.");
+    // A line break already does.
+    assert.equal(spaced("one two, new line"), "One two.\n");
+    assert.equal(spaced("one two. Press enter."), "One two.");
+    assert.equal(spaced("今天天气很好。"), "今天天气很好。");
+    assert.equal(spaced(""), "");
+  });
+
+  it("leaves a snippet said alone as it is", () => {
+    const mail = snippet("my email", "ada@example.com");
+    assert.equal(spaced("My email.", mail), "ada@example.com");
+    assert.equal(
+      spaced("Write to my email.", mail),
+      "Write to ada@example.com. ",
+    );
+  });
+});
+
+describe("a dictionary of thousands", () => {
+  it("does not slow a dictation down", () => {
+    const names = Array.from({ length: 5000 }, (_, index) =>
+      word(`Lovelace${String.fromCharCode(97 + (index % 26))}${index}`),
+    );
+    const heard = Array.from({ length: 5000 }, (_, index) =>
+      word(`heard ${index}`, `Written ${index}`),
+    );
+    const snippets = Array.from({ length: 5000 }, (_, index) =>
+      snippet(`snippet ${index}`, `Text ${index}`),
+    );
+    const text = `${"a few words that are said in a row ".repeat(12)} heard 4999 and snippet 4998`;
+    const options = { dictionary: [...names, ...heard], snippets };
+    composeDictation(text, options);
+    const start = performance.now();
+    const result = composeDictation(text, options).text;
+    const took = performance.now() - start;
+    assert.match(result, /Written 4999 and Text 4998$/);
+    assert.ok(took < 250, `${took} ms`);
+    console.log(`# 15,000 entries: ${Math.round(took)} ms`);
+  });
+});

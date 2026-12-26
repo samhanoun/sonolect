@@ -498,13 +498,13 @@ body,
 }
 .studio-form-hint,
 .studio-spoken dd,
-.studio-spoken-enter small,
+.studio-option small,
 .studio-vocabulary-row > p,
 .studio-vocabulary-search svg {
   color: var(--n-text-2);
 }
 .studio-spoken dt,
-.studio-spoken-enter strong {
+.studio-option strong {
   color: var(--n-accent);
 }
 .studio-recent-row small {

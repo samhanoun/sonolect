@@ -6,6 +6,7 @@ import {
   Cpu,
   Download,
   FileAudio,
+  FilePlus2,
   Mic,
   Pause,
   Play,
@@ -36,6 +37,7 @@ import {
 } from "../providerSettings";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
+import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
@@ -84,6 +86,7 @@ import {
 } from "../privacyControls";
 import { rememberAudioless } from "../captureAudio";
 import { useNotesChanged } from "../notesChanged";
+import { localizeNativeMessage } from "../nativeMessages";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
@@ -712,6 +715,18 @@ export function StudioTranscribe({
                 ? t("studio.mode.local")
                 : t("studio.mode.cloud")}
             </span>
+            <button
+              className="studio-button ghost"
+              title={t("studio.transcribe.newHint")}
+              disabled={busy || capturing || !state.transcript}
+              onClick={() => {
+                state.clearActiveSession();
+                setMessage("");
+              }}
+            >
+              <FilePlus2 size={15} />
+              {t("studio.transcribe.new")}
+            </button>
           </div>
           {view === "text" ? (
             <textarea
@@ -1065,7 +1080,11 @@ export function StudioLibrary({
               <p className="studio-transcript-preview">
                 {item.transcript || t("studio.library.noTranscript")}
               </p>
-              {item.error && <p className="studio-muted">{item.error}</p>}
+              {item.error && (
+                <p className="studio-muted">
+                  {localizeNativeMessage(item.error, t)}
+                </p>
+              )}
               {item.conflictOf && originalDate(item.conflictOf) && (
                 <p className="studio-muted">
                   {t("studio.library.conflictOf", {
@@ -1798,6 +1817,7 @@ export function StudioSettings({
           </select>
         </label>
       </section>
+      <StudioDictationSettings />
       <MicrophoneSettings />
       <StudioSync />
       <PrivacyControls onLibraryChanged={onLibraryChanged} />

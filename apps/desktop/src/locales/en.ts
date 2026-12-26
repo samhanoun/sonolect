@@ -1051,6 +1051,17 @@ export const en = {
   "native.speakerModelUnreadable": "Cannot read the speaker model: {reason}",
   "native.speakerModelLoad": "Cannot load the speaker model: {reason}",
   "native.speakerModelFailed": "The speaker model failed: {reason}",
+  "studio.transcribe.new": "New",
+  "studio.transcribe.newHint":
+    "Start an empty transcript. Undo brings this one back.",
+  "studio.dictationSettings.title": "Dictation",
+  "studio.dictationSettings.hint":
+    "How your words go into the app you are writing in.",
+  "studio.dictationSettings.spaceAfter": "Add a space after each dictation",
+  "studio.dictationSettings.spaceAfter.effect":
+    "So that the next one does not touch it. Not after a snippet said alone, such as an email address.",
+  "toast.notSaved":
+    "This change could not be saved: the space for settings is full. Clear some text from the Studio, then try again.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

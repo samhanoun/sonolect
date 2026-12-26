@@ -36,53 +36,6 @@ export type TranscriptHistoryClientOptions = {
   fetchImpl?: typeof fetch;
 };
 
-const fallbackTimestamp = new Date("2026-05-02T09:42:00.000Z").toISOString();
-
-export const offlineTranscriptHistory: TranscriptHistoryRow[] = [
-  {
-    id: "session-1",
-    title: "Préparer la démo investisseurs",
-    preview:
-      "Résumer la traction, clarifier le positionnement voix-first, puis créer un mail de suivi.",
-    transcript:
-      "Résumer la traction, clarifier le positionnement voix-first, puis créer un mail de suivi.\n\nAction proposée : Préparer la démo investisseurs.",
-    timestamp: "Aujourd’hui · 09:42",
-    duration: "2m 18s",
-    mode: "summarize",
-    status: "actioned",
-    metadata: "fallback offline · summarize",
-    updatedAt: fallbackTimestamp,
-  },
-  {
-    id: "session-2",
-    title: "Réponse client urgente",
-    preview:
-      "Transformer mes notes en réponse concise, rassurante et professionnelle.",
-    transcript:
-      "Transformer mes notes en réponse concise, rassurante et professionnelle.\n\nAction proposée : Réponse client urgente.",
-    timestamp: "Hier · 18:07",
-    duration: "48s",
-    mode: "reply",
-    status: "synced",
-    metadata: "fallback offline · reply",
-    updatedAt: fallbackTimestamp,
-  },
-  {
-    id: "session-3",
-    title: "Idées roadmap desktop",
-    preview:
-      "Palette de commandes, overlay micro, mode confidentiel et actions agentiques.",
-    transcript:
-      "Palette de commandes, overlay micro, mode confidentiel et actions agentiques.\n\nAction proposée : Idées roadmap desktop.",
-    timestamp: "Lun. · 14:16",
-    duration: "3m 04s",
-    mode: "task_creation",
-    status: "draft",
-    metadata: "fallback offline · task_creation",
-    updatedAt: fallbackTimestamp,
-  },
-];
-
 export function isTranscriptHistoryApiConfigured(apiUrl = envApiUrl()) {
   return Boolean(apiUrl?.trim());
 }
@@ -94,9 +47,7 @@ export async function fetchTranscriptHistory(
   if (!apiUrl) {
     return {
       source: "offline",
-      items: offlineTranscriptHistory,
-      message:
-        "VITE_SONOLECT_API_URL absent : historique de démonstration conservé localement.",
+      items: [],
     };
   }
 
@@ -131,7 +82,7 @@ export async function fetchTranscriptDetail(
   options: TranscriptHistoryClientOptions = {},
 ): Promise<TranscriptHistoryRow | undefined> {
   const apiUrl = (options.apiUrl ?? envApiUrl())?.trim();
-  if (!apiUrl) return offlineTranscriptHistory.find((item) => item.id === id);
+  if (!apiUrl) return undefined;
 
   const response = await (options.fetchImpl ?? fetch)(
     new URL(`/transcripts/${encodeURIComponent(id)}`, apiUrl).toString(),

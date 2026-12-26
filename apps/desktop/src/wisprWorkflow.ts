@@ -28,12 +28,6 @@ export type OnboardingChecklist = {
   privacyChoice: boolean;
 };
 
-export type InsertionPlan = {
-  method: "native-insert" | "clipboard-fallback" | "manual-copy";
-  text: string;
-  status: string;
-};
-
 /** Languages in which "um" is a common word. */
 const UM_IS_A_WORD = new Set(["de", "pt", "lb", "is", "fo"]);
 /** Words that give German and Portuguese away. */
@@ -134,7 +128,12 @@ export function applyDictionary(
   entries: DictionaryEntry[],
 ): string {
   return entries.reduce((current, entry) => {
-    if (entry.spoken === entry.replacement) return current;
+    if (
+      entry.spoken === entry.replacement ||
+      // Far cheaper than the pattern, with a dictionary of thousands.
+      !current.toLowerCase().includes(entry.spoken.toLowerCase())
+    )
+      return current;
     return current.replace(
       new RegExp(wholeWord(entry.spoken), "giu"),
       (_match, before: string) => `${before}${entry.replacement}`,
@@ -212,6 +211,8 @@ export type PolishOptions = {
   language?: string | undefined;
   /** Whether "press enter" at the end asks for the key. */
   spokenEnter?: boolean;
+  /** Whether a space follows, so that the next dictation does not touch it. */
+  spaceAfter?: boolean;
 };
 
 /**
@@ -242,10 +243,34 @@ export function composeDictation(
   const [, start = "", said = "", end = ""] =
     /^((?:[ \t]*\n)*)([^]*?)((?:\n[ \t]*)*)$/.exec(text) ?? [];
   const breaks = (space: string) => space.replace(/[ \t]+/g, "");
+  const body = tidy(said, options);
+  const spaced =
+    options.spaceAfter &&
+    !pressEnter &&
+    !end &&
+    takesSpaceAfter(said, body, options.snippets);
   return {
-    text: breaks(start) + tidy(said, options) + breaks(end),
+    text: breaks(start) + body + breaks(end) + (spaced ? " " : ""),
     pressEnter,
   };
+}
+
+/**
+ * Whether what is written next stands apart with a space. Not after Chinese
+ * or Japanese, nor after a snippet alone: an email address goes in a form,
+ * where a space makes it a wrong one.
+ */
+function takesSpaceAfter(
+  said: string,
+  text: string,
+  snippets: readonly Snippet[] = [],
+): boolean {
+  if (!text || /\s$/.test(text)) return false;
+  if (ONLY_A_SNIPPET.test(holdSnippets(said, snippets).text.trim()))
+    return false;
+  return !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}。！？」』）]$/u.test(
+    text,
+  );
 }
 
 function tidy(text: string, options: PolishOptions): string {
@@ -279,42 +304,6 @@ function tidy(text: string, options: PolishOptions): string {
     })
     .join("");
   return releaseSnippets(polished, bodies);
-}
-
-export function buildInsertionPlan(
-  text: string,
-  clipboardAvailable: boolean,
-  nativeInsertionAvailable = false,
-): InsertionPlan {
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return {
-      method: "manual-copy",
-      text: "",
-      status: "Nothing to insert yet.",
-    };
-  }
-  if (nativeInsertionAvailable) {
-    return {
-      method: "native-insert",
-      text: trimmed,
-      status: "Inserted polished dictation into the active app.",
-    };
-  }
-  if (clipboardAvailable) {
-    return {
-      method: "clipboard-fallback",
-      text: trimmed,
-      status:
-        "Copied polished dictation to clipboard. Paste into the app you were using.",
-    };
-  }
-  return {
-    method: "manual-copy",
-    text: trimmed,
-    status:
-      "Clipboard unavailable. Select and copy the polished text manually.",
-  };
 }
 
 export function onboardingProgress(checklist: OnboardingChecklist): number {

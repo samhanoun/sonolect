@@ -153,6 +153,12 @@ const HOLD_START = "\uE000";
 const HOLD_END = "\uE001";
 export const HELD = new RegExp(`${HOLD_START}(\\d+)${HOLD_END}`, "gu");
 
+const triggerWords = (trigger: string) =>
+  trigger
+    .replace(/^\//, "")
+    .split(/[\s_-]+/)
+    .filter(Boolean);
+
 /**
  * How a snippet is called. Speech has no slash: "/signature" is also "slash
  * signature". A trigger of several words may come back with other spacing or
@@ -160,12 +166,7 @@ export const HELD = new RegExp(`${HOLD_START}(\\d+)${HOLD_END}`, "gu");
  */
 function triggerPattern(trigger: string): string {
   const slash = trigger.startsWith("/");
-  const words = trigger
-    .replace(/^\//, "")
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map(escapeRegex)
-    .join("[\\s,_-]+");
+  const words = triggerWords(trigger).map(escapeRegex).join("[\\s,_-]+");
   return slash ? `(?:/|(?:slash|barre oblique)\\s+)${words}` : words;
 }
 
@@ -179,8 +180,16 @@ export function holdSnippets(
 ): { text: string; bodies: string[] } {
   const clean = text.replaceAll(HOLD_START, "").replaceAll(HOLD_END, "");
   // The longest first: "my email address" before "my email".
+  const said = clean.toLowerCase();
   const known = snippets
-    .filter((snippet) => /[\p{L}\p{N}]/u.test(snippet.trigger))
+    .filter(
+      ({ trigger }) =>
+        /[\p{L}\p{N}]/u.test(trigger) &&
+        // Only those that can be there: there may be thousands.
+        triggerWords(trigger).every((word) =>
+          said.includes(word.toLowerCase()),
+        ),
+    )
     .sort((a, b) => b.trigger.length - a.trigger.length);
   if (!known.length) return { text: clean, bodies: [] };
   // Two groups each: what stands before, and the trigger.
@@ -296,6 +305,19 @@ export function applyKnownWords(
         folded.length >= (/[\p{L}\p{M}\p{N}]$/u.test(written) ? 2 : 1),
     );
   if (!known.length) return text;
+  type Known = (typeof known)[number];
+  const spelled = new Map<string, Known[]>();
+  // The long ones, where a letter may differ, by their first letter.
+  const alike = new Map<string, Known[]>();
+  const add = (to: Map<string, Known[]>, key: string, entry: Known) => {
+    const others = to.get(key);
+    if (others) others.push(entry);
+    else to.set(key, [entry]);
+  };
+  for (const entry of known) {
+    add(spelled, entry.folded, entry);
+    if (tolerance(entry.folded.length)) add(alike, entry.folded[0]!, entry);
+  }
   const words = [
     ...text.matchAll(new RegExp(`(?:(?!_)${WORD_CHARACTER})+`, "gu")),
   ].map((match) => ({
@@ -320,19 +342,19 @@ export function applyKnownWords(
       const said = text.slice(first.start, last.end);
       const heard = fold(said);
       const match =
-        known.find(
+        spelled.get(heard)?.find(
           (entry) =>
-            entry.folded === heard &&
             accentsFit(said, entry.written) &&
             // "C++" is no everyday word, though "c" is.
             !(EVERYDAY.has(said.toLowerCase()) && fits(entry.written)),
         ) ??
-        known.find(
-          (entry) =>
-            entry.folded !== heard &&
-            entry.folded[0] === heard[0] &&
-            within(heard, entry.folded, tolerance(entry.folded.length)),
-        );
+        alike
+          .get(heard[0] ?? "")
+          ?.find(
+            (entry) =>
+              entry.folded !== heard &&
+              within(heard, entry.folded, tolerance(entry.folded.length)),
+          );
       if (!match) continue;
       // "C++" folds to "c": what the name has beside its letters is already
       // there, or it is another word.

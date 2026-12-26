@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { DictationSource } from "./dictationBubble";
 import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
-import { useDesktopStore } from "./store/appStore";
+import { completeCapture, useDesktopStore } from "./store/appStore";
 import { useDictationSettings } from "./dictationSettings";
 
 /**
@@ -279,7 +279,9 @@ describe("a dictation from the key press to the paste", () => {
       // Nothing to paste, and still something to do.
       ["Press enter.", "", true],
       ["New line.", "\n", false],
-      ["Hello there.", "Hello there.", false],
+      ["Hello there.", "Hello there. ", false],
+      // Alone in a form, an address takes no space.
+      ["My address.", "1 Main Street,\nLyon", false],
     ] as const) {
       heard = words;
       const before = count("insert_text_into_active_app");
@@ -299,6 +301,51 @@ describe("a dictation from the key press to the paste", () => {
     }
     state().snippets.forEach(({ id }) => state().removeSnippet(id));
     useDictationSettings.setState({ spokenEnter: false });
+  });
+
+  it("leaves the text open in the Studio alone", async () => {
+    heard = "Hello there.";
+    state().setTranscript("A letter I am writing.");
+    start();
+    await recording();
+    state().stopVoiceCapture();
+    await waitFor(
+      "the outcome",
+      () => state().dictationOutcome?.kind === "inserted",
+    );
+    assert.equal(state().transcript, "A letter I am writing.");
+    state().resetVoiceCapture();
+
+    // A recording made in the Studio does go there.
+    start("app");
+    await recording();
+    state().stopVoiceCapture();
+    await waitFor("the end", () => state().recordingState === "completed");
+    assert.match(
+      state().transcript,
+      /^A letter I am writing\.\s+Hello there\./,
+    );
+    state().resetVoiceCapture();
+
+    // A new transcript, and the old one back.
+    const before = state().transcript;
+    state().clearActiveSession();
+    assert.equal(state().transcript, "");
+    state().undoTranscriptEdit();
+    assert.equal(state().transcript, before);
+    state().clearActiveSession();
+  });
+
+  it("keeps the text of a dictation that could not be saved", async () => {
+    useDesktopStore.setState({ dictationSource: "hotkey" });
+    await completeCapture(
+      { status: "completed", transcript: "Not in the Library.", message: "" },
+      { durationMs: 1000, mimeType: "audio/wav", sizeBytes: 1 },
+      "",
+    );
+    assert.equal(state().transcript.trim(), "Not in the Library.");
+    state().clearActiveSession();
+    state().resetVoiceCapture();
   });
 
   it("starts the next dictation once the last one is pasted", async () => {

@@ -1127,4 +1127,16 @@ export const fr: Record<LocaleKeys, string> = {
     "Impossible de charger le modèle d'intervenants\u00a0: {reason}",
   "native.speakerModelFailed":
     "Le modèle d'intervenants a échoué\u00a0: {reason}",
+  "studio.transcribe.new": "Nouveau",
+  "studio.transcribe.newHint":
+    "Commence une transcription vide. Annuler fait revenir celle-ci.",
+  "studio.dictationSettings.title": "Dictée",
+  "studio.dictationSettings.hint":
+    "Comment vos mots arrivent dans l’application où vous écrivez.",
+  "studio.dictationSettings.spaceAfter":
+    "Ajouter une espace après chaque dictée",
+  "studio.dictationSettings.spaceAfter.effect":
+    "Pour que la suivante ne la touche pas. Pas après un extrait dit seul, comme une adresse e-mail.",
+  "toast.notSaved":
+    "Ce changement n’a pas pu être enregistré : l’espace réservé aux réglages est plein. Effacez du texte dans le Studio, puis réessayez.",
 };
