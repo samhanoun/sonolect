@@ -92,7 +92,7 @@ test.describe("Sonolect studio", () => {
     // The browser's own undo runs in the dictionary field, and the
     // transcript is left as it was.
     await nav(page, "Dictionary").click();
-    const spoken = page.getByPlaceholder("A word that needs correcting");
+    const spoken = page.getByLabel("Word or name");
     await spoken.pressSequentially("sono");
     await spoken.press("ControlOrMeta+z");
     await expect(spoken).toHaveValue("");
@@ -170,10 +170,8 @@ test.describe("Sonolect studio", () => {
     page,
   }) => {
     await nav(page, "Dictionary").click();
-    await page
-      .getByPlaceholder("A word that needs correcting")
-      .fill("sono lect");
-    await page.getByPlaceholder("How it should appear").fill("Sonolect");
+    await page.getByLabel("Word or name").fill("Sonolect");
+    await page.getByLabel("Often heard as").fill("so no lecture");
     await page.getByRole("button", { name: "Add word" }).click();
     await expect(page.getByRole("main").getByText("Sonolect")).toBeVisible();
 
@@ -182,19 +180,29 @@ test.describe("Sonolect studio", () => {
     await expect(page.getByRole("main").getByText("Sonolect")).toBeVisible();
 
     await nav(page, "Transcribe").click();
-    await page.getByLabel("Transcript editor").fill("i love sono lect");
+    await page.getByLabel("Transcript editor").fill("i love so no lecture");
     await page.getByRole("button", { name: "Clean up locally" }).click();
     await expect(page.getByLabel("Transcript editor")).toHaveValue(/Sonolect/);
   });
 
   test("snippets can be added", async ({ page }) => {
     await nav(page, "Snippets").click();
-    await page.getByPlaceholder("/signature").fill("sig");
+    await page.getByLabel("When you say").fill("my signature");
     await page.getByPlaceholder("Your reusable text").fill("Best regards");
     await page.getByRole("button", { name: "Add snippet" }).click();
     await expect(
       page.getByRole("main").getByText("Best regards"),
     ).toBeVisible();
+  });
+
+  test("the spoken Enter is off until it is switched on", async ({ page }) => {
+    await nav(page, "Snippets").click();
+    const spokenEnter = page.getByRole("checkbox", { name: /Press enter/ });
+    await expect(spokenEnter).not.toBeChecked();
+    await spokenEnter.check();
+    await page.reload();
+    await nav(page, "Snippets").click();
+    await expect(spokenEnter).toBeChecked();
   });
 
   test("text to speech explains what is missing beside the button", async ({

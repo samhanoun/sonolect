@@ -503,6 +503,42 @@ fn limit_language_detection(state: &mut WhisperState, audio_ctx: i32) {
     let _ = state.full(params, &[0.0; SHORTEST_INPUT]);
 }
 
+/// The names and spellings to expect, as whisper.cpp takes them: a line of
+/// text the speech is supposed to follow.
+static EXPECTED_WORDS: Mutex<Option<String>> = Mutex::new(None);
+/// whisper.cpp keeps the last 224 tokens; a name takes several.
+const EXPECTED_WORDS_CHARACTERS: usize = 800;
+
+fn expected_words_line(words: &[String]) -> Option<String> {
+    let mut line = String::new();
+    for word in words {
+        // A null character cannot be handed to the engine.
+        let word = word.replace(char::is_control, " ");
+        let word = word.trim();
+        if word.is_empty() || line.len() + word.len() + 2 > EXPECTED_WORDS_CHARACTERS {
+            continue;
+        }
+        if !line.is_empty() {
+            line.push_str(", ");
+        }
+        line.push_str(word);
+    }
+    (!line.is_empty()).then(|| line + ".")
+}
+
+/// Tells the speech engine the words of the user's dictionary. They count from
+/// the next stretch of speech on, in every recording.
+#[tauri::command(async)]
+pub fn set_expected_words(words: Vec<String>) {
+    if let Ok(mut expected) = EXPECTED_WORDS.lock() {
+        *expected = expected_words_line(&words);
+    }
+}
+
+fn expected_words() -> Option<String> {
+    EXPECTED_WORDS.lock().ok()?.clone()
+}
+
 /// Transcribes 16 kHz mono samples with an already checked model.
 pub fn transcribe_samples(
     model_path: &Path,
@@ -574,8 +610,14 @@ fn run(
     params.set_temperature_inc(0.4);
     params.set_audio_ctx(audio_ctx);
     params.set_n_threads(default_threads());
-    state.full(params, samples).map_err(|e| e.to_string())?;
     let voiced = speech::voiced_frames(samples);
+    // Only for a voice. Measured: with words to expect, the engine is sure of
+    // the text it makes up for a hum, which is dropped without them.
+    let expected = expected_words().filter(|_| speech::has_voice(&voiced));
+    if let Some(words) = &expected {
+        params.set_initial_prompt(words);
+    }
+    state.full(params, samples).map_err(|e| e.to_string())?;
     let mut segments = vec![];
     for index in 0..state.full_n_segments() {
         let segment = state.get_segment(index).ok_or("Missing speech segment")?;
@@ -616,6 +658,21 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_words_to_expect_are_one_clean_line() {
+        let words = |words: &[&str]| {
+            expected_words_line(&words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>())
+        };
+        assert_eq!(words(&[]), None);
+        assert_eq!(words(&[" ", "\0"]), None);
+        assert_eq!(
+            words(&["Sonolect", " Ada\nLovelace ", "C\0++"]).as_deref(),
+            Some("Sonolect, Ada Lovelace, C ++.")
+        );
+        let many: Vec<String> = (0..500).map(|index| format!("Name{index}")).collect();
+        assert!(expected_words_line(&many).unwrap().len() <= EXPECTED_WORDS_CHARACTERS);
+    }
 
     #[test]
     fn audio_ctx_uses_safe_multiples_of_256() {

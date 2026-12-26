@@ -200,9 +200,17 @@ describe("Wispr-style dictation workflow helpers", () => {
     });
     assert.deepEqual(snippet, {
       id: "s",
-      trigger: "/thanks",
+      trigger: "thanks",
       body: "Thank you!",
     });
+    // A word to know has one spelling, given in either field.
+    for (const only of [{ spoken: "Sonolect" }, { replacement: "Sonolect" }])
+      assert.deepEqual(normalizeDictionaryEntry({ id: "w", ...only }), {
+        id: "w",
+        spoken: "Sonolect",
+        replacement: "Sonolect",
+      });
+    assert.equal(normalizeDictionaryEntry({ id: "w", spoken: " " }), null);
   });
 
   it("chooses native insertion before clipboard fallback when active app automation is available", () => {

@@ -543,6 +543,7 @@ export async function installMockTauri(
               case "provider_key_status":
                 return false;
               case "warm_local_model":
+              case "set_expected_words":
                 return null;
               case "choose_graphics_card":
                 graphicsCards.chosen = args.name as string | null;

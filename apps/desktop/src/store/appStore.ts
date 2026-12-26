@@ -71,6 +71,7 @@ import {
 } from "../transcriptUndo";
 import {
   buildInsertionPlan,
+  composeDictation,
   normalizeDictionaryEntry,
   normalizeSnippet,
   polishDictation,
@@ -78,6 +79,8 @@ import {
   type OnboardingChecklist,
   type Snippet,
 } from "../wisprWorkflow";
+import type { SpokenText } from "../dictationText";
+import { useDictationSettings } from "../dictationSettings";
 import {
   insertTextIntoActiveApp,
   isTauriRuntime,
@@ -238,9 +241,15 @@ export type DesktopState = {
   setTranscript: (value: string) => void;
   applyPolishedPreview: () => void;
   insertPolishedDictation: () => Promise<void>;
-  addDictionaryEntry: (spoken: string, replacement: string) => void;
+  /** Adds an entry, or changes the one with this `id`. */
+  addDictionaryEntry: (
+    spoken: string,
+    replacement: string,
+    id?: string,
+  ) => void;
   removeDictionaryEntry: (id: string) => void;
-  addSnippet: (trigger: string, body: string) => void;
+  /** Adds a snippet, or changes the one with this `id`. */
+  addSnippet: (trigger: string, body: string, id?: string) => void;
   removeSnippet: (id: string) => void;
   setOnboardingStep: (
     step: keyof OnboardingChecklist,
@@ -440,22 +449,25 @@ function stopLevelMeter() {
 }
 
 /** Paste one bubble/hotkey dictation into whatever app has focus. */
-async function deliverDictation(text: string): Promise<DictationOutcome> {
-  const trimmed = text.trim();
-  if (!trimmed) return { kind: "empty" };
+async function deliverDictation({
+  text,
+  pressEnter,
+}: SpokenText): Promise<DictationOutcome> {
+  if (!text && !pressEnter) return { kind: "empty" };
   await restoreDictationTarget();
-  const result = await insertTextIntoActiveApp(trimmed);
-  if (result.ok) return { kind: "inserted", text: trimmed };
+  const result = await insertTextIntoActiveApp(text, pressEnter);
+  if (result.ok) return { kind: "inserted", text };
   if (result.method === "clipboard-only") {
     // The native status already says the text is on the clipboard.
-    return { kind: "copied", text: trimmed, reason: result.status };
+    return { kind: "copied", text, reason: result.status };
   }
   try {
+    if (!text) throw new Error("Only an Enter: there is nothing to copy.");
     // Only works while a Sonolect window has focus; otherwise Chromium refuses.
-    await navigator.clipboard.writeText(trimmed);
+    await navigator.clipboard.writeText(text);
     return {
       kind: "copied",
-      text: trimmed,
+      text,
       reason: getT()("bubble.status.copied", { status: result.status }),
     };
   } catch {
@@ -544,12 +556,16 @@ export async function completeCapture(
   const spoken =
     api.transcript?.trim() ||
     (api.segments ?? []).map((segment) => segment.text).join(" ");
-  const polished = polishDictation(spoken, {
-    dictionary: useDesktopStore.getState().dictionaryEntries,
-    snippets: useDesktopStore.getState().snippets,
-    language: api.language ?? useDesktopStore.getState().sttLanguage,
-  });
-  const outcome = await deliverDictation(polished);
+  const { dictionaryEntries, snippets, sttLanguage } =
+    useDesktopStore.getState();
+  const outcome = await deliverDictation(
+    composeDictation(spoken, {
+      dictionary: dictionaryEntries,
+      snippets,
+      language: api.language ?? sttLanguage,
+      spokenEnter: useDictationSettings.getState().spokenEnter,
+    }),
+  );
   useDesktopStore.setState({
     dictationOutcome: outcome,
     insertionStatus:
@@ -626,6 +642,24 @@ function polishedForState(
     snippets: state.snippets,
     language: state.sttLanguage,
   });
+}
+
+/**
+ * `list` with `item` in it: in the place of the one it changes, or last. What
+ * is said the same way can only mean one thing, so an older one goes.
+ */
+function saved<Item extends { id: string }>(
+  list: readonly Item[],
+  item: Item,
+  saidAs: (item: Item) => string,
+): Item[] {
+  const said = saidAs(item).toLowerCase();
+  const others = list.filter(
+    (other) => other.id === item.id || saidAs(other).toLowerCase() !== said,
+  );
+  return others.some((other) => other.id === item.id)
+    ? others.map((other) => (other.id === item.id ? item : other))
+    : [...others, item];
 }
 
 /** Whether `a` is the recording `b` names, at the same version. */
@@ -1514,11 +1548,19 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     }
     set({ insertionStatus: plan.status });
   },
-  addDictionaryEntry: (spoken, replacement) => {
-    const entry = normalizeDictionaryEntry({ spoken, replacement });
+  addDictionaryEntry: (spoken, replacement, id) => {
+    const entry = normalizeDictionaryEntry({
+      spoken,
+      replacement,
+      ...(id ? { id } : {}),
+    });
     if (!entry) return;
     set((state) => {
-      const dictionaryEntries = [...state.dictionaryEntries, entry];
+      const dictionaryEntries = saved(
+        state.dictionaryEntries,
+        entry,
+        ({ spoken: heard }) => heard,
+      );
       saveJsonSetting(SETTINGS_KEYS.dictionaryEntries, dictionaryEntries);
       return {
         dictionaryEntries,
@@ -1535,11 +1577,15 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         dictionaryEntries,
       };
     }),
-  addSnippet: (trigger, body) => {
-    const snippet = normalizeSnippet({ trigger, body });
+  addSnippet: (trigger, body, id) => {
+    const snippet = normalizeSnippet({ trigger, body, ...(id ? { id } : {}) });
     if (!snippet) return;
     set((state) => {
-      const snippets = [...state.snippets, snippet];
+      const snippets = saved(
+        state.snippets,
+        snippet,
+        ({ trigger: called }) => called,
+      );
       saveJsonSetting(SETTINGS_KEYS.snippets, snippets);
       return {
         snippets,
