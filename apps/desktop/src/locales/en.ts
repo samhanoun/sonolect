@@ -415,10 +415,10 @@ export const en = {
   "studio.brand.tagline": "Voice workspace",
   "studio.version": "Windows workspace",
   "studio.quickNav.label": "Quick navigation",
-  "studio.quickNav.find": "Find a page",
-  "studio.quickNav.placeholder": "Where would you like to go?",
-  "studio.quickNav.close": "Close navigation",
-  "studio.quickNav.empty": "No page matches “{query}”.",
+  "studio.quickNav.find": "Find a page, a setting, an action or a recording",
+  "studio.quickNav.placeholder": "What would you like to do?",
+  "studio.quickNav.close": "Close",
+  "studio.quickNav.empty": "Nothing for “{query}”.",
   "studio.topbar.search": "Search pages",
   "studio.dock.listening": "Listening…",
   "studio.dock.starting": "Getting ready…",
@@ -2012,6 +2012,179 @@ export const en = {
   "studio.rules.codeNames": "Write names for code",
   "studio.rules.codeNames.effect":
     "“Camel case user name” becomes userName, and “main dot tsx” main.tsx. Also snake, pascal, kebab and constant case. In a code editor, “tag main dot tsx” becomes @main.tsx.",
+  "studio.group.dictation": "Dictation",
+  "studio.group.dictation.hint":
+    "How a dictation starts and ends, and where your words go.",
+  "studio.group.microphone.hint":
+    "Which one listens, and what happens when it is not connected.",
+  "studio.group.shortcuts.hint": "The keys that work in every app.",
+  "studio.group.model": "Speech model",
+  "studio.group.model.hint": "What turns your voice into text.",
+  "studio.group.writing": "Writing and clean-up",
+  "studio.group.writing.hint": "What your text looks like before it is pasted.",
+  "studio.group.tools": "AI tools and devices",
+  "studio.group.tools.hint": "What else may read your notes.",
+  "studio.group.privacy": "Privacy and data",
+  "studio.group.privacy.hint":
+    "What stays on this computer, and what may go online.",
+  "studio.group.sonolect": "Sonolect",
+  "studio.group.sonolect.hint": "The app itself.",
+  "studio.settings.groups": "Parts of the settings",
+  "studio.settings.search": "Search the settings",
+  "studio.settings.search.placeholder": "Search…",
+  "studio.settings.search.clear": "Clear the search",
+  "studio.settings.search.none": "No setting for “{query}”.",
+  "studio.settings.search.found.one": "{count} setting",
+  "studio.settings.search.found.other": "{count} settings",
+  "studio.settings.onlineTitle": "On this computer or online",
+  "studio.settings.ownLanguage": "Language of Sonolect",
+  "studio.words.languages": "multilingual, French, English, speak, auto",
+  "studio.words.silence": "automatic stop, pause, timeout",
+  "studio.words.paste": "insert, type, clipboard, copy, text field",
+  "studio.words.appRules": "exceptions, terminal, editor, per app",
+  "studio.words.bubble": "overlay, floating window, pill, indicator",
+  "studio.words.sounds": "beep, noise, volume, mute, tone",
+  "studio.words.microphone": "mic, input, headset, recording device, level",
+  "studio.words.shortcuts":
+    "hotkey, keys, keyboard, mouse button, push to talk",
+  "studio.words.model":
+    "speech recognition, transcription, accuracy, speed, download",
+  "studio.words.graphics": "graphics card, GPU, processor, CPU, speed",
+  "studio.words.cleanup":
+    "AI, rewrite, correct, grammar, hesitations, filler words",
+  "studio.words.textModel": "AI, LLM, Ollama, LM Studio, OpenRouter",
+  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, access",
+  "studio.words.online": "cloud, internet, offline, local, privacy",
+  "studio.words.recordings": "retention, history, storage, disk space, delete",
+  "studio.words.setup": "backup, export, import, transfer, other computer",
+  "studio.words.look": "appearance, dark, light, night, day, font, zoom, size",
+  "studio.words.report": "log, error, crash, bug, support, diagnostics",
+  "studio.words.interface": "translation, French, English, display language",
+  "studio.firstRun.card": "First steps",
+  "studio.firstRun.card.hint":
+    "Language, speech model, microphone and shortcut, one after the other, and a first dictation to try them.",
+  "studio.palette.last": "Used last",
+  "studio.palette.actions": "Actions",
+  "studio.palette.pages": "Pages",
+  "studio.palette.best": "Best matches",
+  "studio.palette.words": "Words and snippets",
+  "studio.palette.recordings": "Recordings",
+  "studio.palette.choice": "{name}: {value}",
+  "studio.palette.changed": "{name}: {value}",
+  "studio.palette.now": "In use",
+  "studio.palette.back": "Back",
+  "studio.palette.move": "choose",
+  "studio.palette.run": "open",
+  "studio.palette.esc": "Esc",
+  "studio.palette.found.one": "{count} result",
+  "studio.palette.found.other": "{count} results",
+  "studio.palette.foundMore": "The best {count} results",
+  "studio.palette.copied": "The last dictation is copied.",
+  "studio.palette.dictate.words": "record, recording, start, stop, voice",
+  "studio.palette.paste.words": "again, insert, clipboard",
+  "studio.palette.paste.where": "in the app you used before",
+  "studio.palette.cleanupNeedsModel":
+    "The clean-up needs a text model. You can choose one here.",
+  "studio.palette.setting": "Setting",
+  "studio.firstRun.later": "Finish later",
+  "studio.firstRun.later.toast":
+    "You can go on at any time in the settings, under “First steps”.",
+  "studio.firstRun.done": "done",
+  "studio.firstRun.percent": "{progress}%",
+  "studio.firstRun.next": "Continue",
+  "studio.firstRun.skip": "Skip for now",
+  "studio.firstRun.finish": "Start using Sonolect",
+  "studio.firstRun.finishWithout": "Finish without trying",
+  "studio.firstRun.open": "Go through the first steps",
+  "studio.firstRun.again": "Go through them again",
+  "studio.firstRun.resume": "Go on ({done} of {all} done)",
+  "studio.firstRun.language.name": "Languages",
+  "studio.firstRun.language.title": "Which languages do you use?",
+  "studio.firstRun.language.text": "You can change both at any time.",
+  "studio.firstRun.language.interface": "Sonolect is shown in",
+  "studio.firstRun.language.spoken": "I dictate in",
+  "studio.firstRun.language.single":
+    "Sonolect only listens for {language}. That is the fastest and the most reliable.",
+  "studio.firstRun.language.several":
+    "Sonolect finds out by itself which of these you are speaking.",
+  "studio.firstRun.language.none":
+    "None chosen: Sonolect recognizes any language. It makes fewer mistakes when it knows yours.",
+  "studio.firstRun.model.name": "Speech model",
+  "studio.firstRun.model.title": "Choose a speech model",
+  "studio.firstRun.model.text":
+    "It turns your voice into text on this computer. It is downloaded once, then dictation works without internet.",
+  "studio.firstRun.model.base": "Fast",
+  "studio.firstRun.model.baseHint":
+    "Answers soon on any computer. Makes the most mistakes.",
+  "studio.firstRun.model.small": "Balanced",
+  "studio.firstRun.model.smallHint":
+    "More accurate, and still fine without a graphics card.",
+  "studio.firstRun.model.large": "Accurate",
+  "studio.firstRun.model.largeHint":
+    "The best text. Quick with a graphics card, slow without one.",
+  "studio.firstRun.model.best": "Recommended",
+  "studio.firstRun.model.looking": "Looking at what this computer can do…",
+  "studio.firstRun.model.whyMac": "A Mac runs the most accurate model quickly.",
+  "studio.firstRun.model.whyCard":
+    "Your graphics card ({card}) runs the most accurate model quickly.",
+  "studio.firstRun.model.whySmall":
+    "Sonolect found no graphics card it can use. The balanced model suits your processor.",
+  "studio.firstRun.model.whyBase":
+    "Sonolect found no graphics card it can use. The fast model suits your processor best.",
+  "studio.firstRun.model.download": "Download ({size})",
+  "studio.firstRun.model.downloading":
+    "{progress}% downloaded. You can go on meanwhile.",
+  "studio.firstRun.model.ready": "The speech model is ready.",
+  "studio.firstRun.model.failed": "The download did not work.",
+  "studio.firstRun.model.useFile": "Use this file",
+  "studio.firstRun.model.noFile": "There is no speech model at this place.",
+  "studio.firstRun.microphone.title": "Can Sonolect hear you?",
+  "studio.firstRun.microphone.text":
+    "Choose your microphone, start the test and say a few words. Nothing is recorded.",
+  "studio.firstRun.microphone.speak":
+    "Say something: the bar should move with your voice.",
+  "studio.firstRun.microphone.silent":
+    "Nothing is heard yet. Is the microphone muted? If not, choose another one.",
+  "studio.firstRun.microphone.works": "Sonolect hears you.",
+  "studio.firstRun.shortcut.name": "Shortcut",
+  "studio.firstRun.shortcut.title": "Try your shortcut",
+  "studio.firstRun.shortcut.text":
+    "Hold these keys while you speak, and let go when you are done. They work in every app.",
+  "studio.firstRun.shortcut.press": "Press them now. Nothing is recorded here.",
+  "studio.firstRun.shortcut.works": "The shortcut works.",
+  "studio.firstRun.shortcut.taken": "Another app already uses these keys.",
+  "studio.firstRun.shortcut.impossible":
+    "These keys cannot be used on this computer.",
+  "studio.firstRun.shortcut.change": "Use other keys",
+  "studio.firstRun.shortcut.tap":
+    "If you only tap them, Sonolect keeps listening until you press them again.",
+  "studio.firstRun.shortcut.doubleTap":
+    "If you tap them twice, Sonolect keeps listening until you press them again.",
+  "studio.firstRun.practice.name": "First dictation",
+  "studio.firstRun.practice.title": "Your first dictation",
+  "studio.firstRun.practice.text":
+    "Hold the keys, say the sentence below or anything else, and let go.",
+  "studio.firstRun.practice.sentence":
+    "“Hello, this is my first dictation with Sonolect.”",
+  "studio.firstRun.practice.withoutKeys": "Start without the keys",
+  "studio.firstRun.practice.field": "What you said",
+  "studio.firstRun.practice.here": "Your words appear here.",
+  "studio.firstRun.practice.listening":
+    "Sonolect is listening. When you are done, let go of the keys or stop the dictation.",
+  "studio.firstRun.practice.works": "It works.",
+  "studio.firstRun.practice.took":
+    "It works. The text was there {seconds} s after you stopped.",
+  "studio.firstRun.practice.next":
+    "In every other app, the text appears where your cursor is.",
+  "studio.firstRun.practice.kept":
+    "This dictation is in your library, like all others.",
+  "studio.firstRun.practice.nothing":
+    "Nothing was heard. Try again, a little louder.",
+  "studio.firstRun.practice.wait":
+    "The speech model is still being downloaded. You can try as soon as it is there.",
+  "studio.firstRun.practice.noModel":
+    "A speech model is needed before you can dictate.",
+  "studio.firstRun.practice.toModel": "Choose a speech model",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

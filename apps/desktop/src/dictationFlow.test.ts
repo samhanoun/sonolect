@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { DictationSource } from "./dictationBubble";
+import { practiseIn } from "./practice";
 import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
 import { completeCapture, useDesktopStore } from "./store/appStore";
 import { useDictationSettings } from "./dictationSettings";
@@ -242,6 +243,24 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(count("capture_finish"), 1);
     assert.equal(count("capture_cancel"), 0);
     assert.equal(openMicrophones, 0);
+  });
+
+  it("gives the text to a field to practise in, and pastes nothing", async () => {
+    globals.document = { hasFocus: () => true };
+    const said: string[] = [];
+    const stop = practiseIn((text) => said.push(text));
+    start();
+    await recording();
+    // The dictation belongs to the field it was started in.
+    stop();
+    state().stopVoiceCapture();
+    await pasted();
+    delete globals.document;
+    // With the space after it, as in another app.
+    assert.deepEqual(said, ["Hello there. "]);
+    assert.equal(count("dictation_target_remember"), 0);
+    assert.equal(count("cursor_text"), 0);
+    assert.equal(count("insert_text_into_active_app"), 0);
   });
 
   it("tells the recorder whether the words go into another app", async () => {

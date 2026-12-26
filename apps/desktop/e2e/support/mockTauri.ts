@@ -50,6 +50,7 @@ export type MockSpeechServices = {
 
 /** Commands the `hold` option can stop halfway. */
 export type HeldCommand =
+  | "download_local_model"
   | "download_speaker_model"
   | "detect_speakers"
   | "capture_finish"
@@ -167,6 +168,10 @@ const toneOpus = readFileSync(
  * With `textModels`, a text model server runs on this computer and answers
  * every request with `textAnswer`. Without them there is none.
  *
+ * With `models`, only these speech models are on this computer: an empty list
+ * is a computer where Sonolect was never used. A download reports its
+ * progress. With `keepSettings`, the settings survive a reload of the page.
+ *
  * The dictation shortcuts register with the global-shortcut plugin as they
  * do in the app; `pressShortcut` fires them.
  */
@@ -213,6 +218,10 @@ export async function installMockTauri(
     speechServices?: MockSpeechServices;
     /** false: windows cannot be placed here, as on Wayland. */
     placesWindows?: boolean;
+    /** The speech models that are installed. The small one by default. */
+    models?: string[];
+    /** true: a reload of the page keeps the settings. */
+    keepSettings?: boolean;
   } = {},
 ) {
   await page.addInitScript(
@@ -242,8 +251,14 @@ export async function installMockTauri(
       selection,
       speechServices,
       placesWindows,
+      models,
+      keepSettings,
     }) => {
-      window.localStorage.clear();
+      if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
+        window.localStorage.clear();
+      window.sessionStorage.setItem("__sonolectE2eOn", "1");
+      const installed = new Set(models);
+      const modelFile = (id: string) => `ggml-${id}.bin`;
       const keys = new Set(speechServices.keys);
       // The one of an own server is saved together with its address.
       const keyName = ({ provider, address }: Record<string, unknown>) =>
@@ -855,7 +870,14 @@ export async function installMockTauri(
               case "graphics_cards":
                 return { ...graphicsCards };
               case "local_model_status":
-                return { ready: true, path: "ggml-base-q8_0.bin" };
+                if (installed.has("base-q8_0"))
+                  return { ready: true, path: "ggml-base-q8_0.bin" };
+                return {
+                  ready: [...installed]
+                    .map(modelFile)
+                    .includes(args.modelPath as string),
+                  path: args.modelPath || modelFile("base-q8_0"),
+                };
               case "list_local_models":
                 return [
                   {
@@ -863,21 +885,21 @@ export async function installMockTauri(
                     filename: "ggml-base-q8_0.bin",
                     path: "ggml-base-q8_0.bin",
                     sizeBytes: 81_768_585,
-                    installed: true,
+                    installed: installed.has("base-q8_0"),
                   },
                   {
                     id: "small-q8_0",
                     filename: "ggml-small-q8_0.bin",
                     path: "ggml-small-q8_0.bin",
                     sizeBytes: 264_464_607,
-                    installed: false,
+                    installed: installed.has("small-q8_0"),
                   },
                   {
                     id: "large-v3-turbo-q5_0",
                     filename: "ggml-large-v3-turbo-q5_0.bin",
                     path: "ggml-large-v3-turbo-q5_0.bin",
                     sizeBytes: 574_041_195,
-                    installed: false,
+                    installed: installed.has("large-v3-turbo-q5_0"),
                   },
                 ];
               case "download_local_model": {
@@ -885,8 +907,12 @@ export async function installMockTauri(
                   typeof args.preset === "string" && args.preset
                     ? args.preset
                     : "base-q8_0";
-                const file = `ggml-${preset}.bin`;
-                return { ready: true, path: file };
+                emit("local-model-progress", 0);
+                emit("local-model-progress", 40);
+                await halfway(command);
+                emit("local-model-progress", 100);
+                installed.add(preset);
+                return { ready: true, path: modelFile(preset) };
               }
               case "local_tts_voices":
                 return [
@@ -1097,6 +1123,8 @@ export async function installMockTauri(
       selection: options.selection ?? "",
       speechServices: options.speechServices ?? {},
       placesWindows: options.placesWindows ?? true,
+      models: options.models ?? ["base-q8_0"],
+      keepSettings: options.keepSettings ?? false,
     },
   );
 }

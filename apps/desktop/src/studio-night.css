@@ -38,6 +38,8 @@
   --n-warn-line: rgba(230, 194, 122, 0.2);
   --n-danger: #ef957e;
   --n-danger-fill: #8f2f22;
+  /* The bar on top: texts scroll under it, and must not shine through. */
+  --n-bar: #0d110f;
   --n-veil: rgba(13, 17, 15, 0.92);
   --n-backdrop: rgba(5, 8, 6, 0.6);
   --n-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -196,7 +198,7 @@ body,
 /* Top bar */
 .studio-topbar {
   height: 64px;
-  background: var(--n-veil);
+  background: var(--n-bar);
   border-bottom-color: var(--n-line);
   color: var(--n-text-3);
   padding: 0 32px;

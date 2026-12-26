@@ -22,6 +22,7 @@ import {
   SPEECH_SERVICES,
   isSpeechService,
 } from "../speechServices";
+import { askForSetting } from "../settingsPage";
 import { ProviderKey } from "./ProviderKey";
 import {
   SpeechModelField,
@@ -312,7 +313,10 @@ export default function StudioModels() {
             </div>
             <button
               className="studio-button secondary"
-              onClick={() => setActiveView("settings")}
+              onClick={() => {
+                askForSetting("model");
+                setActiveView("settings");
+              }}
             >
               {t("studio.models.manageLocal")} <span>→</span>
             </button>

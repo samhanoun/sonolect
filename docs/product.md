@@ -72,6 +72,12 @@ Sonolect is a **privacy-first, offline-capable voice-to-text desktop tool** that
 - Pluggable locale files — community contributions welcome
 - Date, time, and number formatting respects active locale
 
+### Finding Your Way (desktop)
+
+- **Settings in eight groups** with a list beside them. A search finds a setting by its name, its explanation or other words for it, in English and French, and leads to it.
+- **Command palette (Ctrl+K, Cmd+K on macOS):** pages, actions, settings, recordings by title and text, dictionary words and snippets. It works with the keyboard alone and shows what was used last first.
+- **First steps:** on a computer where Sonolect was never used, it opens with five steps: languages, speech model, microphone, shortcut, and a first dictation in a practice field. They can be left at any step and continued from Settings. They never open by themselves when there are recordings, a speech model or saved settings.
+
 ### Privacy Controls
 
 - **No telemetry by default** — opt-in analytics only. One exception on Android: the library behind the sync QR code scanner, Google ML Kit, sends Google usage and diagnostic data (such as the device model, the app version and how long a scan took), never the camera images or the code it reads

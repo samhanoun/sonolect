@@ -201,7 +201,7 @@ export type LastDictation = {
 };
 
 /** Remembers the last dictation as long as Sonolect runs, and nowhere else. */
-function rememberLast(): LastDictation & { stop: () => void } {
+export function rememberLast(): LastDictation & { stop: () => void } {
   let last: string | undefined;
   const note = () => {
     const { dictationOutcome: outcome } = useDesktopStore.getState();
@@ -264,7 +264,8 @@ function phaseNow() {
   return bubblePhaseFor(recordingState, dictationOutcome, dictationSource);
 }
 
-function cancellable() {
+/** Whether there is a dictation that can still be thrown away. */
+export function cancellable() {
   return canCancel(phaseNow(), isDictation(store().dictationSource));
 }
 

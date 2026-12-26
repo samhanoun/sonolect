@@ -15,6 +15,7 @@ import {
 } from "../dictationSettings";
 import type { TapToLock } from "../holdOrTap";
 import { useT, type LocaleKeys } from "../i18n";
+import { askForSetting } from "../settingsPage";
 import {
   MOST_COMBINATIONS,
   SHORTCUT_ACTIONS,
@@ -582,6 +583,7 @@ export function ShortcutSheet() {
           className="studio-button secondary"
           onClick={() => {
             close();
+            askForSetting("shortcuts");
             setActiveView("settings");
           }}
         >

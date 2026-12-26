@@ -428,10 +428,11 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.brand.tagline": "Espace de travail vocal",
   "studio.version": "Espace de travail Windows",
   "studio.quickNav.label": "Navigation rapide",
-  "studio.quickNav.find": "Trouver une page",
-  "studio.quickNav.placeholder": "Où souhaitez-vous aller\u202f?",
-  "studio.quickNav.close": "Fermer la navigation",
-  "studio.quickNav.empty": "Aucune page ne correspond à «\u00a0{query}\u00a0».",
+  "studio.quickNav.find":
+    "Trouver une page, un réglage, une action ou un enregistrement",
+  "studio.quickNav.placeholder": "Que souhaitez-vous faire\u00a0?",
+  "studio.quickNav.close": "Fermer",
+  "studio.quickNav.empty": "Rien pour «\u00a0{query}\u00a0».",
   "studio.topbar.search": "Rechercher une page",
   "studio.dock.listening": "Écoute en cours…",
   "studio.dock.starting": "Préparation…",
@@ -2131,4 +2132,190 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.rules.codeNames": "Écrire les noms de code",
   "studio.rules.codeNames.effect":
     "«\u00a0Camel case user name\u00a0» devient userName, et «\u00a0main point tsx\u00a0» main.tsx. Aussi snake, pascal, kebab et constant case. Dans un éditeur de code, «\u00a0mentionne main point tsx\u00a0» devient @main.tsx.",
+  "studio.group.dictation": "Dictée",
+  "studio.group.dictation.hint":
+    "Comment une dictée commence et finit, et où vont vos mots.",
+  "studio.group.microphone.hint":
+    "Celui qui écoute, et ce qui se passe s’il n’est pas branché.",
+  "studio.group.shortcuts.hint":
+    "Les touches qui fonctionnent dans toutes les applications.",
+  "studio.group.model": "Modèle vocal",
+  "studio.group.model.hint": "Ce qui transforme votre voix en texte.",
+  "studio.group.writing": "Écriture et retouche",
+  "studio.group.writing.hint": "L’allure de votre texte avant le collage.",
+  "studio.group.tools": "Outils d’IA et appareils",
+  "studio.group.tools.hint": "Ce qui peut aussi lire vos notes.",
+  "studio.group.privacy": "Confidentialité et données",
+  "studio.group.privacy.hint":
+    "Ce qui reste sur cet ordinateur, et ce qui peut partir en ligne.",
+  "studio.group.sonolect": "Sonolect",
+  "studio.group.sonolect.hint": "L’application elle-même.",
+  "studio.settings.groups": "Parties des réglages",
+  "studio.settings.search": "Chercher dans les réglages",
+  "studio.settings.search.placeholder": "Chercher…",
+  "studio.settings.search.clear": "Effacer la recherche",
+  "studio.settings.search.none": "Aucun réglage pour «\u00a0{query}\u00a0».",
+  "studio.settings.search.found.one": "{count} réglage",
+  "studio.settings.search.found.other": "{count} réglages",
+  "studio.settings.onlineTitle": "Sur cet ordinateur ou en ligne",
+  "studio.settings.ownLanguage": "Langue de Sonolect",
+  "studio.words.languages": "multilingue, français, anglais, parler, auto",
+  "studio.words.silence": "arrêt automatique, pause, délai",
+  "studio.words.paste":
+    "insérer, écrire, presse-papiers, copier, champ de texte",
+  "studio.words.appRules": "exceptions, terminal, éditeur, par application",
+  "studio.words.bubble": "superposition, fenêtre flottante, pastille, témoin",
+  "studio.words.sounds": "bip, bruit, volume, muet, signal",
+  "studio.words.microphone":
+    "micro, entrée, casque, appareil d’enregistrement, niveau",
+  "studio.words.shortcuts":
+    "touches, clavier, bouton de la souris, combinaison, maintenir",
+  "studio.words.model":
+    "reconnaissance vocale, transcription, précision, vitesse, téléchargement",
+  "studio.words.graphics": "carte graphique, GPU, processeur, CPU, vitesse",
+  "studio.words.cleanup":
+    "IA, réécrire, corriger, nettoyage, grammaire, hésitations, tics de langage",
+  "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
+  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, accès",
+  "studio.words.online": "cloud, internet, hors ligne, local, confidentialité",
+  "studio.words.recordings":
+    "durée de conservation, historique, stockage, espace disque, effacer",
+  "studio.words.setup":
+    "sauvegarde, exporter, importer, transférer, autre ordinateur",
+  "studio.words.look":
+    "apparence, sombre, clair, nuit, jour, police, zoom, taille",
+  "studio.words.report":
+    "journal, erreur, plantage, bogue, assistance, diagnostic",
+  "studio.words.interface": "traduction, français, anglais, langue d’affichage",
+  "studio.firstRun.card": "Premiers pas",
+  "studio.firstRun.card.hint":
+    "Langue, modèle vocal, micro et raccourci, l’un après l’autre, puis une première dictée pour les essayer.",
+  "studio.palette.last": "Utilisé récemment",
+  "studio.palette.actions": "Actions",
+  "studio.palette.pages": "Pages",
+  "studio.palette.best": "Meilleurs résultats",
+  "studio.palette.words": "Mots et extraits",
+  "studio.palette.recordings": "Enregistrements",
+  "studio.palette.choice": "{name}\u00a0: {value}",
+  "studio.palette.changed": "{name}\u00a0: {value}",
+  "studio.palette.now": "En cours",
+  "studio.palette.back": "Retour",
+  "studio.palette.move": "choisir",
+  "studio.palette.run": "ouvrir",
+  "studio.palette.esc": "Échap",
+  "studio.palette.found.one": "{count} résultat",
+  "studio.palette.found.other": "{count} résultats",
+  "studio.palette.foundMore": "Les {count} meilleurs résultats",
+  "studio.palette.copied": "La dernière dictée est copiée.",
+  "studio.palette.dictate.words":
+    "enregistrer, enregistrement, démarrer, arrêter, voix",
+  "studio.palette.paste.words": "encore, insérer, presse-papiers",
+  "studio.palette.paste.where": "dans l’application utilisée avant",
+  "studio.palette.cleanupNeedsModel":
+    "La retouche a besoin d’un modèle de texte. Vous pouvez en choisir un ici.",
+  "studio.palette.setting": "Réglage",
+  "studio.firstRun.later": "Terminer plus tard",
+  "studio.firstRun.later.toast":
+    "Vous pouvez reprendre à tout moment dans les réglages, sous «\u00a0Premiers pas\u00a0».",
+  "studio.firstRun.done": "terminé",
+  "studio.firstRun.percent": "{progress}\u00a0%",
+  "studio.firstRun.next": "Continuer",
+  "studio.firstRun.skip": "Passer pour l’instant",
+  "studio.firstRun.finish": "Commencer à utiliser Sonolect",
+  "studio.firstRun.finishWithout": "Terminer sans essayer",
+  "studio.firstRun.open": "Suivre les premiers pas",
+  "studio.firstRun.again": "Recommencer les premiers pas",
+  "studio.firstRun.resume": "Reprendre ({done} sur {all} terminés)",
+  "studio.firstRun.language.name": "Langues",
+  "studio.firstRun.language.title": "Quelles langues utilisez-vous\u00a0?",
+  "studio.firstRun.language.text":
+    "Vous pourrez changer les deux à tout moment.",
+  "studio.firstRun.language.interface": "Sonolect s’affiche en",
+  "studio.firstRun.language.spoken": "Je dicte en",
+  "studio.firstRun.language.single":
+    "Sonolect écoute seulement cette langue\u00a0: {language}. C’est le plus rapide et le plus fiable.",
+  "studio.firstRun.language.several":
+    "Sonolect trouve tout seul laquelle de ces langues vous parlez.",
+  "studio.firstRun.language.none":
+    "Aucune choisie\u00a0: Sonolect reconnaît toutes les langues. Il se trompe moins quand il connaît les vôtres.",
+  "studio.firstRun.model.name": "Modèle vocal",
+  "studio.firstRun.model.title": "Choisissez un modèle vocal",
+  "studio.firstRun.model.text":
+    "Il transforme votre voix en texte sur cet ordinateur. Il se télécharge une seule fois, puis la dictée fonctionne sans internet.",
+  "studio.firstRun.model.base": "Rapide",
+  "studio.firstRun.model.baseHint":
+    "Répond vite sur tous les ordinateurs. Se trompe le plus souvent.",
+  "studio.firstRun.model.small": "Équilibré",
+  "studio.firstRun.model.smallHint":
+    "Plus précis, et convient encore sans carte graphique.",
+  "studio.firstRun.model.large": "Précis",
+  "studio.firstRun.model.largeHint":
+    "Le meilleur texte. Rapide avec une carte graphique, lent sans elle.",
+  "studio.firstRun.model.best": "Conseillé",
+  "studio.firstRun.model.looking":
+    "Sonolect regarde ce que cet ordinateur peut faire…",
+  "studio.firstRun.model.whyMac":
+    "Un Mac fait tourner rapidement le modèle le plus précis.",
+  "studio.firstRun.model.whyCard":
+    "Votre carte graphique ({card}) fait tourner rapidement le modèle le plus précis.",
+  "studio.firstRun.model.whySmall":
+    "Sonolect n’a pas trouvé de carte graphique utilisable. Le modèle équilibré convient à votre processeur.",
+  "studio.firstRun.model.whyBase":
+    "Sonolect n’a pas trouvé de carte graphique utilisable. Le modèle rapide convient le mieux à votre processeur.",
+  "studio.firstRun.model.download": "Télécharger ({size})",
+  "studio.firstRun.model.downloading":
+    "{progress}\u00a0% téléchargés. Vous pouvez continuer pendant ce temps.",
+  "studio.firstRun.model.ready": "Le modèle vocal est prêt.",
+  "studio.firstRun.model.failed": "Le téléchargement n’a pas fonctionné.",
+  "studio.firstRun.model.useFile": "Utiliser ce fichier",
+  "studio.firstRun.model.noFile": "Il n’y a pas de modèle vocal à cet endroit.",
+  "studio.firstRun.microphone.title": "Sonolect vous entend-il\u00a0?",
+  "studio.firstRun.microphone.text":
+    "Choisissez votre micro, lancez le test et dites quelques mots. Rien n’est enregistré.",
+  "studio.firstRun.microphone.speak":
+    "Dites quelque chose\u00a0: la barre doit suivre votre voix.",
+  "studio.firstRun.microphone.silent":
+    "Rien n’est entendu pour l’instant. Le micro est-il coupé\u00a0? Sinon, choisissez-en un autre.",
+  "studio.firstRun.microphone.works": "Sonolect vous entend.",
+  "studio.firstRun.shortcut.name": "Raccourci",
+  "studio.firstRun.shortcut.title": "Essayez votre raccourci",
+  "studio.firstRun.shortcut.text":
+    "Maintenez ces touches pendant que vous parlez, puis relâchez-les. Elles fonctionnent dans toutes les applications.",
+  "studio.firstRun.shortcut.press":
+    "Appuyez dessus maintenant. Rien n’est enregistré ici.",
+  "studio.firstRun.shortcut.works": "Le raccourci fonctionne.",
+  "studio.firstRun.shortcut.taken":
+    "Une autre application utilise déjà ces touches.",
+  "studio.firstRun.shortcut.impossible":
+    "Ces touches ne peuvent pas servir sur cet ordinateur.",
+  "studio.firstRun.shortcut.change": "Choisir d’autres touches",
+  "studio.firstRun.shortcut.tap":
+    "Si vous appuyez juste un instant, Sonolect continue d’écouter jusqu’au prochain appui.",
+  "studio.firstRun.shortcut.doubleTap":
+    "Si vous appuyez deux fois de suite, Sonolect continue d’écouter jusqu’au prochain appui.",
+  "studio.firstRun.practice.name": "Première dictée",
+  "studio.firstRun.practice.title": "Votre première dictée",
+  "studio.firstRun.practice.text":
+    "Maintenez les touches, dites la phrase ci-dessous ou autre chose, puis relâchez.",
+  "studio.firstRun.practice.sentence":
+    "«\u00a0Bonjour, ceci est ma première dictée avec Sonolect.\u00a0»",
+  "studio.firstRun.practice.withoutKeys": "Démarrer sans les touches",
+  "studio.firstRun.practice.field": "Ce que vous avez dit",
+  "studio.firstRun.practice.here": "Vos mots apparaissent ici.",
+  "studio.firstRun.practice.listening":
+    "Sonolect écoute. Quand vous avez fini, relâchez les touches ou arrêtez la dictée.",
+  "studio.firstRun.practice.works": "Tout fonctionne.",
+  "studio.firstRun.practice.took":
+    "Tout fonctionne. Le texte était là {seconds}\u00a0s après la fin de la dictée.",
+  "studio.firstRun.practice.next":
+    "Dans les autres applications, le texte apparaît là où se trouve votre curseur.",
+  "studio.firstRun.practice.kept":
+    "Cette dictée est dans votre bibliothèque, comme toutes les autres.",
+  "studio.firstRun.practice.nothing":
+    "Rien n’a été entendu. Réessayez, un peu plus fort.",
+  "studio.firstRun.practice.wait":
+    "Le modèle vocal est encore en cours de téléchargement. Vous pourrez essayer dès qu’il sera là.",
+  "studio.firstRun.practice.noModel":
+    "Il faut un modèle vocal avant de pouvoir dicter.",
+  "studio.firstRun.practice.toModel": "Choisir un modèle vocal",
 };

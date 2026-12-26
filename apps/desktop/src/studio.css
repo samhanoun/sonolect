@@ -19,10 +19,11 @@ body {
 .studio-shell {
   display: flex;
   /* The size of the texts is a zoom of the whole studio. What depends on the
-     width asks the studio, not the window, so that it takes that into account. */
+     width or the height asks the studio, not the window, so that it takes that
+     into account. */
   zoom: var(--n-zoom);
   height: calc(100vh / var(--n-zoom));
-  container: studio / inline-size;
+  container: studio / size;
   overflow: hidden;
   background: var(--studio-paper);
   color: var(--studio-ink);

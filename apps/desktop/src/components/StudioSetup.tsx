@@ -61,6 +61,16 @@ function setupNow(): Setup {
   };
 }
 
+/** Saves everything the user chose here in a file. */
+export function saveSetup(): void {
+  const now = new Date();
+  saveTextFile(
+    `sonolect-setup-${now.toISOString().slice(0, 10)}.json`,
+    setupAsFile(setupNow(), now),
+    "application/json",
+  );
+}
+
 /** Puts the chosen parts in place, and gives back what undoes it. */
 function load(changes: SetupChanges, chosen: ReadonlySet<SetupPart>) {
   const before = setupNow();
@@ -264,14 +274,7 @@ export function StudioSetup() {
         <button
           type="button"
           className="studio-button secondary"
-          onClick={() => {
-            const now = new Date();
-            saveTextFile(
-              `sonolect-setup-${now.toISOString().slice(0, 10)}.json`,
-              setupAsFile(setupNow(), now),
-              "application/json",
-            );
-          }}
+          onClick={saveSetup}
         >
           <Download size={14} aria-hidden="true" />
           {t("studio.setup.save")}

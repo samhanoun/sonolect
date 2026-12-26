@@ -40,6 +40,8 @@ export type DictationPlace = {
   atStop?: Promise<AppText | undefined>;
   /** Sonolect itself was in front, with the cursor in one of its notes. */
   note?: NoteField | undefined;
+  /** A field of Sonolect takes the text instead, to try a dictation in. */
+  practice?: (text: string) => void;
 };
 
 /**

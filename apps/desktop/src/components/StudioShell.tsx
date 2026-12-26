@@ -15,7 +15,6 @@ import {
   SlidersHorizontal,
   Volume2,
   Quote,
-  X,
   WandSparkles,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
@@ -35,9 +34,12 @@ import {
 } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
 import { followFiles } from "../fileQueue";
+import { useFirstRun, useFirstStart } from "../firstRun";
 import { shortcutKeyNames } from "../shortcuts";
 import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
+import { StudioFirstRun } from "./StudioFirstRun";
+import { StudioPalette } from "./StudioPalette";
 import {
   StudioOverview,
   StudioTranscribe,
@@ -135,73 +137,6 @@ const navigationGroups: { id: NavigationGroup; label: LocaleKeys }[] = [
   { id: "workspace", label: "studio.group.workspace" },
   { id: "personalize", label: "studio.group.personalize" },
 ];
-function QuickNavigation() {
-  const commandOpen = useDesktopStore((state) => state.commandOpen);
-  // Actions never change: no render for them.
-  const { setCommandOpen, setActiveView } = useDesktopStore.getState();
-  const t = useT();
-  const [query, setQuery] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
-  const needle = query.trim().toLocaleLowerCase(t.locale);
-  const matches = navigation.filter((item) =>
-    t(item.label).toLocaleLowerCase(t.locale).includes(needle),
-  );
-  const go = (id: ViewId) => {
-    setActiveView(id);
-    setCommandOpen(false);
-  };
-  useEffect(() => {
-    if (commandOpen) {
-      setQuery("");
-      dialog.current?.showModal();
-    } else dialog.current?.close();
-  }, [commandOpen]);
-  return (
-    <dialog
-      aria-label={t("studio.quickNav.label")}
-      ref={dialog}
-      className="studio-command"
-      onClose={() => setCommandOpen(false)}
-    >
-      <div>
-        <Search size={19} />
-        <input
-          aria-label={t("studio.quickNav.find")}
-          placeholder={t("studio.quickNav.placeholder")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && matches[0]) {
-              e.preventDefault();
-              go(matches[0].id);
-            }
-          }}
-        />
-        <button
-          className="studio-icon-button"
-          aria-label={t("studio.quickNav.close")}
-          onClick={() => setCommandOpen(false)}
-        >
-          <X size={17} />
-        </button>
-      </div>
-      <nav>
-        {matches.map(({ id, label, Icon }) => (
-          <button key={id} onClick={() => go(id)}>
-            <Icon size={18} />
-            {t(label)}
-            <span>↵</span>
-          </button>
-        ))}
-        {!matches.length && (
-          <p className="studio-command-empty">
-            {t("studio.quickNav.empty", { query })}
-          </p>
-        )}
-      </nav>
-    </dialog>
-  );
-}
 /** The dock has room for a line or two of live text. */
 const DOCK_LIVE_MAX = 120;
 
@@ -309,6 +244,20 @@ function RecordingDock() {
     </div>
   );
 }
+/** The first steps have the window for themselves. */
+function FirstRunShell() {
+  const practising = useFirstRun((state) => state.step === "practice");
+  const source = useDesktopStore((state) => state.dictationSource);
+  return (
+    <div className="studio-shell">
+      <StudioFirstRun />
+      {/* A dictation to practise is followed where its text lands. */}
+      {!(practising && isDictation(source)) && <RecordingDock />}
+      <StudioNotices />
+    </div>
+  );
+}
+
 /**
  * Short notices from anywhere in the app: a failed shortcut registration,
  * a microphone that was replaced by the default one. The region is always
@@ -346,6 +295,7 @@ export default function StudioShell() {
   useLayoutEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [activeView]);
+  const deciding = useFirstStart();
   const refreshKeyStatus = useProviderStore((s) => s.refreshKeyStatus);
   useEffect(() => {
     void refreshKeyStatus();
@@ -388,8 +338,10 @@ export default function StudioShell() {
     ),
     models: <StudioModels />,
     settings: <StudioSettings onLibraryChanged={refresh} />,
-    onboarding: <StudioSettings onLibraryChanged={refresh} />,
   };
+  // A moment on the very first start, and only then.
+  if (deciding) return <div className="studio-shell" aria-busy="true" />;
+  if (activeView === "onboarding") return <FirstRunShell />;
   return (
     <div className="studio-shell">
       <aside className="studio-sidebar">
@@ -506,7 +458,7 @@ export default function StudioShell() {
       <RecordingDock />
       <FileDropCover />
       <StudioNotices />
-      <QuickNavigation />
+      <StudioPalette pages={navigation} captures={captures} />
     </div>
   );
 }

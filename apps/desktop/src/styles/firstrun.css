@@ -1,0 +1,429 @@
+/* The first steps: one calm screen at a time, nothing else around it. */
+
+.studio-first {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto auto 1fr;
+  min-width: 0;
+  overflow: auto;
+  background: var(--n-bg);
+}
+
+.studio-first > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 28px 12px;
+}
+
+.studio-first .studio-brand {
+  padding: 0;
+  font-size: 24px;
+}
+
+.studio-first-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Where the user is. */
+.studio-first ol {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 20px 0;
+  list-style: none;
+}
+
+.studio-first li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.studio-first li + li::before {
+  width: clamp(8px, 2.5cqw, 36px);
+  height: 1px;
+  background: var(--n-line-strong);
+  content: "";
+}
+
+.studio-first li button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--n-text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.studio-first li button:hover {
+  background: var(--n-raised);
+  color: var(--n-text-2);
+}
+
+.studio-first li i {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 50%;
+  font: 500 11px var(--n-mono);
+}
+
+.studio-first li .done {
+  color: var(--n-text-2);
+}
+
+.studio-first li .done i {
+  border-color: transparent;
+  background: var(--n-accent-soft);
+  color: var(--n-accent);
+}
+
+.studio-first li [aria-current] {
+  color: var(--n-text);
+}
+
+.studio-first li [aria-current] i {
+  border-color: var(--n-accent);
+  color: var(--n-accent);
+}
+
+.studio-first li small {
+  color: var(--n-accent);
+  font: 500 11px var(--n-mono);
+}
+
+/* The step itself. */
+.studio-first-body {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100% - 64px));
+  /* The buttons stay where they are from step to step, near the content. */
+  min-height: min(100%, 680px);
+  margin: 0 auto auto;
+  padding-top: clamp(28px, 7cqh, 72px);
+}
+
+.studio-first h1 {
+  color: var(--n-text);
+  font-size: 30px;
+  letter-spacing: -0.6px;
+  line-height: 1.2;
+}
+
+/* It takes the focus so that it is read out, not to be used. */
+.studio-first h1:focus {
+  outline: none;
+}
+
+.studio-first h1 + p {
+  max-width: 58ch;
+  margin-top: 10px;
+  color: var(--n-text-2);
+  font-size: 15px;
+}
+
+.studio-first-step {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 16px;
+  min-height: 300px;
+  margin-top: 30px;
+  padding-bottom: 8px;
+  animation: studio-first-in 180ms var(--n-ease);
+}
+
+@keyframes studio-first-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-first-step {
+    animation: none;
+  }
+}
+
+.studio-first fieldset {
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.studio-first legend {
+  padding: 0;
+  color: var(--n-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.studio-first .studio-choices {
+  margin-top: 12px;
+}
+
+.studio-shell .studio-first-step .studio-muted {
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+
+.studio-shell .studio-first-step .studio-capture-languages {
+  margin: 12px 0;
+}
+
+.studio-shell .studio-first-step .studio-capture-languages label {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* They stay in the page while they are empty: what appears in them later is
+   read out only then. The margin takes back the gap. */
+.studio-shell .studio-first-step > .studio-muted:empty,
+.studio-first-works:empty {
+  margin-top: -16px;
+}
+
+/* In a low window, the way on is seen without scrolling. */
+.studio-first-body > footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+  padding: 16px 0 24px;
+  border-top: 1px solid var(--n-line);
+  background: var(--n-bg);
+}
+
+.studio-first-body > footer .ghost {
+  margin-right: auto;
+  margin-left: -15px;
+}
+
+.studio-first-body > footer .studio-button,
+.studio-first-action .studio-button {
+  font-size: 13px !important;
+}
+
+.studio-first-models {
+  display: grid;
+  gap: 10px;
+}
+
+.studio-shell .studio-first-models .studio-choice {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 16px;
+  padding: 14px 18px;
+}
+
+.studio-first-models strong {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.studio-first-models small {
+  grid-column: 1;
+  font-weight: 400;
+}
+
+.studio-first-models .studio-first-size {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: center;
+  color: var(--n-text-2);
+  font: 400 12px var(--n-mono);
+}
+
+.studio-first-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.studio-first-action:empty {
+  display: none;
+}
+
+.studio-first-action .studio-button {
+  flex: none;
+}
+
+.studio-first-action progress {
+  flex: 1 1 200px;
+  width: auto;
+  margin: 0;
+}
+
+.studio-first-file {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.studio-shell .studio-first-file input[type],
+.studio-shell .studio-first-file input:not([type="file"]) {
+  flex: 1;
+  margin: 0;
+}
+
+.studio-first-works {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--n-accent);
+  font-size: 14px;
+}
+
+/* The keys, large enough to be found on the keyboard. */
+.studio-first-stage {
+  display: grid;
+  min-height: 150px;
+  padding: 24px;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  border: 1px solid var(--n-line);
+  border-radius: 14px;
+  background: var(--n-surface);
+  text-align: center;
+}
+
+.studio-first-stage progress {
+  width: min(320px, 100%);
+  margin: 0;
+}
+
+.studio-first-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-shell .studio-first-keys kbd {
+  min-width: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--n-raised);
+  color: var(--n-text);
+  font-size: 13px;
+  text-align: center;
+  transition:
+    background-color 80ms var(--n-ease),
+    color 80ms var(--n-ease);
+}
+
+.studio-shell .studio-first-stage .studio-first-keys kbd {
+  min-width: 64px;
+  padding: 16px 20px;
+  border-bottom-width: 3px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+
+.studio-shell .studio-first-keys.lit kbd {
+  border-color: var(--n-accent);
+  background: var(--n-accent);
+  color: var(--n-accent-ink);
+}
+
+.studio-first blockquote {
+  margin: 0;
+  color: var(--n-text);
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.studio-first-hold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.studio-shell .studio-first-step > label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.studio-shell .studio-first-step > label select,
+.studio-shell .studio-first textarea {
+  font-size: 14px;
+}
+
+.studio-shell .studio-first textarea {
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.studio-shell .studio-first textarea.live {
+  border-color: var(--n-accent);
+}
+
+/* The names of the other steps are still read out. */
+@container studio (max-width: 760px) {
+  .studio-first li button:not([aria-current]) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* The card in the settings. */
+.studio-first-open {
+  margin-top: 14px;
+}
+
+/* A low window: the button of the step is seen without scrolling. */
+@container studio (max-height: 780px) {
+  .studio-first-body {
+    padding-top: 24px;
+  }
+
+  .studio-first h1 {
+    font-size: 26px;
+  }
+
+  .studio-first-step {
+    margin-top: 20px;
+  }
+
+  .studio-first-models {
+    gap: 8px;
+  }
+
+  .studio-shell .studio-first-models .studio-choice {
+    padding: 10px 16px;
+  }
+
+  .studio-first-body > footer {
+    padding-bottom: 16px;
+  }
+}

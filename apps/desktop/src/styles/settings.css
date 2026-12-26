@@ -1,0 +1,299 @@
+/* The settings: groups of cards, the list of the groups beside them, and the
+   field that finds a setting. */
+
+.studio-settings {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  align-items: start;
+  gap: 36px;
+}
+
+.studio-settings-side {
+  position: sticky;
+  top: 88px;
+  /* Over the cards: the results open on top of them. */
+  z-index: 4;
+  display: grid;
+  gap: 14px;
+}
+
+.studio-settings-side nav {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+.studio-settings-side nav button {
+  position: relative;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--n-text-2);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.studio-settings-side nav button:hover {
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+
+.studio-settings-side nav button[aria-current] {
+  background: var(--n-raised);
+  color: var(--n-text);
+  font-weight: 500;
+}
+
+.studio-settings-side nav button[aria-current]::before {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--n-accent);
+  content: "";
+}
+
+.studio-settings-body {
+  display: grid;
+  gap: 52px;
+  min-width: 0;
+}
+
+.studio-settings-group {
+  min-width: 0;
+  /* Room for the bar at the top of the window. */
+  scroll-margin-top: 88px;
+}
+
+.studio-settings-group > h2 {
+  font-size: 20px;
+  letter-spacing: -0.3px;
+  line-height: 1.3;
+  outline-offset: 4px;
+}
+
+.studio-settings-group > h2:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--n-accent);
+}
+
+.studio-settings-group > h2:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.studio-shell .studio-settings-group > h2 + p {
+  margin: 4px 0 16px !important;
+  color: var(--n-text-2);
+  font-size: 13px !important;
+}
+
+.studio-settings-group .studio-card {
+  scroll-margin-top: 88px;
+}
+
+.studio-settings-group .studio-card h3:focus {
+  outline: none;
+}
+
+/* What was looked for: lit up for a moment. */
+.studio-found {
+  border-radius: 6px;
+  outline: 2px solid transparent;
+  outline-offset: 8px;
+  animation: studio-found 2.2s var(--n-ease);
+}
+
+.studio-card.studio-found {
+  border-radius: 14px;
+  outline-offset: 0;
+}
+
+/* One ring at a time: the one of the focus comes back afterwards. */
+.studio-shell .studio-found :focus-visible {
+  outline-color: transparent;
+}
+
+@keyframes studio-found {
+  0%,
+  60% {
+    outline-color: var(--n-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-found {
+    outline-color: var(--n-accent);
+  }
+}
+
+/* The field, and what it finds. */
+.studio-settings-search {
+  position: relative;
+  z-index: 1;
+}
+
+.studio-settings-search > svg {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: var(--n-text-3);
+  pointer-events: none;
+}
+
+.studio-shell .studio-settings-search > input[type="text"] {
+  height: 38px;
+  margin: 0;
+  padding: 0 34px;
+  background: var(--n-surface);
+  font-size: 13px;
+}
+
+.studio-settings-search > button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--n-text-2);
+  place-items: center;
+}
+
+.studio-settings-search > button:hover {
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+
+.studio-settings-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(440px, calc(100vw / var(--n-zoom) - 280px));
+  overflow: hidden;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 12px;
+  background: var(--n-raised);
+  box-shadow: var(--n-shadow);
+}
+
+.studio-settings-results[hidden] {
+  display: none;
+}
+
+.studio-settings-results ul {
+  max-height: min(420px, calc(60vh / var(--n-zoom)));
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+
+.studio-settings-results ul:empty {
+  display: none;
+}
+
+.studio-settings-results li {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.studio-settings-results li[aria-selected="true"] {
+  background: var(--n-hover);
+  box-shadow: inset 2px 0 0 var(--n-accent);
+}
+
+.studio-settings-results small {
+  color: var(--n-text-3);
+  font-size: 12px;
+}
+
+.studio-settings-results > p {
+  padding: 14px 18px;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+
+.studio-settings-results > .studio-settings-count {
+  padding: 8px 18px;
+  border-top: 1px solid var(--n-line);
+  color: var(--n-text-3);
+  font: 400 11px var(--n-mono);
+}
+
+/* Narrow: the groups are a row above the cards, and stay in sight. */
+@container studio (max-width: 1100px) {
+  .studio-settings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .studio-settings-side {
+    top: 64px;
+    grid-template-columns: minmax(0, 1fr) 190px;
+    align-items: center;
+    margin: 0 -32px;
+    padding: 10px 32px;
+    border-bottom: 1px solid var(--n-line);
+    background: var(--n-bg);
+  }
+
+  .studio-settings-search {
+    grid-area: 1 / 2;
+  }
+
+  .studio-settings-results {
+    right: 0;
+    left: auto;
+  }
+
+  .studio-settings-side nav {
+    display: flex;
+    grid-area: 1 / 1;
+    gap: 4px;
+    /* The focus ring must fit in the row that scrolls. */
+    margin: 0 -4px;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 12px calc(100% - 28px),
+      transparent
+    );
+  }
+
+  .studio-settings-side nav button {
+    flex: none;
+    padding: 7px 12px;
+    white-space: nowrap;
+  }
+
+  .studio-settings-side nav button[aria-current]::before {
+    top: auto;
+    right: 12px;
+    bottom: 1px;
+    left: 12px;
+    width: auto;
+    height: 2px;
+  }
+
+  .studio-settings-group,
+  .studio-settings-group .studio-card {
+    scroll-margin-top: 142px;
+  }
+}

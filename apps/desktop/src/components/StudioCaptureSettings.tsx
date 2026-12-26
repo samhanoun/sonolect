@@ -67,7 +67,7 @@ function Choose({
 }
 
 /** When a dictation starts listening, and when it stops. */
-function StartAndEnd() {
+export function StartAndEnd() {
   const t = useT();
   const settings = useDictationSettings();
   const seconds = (value: number) =>
@@ -140,7 +140,7 @@ function StartAndEnd() {
 }
 
 /** The languages the user speaks, for a dictation that finds out which. */
-function MyLanguages() {
+export function MyLanguages() {
   const t = useT();
   const { languages } = useDictationSettings();
   const full = languages.length >= MOST_LANGUAGES;
@@ -190,7 +190,7 @@ function MyLanguages() {
 }
 
 /** What stays on this computer, and in its memory. */
-function KeepAndFree() {
+export function KeepAndFree() {
   const t = useT();
   const { keepDictations, freeModelAfter } = useDictationSettings();
   const [freeing, setFreeing] = useState(false);
@@ -268,16 +268,5 @@ function KeepAndFree() {
         </p>
       )}
     </section>
-  );
-}
-
-/** How a dictation listens, and what stays of it. */
-export function StudioCaptureSettings() {
-  return (
-    <>
-      <StartAndEnd />
-      <MyLanguages />
-      <KeepAndFree />
-    </>
   );
 }

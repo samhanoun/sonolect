@@ -101,6 +101,7 @@ import {
 import type { SnippetValues } from "../snippetVariables";
 import type { SpokenText } from "../dictationText";
 import { lastApp, pasteDictation, rememberTarget } from "../pasteTarget";
+import { practiceField } from "../practice";
 import { cursorAt, readCursorText, type DictationPlace } from "../appText";
 import { useDictationSettings } from "../dictationSettings";
 import {
@@ -547,6 +548,13 @@ export const keepDictating = () => watchdog?.goOn();
  * waits for the answer: the microphone opens meanwhile.
  */
 function rememberPlace(): DictationPlace {
+  const practice = practiceField();
+  if (practice)
+    return {
+      target: Promise.resolve(undefined),
+      atStart: Promise.resolve(undefined),
+      practice,
+    };
   return {
     target: rememberTarget(),
     atStart: askCursor(),
@@ -561,7 +569,7 @@ function askCursor() {
 
 /** When it stops: the user may have moved the cursor, or typed. */
 function askCursorAgain() {
-  if (dictationPlace)
+  if (dictationPlace && !dictationPlace.practice)
     dictationPlace = { ...dictationPlace, atStop: askCursor() };
 }
 
@@ -655,6 +663,11 @@ async function deliverDictation(
   spoken: SpokenText,
   place: DictationPlace | undefined,
 ): Promise<DictationOutcome> {
+  if (place?.practice) {
+    if (!spoken.text.trim()) return { kind: "empty" };
+    place.practice(spoken.text);
+    return { kind: "inserted", text: spoken.text };
+  }
   const { autoPaste, pasteWhere, keepOnClipboard, appRules } =
     useDictationSettings.getState();
   const note = noteOf(place, pasteWhere);
