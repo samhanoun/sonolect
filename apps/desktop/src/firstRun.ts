@@ -1,7 +1,12 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { isTauriRuntime } from "./desktopNative";
-import type { ModelId, SpeechModel } from "./modelInstall";
+import {
+  LARGEST,
+  PARAKEET,
+  type ModelId,
+  type SpeechModel,
+} from "./modelInstall";
 import { loadSettings, saveSettings } from "./persistence";
 import { nativeProviderCall } from "./providerSettings";
 import { useDesktopStore } from "./store/appStore";
@@ -83,7 +88,8 @@ export const neverUsed = (
 
 /**
  * The model to begin with. The largest hears best, and takes a tenth of a
- * second on a graphics card but several seconds on a processor.
+ * second on a graphics card but several seconds on a processor. Parakeet
+ * takes a fraction of a second there, for the languages it knows.
  */
 export function recommendedModel(computer: {
   mac: boolean;
@@ -91,8 +97,11 @@ export function recommendedModel(computer: {
   card: boolean;
   /** What the processor does at once. */
   threads: number;
+  /** Parakeet hears all languages that are spoken here. */
+  parakeet: boolean;
 }): ModelId {
-  if (computer.mac || computer.card) return "large-v3-turbo-q5_0";
+  if (computer.mac || computer.card) return LARGEST;
+  if (computer.parakeet) return PARAKEET;
   return computer.threads >= 8 ? "small-q8_0" : "base-q8_0";
 }
 

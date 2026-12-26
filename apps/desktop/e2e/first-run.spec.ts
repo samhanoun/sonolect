@@ -129,8 +129,10 @@ test.describe("First steps", () => {
   }) => {
     await openNew(page);
     await go(page, "Continue");
-    // A processor with four threads.
-    await expect(page.getByRole("radio", { name: /^Fast/ })).toBeChecked();
+    // No graphics card.
+    await expect(
+      page.getByRole("radio", { name: /^Fast and accurate/ }),
+    ).toBeChecked();
     await go(page, "Finish later");
     await expect(title(page)).toHaveText("Make room for your thoughts");
     await expect(page.getByText(/under “First steps”/)).toBeVisible();
@@ -202,11 +204,11 @@ test.describe("First steps", () => {
     });
     await page.goto("/");
     await go(page, "Continue");
-    await go(page, "Download (82 MB)");
+    await go(page, "Download (416 MB)");
     await expect(page.getByRole("alert")).toContainText(
       "The connection was lost.",
     );
-    await go(page, "Download (82 MB)");
+    await go(page, "Download (416 MB)");
     await expect(page.getByText("The speech model is ready.")).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(steps(page).nth(1)).toContainText("(done)");

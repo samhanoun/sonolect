@@ -379,9 +379,20 @@ export async function installMockTauri(
       window.sessionStorage.setItem("__sonolectE2eOn", "1");
       const installed = new Set(models);
       const modelFile = (id: string) => `ggml-${id}.bin`;
+      const PARAKEET = "parakeet-tdt-0.6b-v3-q4_k";
+      /** As model_file.rs: Whisper hears all, and can be told what to expect. */
+      const canDo = (id: string) => ({
+        languages: id.includes(PARAKEET)
+          ? "bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro sk sl es sv ru uk".split(
+              " ",
+            )
+          : null,
+        takesHints: !id.includes(PARAKEET),
+      });
       const modelSizes: Record<string, number> = {
         "base-q8_0": 81_768_585,
         "small-q8_0": 264_464_607,
+        [PARAKEET]: 415_611_879,
         "large-v3-turbo-q5_0": 574_041_195,
       };
       /** What stopped downloads have left, in bytes. */
@@ -1463,6 +1474,7 @@ export async function installMockTauri(
                 return {
                   ready: path === OWN_MODEL || there.includes(path),
                   path,
+                  ...canDo(path),
                 };
               }
               case "list_local_models":
@@ -1473,6 +1485,7 @@ export async function installMockTauri(
                   sizeBytes,
                   partialBytes: partial.get(id) ?? 0,
                   installed: installed.has(id),
+                  ...canDo(id),
                 }));
               case "download_local_model": {
                 const preset =
@@ -1496,7 +1509,11 @@ export async function installMockTauri(
                 tell(totalBytes);
                 partial.delete(preset);
                 installed.add(preset);
-                return { ready: true, path: modelFile(preset) };
+                return {
+                  ready: true,
+                  path: modelFile(preset),
+                  ...canDo(preset),
+                };
               }
               case "stop_model_download":
                 modelStopped = true;

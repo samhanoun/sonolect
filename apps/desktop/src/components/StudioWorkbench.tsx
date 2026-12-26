@@ -58,6 +58,7 @@ import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
+import { LanguageHint } from "./StudioModelHints";
 import { segmentsToSave, singleCaptureId } from "../segmentEditor";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
@@ -750,6 +751,11 @@ export function StudioTranscribe({
                 ))}
               </select>
             </label>
+            <LanguageHint
+              languages={
+                state.sttLanguage === "auto" ? [] : [state.sttLanguage]
+              }
+            />
           </section>
           <section className="studio-card">
             <h3>
@@ -1121,6 +1127,9 @@ export function StudioSettings({
           ))}
         </select>
       </label>
+      <LanguageHint
+        languages={state.sttLanguage === "auto" ? [] : [state.sttLanguage]}
+      />
     </section>
   );
   const processing = (

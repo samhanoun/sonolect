@@ -82,7 +82,7 @@ describe("the steps", () => {
 });
 
 describe("the model to begin with", () => {
-  const computer = { mac: false, card: false, threads: 16 };
+  const computer = { mac: false, card: false, threads: 16, parakeet: false };
 
   it("is the largest one with a graphics card, or on a Mac", () => {
     const large = "large-v3-turbo-q5_0";
@@ -92,9 +92,22 @@ describe("the model to begin with", () => {
       large,
     );
     assert.equal(recommendedModel({ ...computer, mac: true }), large);
+    // Also where the other one would do.
+    assert.equal(
+      recommendedModel({ ...computer, card: true, parakeet: true }),
+      large,
+    );
   });
 
-  it("goes by the processor otherwise", () => {
+  it("is the one made for processors otherwise, if it hears the languages", () => {
+    for (const threads of [2, 16])
+      assert.equal(
+        recommendedModel({ ...computer, threads, parakeet: true }),
+        "parakeet-tdt-0.6b-v3-q4_k",
+      );
+  });
+
+  it("goes by the processor for other languages", () => {
     assert.equal(recommendedModel(computer), "small-q8_0");
     assert.equal(recommendedModel({ ...computer, threads: 4 }), "base-q8_0");
   });

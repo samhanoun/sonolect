@@ -8,6 +8,7 @@ import {
   removeModel,
   stopInstall,
   useModelInstall,
+  type SpeechModel,
 } from "./modelInstall";
 import { useDesktopStore } from "./store/appStore";
 
@@ -32,7 +33,7 @@ describe("the speech models and their download", () => {
   const globals = globalThis as unknown as Record<string, unknown>;
   const original = useDesktopStore.getState();
   let downloads = 0;
-  let models: (typeof SMALL)[] = [];
+  let models: SpeechModel[] = [];
   let ready = false;
   let removal: string | undefined;
   let asked: string[] = [];
@@ -235,6 +236,30 @@ describe("the speech models and their download", () => {
     await lookForModels(BASE.path);
     assert.equal(await removeModel(BASE.id), true);
     assert.equal(config().modelPath, "");
+  });
+
+  it("takes one that hears the user, if there is one", async () => {
+    const european = {
+      ...SMALL,
+      id: "parakeet-tdt-0.6b-v3-q4_k",
+      path: "parakeet.bin",
+      installed: true,
+      languages: ["en", "fr"],
+    };
+    const small = { ...SMALL, path: "ggml-small-q8_0.bin", installed: true };
+    ready = true;
+    const next = async (spoken: string, there: SpeechModel[]) => {
+      useDesktopStore.setState({ sttLanguage: spoken });
+      models = [BASE, ...there];
+      await lookForModels(BASE.path);
+      assert.equal(await removeModel(BASE.id), true);
+      return useDesktopStore.getState().whisperConfig.modelPath;
+    };
+    assert.equal(await next("fr", [european, small]), european.path);
+    assert.equal(await next("ja", [european, small]), small.path);
+    // Better than none: the settings say what it does not hear.
+    assert.equal(await next("ja", [european]), european.path);
+    useDesktopStore.setState({ sttLanguage: "auto" });
   });
 
   it("keeps a model that could not be deleted, and says so", async () => {

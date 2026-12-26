@@ -171,7 +171,7 @@ test.describe("the speech models", () => {
     await expect(row(page, "Whisper Base")).not.toContainText("In use");
     expect(
       (await nativeCalls(page, "choose_local_model")).map(({ args }) => args),
-    ).toEqual([{ kind: "Whisper model" }]);
+    ).toEqual([{ kind: "Speech model" }]);
     await press(page, "Whisper Base", /^Use this model/);
     await expect(row(page, "Whisper Base")).toContainText("In use");
   });

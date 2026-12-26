@@ -6,6 +6,7 @@
  * what is not known does not stop it.
  */
 import type { NoticeCode } from "./dictationNotices";
+import { hearsNothingOf, useLocalModel, type LocalModel } from "./localModel";
 import type { ModelChoice } from "./providerSettings";
 import { nativeProviderCall } from "./providerSettings";
 
@@ -16,6 +17,8 @@ export type PreflightFacts = {
   speech: ModelChoice;
   /** Whether the local speech model is there; undefined when not known yet. */
   localModel: boolean | undefined;
+  /** Whether it does not hear the language that was chosen. */
+  otherLanguage?: boolean;
   microphone: PermissionState | undefined;
 };
 
@@ -29,20 +32,28 @@ export function preflight(facts: PreflightFacts): PreflightAnswer {
       return { ready: false, problem: "noOnlineModel" };
   } else if (facts.localModel === false)
     return { ready: false, problem: "noModel" };
+  else if (facts.otherLanguage)
+    return { ready: false, problem: "otherLanguage" };
   // A permission that was refused stays refused: asking again shows nothing.
   if (facts.microphone === "denied")
     return { ready: false, problem: "micBlocked" };
   return { ready: true, asks: facts.microphone === "prompt" };
 }
 
-type ModelStatus = { ready: boolean };
+/** What the native side says of a model. */
+type ModelStatus = Pick<LocalModel, "ready"> &
+  Partial<Pick<LocalModel, "languages" | "takesHints">>;
 
-let localModel: { path: string; ready: boolean } | undefined;
 let microphone: PermissionStatus | undefined;
+
+const localModel = (path: string): LocalModel | undefined => {
+  const { model } = useLocalModel.getState();
+  return model?.path === path ? model : undefined;
+};
 
 /** What is known about the local model at `path`. */
 export const localModelReady = (path: string): boolean | undefined =>
-  localModel?.path === path ? localModel.ready : undefined;
+  localModel(path)?.ready;
 
 /**
  * Looks whether the local model is there: when the app starts, when another
@@ -53,12 +64,19 @@ export async function lookForLocalModel(
   call: typeof nativeProviderCall = nativeProviderCall,
 ): Promise<void> {
   try {
-    const { ready } = await call<ModelStatus>("local_model_status", {
+    const status = await call<ModelStatus>("local_model_status", {
       modelPath: path.trim() || undefined,
     });
-    localModel = { path, ready };
+    useLocalModel.setState({
+      model: {
+        path,
+        ready: status.ready,
+        languages: status.languages ?? null,
+        takesHints: status.takesHints ?? true,
+      },
+    });
   } catch {
-    localModel = undefined;
+    useLocalModel.setState({ model: undefined });
   }
 }
 
@@ -67,16 +85,27 @@ export async function lookForLocalModel(
  * have come since, so that a "no" is looked up again before it counts.
  */
 export async function checkBeforehand(
-  facts: Pick<PreflightFacts, "online" | "speech">,
+  facts: Pick<PreflightFacts, "online" | "speech"> & {
+    /** The language of the dictation, and all those that the user speaks. */
+    spoken?: { language: string; mine: readonly string[] };
+  },
   modelPath: string,
   call: typeof nativeProviderCall = nativeProviderCall,
 ): Promise<PreflightAnswer> {
-  const answer = () =>
-    preflight({
-      ...facts,
-      localModel: localModelReady(modelPath),
+  const { online, speech, spoken } = facts;
+  const answer = () => {
+    const model = localModel(modelPath);
+    return preflight({
+      online,
+      speech,
+      localModel: model?.ready,
+      otherLanguage:
+        model !== undefined &&
+        spoken !== undefined &&
+        hearsNothingOf(model, spoken.language, spoken.mine),
       microphone: microphonePermission(),
     });
+  };
   const first = answer();
   if (first.ready || first.problem !== "noModel") return first;
   await lookForLocalModel(modelPath, call);

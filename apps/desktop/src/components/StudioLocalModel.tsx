@@ -2,14 +2,19 @@ import { useEffect } from "react";
 import { Cpu } from "lucide-react";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { useT } from "../i18n";
-import { MODEL_IDS, lookForModels, useModelInstall } from "../modelInstall";
+import {
+  LARGEST,
+  MODEL_TEXTS,
+  PARAKEET,
+  lookForModels,
+  useModelInstall,
+} from "../modelInstall";
 import { useDesktopStore } from "../store/appStore";
 import { GraphicsCardSettings, useGraphicsCards } from "./StudioGraphicsCard";
+import { UnheardNotice } from "./StudioModelHints";
 import { SpeakerModelSettings } from "./StudioSpeakers";
 import { OwnModelFile, SpeechModelList } from "./StudioSpeechModels";
-
-/** The largest model: slow without a graphics card. */
-const LARGEST = MODEL_IDS[2];
+import { useLanguagesInUse, useRecommendedModel } from "./useSpeechModel";
 
 /** The speech model: which one is used, where it runs, and new ones. */
 export function StudioLocalModel() {
@@ -22,6 +27,10 @@ export function StudioLocalModel() {
 
   const graphics = useGraphicsCards(modelPath);
   const inUse = models.find(({ path }) => path === status?.path);
+  const spoken = useLanguagesInUse();
+  const recommended = useRecommendedModel(graphics);
+  // The quick one to take instead, on a processor.
+  const quick = recommended === PARAKEET ? PARAKEET : "base-q8_0";
   return (
     <section className="studio-card">
       <div className="studio-card-heading">
@@ -36,7 +45,8 @@ export function StudioLocalModel() {
       {status && !status.ready && (
         <p className="studio-muted">{t("studio.settings.modelMissing")}</p>
       )}
-      <SpeechModelList />
+      <SpeechModelList recommended={recommended} />
+      <UnheardNotice languages={spoken} choose={false} />
       <div role="status">
         {error ? (
           <p className="studio-notice">{error}</p>
@@ -53,7 +63,11 @@ export function StudioLocalModel() {
         inUse?.id === LARGEST &&
         !isMacPlatform() &&
         !graphics.inUse && (
-          <p className="studio-muted">{t("studio.settings.modelSlow")}</p>
+          <p className="studio-muted">
+            {t("studio.settings.modelSlow", {
+              model: t(MODEL_TEXTS[quick].name),
+            })}
+          </p>
         )}
       <GraphicsCardSettings {...graphics} />
       <OwnModelFile />

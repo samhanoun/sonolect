@@ -13,7 +13,9 @@ import {
 import { nativeProviderCall } from "../providerSettings";
 import { STT_LANGUAGES } from "../sttLanguages";
 import "../styles/capture.css";
+import { UnheardNotice } from "./StudioModelHints";
 import { StudioOption } from "./StudioOption";
+import { useModelThatHears } from "./useSpeechModel";
 
 const READY_SECONDS = [0, 10, 30, 60] as const;
 const TAIL_MS = [0, 250, 500, 1000] as const;
@@ -143,6 +145,8 @@ export function StartAndEnd() {
 export function MyLanguages() {
   const t = useT();
   const { languages } = useDictationSettings();
+  // Some models find the language out by themselves, whatever is ticked.
+  const chooses = useModelThatHears()?.takesHints === false;
   const full = languages.length >= MOST_LANGUAGES;
   const change = (code: string, spoken: boolean) =>
     changeDictationSettings({
@@ -154,7 +158,11 @@ export function MyLanguages() {
     <section className="studio-card" aria-labelledby="capture-languages">
       <h3 id="capture-languages">{t("studio.capture.languages")}</h3>
       <p className="studio-muted" id="capture-languages-effect">
-        {t("studio.capture.languages.effect")}
+        {t(
+          chooses
+            ? "studio.capture.languages.menuOnly"
+            : "studio.capture.languages.effect",
+        )}
       </p>
       <div
         className="studio-capture-languages"
@@ -179,12 +187,15 @@ export function MyLanguages() {
       <p className="studio-muted" role="status">
         {full
           ? t("studio.capture.languages.full", { count: MOST_LANGUAGES })
-          : languages.length === 0
-            ? t("studio.capture.languages.any")
-            : languages.length === 1
-              ? t("studio.capture.languages.single")
-              : ""}
+          : chooses
+            ? ""
+            : languages.length === 0
+              ? t("studio.capture.languages.any")
+              : languages.length === 1
+                ? t("studio.capture.languages.single")
+                : ""}
       </p>
+      <UnheardNotice languages={languages} />
     </section>
   );
 }

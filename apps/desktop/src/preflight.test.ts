@@ -82,6 +82,35 @@ describe("before a dictation starts", () => {
     assert.equal(asked.length, 3, "a ready model is not asked about again");
   });
 
+  it("says that the model does not hear the language, before a word is lost", async () => {
+    const call = (async () => ({
+      ready: true,
+      languages: ["en", "fr"],
+      takesHints: false,
+    })) as Call;
+    await lookForLocalModel("p.bin", call);
+    const start = (language: string, mine: string[] = [], online = false) =>
+      checkBeforehand(
+        {
+          online,
+          speech: online
+            ? { ...local, provider: "openrouter", model: "m" }
+            : local,
+          spoken: { language, mine },
+        },
+        "p.bin",
+        call,
+      );
+    assert.deepEqual(await start("ja"), {
+      ready: false,
+      problem: "otherLanguage",
+    });
+    assert.equal((await start("fr", ["ja"])).ready, true);
+    assert.equal((await start("auto", ["ja", "en"])).ready, true);
+    // A speech service hears it.
+    assert.equal((await start("ja", [], true)).ready, true);
+  });
+
   it("follows the permission, where the webview tells it", async () => {
     const status = { state: "prompt" } as { state: PermissionState };
     await followMicrophonePermission({

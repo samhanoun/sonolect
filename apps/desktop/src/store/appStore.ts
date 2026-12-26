@@ -120,6 +120,7 @@ import {
   cleanUpDictation,
   cleanupFrom,
   cleanupNote,
+  languageOf,
   warmCleanup,
   type CleanedDictation,
 } from "../cleanup";
@@ -930,7 +931,11 @@ export async function completeCapture(
   const { dictionaryEntries, snippets, sttLanguage } =
     useDesktopStore.getState();
   const settings = useDictationSettings.getState();
-  const language = api.language ?? sttLanguage;
+  // Not every engine tells which language it heard.
+  const language =
+    api.language ??
+    (sttLanguage === "auto" ? languageOf(spoken) : undefined) ??
+    sttLanguage;
   if (place?.ask) {
     // Only the rules and the dictionary: it is read by a text model next. A
     // snippet stays as it was said, for its text may be private.
@@ -1605,7 +1610,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       if (native) {
         // Said now, not once the user has spoken for nothing.
         const answer = await checkBeforehand(
-          { online, speech: onlineChoice },
+          {
+            online,
+            speech: onlineChoice,
+            spoken: {
+              language: get().sttLanguage,
+              mine: useDictationSettings.getState().languages,
+            },
+          },
           captureSettings.modelPath,
         );
         if (!answer.ready) {

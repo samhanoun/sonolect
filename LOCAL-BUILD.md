@@ -16,7 +16,7 @@ Saved audio and raw transcripts live under the current Windows user's local app-
 
 ## Implemented
 
-- Real embedded `whisper-rs` CPU recognition, with no production fake transcript backend.
+- Real embedded `whisper-rs` recognition (Whisper and Parakeet, see [docs/release.md](docs/release.md#the-speech-engine)), with no production fake transcript backend.
 - Selected model/language passed into inference; no external Whisper command or environment variable required.
 - Verified model download in the app, plus a bundled model for this local working copy.
 - Mono 16 kHz PCM conversion; model context reused between recordings. In high quality, live recordings also keep a 48 kHz Opus copy (stereo when the source has it), converted with `rubato`, which becomes the saved recording when it ends.

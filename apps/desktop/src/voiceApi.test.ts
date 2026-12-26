@@ -109,7 +109,7 @@ describe("desktop voice API client", () => {
     assert.deepEqual(result, {
       status: "completed",
       transcript: "Bonjour Sonolect",
-      message: "Transcribed on this device with local Whisper.",
+      message: "Transcribed on this device.",
       segments: [
         {
           id: "whisper-1",

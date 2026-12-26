@@ -215,7 +215,14 @@ export async function startCall(agreed = false): Promise<void> {
   useReaderStore.getState().pause();
   try {
     const answer = await checkBeforehand(
-      { online, speech },
+      {
+        online,
+        speech,
+        spoken: {
+          language: sttLanguage,
+          mine: useDictationSettings.getState().languages,
+        },
+      },
       whisperConfig.modelPath,
     );
     // Without the microphone, the others can still be recorded.

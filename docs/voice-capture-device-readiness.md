@@ -11,7 +11,7 @@ Run this pass in the desktop app, not in the browser preview. Only the app recor
 Prerequisites:
 
 - Start the app from the repository with `pnpm --filter @sonolect/desktop tauri dev`, or install a build from CI ([release.md](release.md)).
-- For local speech, open Settings and select `Install local model` under Local Whisper, or enter the path of a Whisper `.bin` file you already have.
+- For local speech, open Settings and download a model under Speech model, or choose a `.bin` file of Whisper or Parakeet that you already have under `Use an existing model`.
 
 Steps:
 
@@ -36,7 +36,7 @@ Steps:
 One developer setup does transcribe, through a Sonolect API:
 
 1. Start Vite with `VITE_SONOLECT_API_URL=http://127.0.0.1:<api-port>`.
-2. Set Processing mode to `Cloud enabled` and keep `Local Whisper` as the speech model. The Transcribe page then no longer shows the browser preview notice.
+2. Set Processing mode to `Cloud enabled` and keep `On this computer` as the speech to text provider. The Transcribe page then no longer shows the browser preview notice.
 3. Record. On Stop, the preview sends the audio to `POST /v1/transcribe` on that API and the text to `POST /v1/polish`. If `/v1/transcribe` fails or returns no text, it falls back to `POST /audio/jobs` and `POST /audio/jobs/{id}/audio`. The API has those two routes only outside production (`NODE_ENV=development`) or with `SONOLECT_API_PREVIEW_ROUTES=1`; see [api.md](api.md#what-production-serves).
 
 With an online speech model, or in `Local only`, the preview refuses before it records, as above. If Processing mode changes to `Local only` while a recording runs, the preview drops that recording and says so.
@@ -216,6 +216,15 @@ Steps:
     - Put the cursor in the field of the window and hold the push-to-talk key: what is said becomes the next question.
     - Minimise the window with Win+Down and ask again: it is there.
     - Select a piece of HTML and ask to change a word in it: the tags come back as they were.
+28. Parakeet, on a computer without a graphics card (or with `The processor only` in Settings), with four to eight processor cores:
+    - Start with an empty profile: the first steps recommend `Fast and accurate`. Download it, pause, quit, start again and continue. Then dictate in the first steps.
+    - Dictate short phrases in your language, one word such as "yes", and two long sentences: the text is there about a second after the end of the speech, words appear while you speak, and no word such as "and" or "uh" is added at the end.
+    - Record a silent room, a fan, typing and music for ten seconds each: there is no text.
+    - Change between two of its languages from one dictation to the next without a setting. Then choose Japanese in the tray menu and dictate: the bubble says that this model does not hear it, before anything is recorded.
+    - Say a word of the dictionary that the model does not know, add what was written to the word, and say it again: the right word is there.
+    - Record a call and transcribe a file of ten minutes: the segments are sentences with the right times.
+    - End the process of the speech engine in the task manager during a dictation: the bubble says so, and the recording can be transcribed again from the Library.
+    - With a graphics card, do the first three once more on the card. An AMD or Intel card is worth a try: Parakeet was measured on NVIDIA only.
 
 ## Recording a call (hand test)
 

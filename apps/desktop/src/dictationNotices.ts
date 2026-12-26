@@ -12,6 +12,7 @@ import { askForSetting } from "./settingsPage";
 const TEXTS = {
   noModel: "notice.noModel",
   noOnlineModel: "notice.noOnlineModel",
+  otherLanguage: "notice.otherLanguage",
   micBlocked: "notice.micBlocked",
   micMissing: "notice.micMissing",
   micBusy: "notice.micBusy",
@@ -35,6 +36,7 @@ export type NoticeCode = keyof typeof TEXTS;
 const ACTIONS = {
   getModel: "notice.action.getModel",
   chooseOnlineModel: "notice.action.chooseOnlineModel",
+  chooseLocalModel: "notice.action.chooseOnlineModel",
   openMicSettings: "notice.action.openMicSettings",
   chooseMicrophone: "notice.action.chooseMicrophone",
   goOn: "notice.action.goOn",
@@ -47,6 +49,7 @@ export type NoticeAction = keyof typeof ACTIONS;
 const ACTION_OF: Partial<Record<NoticeCode, NoticeAction>> = {
   noModel: "getModel",
   noOnlineModel: "chooseOnlineModel",
+  otherLanguage: "chooseLocalModel",
   micBlocked: "openMicSettings",
   micMissing: "chooseMicrophone",
   micBusy: "chooseMicrophone",
@@ -64,6 +67,7 @@ const ACTION_OF: Partial<Record<NoticeCode, NoticeAction>> = {
 const TONES: Record<NoticeCode, "during" | "after" | "problem"> = {
   noModel: "problem",
   noOnlineModel: "problem",
+  otherLanguage: "problem",
   micBlocked: "problem",
   micMissing: "problem",
   micBusy: "problem",
@@ -187,6 +191,10 @@ export async function doNoticeAction(
     case "chooseOnlineModel":
     case "checkKey":
       steps.open("models");
+      break;
+    case "chooseLocalModel":
+      askForSetting("model");
+      steps.open("settings");
       break;
     case "chooseMicrophone":
       askForSetting("microphone");

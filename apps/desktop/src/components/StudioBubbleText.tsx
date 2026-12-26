@@ -5,6 +5,7 @@ import {
   useDictationSettings,
 } from "../dictationSettings";
 import { useT, type LocaleKeys } from "../i18n";
+import { MODEL_TEXTS, PARAKEET } from "../modelInstall";
 import "../styles/live.css";
 
 const NAMES: Record<BubbleText, LocaleKeys> = {
@@ -38,7 +39,9 @@ export function StudioBubbleText({ disabled }: { disabled: boolean }) {
         </select>
       </label>
       <p id="bubble-text-hint" className="studio-muted">
-        {t("studio.settings.bubbleTextHint")}
+        {t("studio.settings.bubbleTextHint", {
+          model: t(MODEL_TEXTS[PARAKEET].name),
+        })}
       </p>
     </>
   );

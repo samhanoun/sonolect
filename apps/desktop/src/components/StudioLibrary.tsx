@@ -38,6 +38,7 @@ import {
 } from "../captureStorage";
 import { isTauriRuntime } from "../desktopNative";
 import { getT, languageName, useT, type LocaleKeys } from "../i18n";
+import { unheard, useLocalModel } from "../localModel";
 import {
   JOINT_FORMATS,
   LIBRARY_FILTERS,
@@ -75,6 +76,7 @@ import {
 import { Highlighted, StudioCaptureText, type Say } from "./StudioCaptureText";
 import { useCapturePlayer } from "./StudioSegments";
 import { useTranscriptImport } from "./StudioTranscriptImport";
+import { useLanguagesInUse } from "./useSpeechModel";
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -226,13 +228,15 @@ const MODEL_NAMES: Record<string, LocaleKeys | undefined> = {
   "base-q8_0": "studio.settings.whisperPresetBase",
   "small-q8_0": "studio.settings.whisperPresetSmall",
   "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
+  "parakeet-tdt-0.6b-v3-q4_k": "studio.settings.parakeetPreset",
 };
 
-type LocalModel = {
+type ModelFile = {
   id: string;
   filename: string;
   path: string;
   installed: boolean;
+  languages?: readonly string[] | null;
 };
 /** How a recording is transcribed again. */
 type RetryChoice = {
@@ -291,14 +295,14 @@ function RetryForm({
   const sttLanguage = useDesktopStore((state) => state.sttLanguage);
   const cloud = useDesktopStore((state) => state.privacyLevel === "cloud");
   const online = useProviderStore((state) => state.preferences.stt);
-  const [models, setModels] = useState<LocalModel[]>([]);
+  const [models, setModels] = useState<ModelFile[]>([]);
   const [model, setModel] = useState(usual || "");
   const [language, setLanguage] = useState<string>(sttLanguage);
   const first = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     first.current?.focus();
     let gone = false;
-    void nativeProviderCall<LocalModel[]>("list_local_models")
+    void nativeProviderCall<ModelFile[]>("list_local_models")
       .then((found) => {
         if (!gone && Array.isArray(found))
           setModels(found.filter((one) => one.installed));
@@ -308,12 +312,26 @@ function RetryForm({
       gone = true;
     };
   }, []);
-  const others = models.filter(({ path }) => path !== usual);
-  const named = (one: LocalModel) => {
+  const spoken = useLanguagesInUse();
+  const inUse = useLocalModel((state) => state.model);
+  const others = models.filter(
+    (one) => one.path !== usual && !unheard(one, spoken).length,
+  );
+  const named = (one: ModelFile) => {
     const name = MODEL_NAMES[one.id];
     return name ? t(name) : one.filename;
   };
   const current = models.find(({ path }) => path === usual);
+  // Some models find the language out by themselves. One that was chosen and
+  // that they do not hear has to be changed all the same.
+  const chosen =
+    model === ONLINE
+      ? undefined
+      : (models.find(({ path }) => path === model) ??
+        (model === (usual || "") ? inUse : undefined));
+  const asksLanguage =
+    !chosen?.languages ||
+    unheard(chosen, language === "auto" ? [] : [language]).length > 0;
   // The recording leaves the computer then: only where that is allowed.
   const mayGoOnline = usesSpeechService(cloud) && Boolean(online.model);
   return (
@@ -361,22 +379,24 @@ function RetryForm({
           )}
         </select>
       </label>
-      <label>
-        {t("studio.common.language")}
-        <select
-          aria-label={t("studio.common.language")}
-          value={language}
-          onChange={(event) => setLanguage(event.target.value)}
-        >
-          {STT_LANGUAGES.map(({ code, name }) => (
-            <option key={code} value={code}>
-              {code === "auto"
-                ? t("studio.settings.languageAuto")
-                : languageName(code, t.locale, name)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {asksLanguage && (
+        <label>
+          {t("studio.common.language")}
+          <select
+            aria-label={t("studio.common.language")}
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+          >
+            {STT_LANGUAGES.map(({ code, name }) => (
+              <option key={code} value={code}>
+                {code === "auto"
+                  ? t("studio.settings.languageAuto")
+                  : languageName(code, t.locale, name)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="studio-library-panel-buttons">
         <button className="studio-button" disabled={busy}>
           {t("studio.library.retryStart")}
@@ -391,6 +411,7 @@ function RetryForm({
             ? "studio.library.retryOnlineNote"
             : "studio.library.retryNote",
         )}
+        {!asksLanguage && ` ${t("studio.library.retryNoLanguage")}`}
       </p>
     </form>
   );
