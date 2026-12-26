@@ -3,6 +3,7 @@
  * its menu say, and does what is chosen there or asked for from outside, as
  * with `sonolect_desktop.exe --toggle`.
  */
+import { askByVoice } from "./assistantBridge";
 import {
   hideBubbleForAnHour,
   showBubbleAgain,
@@ -208,6 +209,7 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
         ? action("undo-cancel", t("studio.tray.undoCancel"))
         : action("cancel", t("studio.tray.cancel"), facts.cancellable),
       shared.call,
+      action("ask", t("studio.tray.ask")),
       line,
       ...shared.last,
       line,
@@ -243,7 +245,10 @@ const store = () => useDesktopStore.getState();
 
 /** Unlike "toggle", each of these does nothing when it is already so. */
 function startDictation() {
-  const { recordingState, queuedCapture } = store();
+  const { recordingState, queuedCapture, queuedAsks } = store();
+  // It is told that the question comes first.
+  if (queuedCapture && queuedAsks)
+    return store().queueCapture(sourceNow(), { expires: true });
   if (recordingState === "recording" || queuedCapture) return;
   // One that is only starting is kept, also when it was to be stopped again.
   if (recordingState === "requesting-permission")
@@ -436,6 +441,8 @@ export function startTrayBridge({
           return store().undoCancel();
         case "call":
           return toggleCall();
+        case "ask":
+          return void askByVoice();
         case "paste-last":
           return void pasteLast().catch(() => undefined);
         case "copy-last":

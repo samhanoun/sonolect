@@ -12,7 +12,9 @@ import {
   keepShortcuts,
   matchesShortcutEvent,
 } from "./shortcuts";
+import AssistantWindow from "./components/AssistantWindow";
 import DictationBubble from "./components/DictationBubble";
+import { startAssistantBridge } from "./assistantBridge";
 import { useDictationBubbleBridge } from "./bubbleBridge";
 import { followAppearance } from "./appearance";
 import { startDictationSounds } from "./dictationSounds";
@@ -188,6 +190,7 @@ function App() {
     const stops = [
       followAppearance(),
       startTrayBridge(),
+      startAssistantBridge(),
       startDictationSounds(),
       startQuietMedia(),
       startUpdates(),
@@ -227,14 +230,20 @@ function App() {
 
 /* ── Mount ───────────────────────────────────────────────────── */
 
-const isBubbleWindow =
-  new URLSearchParams(window.location.search).get("window") === "recorder";
+const windowName = new URLSearchParams(window.location.search).get("window");
+const Page =
+  windowName === "recorder"
+    ? DictationBubble
+    : windowName === "assistant"
+      ? AssistantWindow
+      : App;
 
-// From the first moment on: what fails now shows nothing at all.
-if (!isBubbleWindow) watchProblems();
+// From the first moment on: what fails now shows nothing at all. The small
+// windows say nothing: an answer has no place in a problem report.
+if (Page === App) watchProblems();
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {isBubbleWindow ? <DictationBubble /> : <App />}
+    <Page />
   </React.StrictMode>,
 );

@@ -47,6 +47,7 @@ const LABELS: Record<ShortcutAction | ExtraAction, LocaleKeys> = {
   pasteLast: "studio.tray.pasteLast",
   copyLast: "studio.tray.copyLast",
   recordCall: "studio.tray.recordCall",
+  assistant: "studio.tray.ask",
 };
 /** When a shortcut works that does not always do so. */
 const LIMITS: Partial<Record<ShortcutAction, LocaleKeys>> = {

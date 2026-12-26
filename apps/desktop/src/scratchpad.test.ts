@@ -189,3 +189,31 @@ test("a dictation goes into the note only while it has the focus", () => {
   takeNextBack();
   assert.equal(noteForDictation(), undefined);
 });
+
+test("a note to keep is in the list once it is saved, and not before", async () => {
+  const { pad, files, fail, release } = folder([note("a", "Open")], {
+    held: true,
+  });
+  await pad.getState().load();
+  const { open } = pad.getState();
+  fail(true);
+  const failed = assert.rejects(pad.getState().keep("Four."), /disk is full/);
+  await release();
+  await failed;
+  assert.equal(pad.getState().notes.length, 1, "nothing is left of it");
+  assert.equal(pad.getState().error, "");
+  fail(false);
+  const kept = pad.getState().keep("Four.");
+  assert.equal(pad.getState().notes.length, 1);
+  await release();
+  const id = await kept;
+  assert.equal(files.get(id)?.text, "Four.");
+  assert.deepEqual(
+    pad.getState().notes.map(({ text }) => text),
+    ["Four.", "Open"],
+  );
+  assert.equal(pad.getState().open, open);
+  // A list that is read meanwhile has it already: it is there once.
+  await pad.getState().load();
+  assert.equal(pad.getState().notes.length, 2);
+});

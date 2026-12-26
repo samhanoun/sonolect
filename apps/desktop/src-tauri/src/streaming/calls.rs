@@ -225,6 +225,8 @@ struct Call {
     /// What was understood so far, for a page that was loaded again and for
     /// a crash.
     heard: Text,
+    /// Who is invited: the engine expects their names.
+    people: People,
     /// Why the sound of the computer is not recorded right now.
     others_problem: Option<String>,
     /// Ends the sound of the computer.
@@ -250,6 +252,18 @@ impl Call {
 }
 
 type Text = Arc<Mutex<Vec<WhisperSegment>>>;
+/// The names in the event of a call. The calendar gives them once it was read.
+type People = Arc<Mutex<Vec<String>>>;
+
+/// This thread transcribes a piece of a call with these people next.
+fn expect(people: &People) {
+    NAMES.set(
+        people
+            .lock()
+            .map(|people| people.clone())
+            .unwrap_or_default(),
+    );
+}
 
 /// One call at a time: there is one user.
 static CALL: Mutex<Option<Call>> = Mutex::new(None);
@@ -388,8 +402,10 @@ fn side_preview(
     side: Side,
     language: Option<String>,
     model_path: PathBuf,
+    people: &People,
 ) -> Previewer {
     let (app, capture_id) = (app.clone(), id.to_owned());
+    let people = Arc::clone(people);
     let mut show = local_previewer(language, model_path, false, move |start_ms, text| {
         let _ = app.emit(
             "capture-preview",
@@ -403,8 +419,22 @@ fn side_preview(
     });
     Box::new(move |open, said, stop| {
         if !dictating() {
+            expect(&people);
             show(open, said, stop);
         }
+    })
+}
+
+/// Lets the engine expect the names of the people in the call.
+fn with_people(mut transcribe: Transcriber, people: &People) -> Transcriber {
+    let people = Arc::clone(people);
+    Box::new(move |samples| {
+        expect(&people);
+        let heard = transcribe(samples);
+        // An online service does not take them, and the next recording of
+        // this thread is another one.
+        NAMES.take();
+        heard
     })
 }
 
@@ -605,6 +635,7 @@ pub fn call_begin(
     let id = format!("{}-{}", now.as_nanos(), std::process::id());
     let directory = local_history::directory(&app)?;
     let heard = Text::default();
+    let people = People::default();
     let stopped = Arc::new(AtomicBool::new(false));
     let listener = |side: Side, name: &str| -> Result<(Listener, TookOver), String> {
         let (transcribe, took_over) = transcriber(
@@ -617,11 +648,11 @@ pub fn call_begin(
         )?;
         let preview = model_for_words
             .clone()
-            .map(|model| side_preview(&app, &id, side, language.clone(), model));
+            .map(|model| side_preview(&app, &id, side, language.clone(), model, &people));
         Ok((
             Listener {
                 ear: sides::Ear {
-                    transcribe,
+                    transcribe: with_people(transcribe, &people),
                     on_partial: side_sink(&app, &id, side, name, Arc::clone(&heard)),
                 },
                 preview,
@@ -653,6 +684,7 @@ pub fn call_begin(
             hold,
             took_over: [your_help, their_help],
             heard,
+            people,
             others_problem: None,
             feed: Feed::none(),
             stopped,
@@ -752,6 +784,40 @@ fn keep_notes(library: &local_history::Library, id: &str, notes: &str) -> Result
     library.save_own_notes(id, notes)
 }
 
+/// Gives a call the event of the user's calendar it belongs to, or takes it
+/// away. The record on the disk has the last word on that too.
+#[tauri::command(async)]
+pub fn call_event(
+    app: tauri::AppHandle,
+    id: String,
+    event: Option<local_history::Event>,
+) -> Result<(), String> {
+    keep_event(&id, event, |event| {
+        local_history::keep_event(&app, &id, event)
+    })
+}
+
+fn keep_event(
+    id: &str,
+    event: Option<local_history::Event>,
+    save: impl FnOnce(Option<local_history::Event>) -> Result<local_history::Capture, String>,
+) -> Result<(), String> {
+    let saved = save(event.and_then(local_history::Event::tidy))?;
+    with_call(id, |call| {
+        let event = saved.local.event;
+        if let Ok(mut people) = call.people.lock() {
+            *people = event
+                .as_ref()
+                .map(|event| event.people.clone())
+                .unwrap_or_default();
+        }
+        // For a page that is loaded again.
+        call.record.title = saved.title;
+        call.record.local.event = event;
+    });
+    Ok(())
+}
+
 /// A call that goes on, for a page that was loaded again.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -760,6 +826,7 @@ pub struct CallInProgress {
     elapsed_ms: u64,
     segments: Vec<WhisperSegment>,
     own_notes: Option<String>,
+    event: Option<local_history::Event>,
     longest_minutes: u64,
     /// The online speech service it is sent to, when there is one.
     provider: Option<String>,
@@ -772,6 +839,7 @@ pub fn call_in_progress() -> Option<CallInProgress> {
         elapsed_ms: call.sides.now().as_millis() as u64,
         segments: call.so_far().segments,
         own_notes: call.record.local.own_notes.clone(),
+        event: call.record.local.event.clone(),
         longest_minutes: call.sides.longest.as_secs() / 60,
         provider: call.provider.clone(),
     })
@@ -950,12 +1018,16 @@ pub(super) fn transcribe_again(
     provider: Option<String>,
     model: Option<String>,
 ) -> Result<(Result<Outcome, String>, TookOver), String> {
-    let names = local_history::read_record(directory, id)
-        .and_then(|record| record.local.sides)
-        .unwrap_or_else(|| Sides {
-            you: "You".into(),
-            others: "Others".into(),
-        });
+    let saved = local_history::read_record(directory, id)
+        .map(|record| record.local)
+        .unwrap_or_default();
+    let names = saved.sides.unwrap_or_else(|| Sides {
+        you: "You".into(),
+        others: "Others".into(),
+    });
+    let people: People = Arc::new(Mutex::new(
+        saved.event.map(|event| event.people).unwrap_or_default(),
+    ));
     let ear = |side: Side, name: &str| -> Result<(sides::Ear, TookOver), String> {
         let (transcribe, took_over) = transcriber(
             app,
@@ -968,7 +1040,7 @@ pub(super) fn transcribe_again(
         let on_partial = side_sink(app, id, side, name, Text::default());
         Ok((
             sides::Ear {
-                transcribe,
+                transcribe: with_people(transcribe, &people),
                 on_partial,
             },
             took_over,

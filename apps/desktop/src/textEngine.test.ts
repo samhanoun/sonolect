@@ -31,6 +31,18 @@ test("tokens are guessed for scripts with and without spaces", () => {
   assert.equal(tokensOf(""), 0);
   assert.ok(tokensOf("We meet at the station.") >= 6);
   assert.ok(tokensOf("明日の朝駅で会いましょう") >= 12);
+  // Counted by qwen3:8b, which takes each digit by itself.
+  for (const [text, counted] of [
+    ["12.05.2026 09:30\n", 17],
+    ["1.204,50 € 17,99 € 3,20 €\n", 23],
+    ["123e4567-e89b-12d3-a456-426614174000 ", 35],
+    ["4711;Ada Lovelace;12;99,50;2026-12-01\n", 30],
+    ["The meeting room on the third floor is closed until Friday. ", 12],
+  ] as const) {
+    const guess = tokensOf(text.repeat(12));
+    assert.ok(guess >= counted * 12 * 0.8, `${text}: ${guess}`);
+    assert.ok(guess <= counted * 12 * 1.8, `${text}: ${guess}`);
+  }
 });
 
 test("online models are not asked in Local only", async () => {

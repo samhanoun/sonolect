@@ -1085,19 +1085,21 @@ fn limit_language_detection(state: &mut WhisperState, audio_ctx: i32) {
     let _ = state.full(params, &SILENCE);
 }
 
-/// The names and spellings to expect, as whisper.cpp takes them: a line of
-/// text the speech is supposed to follow.
-static EXPECTED_WORDS: Mutex<Option<String>> = Mutex::new(None);
+/// The names and spellings of the user's dictionary.
+static EXPECTED_WORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// whisper.cpp keeps the last 224 tokens; a name takes several.
 const EXPECTED_WORDS_CHARACTERS: usize = 800;
+/// How much of that the names of one recording may take from the dictionary.
+const EXPECTED_NAMES_CHARACTERS: usize = 400;
 
-fn expected_words_line(words: &[String]) -> Option<String> {
+/// As many of the words as fit into so many characters, with commas.
+fn line_of(words: &[String], longest: usize) -> String {
     let mut line = String::new();
     for word in words {
         // A null character cannot be handed to the engine.
         let word = word.replace(char::is_control, " ");
         let word = word.trim();
-        if word.is_empty() || line.len() + word.len() + 2 > EXPECTED_WORDS_CHARACTERS {
+        if word.is_empty() || line.len() + word.len() + 2 > longest {
             continue;
         }
         if !line.is_empty() {
@@ -1105,6 +1107,22 @@ fn expected_words_line(words: &[String]) -> Option<String> {
         }
         line.push_str(word);
     }
+    line
+}
+
+/// The words to expect, as whisper.cpp takes them: a line of text the speech
+/// is supposed to follow. The end of it counts most, so the names of the one
+/// recording come last.
+fn expected_words_line(words: &[String], names: &[String]) -> Option<String> {
+    let names = line_of(names, EXPECTED_NAMES_CHARACTERS);
+    // With a comma between the two, and the full stop.
+    let words = line_of(words, EXPECTED_WORDS_CHARACTERS - names.len() - 3);
+    let between = if words.is_empty() || names.is_empty() {
+        ""
+    } else {
+        ", "
+    };
+    let line = words + between + &names;
     (!line.is_empty()).then(|| line + ".")
 }
 
@@ -1113,12 +1131,8 @@ fn expected_words_line(words: &[String]) -> Option<String> {
 #[tauri::command(async)]
 pub fn set_expected_words(words: Vec<String>) {
     if let Ok(mut expected) = EXPECTED_WORDS.lock() {
-        *expected = expected_words_line(&words);
+        *expected = words;
     }
-}
-
-fn expected_words() -> Option<String> {
-    EXPECTED_WORDS.lock().ok()?.clone()
 }
 
 /// What is known of some speech before the engine hears it.
@@ -1132,6 +1146,8 @@ pub struct Heard {
     pub quiet: bool,
     /// What was said just before, perhaps in the same sentence.
     pub before: Option<Before>,
+    /// Names to expect in this recording only, besides the dictionary.
+    pub names: Vec<String>,
     /// The words to expect, as one line. Filled in for every recording.
     pub words: Option<String>,
 }
@@ -1145,8 +1161,13 @@ impl Heard {
     }
 
     fn with_expected_words(&self) -> Self {
+        let words = EXPECTED_WORDS
+            .lock()
+            .ok()
+            .and_then(|words| expected_words_line(&words, &self.names));
         Self {
-            words: expected_words(),
+            words,
+            names: vec![],
             ..self.clone()
         }
     }
@@ -1424,9 +1445,8 @@ mod tests {
 
     #[test]
     fn the_words_to_expect_are_one_clean_line() {
-        let words = |words: &[&str]| {
-            expected_words_line(&words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>())
-        };
+        let owned = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        let words = |words: &[&str]| expected_words_line(&owned(words), &[]);
         assert_eq!(words(&[]), None);
         assert_eq!(words(&[" ", "\0"]), None);
         assert_eq!(
@@ -1434,7 +1454,25 @@ mod tests {
             Some("Sonolect, Ada Lovelace, C ++.")
         );
         let many: Vec<String> = (0..500).map(|index| format!("Name{index}")).collect();
-        assert!(expected_words_line(&many).unwrap().len() <= EXPECTED_WORDS_CHARACTERS);
+        let line = expected_words_line(&many, &[]).unwrap();
+        assert!(line.len() <= EXPECTED_WORDS_CHARACTERS);
+
+        // The names of a call come last, and the dictionary makes room.
+        let names = owned(&["Grace Hopper", "Ada"]);
+        let line = expected_words_line(&owned(&["Sonolect"]), &names);
+        assert_eq!(line.as_deref(), Some("Sonolect, Grace Hopper, Ada."));
+        let line = expected_words_line(&[], &names);
+        assert_eq!(line.as_deref(), Some("Grace Hopper, Ada."));
+        let line = expected_words_line(&many, &names).unwrap();
+        assert!(line.starts_with("Name0, Name1, "));
+        assert!(line.ends_with(", Grace Hopper, Ada."), "{line}");
+        assert!(line.len() <= EXPECTED_WORDS_CHARACTERS, "{}", line.len());
+        // They take half of the room at most.
+        let line = expected_words_line(&many, &many).unwrap();
+        assert!(line.len() <= EXPECTED_WORDS_CHARACTERS, "{}", line.len());
+        let names = line.len() - line.rfind("Name0, ").unwrap();
+        assert!(names <= EXPECTED_NAMES_CHARACTERS + 1, "{names}");
+        assert!(line.starts_with("Name0, "));
     }
 
     #[test]

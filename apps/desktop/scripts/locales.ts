@@ -166,6 +166,8 @@ export const SAME: Partial<Record<SupportedLocale, readonly LocaleKeys[]>> = {
     "studio.reader.volume",
     "studio.reader.exportFormat",
     "studio.modelDownload.pause",
+    "studio.assistant.title",
+    "assistant.title",
   ],
   de: [
     "studio.library.retryOnline",
@@ -198,6 +200,7 @@ export const SAME: Partial<Record<SupportedLocale, readonly LocaleKeys[]>> = {
     "studio.summary.template.general",
     "studio.reader.exportFormat",
     "studio.reader.engine.natural",
+    "assistant.add.no",
   ],
   it: [
     "studio.library.kindFile",
@@ -212,6 +215,7 @@ export const SAME: Partial<Record<SupportedLocale, readonly LocaleKeys[]>> = {
     "studio.reader.volume",
     "studio.reader.exportFormat",
     "studio.reader.engine.online",
+    "assistant.add.no",
   ],
   pt: [
     "studio.library.retryOnline",

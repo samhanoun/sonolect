@@ -245,6 +245,7 @@ export const nativeLiveCapture: LiveCaptureTransport = {
       quality: settings.quality,
       dictation: settings.dictation,
       intoApp: settings.intoApp,
+      ...(settings.forget ? { forget: true } : {}),
     });
   },
   append: (captureId, pcm, format) =>
@@ -279,7 +280,10 @@ export const nativeLiveCapture: LiveCaptureTransport = {
 export type LiveRecording = {
   captureId: string;
   /** Stops the microphone feed and resolves with the whole transcript. */
-  finish: () => Promise<LiveCaptureResult & { durationMs: number }>;
+  /** `onHeard`: the last sound is in, and the microphone is let go. */
+  finish: (
+    onHeard?: () => void,
+  ) => Promise<LiveCaptureResult & { durationMs: number }>;
   /**
    * Stops and throws the recording away, or keeps it for an undo. Says
    * whether it was kept.
@@ -413,9 +417,10 @@ export async function recordLive(
   }
   return {
     captureId: session.captureId,
-    finish: async () => {
+    finish: async (onHeard) => {
       await lastWord.over(settings.tailMs ?? 0);
       await lastBlocks();
+      onHeard?.();
       // No block arrives from here on. The transcript does not wait for the
       // audio device to close.
       void source.close().catch(() => undefined);

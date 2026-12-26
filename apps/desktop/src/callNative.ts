@@ -1,4 +1,5 @@
 /** The native commands and events of a call. Replaced by a fake in tests. */
+import type { CalendarEvent } from "./calendar";
 import type { CallStateEvent, HeardSegment } from "./calls";
 import type { LiveCaptureNativeResult } from "./liveCapture";
 import { captureAppendHeaders } from "./liveCaptureNative";
@@ -22,6 +23,8 @@ export type CallInProgress = {
   elapsedMs: number;
   segments: HeardSegment[];
   ownNotes?: string | null;
+  /** The event of the calendar it belongs to. */
+  event?: CalendarEvent | null;
   longestMinutes: number;
   /** The online speech service it goes to; none when it stays here. */
   provider?: string | null;
@@ -50,6 +53,8 @@ export type CallNative = {
    * time that is over already changes nothing.
    */
   mayLast: (captureId: string, longestMinutes: number) => Promise<number>;
+  /** Ends what a page recorded before it was loaded anew. */
+  leaveBehind: () => Promise<void>;
   inProgress: () => Promise<CallInProgress | null>;
   finish: (captureId: string) => Promise<LiveCaptureNativeResult>;
   /** Ends the wait for the last words: the call is kept with what it has. */
@@ -70,6 +75,7 @@ export const nativeCall: CallNative = {
   notes: (id, notes) => nativeProviderCall<void>("call_notes", { id, notes }),
   mayLast: (id, longestMinutes) =>
     nativeProviderCall<number>("call_may_last", { id, longestMinutes }),
+  leaveBehind: () => nativeProviderCall<void>("capture_left_behind"),
   inProgress: () =>
     nativeProviderCall<CallInProgress | null>("call_in_progress"),
   finish: (id) =>

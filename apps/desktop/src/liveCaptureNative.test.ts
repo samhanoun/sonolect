@@ -164,7 +164,10 @@ describe("recordLive", () => {
       feed(block(last), 16000);
       feed(block(last), 16000);
       const at = performance.now();
-      const finishing = recording!.finish();
+      let heardAt = 0;
+      const finishing = recording!.finish(() => {
+        heardAt = performance.now() - at;
+      });
       if (last) {
         setTimeout(() => feed(block(0.1), 16000), 20);
         setTimeout(() => feed(block(0), 16000), 40);
@@ -173,6 +176,10 @@ describe("recordLive", () => {
       const { durationMs } = await finishing;
       const took = performance.now() - at;
       assert.ok(took >= atLeast && took <= atMost, `${last}: ${took} ms`);
+      assert.ok(
+        heardAt >= atLeast && heardAt <= took,
+        `${last}: ${heardAt} ms`,
+      );
       assert.equal(microphone.state.closed, true);
       // The words after the key are in it.
       assert.equal(durationMs, (last ? 6 * 1024 : 3 * 1024) / 16);

@@ -34,10 +34,13 @@ const JOB = "summary";
  * another one starts anew. `onInsert` puts the summary in the transcript.
  */
 export function StudioSummary({
+  title,
   transcript,
   onInsert,
   children,
 }: {
+  /** What the recording is called: it often says what it is about. */
+  title?: string | undefined;
   transcript: string;
   onInsert?: (text: string) => void;
   /** More to choose before it starts. */
@@ -68,7 +71,8 @@ export function StudioSummary({
     setMessage("");
     setProgress({ done: 0, all: 1 });
     try {
-      const found = await summarize(transcript, {
+      const said = title ? `${title}\n\n${transcript}` : transcript;
+      const found = await summarize(said, {
         template,
         language,
         job: JOB,

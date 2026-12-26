@@ -111,6 +111,10 @@ pub struct Local {
     /// What the two sides of a call are called in its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sides: Option<Sides>,
+    /// The event of the user's calendar that a call belongs to. The people in
+    /// it have not said that their names may go anywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<Event>,
     /// A call that still goes on, or whose last words are being written down:
     /// what is there is no finished note yet. A crash leaves it behind, until
     /// the next start (see `Library::end_calls`).
@@ -123,6 +127,40 @@ pub struct Local {
 pub struct Sides {
     pub you: String,
     pub others: String,
+}
+
+/// An event of a calendar: its title is also the one of the call, until the
+/// user gives another.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Event {
+    pub title: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    /// Who is invited, by name.
+    pub people: Vec<String>,
+}
+
+/// More are no help when a voice gets its name.
+const MOST_PEOPLE: usize = 20;
+
+impl Event {
+    /// As it is kept, or nothing when it has no title.
+    pub(super) fn tidy(self) -> Option<Self> {
+        let mut people: Vec<String> = vec![];
+        for name in &self.people {
+            if let Some(name) = one_line(name, MAX_SPEAKER_CHARS) {
+                if people.len() < MOST_PEOPLE && !people.contains(&name) {
+                    people.push(name);
+                }
+            }
+        }
+        Some(Self {
+            title: one_line(&self.title, MAX_TITLE_CHARS)?,
+            people,
+            ..self
+        })
+    }
 }
 
 /// A text that another one took the place of.
@@ -297,6 +335,21 @@ fn saved_here(app: &tauri::AppHandle, library: &Library, capture: &Capture) {
     }
 }
 
+/// Gives a call the event of the calendar it belongs to (see
+/// `Library::save_event`).
+pub(super) fn keep_event(
+    app: &tauri::AppHandle,
+    id: &str,
+    event: Option<Event>,
+) -> Result<Capture, String> {
+    let library = Library::open(app)?;
+    let (capture, changed) = library.save_event(id, event)?;
+    if changed {
+        saved_here(app, &library, &capture);
+    }
+    Ok(capture)
+}
+
 /// Saves a recording made or changed on this device.
 pub(super) fn write_record(app: &tauri::AppHandle, capture: &mut Capture) -> Result<(), String> {
     let library = Library::open(app)?;
@@ -336,9 +389,11 @@ impl Library {
         if matches!(path.try_exists(), Ok(false)) {
             return Ok(false);
         }
-        // Written down while the last words were transcribed.
+        // Written down, chosen or named while it was transcribed.
         if let Some(saved) = read_record(&self.captures, &capture.id) {
+            capture.title = saved.title;
             capture.local.own_notes = saved.local.own_notes;
+            capture.local.event = saved.local.event;
         }
         self.save_local(capture)?;
         Ok(true)
@@ -384,6 +439,28 @@ impl Library {
         valid_id(id)?;
         self.change(id, || None, |record| record.local.own_notes = notes)?
             .map(drop)
+            .ok_or_else(|| NOT_IN_LIBRARY.into())
+    }
+
+    /// Gives a call the event it belongs to, or takes it away. The title
+    /// follows, unless the user has given one. Like notes, this never brings
+    /// back a call that was deleted. Returns the note and whether it changed
+    /// for the other devices too.
+    pub(super) fn save_event(
+        &self,
+        id: &str,
+        event: Option<Event>,
+    ) -> Result<(Capture, bool), String> {
+        valid_id(id)?;
+        let give = |record: &mut Capture| {
+            let given = record.local.event.take().map(|event| event.title);
+            if record.title.is_none() || record.title == given {
+                record.title = event.as_ref().map(|event| event.title.clone());
+            }
+            record.local.event = event;
+            record.clone()
+        };
+        self.change(id, || None, give)?
             .ok_or_else(|| NOT_IN_LIBRARY.into())
     }
 
@@ -1430,10 +1507,10 @@ pub async fn retry_local_capture(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
-    id: String,
-    text: String,
+    pub(crate) id: String,
+    pub(crate) text: String,
     created_at_ms: u64,
-    updated_at_ms: u64,
+    pub(crate) updated_at_ms: u64,
 }
 
 static NOTES: Mutex<()> = Mutex::new(());
@@ -1455,7 +1532,7 @@ fn notes_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 /// The notes in `directory`, the one changed last first.
-fn read_notes(directory: &Path) -> Result<Vec<Note>, String> {
+pub(crate) fn read_notes(directory: &Path) -> Result<Vec<Note>, String> {
     let mut notes: Vec<Note> = fs::read_dir(directory)
         .map_err(|e| e.to_string())?
         .filter_map(|entry| Some(entry.ok()?.path()))
@@ -2243,39 +2320,40 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let directory = folder.path();
         let notes = library(directory);
-        record(directory, "6-1", 5);
-        let mut saved = read_record(directory, "6-1").unwrap();
+        // An id of its own: other tests hold the sound of theirs meanwhile.
+        record(directory, "96-1", 5);
+        let mut saved = read_record(directory, "96-1").unwrap();
         saved.hlc = Some(hlc(20, 1, "desk"));
         store(directory, &saved).unwrap();
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, Some(hlc(20, 0, "desk"))), &[]),
+            notes.delete_synced("96-1", &expected(true, Some(hlc(20, 0, "desk"))), &[]),
             Ok(Applied::Changed)
         );
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, None), &[]),
+            notes.delete_synced("96-1", &expected(true, None), &[]),
             Ok(Applied::Changed)
         );
         {
             // Audio still being transcribed stays until that is over.
-            let _transcribing = crate::compact_audio::hold("6-1");
+            let _transcribing = crate::compact_audio::hold("96-1");
             assert_eq!(
-                notes.delete_synced("6-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
+                notes.delete_synced("96-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
                 Ok(Applied::Changed)
             );
         }
-        assert!(directory.join("6-1.json").exists());
+        assert!(directory.join("96-1.json").exists());
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
+            notes.delete_synced("96-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
             Ok(Applied::Written)
         );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
         // Nothing left to delete is no change.
         assert_eq!(
-            notes.delete_synced("6-1", &expected(false, None), &[]),
+            notes.delete_synced("96-1", &expected(false, None), &[]),
             Ok(Applied::Written)
         );
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, None), &[]),
+            notes.delete_synced("96-1", &expected(true, None), &[]),
             Ok(Applied::Changed)
         );
         assert!(notes
@@ -3002,14 +3080,26 @@ mod tests {
             .upsert_synced(synced("1-1", "hello", hlc(1, 0, "desk")), None, &[])
             .unwrap();
         dictation_ended(&notes, "1-1", result("Hello!")).unwrap();
+        let event = Event {
+            title: "Plan".into(),
+            people: vec!["Ada Lovelace".into()],
+            ..Default::default()
+        };
+        notes.save_event("1-1", Some(event.clone())).unwrap();
         // The same words: what was pasted still comes from them.
         let mut starred = synced("1-1", "hello", hlc(2, 0, "phone"));
         starred.pinned = Some(true);
+        starred.title = Some("With Ada".into());
         notes.upsert_synced(starred, None, &[]).unwrap();
         let kept = read_record(folder.path(), "1-1").unwrap();
         assert_eq!(kept.pinned, Some(true));
         assert_eq!(kept.local.final_text.as_deref(), Some("Hello!"));
         assert_eq!(kept.local.final_is_older, None);
+        assert_eq!(kept.local.event, Some(event));
+        // The title from the other device is one that the user gave.
+        notes.save_event("1-1", None).unwrap();
+        let kept = read_record(folder.path(), "1-1").unwrap();
+        assert_eq!(kept.title.as_deref(), Some("With Ada"));
         notes
             .upsert_synced(synced("1-1", "goodbye", hlc(3, 0, "phone")), None, &[])
             .unwrap();

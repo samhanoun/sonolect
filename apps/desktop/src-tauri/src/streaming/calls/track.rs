@@ -117,6 +117,10 @@ impl Hearing {
             self.alive_at = now;
         }
         for level in frame_levels(samples) {
+            // No room is so silent: the microphone is off, or held back.
+            if level < 1.0 {
+                continue;
+            }
             let room = self
                 .floor
                 .map_or(level, |floor| level.min(floor * ROOM_RISES))
@@ -366,6 +370,9 @@ mod tests {
         // Muted by its switch.
         side.hear(seconds(32.0), &[0; 16_000]);
         assert_eq!(side.alive_at, seconds(31.0));
+        // After that, the fan is no voice either.
+        side.hear(seconds(33.0), &noise(16_000, 400));
+        assert_eq!(side.spoken_at, seconds(31.0));
     }
 
     #[test]

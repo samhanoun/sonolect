@@ -20,6 +20,7 @@ import {
   type BubbleText,
   type DictationSource,
 } from "./dictationBubble";
+import { clearNotice, showNotice } from "./dictationNotices";
 import { useDictationSettings } from "./dictationSettings";
 import { useSelectionRewrite } from "./selectionRewrite";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
@@ -391,6 +392,32 @@ describe("bubble bridge: cancelling", () => {
     useDesktopStore.getState().toggleRecording("hotkey");
     await settle();
     assert.equal(lastBubbleState().detail, null);
+  });
+
+  it("says that a question waits, and what comes before a dictation", async () => {
+    capture("hotkey", "uploading");
+    useDesktopStore.setState({ queuedCapture: "hotkey", queuedAsks: true });
+    await settle();
+    assert.equal(lastBubbleState().detail, "Ask your question.");
+    useDesktopStore.setState({ queuedEnded: true });
+    await settle();
+    assert.equal(
+      lastBubbleState().detail,
+      "Your question comes right after this dictation.",
+    );
+    // A dictation was wanted now.
+    showNotice("questionFirst");
+    await settle();
+    assert.equal(
+      lastBubbleState().detail,
+      "Your question comes first. Dictate again after it.",
+    );
+    clearNotice();
+    useDesktopStore.setState({
+      queuedCapture: undefined,
+      queuedAsks: false,
+      queuedEnded: false,
+    });
   });
 
   it("shows the words as they are heard, for a dictation only", async () => {

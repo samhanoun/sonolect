@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import type { CalendarEvent } from "../../src/calendar";
+import type { CalendarState } from "../../src/calendarNative";
 import type { Book, ReaderVoice } from "../../src/reader/types";
 
 export type MockCapture = {
@@ -28,6 +30,8 @@ export type MockCapture = {
   kind?: "dictation" | "recording" | "file" | "call";
   /** What the user wrote during a call. */
   ownNotes?: string;
+  /** The event of the calendar that a call belongs to. */
+  event?: CalendarEvent;
   addedAtMs?: number;
   finalText?: string;
   finalIsOlder?: boolean;
@@ -53,6 +57,16 @@ export type MockSpeechServices = {
   tookOver?: boolean;
 };
 
+/** The calendar of the user, and what choosing another one gives. */
+export type MockCalendar = {
+  /** The one that is used already. None by default. */
+  used?: CalendarState;
+  /** Its text, in the .ics format. */
+  text?: string;
+  /** Why it cannot be read, or an address not be used. */
+  fails?: string;
+};
+
 /** Commands the `hold` option can stop halfway. */
 export type HeldCommand =
   | "download_local_model"
@@ -60,13 +74,15 @@ export type HeldCommand =
   | "detect_speakers"
   | "capture_finish"
   | "call_finish"
+  | "calendar_read"
   | "transcribe_audio"
   | "audio_file_transcribe"
   | "reader_save_book"
   | "reader_speak"
   | "reader_download_voice"
   | "reader_export"
-  | "update_look";
+  | "update_look"
+  | "insert_text_into_active_app";
 
 /** A request the page sends to the sync server, answered by the test. */
 export type MockSyncRequest = {
@@ -124,6 +140,24 @@ export type MockTextModel = {
   /** It runs on somebody else's computer. */
   online?: boolean;
 };
+
+/** One answer of the text model in a conversation with the assistant. */
+export type MockChatAnswer = {
+  /** What it tells while it works. */
+  tells?: ({ doing: string } | { text: string })[];
+  text?: string;
+  complete?: boolean;
+  /** The tools it asks for, with their arguments. */
+  asks?: { name: string; arguments: unknown }[];
+  withoutTools?: boolean;
+  /** Why there is no answer. */
+  fails?: string;
+  /** true: it goes on until it is cancelled. */
+  endless?: boolean;
+};
+
+/** Gets what a page sends to another window, when a test exposes it. */
+export const EMIT_HOOK = "__sonolectE2eEmitTo";
 
 /** What GitHub has to offer. */
 export type MockUpdate =
@@ -213,7 +247,9 @@ const toneOpus = readFileSync(
  * read. `hold` stops it after its first part.
  *
  * With `textModels`, a text model server runs on this computer and answers
- * every request with `textAnswer`. Without them there is none.
+ * every request with `textAnswer`. Without them there is none. The assistant
+ * gets one answer of `chat` after the other, and the last one again and
+ * again; its tools get what `library` has for them.
  *
  * With `models`, only these speech models are on this computer: an empty list
  * is a computer where Sonolect was never used. A download reports its
@@ -222,6 +258,10 @@ const toneOpus = readFileSync(
  * A call is recorded as `CALL_ID` until it is stopped. What is heard, and the
  * levels, come from the test with `emitNativeEvent` ("capture-partial" and
  * "call-state"); at the end the call has the segments that were sent.
+ *
+ * The file dialog for calendars answers with "Work.ics". Any address gives a
+ * calendar, unless it `fails`. As in the app, only its host is told, and one
+ * that is read online is left alone while "Local only" is on.
  *
  * A search for updates finds `update`, or that this is the newest version.
  *
@@ -268,8 +308,17 @@ export async function installMockTauri(
     textModels?: MockTextModel[];
     /** What the text model answers. */
     textAnswer?: string;
-    /** What is selected in the app in front. Nothing by default. */
-    selection?: string;
+    chat?: MockChatAnswer[];
+    library?: Record<string, unknown>;
+    /**
+     * What is selected in the app in front. Nothing by default. Of several,
+     * one is read after the other, and the last one again and again.
+     */
+    selection?: string | string[];
+    /** Why the first selection cannot be read. */
+    selectionFails?: string;
+    /** true: a part of each recording is not understood. */
+    partMissing?: boolean;
     /** What was copied last, as a snippet may ask for it. Nothing by default. */
     copied?: string;
     speechServices?: MockSpeechServices;
@@ -281,6 +330,8 @@ export async function installMockTauri(
     keepSettings?: boolean;
     /** What a search for updates finds, or why it fails. */
     update?: MockUpdate;
+    /** The calendar that gives calls their titles. None by default. */
+    calendar?: MockCalendar;
   } = {},
 ) {
   await page.addInitScript(
@@ -308,13 +359,19 @@ export async function installMockTauri(
       reader,
       textModels,
       textAnswer,
+      chat,
+      library: found,
+      emitHook,
       selection,
+      selectionFails,
+      partMissing,
       copied,
       speechServices,
       placesWindows,
       models,
       keepSettings,
       update,
+      calendar,
       callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
@@ -412,8 +469,12 @@ export async function installMockTauri(
             startedAt: number;
             longestMinutes: number;
             provider: string | undefined;
+            event?: CalendarEvent | undefined;
           }
         | undefined;
+      /** Which calendar is used. */
+      let calendarUsed = calendar.used ?? null;
+      let online = false;
       /** Its last words were not waited for. */
       let callGivenUp = false;
       const INTERRUPTED = "Processing was interrupted. Retry this recording.";
@@ -443,6 +504,8 @@ export async function installMockTauri(
       let withWindows = false;
       let aiTools = { enabled: false, dictations: false };
       let ownProgram: { path: string; found: boolean } | null = null;
+      let chatRound = 0;
+      let cancelChat: () => void = () => undefined;
       /** The bubble's edge on every screen, or null once it was dragged. */
       let bubbleEdge: string | null = "bottom";
       let log = [
@@ -461,6 +524,7 @@ export async function installMockTauri(
       let detectionCancelled = false;
       /** Held commands that wait halfway, with what lets each one finish. */
       const waiting = new Map<string, () => void>();
+      let selectionRound = 0;
       const halfway = (command: string) =>
         hold.includes(command as (typeof hold)[number])
           ? new Promise<void>((resolve) => waiting.set(command, resolve))
@@ -822,6 +886,7 @@ export async function installMockTauri(
                   segments: finished.segments,
                   language: "en",
                   captureId: finished.id,
+                  ...(partMissing ? { problem: "One part failed." } : {}),
                   ...(speechServices.tookOver ? { tookOver: true } : {}),
                 };
               }
@@ -868,8 +933,52 @@ export async function installMockTauri(
                       ownNotes: call.notes,
                       longestMinutes: call.longestMinutes,
                       provider: call.provider ?? null,
+                      event: call.event ?? null,
                     }
                   : null;
+              case "call_event": {
+                const event = (args.event ?? undefined) as
+                  CalendarEvent | undefined;
+                if (call) {
+                  call.event = event;
+                  return null;
+                }
+                const saved = library.find(({ id }) => id === args.id);
+                if (!saved) return null;
+                // A title that the user gave stays.
+                if (!saved.title || saved.title === saved.event?.title)
+                  saved.title = event?.title ?? "";
+                if (event) saved.event = event;
+                else delete saved.event;
+                return null;
+              }
+              case "set_online_enabled":
+                online = args.enabled as boolean;
+                return null;
+              case "calendar_state":
+                return calendarUsed;
+              case "calendar_choose":
+                calendarUsed = { kind: "file", name: "Work.ics", found: true };
+                return calendarUsed;
+              case "calendar_set_address": {
+                if (!online)
+                  throw "A calendar address is read online, and Local only is on. Choose a file instead, or turn Local only off.";
+                if (calendar.fails) throw calendar.fails;
+                const { host } = new URL(
+                  (args.address as string).replace(/^webcals?:/, "https:"),
+                );
+                calendarUsed = { kind: "address", host };
+                return calendarUsed;
+              }
+              case "calendar_forget":
+                calendarUsed = null;
+                return null;
+              case "calendar_read":
+                await halfway(command);
+                if (!calendarUsed) return null;
+                if (calendarUsed.kind === "address" && !online) return null;
+                if (calendar.fails) throw calendar.fails;
+                return calendar.text ?? "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n";
               case "call_notes": {
                 const saved = library.find(({ id }) => id === args.id);
                 if (call) call.notes = args.notes as string;
@@ -897,6 +1006,9 @@ export async function installMockTauri(
                   segments: ended.segments,
                   kind: "call",
                   ...(ended.notes ? { ownNotes: ended.notes } : {}),
+                  ...(ended.event
+                    ? { title: ended.event.title, event: ended.event }
+                    : {}),
                 });
                 if (callGivenUp) throw INTERRUPTED;
                 return {
@@ -1088,15 +1200,67 @@ export async function installMockTauri(
                     onCard: online ? 0 : 100,
                   })),
                 };
+              case "dictation_target_remember":
+                return selectionFails
+                  ? {
+                      id: 7,
+                      window: 7,
+                      app: { exe: "notes.exe", name: "Notes", kind: "app" },
+                    }
+                  : null;
               case "read_selection":
+                if (selectionFails && selectionRound++ === 0)
+                  throw selectionFails;
                 return {
-                  text: selection,
+                  text: selection.length > 1 ? selection.shift() : selection[0],
                   app: { exe: "notes.exe", name: "Notes", kind: "app" },
                   target: 7,
                 };
               case "text_engine_run":
                 return { text: textAnswer, complete: true, ms: 40 };
+              case "text_engine_chat": {
+                const answer =
+                  chat[Math.min(chatRound++, chat.length - 1)] ?? {};
+                const { id } = args.onEvent as { id: number };
+                (answer.tells ?? []).forEach((message, index) =>
+                  callbacks.get(id)?.({ index, message }),
+                );
+                if (answer.fails) throw answer.fails;
+                if (answer.endless)
+                  return new Promise((_, stop) => {
+                    cancelChat = () => stop("Cancelled.");
+                  });
+                return {
+                  text: answer.text ?? "",
+                  complete: answer.complete ?? true,
+                  withoutTools: answer.withoutTools ?? false,
+                  calls: (answer.asks ?? []).map((ask, index) => ({
+                    id: `call-${index}`,
+                    name: ask.name,
+                    arguments: JSON.stringify(ask.arguments),
+                  })),
+                };
+              }
+              case "text_engine_cancel":
+                if (args.job === "assistant") cancelChat();
+                return null;
+              case "assistant_library":
+                return found[args.tool as string] ?? { recordings: [] };
+              case "assistant_in_front":
+                return false;
+              case "plugin:event|emit_to": {
+                const hook = (
+                  window as unknown as Record<
+                    string,
+                    | ((event: unknown, payload: unknown) => Promise<void>)
+                    | undefined
+                  >
+                )[emitHook];
+                await hook?.(args.event, args.payload);
+                return null;
+              }
               case "insert_text_into_active_app":
+                await halfway(command);
                 return {
                   ok: true,
                   method: "native-insert",
@@ -1563,13 +1727,19 @@ export async function installMockTauri(
       },
       textModels: options.textModels ?? [],
       textAnswer: options.textAnswer ?? "",
-      selection: options.selection ?? "",
+      chat: options.chat ?? [],
+      library: options.library ?? {},
+      emitHook: EMIT_HOOK,
+      selection: [options.selection ?? ""].flat(),
+      selectionFails: options.selectionFails ?? "",
+      partMissing: options.partMissing ?? false,
       copied: options.copied ?? null,
       speechServices: options.speechServices ?? {},
       placesWindows: options.placesWindows ?? true,
       models: options.models ?? ["base-q8_0"],
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
+      calendar: options.calendar ?? {},
       callId: CALL_ID,
     },
   );

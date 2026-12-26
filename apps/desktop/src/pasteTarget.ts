@@ -177,9 +177,16 @@ export async function lastApp(): Promise<TargetApp | undefined> {
   }
 }
 
-/** Reads the selection in the app in front. Fails with a sentence that says why. */
-export async function readSelection(): Promise<Selection> {
-  return await native<Selection>("read_selection");
+/**
+ * Reads the selection in the app in front, or in the window that was
+ * remembered as `target`, which comes to the front for it. Fails with a
+ * sentence that says why, or with the reason a paste would fail for.
+ */
+export async function readSelection(target?: number): Promise<Selection> {
+  return await native<Selection>(
+    "read_selection",
+    target === undefined ? undefined : { target },
+  );
 }
 
 /**
@@ -233,7 +240,7 @@ const COPIED_NOTES: Record<
 };
 
 /** What to say about a text that is on the clipboard and nowhere else. */
-function copiedNote(
+export function copiedNote(
   { reason }: Pick<PasteResult, "reason">,
   t: Translator,
   key: string,

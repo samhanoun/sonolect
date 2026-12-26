@@ -29,6 +29,11 @@ export type Scratchpad = {
   deleted: Note | undefined;
   load: () => Promise<void>;
   add: (text?: string) => string;
+  /**
+   * Adds a note that is in the list only once it is saved, and leaves the
+   * open one open. Gives its id, or fails and leaves nothing behind.
+   */
+  keep: (text: string) => Promise<string>;
   select: (id: string) => void;
   write: (id: string, text: string) => void;
   remove: (id: string) => Promise<void>;
@@ -148,6 +153,18 @@ export function createScratchpad(
         set({ notes: [note, ...get().notes], open: note.id });
         touched.add(note.id);
         if (text) changed(note.id);
+        return note.id;
+      },
+
+      keep: async (text) => {
+        const at = now();
+        const note = { id: newId(), text, createdAtMs: at, updatedAtMs: at };
+        await call("save_note", { note });
+        // The list may be loading, with this one in it or not.
+        touched.add(note.id);
+        set({
+          notes: [note, ...get().notes.filter(({ id }) => id !== note.id)],
+        });
         return note.id;
       },
 

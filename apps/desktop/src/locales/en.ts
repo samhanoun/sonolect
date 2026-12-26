@@ -1028,6 +1028,8 @@ export const en = {
   "bubble.phase.copied": "Copied",
   "bubble.phase.error": "Couldn't dictate",
   "bubble.queued": "Go on: the next dictation follows this one.",
+  "bubble.ask": "Ask your question.",
+  "bubble.askedNext": "Your question comes right after this dictation.",
   "bubble.copiedDetail": "Copied. Press {key} to paste.",
   "bubble.pasteFailed": "Couldn't paste. Your words are saved in Sonolect.",
   "bubble.error.generic": "Something went wrong.",
@@ -1065,6 +1067,7 @@ export const en = {
     "The speech service did not answer. Your local model took over.",
   "notice.keyRefused":
     "The speech service refused your key. The recording is in the Library.",
+  "notice.questionFirst": "Your question comes first. Dictate again after it.",
   "notice.action.checkKey": "Check the key",
   "notice.action.getModel": "Get a model",
   "notice.action.chooseOnlineModel": "Choose a model",
@@ -1112,6 +1115,10 @@ export const en = {
   "studio.call.level": "How loud: {name}",
   "studio.call.muteHint":
     "Muting yourself in the call does not mute this recording.",
+  "studio.call.asideHint":
+    "What you dictate into another app or ask the assistant meanwhile is not recorded in the call.",
+  "studio.call.aside":
+    "You are speaking to Sonolect. The call does not record you until you are done.",
   "studio.call.textTitle": "What is said",
   "studio.call.textAfter": "What was said",
   "studio.call.textEmpty":
@@ -1171,7 +1178,7 @@ export const en = {
   "studio.call.voicesFound.one":
     "One voice was heard on the side of the others.",
   "studio.call.voicesFound.other":
-    "{count} voices were heard on the side of the others. Name them in the editor.",
+    "{count} voices were heard on the side of the others.",
   "studio.call.voicesNone":
     "No voice could be told apart on the side of the others.",
   "studio.call.summaryNotes": "Include my notes",
@@ -1180,6 +1187,17 @@ export const en = {
     "The text model you chose is not on this computer. Your notes are then sent to it with the transcript.",
   "studio.call.voicesInEditor":
     "The voices of the others got names in the note that is open in the editor. Save it there to keep them.",
+  "studio.call.event": "From your calendar: {title}, {from} to {to}",
+  "studio.call.event.label": "From your calendar",
+  "studio.call.event.choice": "{title}, {from} to {to}",
+  "studio.call.event.none": "No event",
+  "studio.call.event.unused":
+    "In your calendar at this time: {title}, {from} to {to}",
+  "studio.call.event.use": "Use it",
+  "studio.call.event.remove": "Do not use it",
+  "studio.call.names": "Who is who?",
+  "studio.call.names.invited":
+    "The people in your calendar event are suggested. Only you know which voice is whose.",
   "studio.call.recent": "Your last calls",
   "studio.call.untitled": "Call",
   "studio.callSettings.title": "Calls",
@@ -1191,6 +1209,33 @@ export const en = {
     "When another app uses the microphone for a few seconds, the bubble asks. Nothing is recorded before you say so.",
   "studio.words.calls":
     "meeting, conference, Teams, Zoom, Meet, both sides, participants",
+  "studio.calendar.title": "Your calendar",
+  "studio.calendar.hint":
+    "When a call begins, Sonolect looks for its event in your calendar. The call gets its title, and the people who are invited are suggested as names for the voices. Nothing is changed in the calendar.",
+  "studio.calendar.kind": "Calendars",
+  "studio.calendar.choose": "Choose a calendar file",
+  "studio.calendar.file.used":
+    "Read when a call begins. A calendar that you exported stays as it was then.",
+  "studio.calendar.file.gone": "This file is no longer there. Choose it again.",
+  "studio.calendar.address": "Or the private address of your calendar",
+  "studio.calendar.address.placeholder": "https://…",
+  "studio.calendar.address.use": "Use this address",
+  "studio.calendar.address.asking": "Reading it…",
+  "studio.calendar.address.used": "Read online when a call begins.",
+  "studio.calendar.address.waits":
+    "Local only is on, so this address is not read. A calendar file would be.",
+  "studio.calendar.address.secret":
+    "Whoever has this address can read your calendar. It is kept in the key store of your system.",
+  "studio.calendar.remove": "Use it no longer",
+  "studio.calendar.where": "Where to find the address",
+  "studio.calendar.where.google":
+    "Google Calendar: in the settings, choose your calendar, then “Integrate calendar” and “Secret address in iCal format”.",
+  "studio.calendar.where.outlook":
+    "Outlook on the web: in the settings, choose “Calendar”, “Shared calendars” and “Publish a calendar”, then copy the ICS link. Some companies do not allow this.",
+  "studio.calendar.where.apple":
+    "Apple, at iCloud.com: open the information about your calendar, turn on “Public Calendar” and copy the address.",
+  "studio.words.calendar":
+    "ics, iCal, Google Calendar, Outlook, Apple, iCloud, appointments, events, title, names, invited",
   "studio.tray.recordCall": "Record a call",
   "studio.tray.stopCall": "Stop recording the call",
   "studio.tray.inCall": "Sonolect: recording a call",
@@ -1720,6 +1765,8 @@ export const en = {
   "studio.shortcuts.pasteLast.what":
     "Again, in the app in front. After a restart too.",
   "studio.shortcuts.copyLast.what": "To paste it yourself, where you want.",
+  "studio.shortcuts.assistant.what":
+    "Say a question or a small task. The answer appears in a small window.",
   "studio.shortcuts.refuseKey":
     "This key cannot be a shortcut here. Try another one.",
   "studio.shortcuts.refuseReserved":
@@ -1894,6 +1941,106 @@ export const en = {
   "studio.aiTools.used": "Last requests",
   "studio.aiTools.neverUsed": "No tool has asked for anything yet.",
   "studio.aiTools.unnamed": "Unnamed tool",
+  "studio.assistant.title": "Assistant",
+  "studio.assistant.hint":
+    "Ask a question or give a small task by voice, and read the answer in a small window. Your text model answers. Nothing is kept unless you save it.",
+  "studio.assistant.noModel": "The assistant needs a text model.",
+  "studio.assistant.shortcut": "Shortcut to ask",
+  "studio.assistant.reads": "Let it read my library",
+  "studio.assistant.reads.effect":
+    "It looks into your notes, dictations and recordings when a question may be about them. Only with a text model on this computer.",
+  "studio.assistant.adds": "Let it propose notes and words",
+  "studio.assistant.adds.effect":
+    "A new note, or a word for the dictionary. You see each one before it is added, and say yes or no.",
+  "studio.assistant.type": "Type a question",
+  "assistant.title": "Assistant",
+  "assistant.close": "Close",
+  "assistant.empty": "Ask a question or give a small task.",
+  "assistant.empty.kept": "When you close this window, what is in it is gone.",
+  "assistant.ask.label": "Your question",
+  "assistant.ask.first": "Ask something",
+  "assistant.ask.further": "Ask further",
+  "assistant.ask.send": "Ask",
+  "assistant.speak": "Ask by voice",
+  "assistant.speak.taken":
+    "Sonolect is busy with another recording. You can type your question.",
+  "assistant.hearing.starting": "One moment…",
+  "assistant.hearing.listening": "Listening. Ask your question.",
+  "assistant.hearing.transcribing": "Writing down your question…",
+  "assistant.hearing.done": "Done",
+  "assistant.phase.waiting": "Waits for your dictation to end",
+  "assistant.phase.loading": "Loads the text model",
+  "assistant.phase.reading": "Reads your question",
+  "assistant.phase.thinking": "Thinks",
+  "assistant.phase.writing": "Writes",
+  "assistant.phase.searching": "Looks into your library",
+  "assistant.phase.online": "Waits for {name}",
+  "assistant.slow":
+    "This computer needs a while for this. A smaller text model answers sooner.",
+  "assistant.stop": "Stop",
+  "assistant.stopped": "You stopped this answer.",
+  "assistant.again": "Try again",
+  "assistant.edit": "Change the question",
+  "assistant.askAgain": "Ask again",
+  "assistant.settings": "Open the settings",
+  "assistant.noModel.title": "There is no text model yet",
+  "assistant.noModel.what":
+    "The assistant answers with the text model that also cleans up your dictations. Choose one, on this computer or online.",
+  "assistant.noModel.lead": "Choose a text model",
+  "assistant.onlyLocal.title": "Local only is on",
+  "assistant.onlyLocal.what":
+    "Your text model is online, and in this mode no text leaves the computer. Choose a model on this computer, or change the mode.",
+  "assistant.fault.tooLong":
+    "This question is too long. Shorten it, or select a long text in its app and ask about it.",
+  "assistant.fault.tooLong.short": "This question is too long. Shorten it.",
+  "assistant.fault.empty":
+    "The model gave no answer. Try again, or choose another text model.",
+  "assistant.cut": "The answer got too long, so its end is missing.",
+  "assistant.partly": "A part of your question was not understood.",
+  "assistant.withoutTools":
+    "This text model cannot look into your library by itself, or propose notes and words.",
+  "assistant.selection": "Selected text",
+  "assistant.selection.in": "Selected in {app}",
+  "assistant.selection.cut":
+    "Only its beginning was read: it is too long for the assistant.",
+  "assistant.selection.notRead":
+    "If a text is selected there, the assistant has not seen it.",
+  "assistant.insert": "Insert",
+  "assistant.replace": "Replace the selection",
+  "assistant.insert.blocked":
+    "This answer covers only a part of the text, so it cannot replace the selection. You can copy it.",
+  "assistant.insert.changed":
+    "Copied, not pasted: something else is selected there now. Press {key} where you want the text.",
+  "assistant.insert.selected":
+    "Copied, not pasted: a text is selected there, and it would be replaced. Press {key} where you want the text.",
+  "assistant.insert.unchecked":
+    "Copied, not pasted: Sonolect could not see what is selected there. Press {key} where you want the text.",
+  "assistant.insert.failed":
+    "This could not be pasted or copied. Save it as a note.",
+  "assistant.copied": "Copied",
+  "assistant.save": "Save as a note",
+  "assistant.saved": "Saved",
+  "assistant.from.here": "Answered on this computer.",
+  "assistant.from.server": "Answered by the server {name}.",
+  "assistant.from.online": "Answered online by {name}.",
+  "assistant.from.read": "Read for this: {names}.",
+  "assistant.from.unread": "Your library was not read for this.",
+  "assistant.look": "Look in my library",
+  "assistant.add.note": "Add this note?",
+  "assistant.add.word": "Add this word to the dictionary?",
+  "assistant.add.heardAs": "instead of “{words}”",
+  "assistant.add.instead":
+    "“{heard}” is written “{entry}” now. If you add this, it will be written “{word}”.",
+  "assistant.add.warning":
+    "The assistant has read texts that others may have written. Add this only if you wanted it.",
+  "assistant.add.failed": "This could not be added.",
+  "assistant.add.yes": "Yes, add",
+  "assistant.add.no": "No",
+  "assistant.add.declined": "Not added.",
+  "assistant.added.note": "Note added.",
+  "assistant.added.word": "Added to the dictionary.",
+  "assistant.ready": "The answer is there.",
+  "assistant.ready.asks": "The assistant wants to add something.",
   "studio.tray.listening": "Sonolect: listening",
   "studio.tray.recording": "Sonolect: recording",
   "studio.tray.working": "Sonolect: transcribing",
@@ -1903,6 +2050,7 @@ export const en = {
   "studio.tray.stopRecording": "Stop recording",
   "studio.tray.cancel": "Cancel dictation",
   "studio.tray.undoCancel": "Bring back the cancelled dictation",
+  "studio.tray.ask": "Ask the assistant",
   "studio.tray.pasteLast": "Paste last dictation",
   "studio.tray.copyLast": "Copy last dictation",
   "studio.tray.copied": "The last dictation was copied, not pasted.",
@@ -2256,6 +2404,9 @@ export const en = {
   "native.textRefusedWhy": "The text model server refused: {reason}",
   "native.textRefused": "The text model server refused the request.",
   "native.textStopped": "The text model stopped in the middle of its answer.",
+  "native.textStays":
+    "This text model runs on another computer, so nothing from your library was sent.",
+  "native.assistantWindow": "The window of the assistant could not be opened.",
   "native.textModelGone":
     "This text model is no longer installed. Choose another one.",
   "native.textTooLong": "This text is too long for the text model.",
@@ -2269,6 +2420,17 @@ export const en = {
     "Local only is enabled. Choose cloud processing before sending audio or text online.",
   "native.invalidRequest": "Invalid provider request.",
   "native.settingsOnly": "This is changed in Settings.",
+  "native.calendarNotRead": "The calendar could not be read.",
+  "native.calendarGone":
+    "The calendar file is no longer there. Choose it again.",
+  "native.calendarFormat": "This is not a calendar in the .ics format.",
+  "native.calendarTooLarge": "The calendar is too large.",
+  "native.calendarNoAnswer": "The calendar did not answer.",
+  "native.calendarRefused": "The calendar refused the address (HTTP {status}).",
+  "native.calendarAddress":
+    "Enter an address that begins with https:// or webcal://.",
+  "native.calendarLocalOnly":
+    "A calendar address is read online, and Local only is on. Choose a file instead, or turn Local only off.",
   "native.notStarted": "The app has not started yet.",
   "native.mainWindowMissing": "The main window is missing",
   "native.bubbleMissing": "The dictation bubble window is missing",
@@ -2355,7 +2517,8 @@ export const en = {
   "studio.group.writing": "Writing and clean-up",
   "studio.group.writing.hint": "What your text looks like before it is pasted.",
   "studio.group.tools": "AI tools and devices",
-  "studio.group.tools.hint": "What else may read your notes.",
+  "studio.group.tools.hint":
+    "The assistant, and what else may read your notes.",
   "studio.group.privacy": "Privacy and data",
   "studio.group.privacy.hint":
     "What stays on this computer, and what may go online.",
@@ -2386,6 +2549,7 @@ export const en = {
     "AI, rewrite, correct, grammar, hesitations, filler words",
   "studio.words.textModel": "AI, LLM, Ollama, LM Studio, OpenRouter",
   "studio.words.aiTools": "MCP, assistant, Claude, Cursor, access",
+  "studio.words.assistant": "ask, question, answer, AI, chat, agent",
   "studio.words.online": "cloud, internet, offline, local, privacy",
   "studio.words.recordings": "retention, history, storage, disk space, delete",
   "studio.words.setup": "backup, export, import, transfer, other computer",
@@ -2414,6 +2578,8 @@ export const en = {
   "studio.palette.foundMore": "The best {count} results",
   "studio.palette.copied": "The last dictation is copied.",
   "studio.palette.dictate.words": "record, recording, start, stop, voice",
+  "studio.palette.ask.words": "question, answer, voice, AI, chat",
+  "studio.palette.askTyping": "Type a question to the assistant",
   "studio.palette.paste.words": "again, insert, clipboard",
   "studio.palette.paste.where": "in the app you used before",
   "studio.palette.undoCancel.words": "undo, restore, escape",

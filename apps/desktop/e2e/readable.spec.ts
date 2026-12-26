@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { aConversation, callState } from "./support/calls";
+import { assistantStates } from "./support/assistant";
+import {
+  aConversation,
+  calendarOf,
+  callState,
+  workFile,
+} from "./support/calls";
 import { faintThings } from "./support/contrast";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
@@ -44,6 +50,7 @@ async function openWith(page: Page, saved: Record<string, string>) {
       problem: null,
     },
     update: { state: "ready", version: "0.2.0", notes: "Faster start." },
+    calendar: { used: workFile, text: calendarOf("Plan of the week", "Lunch") },
   });
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
@@ -134,6 +141,13 @@ async function* states(page: Page) {
     .fill("bubble");
   yield "search in the settings";
   await page.keyboard.press("Escape");
+  const calendar = page.getByRole("group", { name: "Your calendar" });
+  await calendar
+    .getByLabel("Or the private address")
+    .fill("https://calendar.example.com/basic.ics");
+  await calendar.getByRole("button", { name: "Use this address" }).click();
+  await expect(calendar.locator(".studio-notice")).toBeVisible();
+  yield "a calendar, and an address that is refused";
   await page.getByRole("button", { name: "Look for updates now" }).click();
   await page.getByText("What is new", { exact: true }).click();
   yield "an update";
@@ -165,6 +179,8 @@ async function* states(page: Page) {
   yield "a call that is thrown away";
   await page.getByRole("button", { name: "Keep it" }).click();
   await page.getByRole("button", { name: "Stop recording" }).click();
+  await expect(page.getByRole("group", { name: "Who is who?" })).toBeVisible();
+  yield "a call that is saved, with its event and names";
   await page.getByRole("button", { name: "Open the Library" }).click();
   await page.getByRole("button", { name: "Add notes" }).click();
   yield "notes of a call";
@@ -216,6 +232,22 @@ for (const theme of ["dark", "light"])
     await openWith(page, { theme });
     for await (const step of firstSteps(page))
       expect.soft(await faintThings(page), step).toEqual([]);
+  });
+
+for (const theme of ["dark", "light"])
+  test(`the assistant is easy to read in the ${theme} theme`, async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    for await (const { state, answers } of assistantStates(context, {
+      theme,
+    })) {
+      await expect(answers.locator("html")).toHaveAttribute(
+        "data-theme",
+        theme,
+      );
+      expect.soft(await faintThings(answers), state).toEqual([]);
+    }
   });
 
 test("the first steps fit a small window with large texts", async ({

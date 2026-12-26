@@ -98,6 +98,26 @@ test.describe("Command palette", () => {
     ).toBe("fr");
   });
 
+  test("opens again right after Esc", async ({ page }) => {
+    await open(page);
+    await ask(page, "settings");
+    // The second key comes before the "close" event of the dialog.
+    await page.evaluate(async () => {
+      const dialog = document.querySelector("dialog.studio-palette");
+      (dialog as HTMLDialogElement).requestClose();
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "k", ctrlKey: true }),
+      );
+    });
+    await expect(palette(page).getByRole("textbox")).toHaveValue("");
+    // Still there once the event of the first one has come.
+    await page.waitForTimeout(200);
+    await expect(palette(page).getByRole("textbox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toBeHidden();
+  });
+
   test("changes the language of the interface, and says so in it", async ({
     page,
   }) => {

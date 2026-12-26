@@ -13,7 +13,12 @@ export type ShortcutAction =
   "toggle" | "pushToTalk" | "cancel" | "commandPalette";
 
 /** What has no combination until the user gives it one. */
-export const EXTRA_ACTIONS = ["pasteLast", "copyLast", "recordCall"] as const;
+export const EXTRA_ACTIONS = [
+  "pasteLast",
+  "copyLast",
+  "recordCall",
+  "assistant",
+] as const;
 export type ExtraAction = (typeof EXTRA_ACTIONS)[number];
 
 /** The shortcut that rewrites a selection: "transform:" and which way. */
@@ -487,6 +492,8 @@ const EXTRA_SUGGESTIONS: Record<ExtraAction, readonly string[]> = {
   pasteLast: ["Alt+Shift+Z", "CommandOrControl+Alt+Shift+Z"],
   copyLast: ["Alt+Shift+X", "CommandOrControl+Alt+Shift+X"],
   recordCall: ["Alt+Shift+M", "CommandOrControl+Alt+Shift+M"],
+  // Q for question. The combinations with Space belong to other assistants.
+  assistant: ["Alt+Shift+Q", "CommandOrControl+Alt+Shift+Q"],
 };
 
 export function suggestExtra(

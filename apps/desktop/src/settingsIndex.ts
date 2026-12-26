@@ -231,6 +231,10 @@ export const SETTINGS: readonly SettingEntry[] = [
           needs: "windows",
         },
       ],
+      calendar: [
+        "studio.calendar.title",
+        { words: ["studio.calendar.hint", "studio.words.calendar"] },
+      ],
     },
   ),
   ...card(
@@ -360,6 +364,26 @@ export const SETTINGS: readonly SettingEntry[] = [
     "studio.aiTools.title",
     { words: ["studio.aiTools.hint", "studio.words.aiTools"] },
     { read: ["studio.aiTools.enabled", { words: ["studio.words.aiTools"] }] },
+  ),
+  ...card(
+    "tools",
+    "assistant",
+    "studio.assistant.title",
+    {
+      words: ["studio.assistant.hint", "studio.words.assistant"],
+      needs: "app",
+    },
+    {
+      shortcut: ["studio.assistant.shortcut"],
+      reads: [
+        "studio.assistant.reads",
+        { words: ["studio.assistant.reads.effect"] },
+      ],
+      adds: [
+        "studio.assistant.adds",
+        { words: ["studio.assistant.adds.effect"] },
+      ],
+    },
   ),
   ...card("tools", "sync", "studio.sync.title", {
     words: ["studio.sync.subtitle"],

@@ -16,7 +16,12 @@ import {
   Scissors,
 } from "lucide-react";
 import { useDesktopStore } from "../store/appStore";
-import { hasPlayableAudio, useAudiolessCaptures } from "../captureAudio";
+import {
+  hasPlayableAudio,
+  invitedTo,
+  useAudiolessCaptures,
+  useInvited,
+} from "../captureAudio";
 import { isTauriRuntime } from "../desktopNative";
 import { nativeProviderCall } from "../providerSettings";
 import { CapturePlayback } from "../capturePlayback";
@@ -125,7 +130,7 @@ export function useCapturePlayer(): CapturePlayer {
  * A speaker field that is only saved when the name is finished, so a name can
  * contain spaces and one rename is one undo step.
  */
-function SpeakerField({
+export function SpeakerField({
   value,
   label,
   placeholder,
@@ -366,7 +371,15 @@ export function SegmentEditor({ player }: { player: CapturePlayer }) {
     segments.some((segment) => hasPlayableAudio(segment.captureId, audioless));
   // Worked out once per render, not once per row.
   const colors = speakerColors(segments);
-  const names = [...colors.keys()];
+  // Who was invited to the call can be meant, but only the user knows.
+  const invited = useInvited((state) => state.people);
+  const names = new Set([
+    ...colors.keys(),
+    ...invitedTo(
+      segments.map(({ captureId }) => captureId),
+      invited,
+    ),
+  ]);
   const chosen = new Set(selected);
   const activeId = segmentAtTime(segments, player.captureId, player.positionMs);
   const selectedSegment =
@@ -439,7 +452,7 @@ export function SegmentEditor({ player }: { player: CapturePlayer }) {
         </form>
         <SpeakerTools segments={segments} />
         <datalist id={speakerListId}>
-          {names.map((name) => (
+          {[...names].map((name) => (
             <option key={name} value={name} />
           ))}
         </datalist>

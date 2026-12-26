@@ -576,6 +576,7 @@ fn recorded(folder: &Path, id: &str) -> Text {
         hold: compact_audio::hold(id),
         took_over: Default::default(),
         heard: Arc::clone(&heard),
+        people: People::default(),
         others_problem: None,
         feed: Feed::none(),
         stopped: Arc::default(),
@@ -625,6 +626,127 @@ fn notes_do_not_bring_back_a_call_that_was_deleted() {
     // And also once the call itself is gone.
     assert!(keep_notes(&library, "12-1", "Too late.").is_err());
     assert!(!folder.join("12-1.json").exists());
+}
+
+fn event(title: &str, people: &[&str]) -> local_history::Event {
+    local_history::Event {
+        title: title.into(),
+        start_ms: 1_000,
+        end_ms: 2_000,
+        people: people.iter().map(|name| (*name).to_owned()).collect(),
+    }
+}
+
+/// As the page does it.
+fn choose(folder: &Path, id: &str, event: Option<local_history::Event>) -> Result<(), String> {
+    let library = local_history::Library::at(folder);
+    keep_event(id, event, |event| {
+        library.save_event(id, event).map(|(capture, _)| capture)
+    })
+}
+
+#[test]
+fn a_call_has_the_title_of_its_event_until_the_user_gives_one() {
+    let _alone = alone();
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    recorded(folder, "81-1");
+    let record = || local_history::read_record(folder, "81-1").unwrap();
+    let title = || record().title;
+    let plan = event(
+        "  Plan of\nthe week ",
+        &["Ada Lovelace", " ", "Ada Lovelace"],
+    );
+    choose(folder, "81-1", Some(plan)).unwrap();
+    assert_eq!(title().as_deref(), Some("Plan of the week"));
+    assert!(record().local.is_in_progress(), "it still goes on");
+    // It outlasts the saves of the call, and with them a crash.
+    save_all(folder);
+    let kept = Some(event("Plan of the week", &["Ada Lovelace"]));
+    assert_eq!(title().as_deref(), Some("Plan of the week"));
+    assert_eq!(record().local.event, kept);
+    assert_eq!(record().transcript.as_deref(), Some("A secret."));
+    // A page that is loaded again gets it back.
+    assert_eq!(call_in_progress().unwrap().event, kept);
+    let library = local_history::Library::at(folder);
+    assert_eq!(library.end_calls(&["81-1".into()], |_| false), 1);
+    assert_eq!(title().as_deref(), Some("Plan of the week"));
+
+    // Another one, and none.
+    choose(folder, "81-1", Some(event("Lunch", &[]))).unwrap();
+    assert_eq!(title().as_deref(), Some("Lunch"));
+    choose(folder, "81-1", None).unwrap();
+    assert_eq!((title(), record().local.event), (None, None));
+    assert_eq!(call_in_progress().unwrap().event, None);
+    // One without a title gives none.
+    choose(folder, "81-1", Some(event(" \0 ", &["Ada Lovelace"]))).unwrap();
+    assert_eq!((title(), record().local.event), (None, None));
+
+    // The title that the user gives stays, whatever the calendar says.
+    choose(folder, "81-1", Some(event("Lunch", &[]))).unwrap();
+    let mut named = record();
+    named.title = Some("With Ada".into());
+    let json = serde_json::to_vec(&named).unwrap();
+    fs::write(folder.join("81-1.json"), json).unwrap();
+    save_all(folder);
+    assert_eq!(title().as_deref(), Some("With Ada"));
+    choose(folder, "81-1", Some(event("Tea", &["Ada Lovelace"]))).unwrap();
+    assert_eq!(title().as_deref(), Some("With Ada"));
+    assert_eq!(record().local.event.unwrap().title, "Tea");
+    choose(folder, "81-1", None).unwrap();
+    assert_eq!(title().as_deref(), Some("With Ada"));
+    take_call("81-1", |_| ()).unwrap().forget();
+}
+
+#[test]
+fn an_event_does_not_bring_back_a_call_that_was_deleted() {
+    let _alone = alone();
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    recorded(folder, "82-1");
+    // Everything is deleted while the calendar is read.
+    local_history::purge(folder, None, 5).unwrap();
+    assert_eq!(
+        choose(folder, "82-1", Some(event("Lunch", &["Ada Lovelace"]))).unwrap_err(),
+        local_history::NOT_IN_LIBRARY
+    );
+    assert_eq!(files_in(folder), Vec::<String>::new());
+}
+
+#[test]
+fn the_engine_expects_the_people_of_the_event_and_only_in_this_call() {
+    let _alone = alone();
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    recorded(folder, "83-1");
+    let people = with_call("83-1", |call| Arc::clone(&call.people)).unwrap();
+    let expected = Arc::new(Mutex::new(vec![]));
+    let mut engine = with_people(
+        {
+            let expected = Arc::clone(&expected);
+            Box::new(move |_| {
+                expected.lock().unwrap().push(NAMES.take());
+                Err("nothing to hear".into())
+            })
+        },
+        &people,
+    );
+    let mut heard_with = || {
+        let _ = engine(&[]);
+        expected.lock().unwrap().pop().unwrap()
+    };
+    assert_eq!(heard_with(), Vec::<String>::new());
+    // The calendar was read while the call went on already.
+    let plan = event("Plan", &["Ada Lovelace", "Grace Hopper"]);
+    choose(folder, "83-1", Some(plan)).unwrap();
+    assert_eq!(heard_with(), ["Ada Lovelace", "Grace Hopper"]);
+    // An online service is not told, nor does the next recording hear of it.
+    let mut online = with_people(Box::new(|_| Err("nothing to hear".into())), &people);
+    let _ = online(&[]);
+    assert_eq!(NAMES.take(), Vec::<String>::new(), "nothing is left over");
+    choose(folder, "83-1", None).unwrap();
+    assert_eq!(heard_with(), Vec::<String>::new());
+    take_call("83-1", |_| ()).unwrap().forget();
 }
 
 #[test]

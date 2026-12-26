@@ -43,6 +43,13 @@ export type DictationPlace = {
   /** A field of Sonolect takes the text instead, to try a dictation in. */
   practice?: (text: string) => void;
   /**
+   * It is a question to the assistant: nothing is pasted, and nothing kept.
+   * `partly`: a part of it was not understood.
+   */
+  ask?: (question: string, partly?: boolean) => void;
+  /** Loads the model for that question, once nothing else comes first. */
+  warm?: () => void;
+  /**
    * It was cancelled and brought back. The click on Undo may have led
    * elsewhere, so it goes where it was started, whatever is in front.
    */

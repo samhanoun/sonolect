@@ -7,9 +7,13 @@ import {
 import { useT } from "../i18n";
 import { timeSpan } from "../lib/format";
 import "../styles/capture.css";
+import { StudioCalendar } from "./StudioCalendar";
 import { StudioOption } from "./StudioOption";
 
-/** When a call is over at the latest, and whether to ask when one begins. */
+/**
+ * When a call is over at the latest, whether to ask when one begins, and the
+ * calendar that names it.
+ */
 export function StudioCallSettings() {
   const t = useT();
   const { longestCall, callReminder } = useDictationSettings();
@@ -46,6 +50,7 @@ export function StudioCallSettings() {
           onChange={(callReminder) => changeDictationSettings({ callReminder })}
         />
       )}
+      <StudioCalendar />
     </section>
   );
 }

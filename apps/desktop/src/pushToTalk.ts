@@ -1,3 +1,4 @@
+import { askByVoice } from "./assistantBridge";
 import {
   isMacPlatform,
   isModifiersOnly,
@@ -21,14 +22,14 @@ import {
   shortcutKeyNames,
   type ShortcutConfig,
 } from "./shortcuts";
-import { useDesktopStore } from "./store/appStore";
+import { takeBackNext, useDesktopStore } from "./store/appStore";
 
 /** The push-to-talk key went down. */
 export function startPushToTalk(source: DictationSource): void {
   const store = useDesktopStore.getState();
-  if (store.recordingState === "uploading") {
-    // The last phrase is still being transcribed: this one starts right after
-    // it. The microphone listens already.
+  if (store.recordingState === "uploading" || store.queuedCapture) {
+    // The last phrase is still being transcribed, or pasted: this one starts
+    // right after it. The microphone listens already.
     store.queueCapture(source, { byHold: true });
     return;
   }
@@ -66,15 +67,16 @@ export function stopPushToTalk(): void {
 function keepPushToTalk(): void {
   const { queuedCapture, queueCapture } = useDesktopStore.getState();
   if (queuedCapture)
-    queueCapture(queuedCapture, { byHold: true, expires: true });
+    queueCapture(queuedCapture, { byHold: true, expires: true, goesOn: true });
 }
 
 /** The key was not meant to dictate: nothing of it is kept. */
 function discardPushToTalk(heldMs: number): void {
-  const { dictationSource, recordingState, queueCapture, cancelVoiceCapture } =
+  const { dictationSource, queuedCapture, queueCapture, cancelVoiceCapture } =
     useDesktopStore.getState();
-  // Waiting for the last dictation, which goes on.
-  if (recordingState === "uploading") queueCapture(undefined);
+  // Waiting for the last dictation or question, which goes on.
+  if (queuedCapture) queueCapture(undefined);
+  else if (takeBackNext()) return;
   // A recording of the Studio is never thrown away once it is under way.
   else if (dictationSource === "app" && heldMs >= 1000) stopPushToTalk();
   else cancelVoiceCapture({ undo: false });
@@ -148,12 +150,16 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
     })),
     ...(isTauriRuntime()
       ? [
-          {
-            accelerator: config.pasteLast,
-            run: () => void repeatLast("paste"),
-          },
-          { accelerator: config.copyLast, run: () => void repeatLast("copy") },
+          { accelerator: config.pasteLast, run: () => repeatLast("paste") },
+          { accelerator: config.copyLast, run: () => repeatLast("copy") },
           { accelerator: config.recordCall, run: toggleCall },
+          {
+            accelerator: config.assistant,
+            run: () => {
+              hold.interrupt();
+              return askByVoice();
+            },
+          },
         ]
       : []
     ).flatMap(({ accelerator, run }) =>
@@ -162,7 +168,7 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
             {
               accelerator,
               onPress: (press: ShortcutPress) => {
-                if (pressed(accelerator, press)) run();
+                if (pressed(accelerator, press)) void run();
               },
             },
           ]

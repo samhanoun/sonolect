@@ -22,19 +22,24 @@ import {
   useCall,
   writeCallNotes,
 } from "./callStore";
+import { chooseEvent, useCallCalendar } from "./callCalendar";
 import {
   getVoicesModel,
+  nameVoice,
   useCallVoices,
   voicesOfCall,
   type VoicesStep,
 } from "./callVoices";
-import { SILENT_SIDE } from "./calls";
+import { eventsAt, type CalendarEvent } from "./calendar";
+import type { CalendarQuestion } from "./calendarReader";
+import { SILENT_SIDE, sideProblem } from "./calls";
 import {
   DEFAULT_DICTATION_SETTINGS,
   changeDictationSettings,
   useDictationSettings,
 } from "./dictationSettings";
 import type { LiveCaptureNativeResult } from "./liveCapture";
+import { useNotesChanged } from "./notesChanged";
 import { followMicrophonePermission, lookForLocalModel } from "./preflight";
 import { deleteAllLocalData } from "./privacyControls";
 import { useProviderStore } from "./providerSettings";
@@ -46,12 +51,18 @@ const native: string[] = [];
 /** What the commands of the app itself answer. */
 const answers: Record<string, unknown> = {};
 const saved: Record<string, unknown>[] = [];
+/** The titles of the events that a call was given, in their order. */
+const given: string[] = [];
 const tauri = {
   transformCallback: () => 1,
   unregisterCallback: () => undefined,
   async invoke(command: string, args: Record<string, unknown> = {}) {
     native.push(command);
     if (command === "update_local_capture") saved.push(args);
+    if (command === "call_event")
+      given.push(
+        `${args.id} ${(args.event as { title: string } | null)?.title}`,
+      );
     if (command === "plugin:event|listen") return 1;
     const answer = answers[command];
     if (answer instanceof Error) throw answer.message;
@@ -68,6 +79,8 @@ let finish: (() => void) | undefined;
 let wait = false;
 /** Until when the native side is still beginning. */
 let beginning: Promise<void> | undefined;
+/** How often the page said that it has nothing left from before. */
+let left = 0;
 let running: Awaited<ReturnType<CallNative["inProgress"]>> = null;
 let microphone: CallMicrophoneOptions | undefined;
 /** The limit the native side says holds, when it is not the one asked for. */
@@ -88,6 +101,7 @@ const fake: CallNative = {
     calls.push(`may last ${id} ${minutes}`);
     return holds ?? minutes;
   },
+  leaveBehind: async () => void (left += 1),
   inProgress: async () => running,
   finish: async (id) => {
     calls.push(`finish ${id}`);
@@ -120,6 +134,18 @@ const state = (change: Partial<Parameters<CallEvents["onState"]>[0]> = {}) => ({
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
+/** Reads calendars as `calendar.worker.ts` does. Node has no such workers. */
+class CalendarWorker {
+  /** Until when it is still reading. */
+  static busy: Promise<void> | undefined;
+  onmessage?: (answer: { data: CalendarEvent[] }) => void;
+  terminate() {}
+  async postMessage({ text, nowMs }: CalendarQuestion) {
+    await CalendarWorker.busy;
+    this.onmessage?.({ data: eventsAt(text, nowMs) });
+  }
+}
+
 beforeEach(async () => {
   Object.assign(globalThis, {
     window: {
@@ -127,9 +153,11 @@ beforeEach(async () => {
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
     },
     localStorage: { getItem: () => null, setItem: () => undefined },
+    Worker: CalendarWorker,
   });
   native.length = 0;
   saved.length = 0;
+  given.length = 0;
   for (const command of Object.keys(answers)) delete answers[command];
   answers.speaker_model_status = { ready: false, sizeBytes: 28_000_000 };
   begun = [];
@@ -299,6 +327,35 @@ test("it asks whether the call is over, and never ends it for that", async () =>
   assert.equal(useCall.getState().phase, "recording");
 });
 
+test("what is said to Sonolect is no silence, and no dead microphone", async () => {
+  await startCall();
+  const dead = { ...SILENT_SIDE, heard: true, quietMs: 90_000, deadMs: 90_000 };
+  const hears = () => {
+    events!.onState(state({ you: dead, others: dead }));
+    const { you, others, silence } = useCall.getState();
+    return [sideProblem("you", you), sideProblem("others", others), silence];
+  };
+  useDesktopStore.setState({
+    recordingState: "recording",
+    dictationSource: "hotkey",
+  });
+  const [mine, , over] = hears();
+  assert.deepEqual([mine, over], [undefined, "no"]);
+  // Right after it, the microphone has not been heard again yet.
+  useDesktopStore.setState({ recordingState: "idle", dictationSource: "app" });
+  assert.equal(hears()[0], undefined);
+  assert.ok(useCall.getState().you.quietMs < 1_000);
+  // Later it counts again.
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 91_000;
+    const [later, , asks] = hears();
+    assert.deepEqual([later, asks], ["stopped", "asking"]);
+  } finally {
+    Date.now = now;
+  }
+});
+
 test("the clock is not set again for every message", async () => {
   await startCall();
   const { startedAt } = useCall.getState();
@@ -433,8 +490,11 @@ test("a call goes on after the page was loaded again", async () => {
     longestMinutes: 60,
     provider: "groq",
   };
+  left = 0;
   stop = startCalls();
   await settle();
+  // A dictation of the old page would hold up the text of the call for ever.
+  assert.equal(left, 1);
   const { phase, notes, segments, longestMinutes, service } =
     useCall.getState();
   assert.deepEqual(
@@ -444,6 +504,21 @@ test("a call goes on after the page was loaded again", async () => {
   // As the call was begun, whatever the settings say by now.
   assert.deepEqual([longestMinutes, service], [60, "groq"]);
   assert.equal(calls.at(-1), "microphone on");
+});
+
+test("the call does not hear what is said to Sonolect", async () => {
+  await startCall();
+  await settle();
+  const hears = (
+    change: Partial<ReturnType<typeof useDesktopStore.getState>>,
+  ) => {
+    useDesktopStore.setState(change);
+    return !microphone!.isAside!();
+  };
+  assert.ok(hears({ recordingState: "idle", dictationSource: "app" }));
+  assert.ok(!hears({ recordingState: "recording", dictationSource: "hotkey" }));
+  assert.ok(hears({ recordingState: "uploading" }));
+  useDesktopStore.setState({ recordingState: "idle", dictationSource: "app" });
 });
 
 test("a start from elsewhere shows the question that waits already", async () => {
@@ -752,4 +827,226 @@ test("a note that is open in the editor gets the names there", async () => {
     useDesktopStore.getState().transcriptSegments[0]!.speaker,
     "Others",
   );
+});
+
+// ── The calendar ──────────────────────────────────────────────────────
+
+const CALENDAR_MS = Date.UTC(2026, 10, 19, 9, 0);
+/** A calendar with an hour for each title, the first one just begun. */
+const calendarOf = (...titles: string[]) => {
+  const utc = (ms: number) =>
+    new Date(ms).toISOString().replace(/[-:]|\.\d+/g, "");
+  const from = Date.now() - 60_000;
+  return [
+    "BEGIN:VCALENDAR",
+    ...titles.flatMap((title, index) => [
+      "BEGIN:VEVENT",
+      `DTSTART:${utc(from - index * 600_000)}`,
+      `DTEND:${utc(from + 3_600_000)}`,
+      `SUMMARY:${title}`,
+      "ATTENDEE;CN=Grace Hopper:mailto:grace@example.com",
+      "END:VEVENT",
+    ]),
+    "END:VCALENDAR",
+  ].join("\r\n");
+};
+const calendar = () => {
+  const { chosen, fitting, problem } = useCallCalendar.getState();
+  return {
+    chosen: chosen?.title,
+    fitting: fitting.map(({ title }) => title),
+    problem,
+  };
+};
+const NO_EVENT = { chosen: undefined, fitting: [], problem: "" };
+
+test("the start of a call does not wait for the calendar", async () => {
+  let read = (_: string) => undefined as void;
+  answers.calendar_read = new Promise((resolve) => (read = resolve));
+  await startCall();
+  assert.equal(useCall.getState().phase, "recording");
+  assert.ok(calls.includes("microphone on"));
+  assert.deepEqual(calendar(), NO_EVENT);
+  read(calendarOf("Plan of the week"));
+  await settle();
+  assert.deepEqual(calendar(), {
+    chosen: "Plan of the week",
+    fitting: ["Plan of the week"],
+    problem: "",
+  });
+  assert.deepEqual(useCallCalendar.getState().chosen?.people, ["Grace Hopper"]);
+  assert.deepEqual(given, ["9-1 Plan of the week"]);
+});
+
+test("without a calendar, or an event in it, nothing is invented", async () => {
+  await startCall();
+  await settle();
+  assert.deepEqual(calendar(), NO_EVENT);
+  await stopCall();
+  answers.calendar_read = calendarOf();
+  await startCall();
+  await settle();
+  assert.deepEqual(calendar(), NO_EVENT);
+  assert.deepEqual(given, []);
+});
+
+test("a calendar that cannot be read leaves the call alone", async () => {
+  answers.calendar_read = new Error("The calendar did not answer.");
+  await startCall();
+  await settle();
+  assert.equal(useCall.getState().phase, "recording");
+  assert.equal(useCall.getState().message, undefined);
+  assert.deepEqual(calendar(), {
+    ...NO_EVENT,
+    problem: "The calendar did not answer.",
+  });
+  await stopCall();
+  assert.equal(useCall.getState().phase, "done");
+  // The same for an event that could not be kept.
+  answers.calendar_read = calendarOf("Lunch");
+  answers.call_event = new Error("The disk is full.");
+  await startCall();
+  await settle();
+  assert.deepEqual(calendar(), {
+    chosen: undefined,
+    fitting: ["Lunch"],
+    problem: "The disk is full.",
+  });
+});
+
+test("the closest event is taken, and the user can take another or none", async () => {
+  answers.calendar_read = calendarOf("Plan", "Lunch");
+  await startCall();
+  await settle();
+  const { fitting } = useCallCalendar.getState();
+  assert.deepEqual(calendar().fitting, ["Plan", "Lunch"]);
+  assert.equal(calendar().chosen, "Plan");
+  await chooseEvent(fitting[1]);
+  assert.equal(calendar().chosen, "Lunch");
+  await chooseEvent(undefined);
+  assert.equal(calendar().chosen, undefined);
+  // It can be taken again, also once the call is over: the library then
+  // shows its title.
+  await stopCall();
+  const { version } = useNotesChanged.getState();
+  await chooseEvent(fitting[0]);
+  assert.equal(calendar().chosen, "Plan");
+  assert.equal(useNotesChanged.getState().version, version + 1);
+  assert.deepEqual(given, [
+    "9-1 Plan",
+    "9-1 Lunch",
+    "9-1 undefined",
+    "9-1 Plan",
+  ]);
+  // A choice that cannot be kept is taken back, and said.
+  answers.call_event = new Error("The disk is full.");
+  await chooseEvent(undefined);
+  assert.equal(calendar().chosen, "Plan");
+  assert.equal(calendar().problem, "The disk is full.");
+  closeCall();
+  assert.deepEqual(calendar(), NO_EVENT);
+});
+
+test("choices are kept in the order they were made", async () => {
+  answers.calendar_read = calendarOf("Plan", "Lunch");
+  await startCall();
+  await settle();
+  let first = (_: unknown) => undefined as void;
+  answers.call_event = new Promise((resolve) => (first = resolve));
+  const { fitting } = useCallCalendar.getState();
+  const both = [chooseEvent(fitting[1]), chooseEvent(undefined)];
+  await settle();
+  assert.deepEqual(given, ["9-1 Plan", "9-1 Lunch"]);
+  first(null);
+  await Promise.all(both);
+  assert.deepEqual(given.slice(2), ["9-1 undefined"]);
+  assert.equal(calendar().chosen, undefined);
+});
+
+test("a call that is gone while the calendar is read gets nothing", async () => {
+  let read = (_: string) => undefined as void;
+  answers.calendar_read = new Promise((resolve) => (read = resolve));
+  await startCall();
+  await deleteAllLocalData(async () => 0 as never, undefined);
+  read(calendarOf("Plan"));
+  await settle();
+  assert.deepEqual(calendar(), NO_EVENT);
+  assert.deepEqual(given, []);
+  // Neither does the one after it get the event of the one before.
+  answers.calendar_read = new Promise((resolve) => (read = resolve));
+  await startCall();
+  await discardCall();
+  answers.calendar_read = null;
+  await startCall();
+  read(calendarOf("Plan"));
+  await settle();
+  assert.deepEqual(calendar(), NO_EVENT);
+  assert.deepEqual(given, []);
+  await discardCall();
+  // The same when it goes while its event is looked for.
+  let found = () => undefined as void;
+  CalendarWorker.busy = new Promise((resolve) => (found = resolve));
+  answers.calendar_read = calendarOf("Plan");
+  await startCall();
+  await settle();
+  await discardCall();
+  found();
+  await settle();
+  CalendarWorker.busy = undefined;
+  assert.deepEqual(calendar(), NO_EVENT);
+  assert.deepEqual(given, []);
+});
+
+test("after the page was loaded again, a call keeps the event it has", async () => {
+  const going = (event: CalendarEvent | null) => ({
+    captureId: "7-1",
+    elapsedMs: 5_000,
+    segments: [],
+    longestMinutes: 120,
+    event,
+  });
+  const plan = {
+    title: "Plan",
+    startMs: CALENDAR_MS,
+    endMs: CALENDAR_MS + 1,
+    people: ["Ada Lovelace"],
+  };
+  stop();
+  answers.calendar_read = calendarOf("Lunch");
+  running = going(plan);
+  stop = startCalls();
+  await settle();
+  assert.deepEqual(calendar(), {
+    chosen: "Plan",
+    fitting: ["Plan", "Lunch"],
+    problem: "",
+  });
+  await discardCall();
+  // The user had taken it away: it does not come back by itself.
+  stop();
+  running = going(null);
+  stop = startCalls();
+  await settle();
+  assert.deepEqual(calendar(), {
+    chosen: undefined,
+    fitting: ["Lunch"],
+    problem: "",
+  });
+  assert.deepEqual(given, []);
+});
+
+test("a voice of the others gets the name that the user gives it", async () => {
+  await startCall();
+  await stopCall();
+  await nameVoice("Others", "  Grace Hopper ");
+  assert.deepEqual(
+    (saved[0]!.segments as { speaker: string }[]).map(({ speaker }) => speaker),
+    ["Grace Hopper", "You"],
+  );
+  assert.equal(useCall.getState().segments[0]!.speaker, "Grace Hopper");
+  // The side of the user is not one of them, and no name is no change.
+  await nameVoice("You", "Ada Lovelace");
+  await nameVoice("Grace Hopper", " ");
+  assert.equal(useCall.getState().segments[1]!.speaker, "You");
+  assert.equal(useCall.getState().segments[0]!.speaker, "Grace Hopper");
 });

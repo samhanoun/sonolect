@@ -1045,6 +1045,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.copied": "Copiado",
   "bubble.phase.error": "No se pudo dictar",
   "bubble.queued": "Siga hablando: el próximo dictado va después de este.",
+  "bubble.ask": "Haga su pregunta.",
+  "bubble.askedNext": "Su pregunta va justo después de este dictado.",
   "bubble.copiedDetail": "Copiado. Pulse {key} para pegar.",
   "bubble.pasteFailed": "No se pudo pegar. Su texto está guardado en Sonolect.",
   "bubble.error.generic": "Algo salió mal.",
@@ -1086,6 +1088,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "El servicio de voz no respondió. Su modelo local tomó el relevo.",
   "notice.keyRefused":
     "El servicio de voz rechazó su clave. La grabación está en la biblioteca.",
+  "notice.questionFirst": "Primero va su pregunta. Dicte de nuevo después.",
   "notice.action.checkKey": "Revisar la clave",
   "notice.action.getModel": "Obtener un modelo",
   "notice.action.chooseOnlineModel": "Elegir un modelo",
@@ -1133,6 +1136,10 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.call.level": "Volumen: {name}",
   "studio.call.muteHint":
     "Silenciarse en la llamada no silencia esta grabación.",
+  "studio.call.asideHint":
+    "Lo que dicte en otra aplicación o pregunte al asistente mientras tanto no se graba en la llamada.",
+  "studio.call.aside":
+    "Está hablando con Sonolect. Hasta que usted termine de hablar, la llamada no graba su voz.",
   "studio.call.textTitle": "Lo que se dice",
   "studio.call.textAfter": "Lo que se dijo",
   "studio.call.textEmpty":
@@ -1191,7 +1198,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Distinguiendo las voces de los demás… {percent}\u00a0%",
   "studio.call.voicesFound.one": "Se oyó una sola voz del lado de los demás.",
   "studio.call.voicesFound.other":
-    "Se oyeron {count} voces del lado de los demás. Póngales nombre en el editor.",
+    "Se oyeron {count} voces del lado de los demás.",
   "studio.call.voicesNone":
     "No se pudo distinguir ninguna voz del lado de los demás.",
   "studio.call.summaryNotes": "Incluir mis notas",
@@ -1200,6 +1207,17 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "El modelo de texto elegido no está en este equipo. Sus notas se le envían entonces con la transcripción.",
   "studio.call.voicesInEditor":
     "Las voces de los demás tienen nombre en la nota abierta en el editor. Guárdela allí para conservarlos.",
+  "studio.call.event": "De su calendario: {title}, de {from} a {to}",
+  "studio.call.event.label": "De su calendario",
+  "studio.call.event.choice": "{title}, de {from} a {to}",
+  "studio.call.event.none": "Ningún evento",
+  "studio.call.event.unused":
+    "En su calendario a esta hora: {title}, de {from} a {to}",
+  "studio.call.event.use": "Usarlo",
+  "studio.call.event.remove": "No usarlo",
+  "studio.call.names": "¿Quién es quién?",
+  "studio.call.names.invited":
+    "Se sugieren las personas del evento de su calendario. Solo usted sabe de quién es cada voz.",
   "studio.call.recent": "Sus últimas llamadas",
   "studio.call.untitled": "Llamada",
   "studio.callSettings.title": "Llamadas",
@@ -1212,6 +1230,33 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Cuando otra aplicación usa el micrófono durante unos segundos, la burbuja pregunta. No se graba nada antes de que usted lo diga.",
   "studio.words.calls":
     "reunión, conferencia, videollamada, Teams, Zoom, Meet, los dos lados, participantes",
+  "studio.calendar.title": "Su calendario",
+  "studio.calendar.hint":
+    "Cuando empieza una llamada, Sonolect busca su evento en el calendario. La llamada recibe el título, y las personas invitadas se sugieren como nombres para las voces. En el calendario no se cambia nada.",
+  "studio.calendar.kind": "Calendarios",
+  "studio.calendar.choose": "Elegir un archivo de calendario",
+  "studio.calendar.file.used":
+    "Se lee cuando empieza una llamada. Un calendario exportado se queda como estaba entonces.",
+  "studio.calendar.file.gone": "Este archivo ya no está. Elíjalo de nuevo.",
+  "studio.calendar.address": "O la dirección privada de su calendario",
+  "studio.calendar.address.placeholder": "https://…",
+  "studio.calendar.address.use": "Usar esta dirección",
+  "studio.calendar.address.asking": "Leyendo…",
+  "studio.calendar.address.used": "Se lee en línea cuando empieza una llamada.",
+  "studio.calendar.address.waits":
+    "«Solo local» está activado, así que esta dirección no se lee. Un archivo de calendario sí se leería.",
+  "studio.calendar.address.secret":
+    "Quien tenga esta dirección puede leer su calendario. Se guarda en el almacén de claves de su sistema.",
+  "studio.calendar.remove": "Dejar de usarlo",
+  "studio.calendar.where": "Dónde encontrar la dirección",
+  "studio.calendar.where.google":
+    "Google Calendar: en los ajustes, elija su calendario, luego «Integrar el calendario» y «Dirección secreta en formato iCal».",
+  "studio.calendar.where.outlook":
+    "Outlook en la web: en los ajustes, elija «Calendario», «Calendarios compartidos» y «Publicar un calendario», y copie el vínculo ICS. Algunas empresas no lo permiten.",
+  "studio.calendar.where.apple":
+    "Apple, en iCloud.com: abra la información de su calendario, active «Calendario público» y copie la dirección.",
+  "studio.words.calendar":
+    "ics, iCal, Google Calendar, Outlook, Apple, iCloud, citas, eventos, título, nombres, invitados, agenda",
   "studio.tray.recordCall": "Grabar una llamada",
   "studio.tray.stopCall": "Detener la grabación de la llamada",
   "studio.tray.inCall": "Sonolect: grabando una llamada",
@@ -1776,6 +1821,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.pasteLast.what":
     "Otra vez, en la aplicación en primer plano. También después de reiniciar.",
   "studio.shortcuts.copyLast.what": "Para pegarlo usted mismo donde quiera.",
+  "studio.shortcuts.assistant.what":
+    "Diga una pregunta o una pequeña tarea. La respuesta aparece en una ventana pequeña.",
   "studio.shortcuts.refuseKey":
     "Esta tecla no puede ser un atajo aquí. Pruebe con otra.",
   "studio.shortcuts.refuseReserved":
@@ -1958,6 +2005,107 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.aiTools.used": "Últimas consultas",
   "studio.aiTools.neverUsed": "Ninguna herramienta ha pedido nada todavía.",
   "studio.aiTools.unnamed": "Herramienta sin nombre",
+  "studio.assistant.title": "Asistente",
+  "studio.assistant.hint":
+    "Haga una pregunta o dé una pequeña tarea de viva voz y lea la respuesta en una ventana pequeña. Responde su modelo de texto. No se conserva nada, salvo lo que guarde.",
+  "studio.assistant.noModel": "El asistente necesita un modelo de texto.",
+  "studio.assistant.shortcut": "Atajo para preguntar",
+  "studio.assistant.reads": "Permitir que lea mi biblioteca",
+  "studio.assistant.reads.effect":
+    "Consulta sus notas, dictados y grabaciones cuando una pregunta puede tratar de ellos. Solo con un modelo de texto en este equipo.",
+  "studio.assistant.adds": "Permitir que proponga notas y palabras",
+  "studio.assistant.adds.effect":
+    "Una nota nueva o una palabra para el diccionario. Usted ve cada una antes de que se añada y dice sí o no.",
+  "studio.assistant.type": "Escribir una pregunta",
+  "assistant.title": "Asistente",
+  "assistant.close": "Cerrar",
+  "assistant.empty": "Haga una pregunta o dé una pequeña tarea.",
+  "assistant.empty.kept":
+    "Al cerrar esta ventana, desaparece lo que hay en ella.",
+  "assistant.ask.label": "Su pregunta",
+  "assistant.ask.first": "Pregunte algo",
+  "assistant.ask.further": "Haga otra pregunta",
+  "assistant.ask.send": "Preguntar",
+  "assistant.speak": "Preguntar de viva voz",
+  "assistant.speak.taken":
+    "Sonolect está ocupado con otra grabación. Puede escribir su pregunta.",
+  "assistant.hearing.starting": "Un momento…",
+  "assistant.hearing.listening": "Escuchando. Haga su pregunta.",
+  "assistant.hearing.transcribing": "Transcribiendo su pregunta…",
+  "assistant.hearing.done": "Listo",
+  "assistant.phase.waiting": "Espera a que termine su dictado",
+  "assistant.phase.loading": "Carga el modelo de texto",
+  "assistant.phase.reading": "Lee su pregunta",
+  "assistant.phase.thinking": "Piensa",
+  "assistant.phase.writing": "Escribe",
+  "assistant.phase.searching": "Consulta su biblioteca",
+  "assistant.phase.online": "Espera a {name}",
+  "assistant.slow":
+    "Este equipo necesita un rato. Un modelo de texto más pequeño responde antes.",
+  "assistant.stop": "Detener",
+  "assistant.stopped": "Ha detenido esta respuesta.",
+  "assistant.again": "Intentar de nuevo",
+  "assistant.edit": "Cambiar la pregunta",
+  "assistant.askAgain": "Preguntar de nuevo",
+  "assistant.settings": "Abrir los ajustes",
+  "assistant.noModel.title": "Aún no hay un modelo de texto",
+  "assistant.noModel.what":
+    "El asistente responde con el modelo de texto que también corrige sus dictados. Elija uno, en este equipo o en línea.",
+  "assistant.noModel.lead": "Elegir un modelo de texto",
+  "assistant.onlyLocal.title": "«Solo local» está activado",
+  "assistant.onlyLocal.what":
+    "Su modelo de texto está en línea y, en este modo, ningún texto sale del equipo. Elija un modelo en este equipo o cambie de modo.",
+  "assistant.fault.tooLong":
+    "Esta pregunta es demasiado larga. Acórtela, o seleccione el texto largo en su aplicación y pregunte sobre él.",
+  "assistant.fault.tooLong.short":
+    "Esta pregunta es demasiado larga. Acórtela.",
+  "assistant.fault.empty":
+    "El modelo no dio ninguna respuesta. Inténtelo de nuevo o elija otro modelo de texto.",
+  "assistant.cut": "La respuesta era demasiado larga, así que falta el final.",
+  "assistant.partly": "Una parte de su pregunta no se entendió.",
+  "assistant.withoutTools":
+    "Este modelo de texto no puede consultar su biblioteca por sí mismo ni proponer notas y palabras.",
+  "assistant.selection": "Texto seleccionado",
+  "assistant.selection.in": "Seleccionado en {app}",
+  "assistant.selection.cut":
+    "Solo se leyó el principio: es demasiado largo para el asistente.",
+  "assistant.selection.notRead":
+    "Si hay un texto seleccionado allí, el asistente no lo ha visto.",
+  "assistant.insert": "Insertar",
+  "assistant.replace": "Reemplazar la selección",
+  "assistant.insert.blocked":
+    "Esta respuesta solo abarca una parte del texto, así que no puede reemplazar la selección. Puede copiarla.",
+  "assistant.insert.changed":
+    "Copiado, no pegado: ahora hay otra cosa seleccionada allí. Pulse {key} donde quiera el texto.",
+  "assistant.insert.selected":
+    "Copiado, no pegado: allí hay un texto seleccionado, y se reemplazaría. Pulse {key} donde quiera el texto.",
+  "assistant.insert.unchecked":
+    "Copiado, no pegado: Sonolect no pudo ver qué hay seleccionado allí. Pulse {key} donde quiera el texto.",
+  "assistant.insert.failed": "No se pudo pegar ni copiar. Guárdelo como nota.",
+  "assistant.copied": "Copiado",
+  "assistant.save": "Guardar como nota",
+  "assistant.saved": "Guardado",
+  "assistant.from.here": "Respondido en este equipo.",
+  "assistant.from.server": "Respondido por el servidor {name}.",
+  "assistant.from.online": "Respondido en línea por {name}.",
+  "assistant.from.read": "Leído para ello: {names}.",
+  "assistant.from.unread": "No se ha leído su biblioteca para ello.",
+  "assistant.look": "Buscar en mi biblioteca",
+  "assistant.add.note": "¿Añadir esta nota?",
+  "assistant.add.word": "¿Añadir esta palabra al diccionario?",
+  "assistant.add.heardAs": "en lugar de «{words}»",
+  "assistant.add.instead":
+    "«{heard}» se escribe ahora «{entry}». Si añade esto, se escribirá «{word}».",
+  "assistant.add.warning":
+    "El asistente ha leído textos que quizá escribieron otras personas. Añada esto solo si lo quería.",
+  "assistant.add.failed": "No se pudo añadir.",
+  "assistant.add.yes": "Sí, añadir",
+  "assistant.add.no": "No",
+  "assistant.add.declined": "No añadido.",
+  "assistant.added.note": "Nota añadida.",
+  "assistant.added.word": "Añadida al diccionario.",
+  "assistant.ready": "La respuesta está lista.",
+  "assistant.ready.asks": "El asistente quiere añadir algo.",
   "studio.tray.listening": "Sonolect: escuchando",
   "studio.tray.recording": "Sonolect: grabando",
   "studio.tray.working": "Sonolect: transcribiendo",
@@ -1967,6 +2115,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.stopRecording": "Detener la grabación",
   "studio.tray.cancel": "Cancelar el dictado",
   "studio.tray.undoCancel": "Recuperar el dictado cancelado",
+  "studio.tray.ask": "Preguntar al asistente",
   "studio.tray.pasteLast": "Pegar el último dictado",
   "studio.tray.copyLast": "Copiar el último dictado",
   "studio.tray.copied": "El último dictado se copió, no se pegó.",
@@ -2331,6 +2480,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "native.textRefused": "El servidor del modelo de texto rechazó la solicitud.",
   "native.textStopped":
     "El modelo de texto se detuvo en medio de su respuesta.",
+  "native.textStays":
+    "Este modelo de texto funciona en otro equipo, así que no se envió nada de su biblioteca.",
+  "native.assistantWindow": "No se pudo abrir la ventana del asistente.",
   "native.textModelGone":
     "Este modelo de texto ya no está instalado. Elija otro.",
   "native.textTooLong":
@@ -2345,6 +2497,18 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "«Solo local» está activado. Elija el procesamiento en la nube antes de enviar audio o texto a internet.",
   "native.invalidRequest": "Solicitud al proveedor no válida.",
   "native.settingsOnly": "Esto se cambia en los ajustes.",
+  "native.calendarNotRead": "No se pudo leer el calendario.",
+  "native.calendarGone":
+    "El archivo de calendario ya no está. Elíjalo de nuevo.",
+  "native.calendarFormat": "Esto no es un calendario en formato .ics.",
+  "native.calendarTooLarge": "El calendario es demasiado grande.",
+  "native.calendarNoAnswer": "El calendario no respondió.",
+  "native.calendarRefused":
+    "El calendario rechazó la dirección (HTTP {status}).",
+  "native.calendarAddress":
+    "Escriba una dirección que empiece por https:// o webcal://.",
+  "native.calendarLocalOnly":
+    "Una dirección de calendario se lee en línea, y «Solo local» está activado. Elija un archivo o desactive «Solo local».",
   "native.notStarted": "La aplicación aún no se ha iniciado.",
   "native.mainWindowMissing": "Falta la ventana principal",
   "native.bubbleMissing": "Falta la ventana de la burbuja de dictado",
@@ -2435,7 +2599,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.group.writing": "Escritura y corrección",
   "studio.group.writing.hint": "El aspecto de su texto antes de pegarlo.",
   "studio.group.tools": "Herramientas de IA y dispositivos",
-  "studio.group.tools.hint": "Qué más puede leer sus notas.",
+  "studio.group.tools.hint": "El asistente, y qué más puede leer sus notas.",
   "studio.group.privacy": "Privacidad y datos",
   "studio.group.privacy.hint":
     "Qué se queda en este equipo y qué puede salir a internet.",
@@ -2469,6 +2633,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "IA, reescribir, corregir, limpiar, gramática, dudas, muletillas",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
   "studio.words.aiTools": "MCP, asistente, Claude, Cursor, acceso",
+  "studio.words.assistant": "preguntar, pregunta, respuesta, IA, chat, agente",
   "studio.words.online": "nube, internet, sin conexión, local, privacidad",
   "studio.words.recordings":
     "conservación, historial, almacenamiento, espacio en disco, eliminar",
@@ -2502,6 +2667,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.foundMore": "Los {count} mejores resultados",
   "studio.palette.copied": "El último dictado se ha copiado.",
   "studio.palette.dictate.words": "grabar, grabación, empezar, detener, voz",
+  "studio.palette.ask.words": "pregunta, respuesta, voz, IA, chat",
+  "studio.palette.askTyping": "Escribir una pregunta al asistente",
   "studio.palette.paste.words": "otra vez, insertar, portapapeles",
   "studio.palette.paste.where": "en la aplicación que usaba antes",
   "studio.palette.undoCancel.words": "deshacer, recuperar, escape",
