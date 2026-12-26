@@ -892,7 +892,10 @@ fn download(
         };
         model_download::download_resumable(file, path, &DOWNLOAD_STOPPED, &mut progress).map_err(
             |error| match error {
-                DownloadError::Cancelled => DOWNLOAD_CANCELLED.to_string(),
+                DownloadError::Cancelled => {
+                    let _ = model_download::discard(path);
+                    DOWNLOAD_CANCELLED.to_string()
+                }
                 DownloadError::Failed(message) => message,
             },
         )?;

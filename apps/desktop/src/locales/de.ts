@@ -723,7 +723,6 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.whisperPresetTurbo":
     "Genau: Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
   "studio.settings.whisperUseInstalled": "Dieses Modell verwenden",
-  "studio.settings.whisperActive": "Aktives Modell",
   "studio.settings.whisperSwitched": "Lokales Erkennungsmodell geändert.",
   "studio.settings.modelInUse": "Lokales Modell in Gebrauch: {model}",
   "studio.settings.modelSlow":
@@ -744,12 +743,27 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.modelMissing":
     "Installieren Sie einmal ein Modell, und diktieren Sie dann ohne Internetverbindung.",
   "studio.settings.downloading": "{progress}\u00a0% heruntergeladen",
-  "studio.settings.reinstall": "Geprüftes Modell neu installieren",
   "studio.settings.install": "Lokales Modell installieren",
   "studio.settings.modelDownloaded":
     "Modell heruntergeladen und Prüfsumme bestätigt. Sie können es offline verwenden.",
   "studio.settings.existingModel": "Vorhandenes Modell verwenden",
-  "studio.settings.modelPath": "Pfad der Whisper-Datei (.bin)",
+  "studio.modelDownload.label": "Download des Modells „{model}“",
+  "studio.modelDownload.amount": "{done} von {total}",
+  "studio.modelDownload.paused": "Angehalten: {amount}",
+  "studio.modelDownload.waiting": "wartet auf die Verbindung…",
+  "studio.modelDownload.soon": "noch unter einer Minute",
+  "studio.modelDownload.minutes.one": "noch etwa {count} min",
+  "studio.modelDownload.minutes.other": "noch etwa {count} min",
+  "studio.modelDownload.pause": "Pause",
+  "studio.modelDownload.continue": "Fortsetzen",
+  "studio.modelDownload.cancel": "Abbrechen",
+  "studio.modelDownload.remove": "Modell „{model}“ entfernen",
+  "studio.modelDownload.confirmRemove":
+    "Das Modell „{model}“ von diesem Computer entfernen? Das gibt {size} frei. Sie können es jederzeit wieder herunterladen.",
+  "studio.modelDownload.removed": "Das Modell „{model}“ wurde entfernt.",
+  "studio.modelDownload.ownKind": "Whisper-Modell",
+  "studio.modelDownload.ownHint":
+    "Eine Whisper-Modelldatei (.bin), die schon auf diesem Computer liegt.",
   "studio.settings.interfaceLanguage": "Sprache der Oberfläche",
   "studio.settings.dictationLanguage": "Diktatsprache",
   "studio.settings.languageAuto": "Automatisch erkennen",
@@ -1219,6 +1233,12 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Die lokale Erkennung braucht PCM-Audio mit 16 kHz in mono.",
   "native.checksum":
     "Die Prüfsumme des Modells stimmt nicht. Bitte laden Sie es noch einmal herunter.",
+  "native.diskNeeds":
+    "Für diesen Download fehlen {size} MB freier Speicherplatz.",
+  "native.downloadStopped": "Der Download wurde angehalten.",
+  "native.recordingFirst": "Beenden Sie zuerst Ihre Aufnahme.",
+  "native.modelNotDeleted": "Das Modell konnte nicht gelöscht werden.",
+  "native.notWhisper": "Diese Datei ist kein Whisper-Modell (GGML, .bin).",
   "native.discoveryInterrupted": "Die Suche nach Modellen wurde unterbrochen.",
   "native.downloadFailed":
     "Das Modell konnte nicht heruntergeladen werden: {reason}",
@@ -2448,13 +2468,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.model.whyBase":
     "Sonolect hat keine Grafikkarte gefunden, die es nutzen kann. Das schnelle Modell passt am besten zu Ihrem Prozessor.",
   "studio.firstRun.model.download": "Herunterladen ({size})",
-  "studio.firstRun.model.downloading":
-    "{progress}\u00a0% heruntergeladen. Sie können inzwischen weitermachen.",
+  "studio.firstRun.model.meanwhile": "Sie können inzwischen weitermachen.",
   "studio.firstRun.model.ready": "Das Erkennungsmodell ist bereit.",
   "studio.firstRun.model.failed": "Das Herunterladen hat nicht geklappt.",
-  "studio.firstRun.model.useFile": "Diese Datei verwenden",
-  "studio.firstRun.model.noFile":
-    "An dieser Stelle gibt es kein Erkennungsmodell.",
   "studio.firstRun.microphone.title": "Kann Sonolect Sie hören?",
   "studio.firstRun.microphone.text":
     "Wählen Sie Ihr Mikrofon, starten Sie den Test, und sagen Sie ein paar Worte. Es wird nichts aufgenommen.",

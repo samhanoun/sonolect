@@ -705,7 +705,6 @@ export const en = {
   "studio.settings.whisperPresetTurbo":
     "Accurate: Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
   "studio.settings.whisperUseInstalled": "Use this model",
-  "studio.settings.whisperActive": "Active model",
   "studio.settings.whisperSwitched": "Local speech model updated.",
   "studio.settings.modelInUse": "Local model in use: {model}",
   "studio.settings.modelSlow":
@@ -726,12 +725,27 @@ export const en = {
   "studio.settings.modelMissing":
     "Install a model once, then dictate without an internet connection.",
   "studio.settings.downloading": "Downloading {progress}%",
-  "studio.settings.reinstall": "Reinstall verified model",
   "studio.settings.install": "Install local model",
   "studio.settings.modelDownloaded":
     "Model downloaded and checksum verified. You can use it offline.",
   "studio.settings.existingModel": "Use an existing model",
-  "studio.settings.modelPath": "Whisper .bin file path",
+  "studio.modelDownload.label": "Download of the model “{model}”",
+  "studio.modelDownload.amount": "{done} of {total}",
+  "studio.modelDownload.paused": "Paused: {amount}",
+  "studio.modelDownload.waiting": "waiting for the connection…",
+  "studio.modelDownload.soon": "less than a minute left",
+  "studio.modelDownload.minutes.one": "about {count} min left",
+  "studio.modelDownload.minutes.other": "about {count} min left",
+  "studio.modelDownload.pause": "Pause",
+  "studio.modelDownload.continue": "Continue",
+  "studio.modelDownload.cancel": "Cancel",
+  "studio.modelDownload.remove": "Remove the model “{model}”",
+  "studio.modelDownload.confirmRemove":
+    "Remove the model “{model}” from this computer? This frees {size}. You can download it again at any time.",
+  "studio.modelDownload.removed": "The model “{model}” was removed.",
+  "studio.modelDownload.ownKind": "Whisper model",
+  "studio.modelDownload.ownHint":
+    "A Whisper model file (.bin) that is on this computer already.",
   "studio.settings.interfaceLanguage": "Interface language",
   "studio.settings.dictationLanguage": "Dictation language",
   "studio.settings.languageAuto": "Auto-detect",
@@ -1158,6 +1172,12 @@ export const en = {
   "native.invalidTranscription": "Invalid transcription response.",
   "native.localPcm": "Local speech requires mono 16 kHz PCM audio.",
   "native.checksum": "Model checksum failed. Please retry the download.",
+  "native.diskNeeds":
+    "This download needs {size} MB more free space on the disk.",
+  "native.downloadStopped": "The download was stopped.",
+  "native.recordingFirst": "Finish your recording first.",
+  "native.modelNotDeleted": "The model could not be deleted.",
+  "native.notWhisper": "This file is not a Whisper model (GGML, .bin).",
   "native.discoveryInterrupted": "Model discovery was interrupted.",
   "native.downloadFailed": "Model download failed: {reason}",
   "native.modelTooLarge": "Model exceeded its expected size.",
@@ -2314,12 +2334,9 @@ export const en = {
   "studio.firstRun.model.whyBase":
     "Sonolect found no graphics card it can use. The fast model suits your processor best.",
   "studio.firstRun.model.download": "Download ({size})",
-  "studio.firstRun.model.downloading":
-    "{progress}% downloaded. You can go on meanwhile.",
+  "studio.firstRun.model.meanwhile": "You can go on meanwhile.",
   "studio.firstRun.model.ready": "The speech model is ready.",
   "studio.firstRun.model.failed": "The download did not work.",
-  "studio.firstRun.model.useFile": "Use this file",
-  "studio.firstRun.model.noFile": "There is no speech model at this place.",
   "studio.firstRun.microphone.title": "Can Sonolect hear you?",
   "studio.firstRun.microphone.text":
     "Choose your microphone, start the test and say a few words. Nothing is recorded.",

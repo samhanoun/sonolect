@@ -1,46 +1,78 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { installModel, lookForModels, useModelInstall } from "./modelInstall";
+import {
+  discardPart,
+  installModel,
+  lookForModels,
+  paceOf,
+  removeModel,
+  stopInstall,
+  useModelInstall,
+} from "./modelInstall";
 import { useDesktopStore } from "./store/appStore";
 
 const SMALL = {
   id: "small-q8_0",
   filename: "ggml-small-q8_0.bin",
   path: "",
-  sizeBytes: 264_464_607,
+  sizeBytes: 200,
+  partialBytes: 0,
   installed: false,
+};
+const BASE = {
+  id: "base-q8_0",
+  filename: "ggml-base-q8_0.bin",
+  path: "ggml-base-q8_0.bin",
+  sizeBytes: 80,
+  partialBytes: 0,
+  installed: true,
 };
 
 describe("the speech models and their download", () => {
   const globals = globalThis as unknown as Record<string, unknown>;
   const original = useDesktopStore.getState();
   let downloads = 0;
-  let finish: (path: string) => void = () => undefined;
+  let models: (typeof SMALL)[] = [];
+  let ready = false;
+  let removal: string | undefined;
+  let asked: string[] = [];
+  let finish: (path: string | null) => void = () => undefined;
   let fail: (error: string) => void = () => undefined;
-  let progress: (percent: number) => void = () => undefined;
+  let progress: (doneBytes: number, preset?: string) => void = () => undefined;
   let listening = 0;
 
   before(() => {
     globals.window = globalThis;
     globals.__TAURI_INTERNALS__ = {
       transformCallback: (callback: (value: unknown) => void) => {
-        progress = (payload) => callback({ event: "", id: 1, payload });
+        progress = (doneBytes, preset = SMALL.id) =>
+          callback({
+            event: "",
+            id: 1,
+            payload: { preset, doneBytes, totalBytes: SMALL.sizeBytes },
+          });
         return 1;
       },
-      invoke: async (command: string) => {
+      invoke: async (
+        command: string,
+        args?: { preset?: string; modelPath?: string },
+      ) => {
+        if (args?.preset) asked.push(`${command} ${args.preset}`);
         if (command === "plugin:event|listen") listening += 1;
         if (command === "plugin:event|listen") return 1;
         if (command === "plugin:event|unlisten") listening -= 1;
         if (command === "local_model_status")
-          return { ready: false, path: "ggml-base-q8_0.bin" };
-        if (command === "list_local_models") return [SMALL];
+          return { ready, path: args?.modelPath ?? "ggml-base-q8_0.bin" };
+        if (command === "list_local_models") return models;
+        if (command === "stop_model_download") return finish(null);
+        if (command === "remove_local_model" && removal) throw removal;
         if (command !== "download_local_model") return undefined;
         downloads += 1;
         const path = await new Promise((resolve, reject) => {
           finish = resolve;
           fail = (error) => reject(error);
         });
-        return { ready: true, path };
+        return path && { ready: true, path };
       },
     };
     globals.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
@@ -58,6 +90,10 @@ describe("the speech models and their download", () => {
   });
   beforeEach(async () => {
     downloads = 0;
+    models = [SMALL];
+    ready = false;
+    removal = undefined;
+    asked = [];
     useModelInstall.setState({ error: "", installing: null, installed: null });
     await lookForModels("");
   });
@@ -68,13 +104,18 @@ describe("the speech models and their download", () => {
   it("takes the model once it is there, and follows it until then", async () => {
     const done = installModel(SMALL.id);
     await pause();
-    progress(42);
+    progress(84);
     assert.equal(state().installing, SMALL.id);
     assert.equal(state().progress, 42);
+    assert.equal(state().doneBytes, 84);
+    // What belongs to another model says nothing about this one.
+    progress(10, "base-q8_0");
+    assert.equal(state().doneBytes, 84);
     // A second click does not begin a second download.
     await installModel(SMALL.id);
     assert.equal(downloads, 1);
 
+    models = [{ ...SMALL, path: "ggml-small-q8_0.bin", installed: true }];
     finish("ggml-small-q8_0.bin");
     await done;
     assert.equal(state().installing, null);
@@ -107,5 +148,94 @@ describe("the speech models and their download", () => {
     await again;
     assert.equal(downloads, 2);
     assert.equal(state().installed, SMALL.id);
+  });
+
+  it("goes on from what a paused download has left", async () => {
+    const done = installModel(SMALL.id);
+    await pause();
+    progress(100);
+    models = [{ ...SMALL, partialBytes: 100 }];
+    await stopInstall(true);
+    await done;
+    assert.equal(state().installing, null);
+    assert.equal(state().error, "");
+    assert.equal(state().installed, null, "nothing was taken");
+    assert.equal(state().models[0]?.partialBytes, 100);
+    assert.ok(!asked.includes(`discard_model_download ${SMALL.id}`));
+
+    const again = installModel(SMALL.id);
+    assert.equal(state().progress, 50, "the bar does not go back to zero");
+    await pause();
+    finish("ggml-small-q8_0.bin");
+    await again;
+    assert.equal(state().installed, SMALL.id);
+  });
+
+  it("leaves nothing of a download that was given up", async () => {
+    const done = installModel(SMALL.id);
+    await pause();
+    await stopInstall(false);
+    await done;
+    assert.deepEqual(asked, [
+      `download_local_model ${SMALL.id}`,
+      `discard_model_download ${SMALL.id}`,
+    ]);
+
+    // The next one that is paused is kept again.
+    asked = [];
+    const next = installModel(SMALL.id);
+    await pause();
+    await stopInstall(true);
+    await next;
+    assert.deepEqual(asked, [`download_local_model ${SMALL.id}`]);
+    await discardPart(SMALL.id);
+    assert.equal(asked.at(-1), `discard_model_download ${SMALL.id}`);
+  });
+
+  it("takes another model when the one in use is removed", async () => {
+    const small = { ...SMALL, path: "ggml-small-q8_0.bin", installed: true };
+    models = [BASE, small];
+    ready = true;
+    await lookForModels(small.path);
+    assert.equal(await removeModel(small.id), true);
+    const config = () => useDesktopStore.getState().whisperConfig;
+    assert.equal(config().modelPath, BASE.path);
+
+    // The last one: nothing is in use any more.
+    models = [BASE];
+    await lookForModels(BASE.path);
+    assert.equal(await removeModel(BASE.id), true);
+    assert.equal(config().modelPath, "");
+  });
+
+  it("keeps a model that could not be deleted, and says so", async () => {
+    models = [BASE];
+    ready = true;
+    await lookForModels(BASE.path);
+    const { whisperConfig } = useDesktopStore.getState();
+    removal = "Finish your recording first.";
+    assert.equal(await removeModel(BASE.id), false);
+    assert.equal(state().error, "Finish your recording first.");
+    assert.equal(useDesktopStore.getState().whisperConfig, whisperConfig);
+  });
+
+  it("tells a pace only from more than a moment", () => {
+    assert.equal(paceOf([]), null);
+    assert.equal(paceOf([{ at: 0, bytes: 5 }]), null);
+    assert.equal(
+      paceOf([
+        { at: 0, bytes: 0 },
+        { at: 900, bytes: 9000 },
+      ]),
+      null,
+    );
+    assert.equal(
+      paceOf([
+        { at: 1000, bytes: 1000 },
+        { at: 2000, bytes: 9000 },
+        { at: 3000, bytes: 5000 },
+      ]),
+      2000,
+    );
   });
 });

@@ -310,6 +310,15 @@ export async function installMockTauri(
       window.sessionStorage.setItem("__sonolectE2eOn", "1");
       const installed = new Set(models);
       const modelFile = (id: string) => `ggml-${id}.bin`;
+      const modelSizes: Record<string, number> = {
+        "base-q8_0": 81_768_585,
+        "small-q8_0": 264_464_607,
+        "large-v3-turbo-q5_0": 574_041_195,
+      };
+      /** What stopped downloads have left, in bytes. */
+      const partial = new Map<string, number>();
+      let modelStopped = false;
+      const OWN_MODEL = "D:/models/ggml-own.bin";
       const keys = new Set(speechServices.keys);
       // The one of an own server is saved together with its address.
       const keyName = ({ provider, address }: Record<string, unknown>) =>
@@ -1160,51 +1169,62 @@ export async function installMockTauri(
                 return { ...graphicsCards };
               case "graphics_cards":
                 return { ...graphicsCards };
-              case "local_model_status":
-                if (installed.has("base-q8_0"))
-                  return { ready: true, path: "ggml-base-q8_0.bin" };
+              case "local_model_status": {
+                const there = Object.keys(modelSizes)
+                  .filter((id) => installed.has(id))
+                  .map(modelFile);
+                const path =
+                  (args.modelPath as string) ||
+                  (there[0] ?? modelFile("base-q8_0"));
                 return {
-                  ready: [...installed]
-                    .map(modelFile)
-                    .includes(args.modelPath as string),
-                  path: args.modelPath || modelFile("base-q8_0"),
+                  ready: path === OWN_MODEL || there.includes(path),
+                  path,
                 };
+              }
               case "list_local_models":
-                return [
-                  {
-                    id: "base-q8_0",
-                    filename: "ggml-base-q8_0.bin",
-                    path: "ggml-base-q8_0.bin",
-                    sizeBytes: 81_768_585,
-                    installed: installed.has("base-q8_0"),
-                  },
-                  {
-                    id: "small-q8_0",
-                    filename: "ggml-small-q8_0.bin",
-                    path: "ggml-small-q8_0.bin",
-                    sizeBytes: 264_464_607,
-                    installed: installed.has("small-q8_0"),
-                  },
-                  {
-                    id: "large-v3-turbo-q5_0",
-                    filename: "ggml-large-v3-turbo-q5_0.bin",
-                    path: "ggml-large-v3-turbo-q5_0.bin",
-                    sizeBytes: 574_041_195,
-                    installed: installed.has("large-v3-turbo-q5_0"),
-                  },
-                ];
+                return Object.entries(modelSizes).map(([id, sizeBytes]) => ({
+                  id,
+                  filename: modelFile(id),
+                  path: modelFile(id),
+                  sizeBytes,
+                  partialBytes: partial.get(id) ?? 0,
+                  installed: installed.has(id),
+                }));
               case "download_local_model": {
                 const preset =
                   typeof args.preset === "string" && args.preset
                     ? args.preset
                     : "base-q8_0";
-                emit("local-model-progress", 0);
-                emit("local-model-progress", 40);
+                const totalBytes = modelSizes[preset]!;
+                const tell = (doneBytes: number) =>
+                  emit("local-model-progress", {
+                    preset,
+                    doneBytes,
+                    totalBytes,
+                  });
+                modelStopped = false;
+                tell(partial.get(preset) ?? 0);
+                partial.set(preset, totalBytes * 0.4);
+                tell(totalBytes * 0.4);
                 await halfway(command);
-                emit("local-model-progress", 100);
+                if (modelStopped) return null;
+                tell(totalBytes);
+                partial.delete(preset);
                 installed.add(preset);
                 return { ready: true, path: modelFile(preset) };
               }
+              case "stop_model_download":
+                modelStopped = true;
+                release("download_local_model");
+                return null;
+              case "discard_model_download":
+                partial.delete(args.preset as string);
+                return null;
+              case "remove_local_model":
+                installed.delete(args.preset as string);
+                return null;
+              case "choose_local_model":
+                return OWN_MODEL;
               case "local_tts_voices":
                 return [
                   {

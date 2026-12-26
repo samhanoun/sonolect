@@ -712,7 +712,6 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.whisperPresetTurbo":
     "Preciso: Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
   "studio.settings.whisperUseInstalled": "Usa questo modello",
-  "studio.settings.whisperActive": "Modello attivo",
   "studio.settings.whisperSwitched": "Modello vocale locale cambiato.",
   "studio.settings.modelInUse": "Modello locale in uso: {model}",
   "studio.settings.modelSlow":
@@ -733,12 +732,27 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.modelMissing":
     "Installa un modello una volta sola, poi detta senza connessione a Internet.",
   "studio.settings.downloading": "Download… {progress}%",
-  "studio.settings.reinstall": "Reinstalla il modello verificato",
   "studio.settings.install": "Installa un modello locale",
   "studio.settings.modelDownloaded":
     "Modello scaricato e checksum verificato. Puoi usarlo offline.",
   "studio.settings.existingModel": "Usa un modello esistente",
-  "studio.settings.modelPath": "Percorso del file .bin di Whisper",
+  "studio.modelDownload.label": "Download del modello «{model}»",
+  "studio.modelDownload.amount": "{done} di {total}",
+  "studio.modelDownload.paused": "In pausa: {amount}",
+  "studio.modelDownload.waiting": "in attesa della connessione…",
+  "studio.modelDownload.soon": "meno di un minuto rimanente",
+  "studio.modelDownload.minutes.one": "circa {count} min rimanente",
+  "studio.modelDownload.minutes.other": "circa {count} min rimanenti",
+  "studio.modelDownload.pause": "Pausa",
+  "studio.modelDownload.continue": "Continua",
+  "studio.modelDownload.cancel": "Annulla",
+  "studio.modelDownload.remove": "Elimina il modello «{model}»",
+  "studio.modelDownload.confirmRemove":
+    "Eliminare il modello «{model}» da questo computer? Si liberano {size}. Puoi scaricarlo di nuovo quando vuoi.",
+  "studio.modelDownload.removed": "Il modello «{model}» è stato eliminato.",
+  "studio.modelDownload.ownKind": "Modello Whisper",
+  "studio.modelDownload.ownHint":
+    "Un file di modello Whisper (.bin) già presente su questo computer.",
   "studio.settings.interfaceLanguage": "Lingua dell’interfaccia",
   "studio.settings.dictationLanguage": "Lingua di dettatura",
   "studio.settings.languageAuto": "Rileva automaticamente",
@@ -1203,6 +1217,12 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Il riconoscimento locale richiede audio PCM mono a 16 kHz.",
   "native.checksum":
     "Il checksum del modello non corrisponde. Scaricalo di nuovo.",
+  "native.diskNeeds":
+    "Per questo download mancano {size} MB di spazio libero sul disco.",
+  "native.downloadStopped": "Il download è stato interrotto.",
+  "native.recordingFirst": "Termina prima la registrazione.",
+  "native.modelNotDeleted": "Non è stato possibile eliminare il modello.",
+  "native.notWhisper": "Questo file non è un modello Whisper (GGML, .bin).",
   "native.discoveryInterrupted": "La ricerca dei modelli è stata interrotta.",
   "native.downloadFailed": "Il download del modello non è riuscito: {reason}",
   "native.modelTooLarge": "Il modello ha superato la dimensione prevista.",
@@ -2435,13 +2455,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.model.whyBase":
     "Sonolect non ha trovato nessuna scheda grafica utilizzabile. Il modello veloce è il più adatto al tuo processore.",
   "studio.firstRun.model.download": "Scarica ({size})",
-  "studio.firstRun.model.downloading":
-    "{progress}% scaricato. Nel frattempo puoi continuare.",
+  "studio.firstRun.model.meanwhile": "Nel frattempo puoi continuare.",
   "studio.firstRun.model.ready": "Il modello vocale è pronto.",
   "studio.firstRun.model.failed": "Il download non è riuscito.",
-  "studio.firstRun.model.useFile": "Usa questo file",
-  "studio.firstRun.model.noFile":
-    "In questa posizione non c’è nessun modello vocale.",
   "studio.firstRun.microphone.title": "Sonolect ti sente?",
   "studio.firstRun.microphone.text":
     "Scegli il microfono, avvia la prova e di’ qualche parola. Non viene registrato nulla.",

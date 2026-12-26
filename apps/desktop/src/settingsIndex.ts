@@ -263,7 +263,7 @@ export const SETTINGS: readonly SettingEntry[] = [
       ],
       file: [
         "studio.settings.existingModel",
-        { words: ["studio.settings.modelPath"] },
+        { words: ["studio.modelDownload.ownHint"] },
       ],
       speakers: [
         "studio.settings.speakerModelTitle",
