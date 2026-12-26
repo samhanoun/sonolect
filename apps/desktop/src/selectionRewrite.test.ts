@@ -94,6 +94,8 @@ describe("rewriting the selection in another app", () => {
     assert.equal(paste?.pressEnter, false);
     const options = paste?.options as Record<string, unknown>;
     assert.equal(options.target, 7);
+    // The user may have gone on in another window meanwhile.
+    assert.equal(options.onlyInFront, true);
     assert.equal(options.autoPaste, true);
     // The way to paste is kept, the Enter is for what the user said.
     assert.deepEqual(options.rules, [{ exe: "notes.exe", method: "type" }]);
