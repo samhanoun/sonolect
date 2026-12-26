@@ -302,10 +302,6 @@ const NOT_SHOWN: readonly (readonly [RegExp, string])[] = [
   [/^tray\.rs /, "the menu before the window has told its language"],
   [/^updates\.rs The update was not installed/, "said in the terminal"],
   [/^graphics_card\.rs The graphics card is not used/, "said in the terminal"],
-  [
-    /^main\.rs .*(edge-tts|Edge voice|speaking rate)/,
-    "no page asks for these voices",
-  ],
   [/^spoken_text\.rs /, "what a voice says, in its own language"],
   [/^main\.rs Failed to open Accessibility/, "no page asks for it"],
   [
