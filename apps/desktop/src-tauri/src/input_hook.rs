@@ -12,15 +12,22 @@
 /// the Start menu closed while the user picks a new shortcut.
 #[tauri::command(async)]
 pub fn shortcut_hook_set(
-    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     accelerators: Vec<String>,
     recording: bool,
 ) -> Vec<String> {
     #[cfg(target_os = "windows")]
-    return listener::set(app, &accelerators, recording);
+    {
+        use tauri::Manager;
+        // The bubble has no shortcuts to set.
+        if window.label() != listener::MAIN_LABEL {
+            return Vec::new();
+        }
+        listener::set(window.app_handle().clone(), &accelerators, recording)
+    }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (app, accelerators, recording);
+        let _ = (window, accelerators, recording);
         Vec::new()
     }
 }
@@ -108,6 +115,21 @@ mod keys {
                 modifiers,
                 key,
             })
+        }
+
+        /// Whether Windows has no hotkey for it. The others are refused here:
+        /// what is typed is never listened for key by key.
+        pub fn needs_the_listener(&self) -> bool {
+            let sided = |modifier: &u8| modifier.count_ones() == 1;
+            match self.key {
+                None => !self.modifiers.is_empty(),
+                Some(VK_CAPITAL) => true,
+                Some(key) => {
+                    is_mouse_button(key)
+                        || self.modifiers.contains(&WIN)
+                        || self.modifiers.iter().any(sided)
+                }
+            }
         }
 
         fn has_its_modifiers(&self, held: u8) -> bool {
@@ -383,7 +405,9 @@ mod listener {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-    const MAIN_LABEL: &str = "main";
+    pub const MAIN_LABEL: &str = "main";
+    /// Three for each action is what the settings allow.
+    const MOST_SHORTCUTS: usize = 12;
     const SHORTCUT_EVENT: &str = "sonolect://shortcut";
     /// AltGr comes with a Left Ctrl nobody pressed, told by its scan code.
     const ALTGR_CTRL_SCAN: u32 = 0x21D;
@@ -431,6 +455,8 @@ mod listener {
         let wanted: Vec<(&String, Shortcut)> = accelerators
             .iter()
             .filter_map(|accelerator| Some((accelerator, Shortcut::parse(accelerator)?)))
+            .filter(|(_, shortcut)| shortcut.needs_the_listener())
+            .take(MOST_SHORTCUTS)
             .collect();
         let mut thread = THREAD.lock().unwrap_or_else(PoisonError::into_inner);
         if thread.is_none() {
@@ -791,6 +817,19 @@ mod tests {
     }
 
     const HOLD: &str = "CommandOrControl+Win";
+
+    #[test]
+    fn what_is_typed_is_never_listened_for() {
+        let listened = |accelerator: &str| {
+            Shortcut::parse(accelerator).is_some_and(|shortcut| shortcut.needs_the_listener())
+        };
+        for shortcut in [HOLD, "Right Ctrl", "Caps Lock", "Mouse 4", "Win+Space"] {
+            assert!(listened(shortcut), "{shortcut}");
+        }
+        for typed in ["a", "Shift+A", "Enter", "CommandOrControl+Shift+M", ""] {
+            assert!(!listened(typed), "{typed}");
+        }
+    }
 
     #[test]
     fn reads_the_accelerators_of_the_settings() {
