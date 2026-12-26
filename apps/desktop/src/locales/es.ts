@@ -708,7 +708,6 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.whisperPresetTurbo":
     "Preciso: Large v3 Turbo Q5_0 · FR / EN / AR (574 MB)",
   "studio.settings.whisperUseInstalled": "Usar este modelo",
-  "studio.settings.whisperActive": "Modelo activo",
   "studio.settings.whisperSwitched": "Modelo de voz local cambiado.",
   "studio.settings.modelInUse": "Modelo local en uso: {model}",
   "studio.settings.modelSlow":
@@ -729,12 +728,27 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.modelMissing":
     "Instale un modelo una vez y dicte sin conexión a internet.",
   "studio.settings.downloading": "Descargando {progress}\u00a0%",
-  "studio.settings.reinstall": "Reinstalar el modelo verificado",
   "studio.settings.install": "Instalar un modelo local",
   "studio.settings.modelDownloaded":
     "Modelo descargado y suma de comprobación verificada. Puede usarlo sin conexión.",
   "studio.settings.existingModel": "Usar un modelo existente",
-  "studio.settings.modelPath": "Ruta del archivo .bin de Whisper",
+  "studio.modelDownload.label": "Descarga del modelo «{model}»",
+  "studio.modelDownload.amount": "{done} de {total}",
+  "studio.modelDownload.paused": "En pausa: {amount}",
+  "studio.modelDownload.waiting": "esperando la conexión…",
+  "studio.modelDownload.soon": "menos de un minuto restante",
+  "studio.modelDownload.minutes.one": "aprox. {count} min restante",
+  "studio.modelDownload.minutes.other": "aprox. {count} min restantes",
+  "studio.modelDownload.pause": "Pausar",
+  "studio.modelDownload.continue": "Continuar",
+  "studio.modelDownload.cancel": "Cancelar",
+  "studio.modelDownload.remove": "Eliminar el modelo «{model}»",
+  "studio.modelDownload.confirmRemove":
+    "¿Eliminar el modelo «{model}» de este equipo? Se liberan {size}. Puede volver a descargarlo cuando quiera.",
+  "studio.modelDownload.removed": "El modelo «{model}» se eliminó.",
+  "studio.modelDownload.ownKind": "Modelo de Whisper",
+  "studio.modelDownload.ownHint":
+    "Un archivo de modelo de Whisper (.bin) que ya está en este equipo.",
   "studio.settings.interfaceLanguage": "Idioma de la interfaz",
   "studio.settings.dictationLanguage": "Idioma del dictado",
   "studio.settings.languageAuto": "Detectar automáticamente",
@@ -1189,6 +1203,12 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "native.localPcm": "La voz local necesita audio PCM mono de 16 kHz.",
   "native.checksum":
     "La suma de comprobación del modelo no coincide. Descárguelo de nuevo.",
+  "native.diskNeeds":
+    "Faltan {size} MB de espacio libre en el disco para esta descarga.",
+  "native.downloadStopped": "La descarga se detuvo.",
+  "native.recordingFirst": "Termine primero su grabación.",
+  "native.modelNotDeleted": "No se pudo eliminar el modelo.",
+  "native.notWhisper": "Este archivo no es un modelo de Whisper (GGML, .bin).",
   "native.discoveryInterrupted": "La búsqueda de modelos se interrumpió.",
   "native.downloadFailed": "La descarga del modelo falló: {reason}",
   "native.modelTooLarge": "El modelo es más grande de lo esperado.",
@@ -2403,13 +2423,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.model.whyBase":
     "Sonolect no encontró ninguna tarjeta gráfica que pueda usar. El modelo rápido es el más adecuado para su procesador.",
   "studio.firstRun.model.download": "Descargar ({size})",
-  "studio.firstRun.model.downloading":
-    "{progress}\u00a0% descargado. Mientras tanto, puede continuar.",
+  "studio.firstRun.model.meanwhile": "Puede continuar mientras tanto.",
   "studio.firstRun.model.ready": "El modelo de voz está listo.",
   "studio.firstRun.model.failed": "La descarga no funcionó.",
-  "studio.firstRun.model.useFile": "Usar este archivo",
-  "studio.firstRun.model.noFile":
-    "No hay ningún modelo de voz en esta ubicación.",
   "studio.firstRun.microphone.title": "¿Le oye Sonolect?",
   "studio.firstRun.microphone.text":
     "Elija su micrófono, inicie la prueba y diga unas palabras. No se graba nada.",

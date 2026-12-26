@@ -163,7 +163,7 @@ Steps:
     - Dictate a sentence with a name in it, open a file with a name in its title and let a paste fail: none of these words are in the report.
 19. The first steps, with a Windows account where Sonolect was never used:
     - Start Sonolect: the first steps open. The recommended model fits the computer.
-    - Start the download and go on: the percentage continues in the row of steps. Disconnect the network once: a reason and a way to try again appear.
+    - Start the download and go on: the percentage continues in the row of steps. Disconnect the network once: "waiting for the connection" appears, and the download goes on when the network is back within a minute; after that, a reason and a way to continue appear. Pause it, quit Sonolect, start it again: Continue goes on from the same amount.
     - Microphone: test, speak, and see `Sonolect hears you.` Unplug the headset during a test: no freeze, and another microphone can be chosen.
     - Shortcut: hold and release the keys shown. They light up, and nothing is recorded.
     - First dictation: hold the keys, speak, release. The text lands in the practice field and in no other window, and the bubble behaves as usual.

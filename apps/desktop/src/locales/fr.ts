@@ -729,7 +729,6 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.whisperPresetTurbo":
     "Précis\u00a0: Large v3 Turbo Q5_0 · FR / EN / AR (574 Mo)",
   "studio.settings.whisperUseInstalled": "Utiliser ce modèle",
-  "studio.settings.whisperActive": "Modèle actif",
   "studio.settings.whisperSwitched": "Modèle vocal local mis à jour.",
   "studio.settings.modelInUse": "Modèle local utilisé\u00a0: {model}",
   "studio.settings.modelSlow":
@@ -750,12 +749,27 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.modelMissing":
     "Installez un modèle une fois, puis dictez sans connexion Internet.",
   "studio.settings.downloading": "Téléchargement {progress}\u00a0%",
-  "studio.settings.reinstall": "Réinstaller le modèle vérifié",
   "studio.settings.install": "Installer le modèle local",
   "studio.settings.modelDownloaded":
     "Modèle téléchargé et somme de contrôle vérifiée. Vous pouvez l'utiliser hors ligne.",
   "studio.settings.existingModel": "Utiliser un modèle existant",
-  "studio.settings.modelPath": "Chemin du fichier Whisper .bin",
+  "studio.modelDownload.label": "Téléchargement du modèle « {model} »",
+  "studio.modelDownload.amount": "{done} sur {total}",
+  "studio.modelDownload.paused": "En pause : {amount}",
+  "studio.modelDownload.waiting": "en attente de la connexion…",
+  "studio.modelDownload.soon": "moins d’une minute restante",
+  "studio.modelDownload.minutes.one": "environ {count} min restante",
+  "studio.modelDownload.minutes.other": "environ {count} min restantes",
+  "studio.modelDownload.pause": "Pause",
+  "studio.modelDownload.continue": "Continuer",
+  "studio.modelDownload.cancel": "Annuler",
+  "studio.modelDownload.remove": "Supprimer le modèle « {model} »",
+  "studio.modelDownload.confirmRemove":
+    "Supprimer le modèle « {model} » de cet ordinateur ? Cela libère {size}. Vous pourrez le télécharger à nouveau à tout moment.",
+  "studio.modelDownload.removed": "Le modèle « {model} » est supprimé.",
+  "studio.modelDownload.ownKind": "Modèle Whisper",
+  "studio.modelDownload.ownHint":
+    "Un fichier de modèle Whisper (.bin) déjà présent sur cet ordinateur.",
   "studio.settings.interfaceLanguage": "Langue de l'interface",
   "studio.settings.dictationLanguage": "Langue de dictée",
   "studio.settings.languageAuto": "Détection automatique",
@@ -1223,6 +1237,12 @@ export const fr: Record<LocaleKeys, string> = {
     "La reconnaissance locale exige un audio PCM mono à 16 kHz.",
   "native.checksum":
     "La vérification du modèle a échoué. Relancez le téléchargement.",
+  "native.diskNeeds":
+    "Il manque {size} Mo d’espace libre sur le disque pour ce téléchargement.",
+  "native.downloadStopped": "Le téléchargement a été arrêté.",
+  "native.recordingFirst": "Terminez d’abord votre enregistrement.",
+  "native.modelNotDeleted": "Le modèle n’a pas pu être supprimé.",
+  "native.notWhisper": "Ce fichier n’est pas un modèle Whisper (GGML, .bin).",
   "native.discoveryInterrupted": "La recherche de modèles a été interrompue.",
   "native.downloadFailed":
     "Le téléchargement du modèle a échoué\u00a0: {reason}",
@@ -2464,12 +2484,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.firstRun.model.whyBase":
     "Sonolect n’a pas trouvé de carte graphique utilisable. Le modèle rapide convient le mieux à votre processeur.",
   "studio.firstRun.model.download": "Télécharger ({size})",
-  "studio.firstRun.model.downloading":
-    "{progress}\u00a0% téléchargés. Vous pouvez continuer pendant ce temps.",
+  "studio.firstRun.model.meanwhile": "Vous pouvez continuer pendant ce temps.",
   "studio.firstRun.model.ready": "Le modèle vocal est prêt.",
   "studio.firstRun.model.failed": "Le téléchargement n’a pas fonctionné.",
-  "studio.firstRun.model.useFile": "Utiliser ce fichier",
-  "studio.firstRun.model.noFile": "Il n’y a pas de modèle vocal à cet endroit.",
   "studio.firstRun.microphone.title": "Sonolect vous entend-il\u00a0?",
   "studio.firstRun.microphone.text":
     "Choisissez votre micro, lancez le test et dites quelques mots. Rien n’est enregistré.",

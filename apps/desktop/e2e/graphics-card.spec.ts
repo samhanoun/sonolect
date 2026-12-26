@@ -16,16 +16,15 @@ async function openSettings(
   page: Page,
   graphicsCards?: MockGraphicsCards,
   failingCards?: string[],
+  models?: string[],
 ) {
-  await installMockTauri(page, [], { graphicsCards, failingCards });
+  await installMockTauri(page, [], { graphicsCards, failingCards, models });
   await page.goto("/");
   await nav(page, "Settings").click();
 }
 
 const choice = (page: Page) =>
   page.getByRole("combobox", { name: "Transcribe with" });
-const model = (page: Page) =>
-  page.getByRole("combobox", { name: "Model preset" });
 const slow = (page: Page) =>
   page.getByText("On the processor, this model takes several seconds");
 
@@ -37,9 +36,12 @@ test.describe("the graphics card for local speech", () => {
       page,
       { names: [RADEON, RTX], chosen: RTX, problem: null },
       [RADEON],
+      ["large-v3-turbo-q5_0"],
     );
     await expect(choice(page)).toHaveValue(RTX);
-    await model(page).selectOption("large-v3-turbo-q5_0");
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "Whisper Large v3 Turbo" }),
+    ).toContainText("In use");
     await expect(slow(page)).toBeHidden();
 
     await choice(page).selectOption({ label: "The processor only" });
@@ -72,14 +74,21 @@ test.describe("the graphics card for local speech", () => {
     const asked = async () =>
       (await nativeCalls(page, "graphics_cards")).length;
     await emitNativeEvent(page, "local-model-loaded", null);
-    const before = await asked();
+    // Until the questions of the start are over.
+    let before = -1;
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await asked();
+        return before === last;
+      })
+      .toBe(true);
     await emitNativeEvent(page, "local-model-loaded", null);
     await expect.poll(asked).toBe(before + 1);
   });
 
   test("is not offered on a computer without one", async ({ page }) => {
-    await openSettings(page);
-    await model(page).selectOption("large-v3-turbo-q5_0");
+    await openSettings(page, undefined, undefined, ["large-v3-turbo-q5_0"]);
     await expect(slow(page)).toBeVisible();
     await expect(choice(page)).toHaveCount(0);
   });

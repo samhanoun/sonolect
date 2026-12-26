@@ -8,7 +8,7 @@ use std::{
     borrow::Cow,
     cell::RefCell,
     fs,
-    io::{Cursor, Read},
+    io::{Cursor, ErrorKind, Read},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -24,12 +24,13 @@ use whisper_rs::{
 
 use super::{
     diagnostics::line,
+    file_import,
     graphics_card::{self, Card, Place},
     joining::{self, Before},
-    model_download::{self, PinnedModel},
+    model_download::{self, DownloadError, PinnedModel},
     speech, speech_supervisor,
     speech_worker::{Failure, SpeechEngine, Stop},
-    WhisperResult,
+    streaming, WhisperResult,
 };
 
 struct ModelPreset {
@@ -109,7 +110,18 @@ pub struct LocalModelPresetStatus {
     pub filename: String,
     pub path: String,
     pub size_bytes: u64,
+    /// What a stopped download has left: the next one goes on from there.
+    pub partial_bytes: u64,
     pub installed: bool,
+}
+
+/// How far the download of a model is.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelProgress {
+    preset: &'static str,
+    done_bytes: u64,
+    total_bytes: u64,
 }
 
 fn find_preset(id: &str) -> Option<&'static ModelPreset> {
@@ -732,32 +744,135 @@ pub fn list_local_models(app: tauri::AppHandle) -> Result<Vec<LocalModelPresetSt
                 filename: preset.filename.to_owned(),
                 path: path.to_string_lossy().into(),
                 size_bytes: preset.pin.size,
+                partial_bytes: model_download::partial_size(&path),
                 installed,
             }
         })
         .collect())
 }
 
+const UNKNOWN_MODEL: &str = "Choose a valid model from the catalog.";
+
+/// The latest download, by the number the page gives it, and whether it is to
+/// stop. A stop may arrive before the download it means.
+struct Latest(Option<(u64, Arc<AtomicBool>)>);
+static DOWNLOAD: Mutex<Latest> = Mutex::new(Latest(None));
+
+impl Latest {
+    fn stop_sign(&mut self, attempt: u64) -> Arc<AtomicBool> {
+        match &self.0 {
+            Some((latest, sign)) if *latest == attempt => sign.clone(),
+            // Too late: it is over, and the next one goes on.
+            Some((latest, _)) if *latest > attempt => Arc::default(),
+            _ => self.0.insert((attempt, Arc::default())).1.clone(),
+        }
+    }
+}
+
+fn stop_sign(attempt: u64) -> Arc<AtomicBool> {
+    let mut latest = DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner());
+    latest.stop_sign(attempt)
+}
+
+/// Often enough for a bar that moves, not for a page that does nothing else.
+const TELL_EVERY: Duration = Duration::from_millis(200);
+
 /// Explicit model installation only. No audio or transcript is transmitted.
+/// Answers nothing when `stop_model_download` stopped it.
 #[tauri::command]
 pub async fn download_local_model(
     app: tauri::AppHandle,
     preset: Option<String>,
-) -> Result<ModelStatus, String> {
+    attempt: u64,
+) -> Result<Option<ModelStatus>, String> {
     let preset_id = preset
         .as_deref()
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .unwrap_or(DEFAULT_PRESET_ID);
-    let chosen = find_preset(preset_id).ok_or("Choose a valid model from the catalog.")?;
+    let chosen = find_preset(preset_id).ok_or(UNKNOWN_MODEL)?;
+    let stopped = stop_sign(attempt);
+    if stopped.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let path = models_dir(&app)?.join(chosen.filename);
-        model_download::download_verified(&app, &chosen.pin, &path, "local-model-progress")?;
-        let path_string = path.to_string_lossy().into_owned();
-        local_model_status(app, Some(path_string))
+        let mut told: Option<Instant> = None;
+        let mut progress = |done_bytes| {
+            let total_bytes = chosen.pin.size;
+            let is_due = told.is_none_or(|told| told.elapsed() >= TELL_EVERY);
+            if is_due || done_bytes == total_bytes {
+                told = Some(Instant::now());
+                let progress = ModelProgress {
+                    preset: chosen.id,
+                    done_bytes,
+                    total_bytes,
+                };
+                let _ = app.emit("local-model-progress", progress);
+            }
+        };
+        let file = (&chosen.pin).into();
+        match model_download::download_resumable(&file, &path, &stopped, &mut progress) {
+            Ok(()) => local_model_status(app, Some(path.to_string_lossy().into_owned())).map(Some),
+            Err(DownloadError::Cancelled) => Ok(None),
+            Err(DownloadError::Failed(message)) => Err(message),
+        }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Stops the download of a model. What came until now is kept.
+#[tauri::command]
+pub fn stop_model_download(attempt: u64) {
+    stop_sign(attempt).store(true, Ordering::SeqCst);
+}
+
+/// Throws away what a stopped download has left of a model.
+#[tauri::command(async)]
+pub fn discard_model_download(app: tauri::AppHandle, preset: String) -> Result<(), String> {
+    let chosen = find_preset(&preset).ok_or(UNKNOWN_MODEL)?;
+    model_download::discard(&models_dir(&app)?.join(chosen.filename))
+}
+
+/// Deletes a downloaded model from this computer.
+#[tauri::command(async)]
+pub fn remove_local_model(app: tauri::AppHandle, preset: String) -> Result<(), String> {
+    let chosen = find_preset(&preset).ok_or(UNKNOWN_MODEL)?;
+    if streaming::is_busy() {
+        return Err("Finish your recording first.".into());
+    }
+    let path = models_dir(&app)?.join(chosen.filename);
+    model_download::discard(&path)?;
+    // The engine may have loaded it: it waits for what is being written.
+    let mut removed = Ok(());
+    unload(|| removed = fs::remove_file(&path));
+    match removed {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err("The model could not be deleted.".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Lets the user choose a model file of their own. `kind` is what the dialog
+/// calls them. Nothing if the dialog is closed.
+#[tauri::command]
+pub async fn choose_local_model(
+    window: tauri::WebviewWindow,
+    kind: String,
+) -> Result<Option<String>, String> {
+    let chosen = file_import::ask(&window, move |dialog| {
+        let file = dialog.add_filter(kind, &["bin"]).pick_file();
+        async { file.await.into_iter().collect() }
+    })
+    .await?;
+    match chosen.first() {
+        Some(path) if !is_ggml_model(path) => {
+            Err("This file is not a Whisper model (GGML, .bin).".into())
+        }
+        path => Ok(path.map(|path| path.to_string_lossy().into_owned())),
+    }
 }
 
 pub fn transcribe(
@@ -1244,6 +1359,23 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stop_reaches_its_download_in_either_order_and_no_later_one() {
+        let mut latest = Latest(None);
+        let set = |sign: Arc<AtomicBool>| sign.store(true, Ordering::SeqCst);
+        let stopped = |sign: Arc<AtomicBool>| sign.load(Ordering::SeqCst);
+        let running = latest.stop_sign(7);
+        set(latest.stop_sign(7));
+        assert!(stopped(running));
+        // The stop was faster than the download.
+        set(latest.stop_sign(8));
+        assert!(stopped(latest.stop_sign(8)));
+        // A stop that comes when the next one has begun.
+        let next = latest.stop_sign(9);
+        set(latest.stop_sign(8));
+        assert!(!stopped(next));
+    }
 
     #[test]
     fn the_words_to_expect_are_one_clean_line() {
