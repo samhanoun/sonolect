@@ -1078,6 +1078,33 @@ test("two names given one right after the other are both kept", async () => {
   assert.deepEqual(useCall.getState().segments, []);
 });
 
+test("a name corrected before it is saved is the corrected one", async () => {
+  result.segments = [
+    { ...heard("others", 0, "Hello."), speaker: "Speaker 1" },
+    { ...heard("others", 2_000, "Hi!"), speaker: "Speaker 2" },
+    { ...heard("others", 4_000, "Shall we begin?"), speaker: "Speaker 1" },
+  ];
+  await startCall();
+  await stopCall();
+  // The page shows the old name until the first one is saved.
+  await Promise.all([
+    nameVoice("Speaker 1", "Ada"),
+    nameVoice("Speaker 2", "Ada"),
+    nameVoice("Speaker 1", "Ada Lovelace"),
+  ]);
+  const names = ["Ada Lovelace", "Ada", "Ada Lovelace"];
+  assert.deepEqual(
+    (saved.at(-1)!.segments as { speaker: string }[]).map(
+      ({ speaker }) => speaker,
+    ),
+    names,
+  );
+  assert.deepEqual(
+    useCall.getState().segments.map(({ speaker }) => speaker),
+    names,
+  );
+});
+
 test("a name that could not be saved does not hold up the next one", async () => {
   await startCall();
   await stopCall();
