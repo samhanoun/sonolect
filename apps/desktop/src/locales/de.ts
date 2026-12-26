@@ -1222,7 +1222,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.call.voicesFound.one":
     "Auf der Seite der anderen war eine einzige Stimme zu hören.",
   "studio.call.voicesFound.other":
-    "Auf der Seite der anderen waren {count} Stimmen zu hören. Geben Sie ihnen im Editor einen Namen.",
+    "Auf der Seite der anderen waren {count} Stimmen zu hören.",
   "studio.call.voicesNone":
     "Auf der Seite der anderen ließ sich keine Stimme unterscheiden.",
   "studio.call.summaryNotes": "Meine Notizen einbeziehen",
@@ -1231,6 +1231,17 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Das gewählte Textmodell ist nicht auf diesem Computer. Ihre Notizen werden dann mit dem Transkript dorthin gesendet.",
   "studio.call.voicesInEditor":
     "Die Stimmen der anderen haben in der Notiz, die im Editor offen ist, Namen bekommen. Speichern Sie sie dort, um die Namen zu behalten.",
+  "studio.call.event": "Aus Ihrem Kalender: {title}, {from} bis {to}",
+  "studio.call.event.label": "Aus Ihrem Kalender",
+  "studio.call.event.choice": "{title}, {from} bis {to}",
+  "studio.call.event.none": "Kein Termin",
+  "studio.call.event.unused":
+    "Zu dieser Zeit in Ihrem Kalender: {title}, {from} bis {to}",
+  "studio.call.event.use": "Verwenden",
+  "studio.call.event.remove": "Nicht verwenden",
+  "studio.call.names": "Wer ist wer?",
+  "studio.call.names.invited":
+    "Vorgeschlagen werden die Personen aus dem Termin in Ihrem Kalender. Welche Stimme wem gehört, wissen nur Sie.",
   "studio.call.recent": "Ihre letzten Anrufe",
   "studio.call.untitled": "Anruf",
   "studio.callSettings.title": "Anrufe",
@@ -1243,6 +1254,35 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Wenn eine andere App das Mikrofon ein paar Sekunden lang nutzt, fragt die Sprechblase nach. Ohne Ihr Ja wird nichts aufgenommen.",
   "studio.words.calls":
     "Besprechung, Meeting, Konferenz, Telefonat, Videoanruf, Teams, Zoom, Meet, beide Seiten, Teilnehmer",
+  "studio.calendar.title": "Ihr Kalender",
+  "studio.calendar.hint":
+    "Wenn ein Anruf beginnt, sucht Sonolect seinen Termin in Ihrem Kalender. Der Anruf bekommt dessen Titel, und die eingeladenen Personen werden als Namen für die Stimmen vorgeschlagen. Im Kalender wird nichts geändert.",
+  "studio.calendar.kind": "Kalender",
+  "studio.calendar.choose": "Kalenderdatei wählen",
+  "studio.calendar.file.used":
+    "Wird gelesen, wenn ein Anruf beginnt. Ein exportierter Kalender bleibt auf dem Stand von damals.",
+  "studio.calendar.file.gone":
+    "Diese Datei ist nicht mehr da. Wählen Sie sie noch einmal aus.",
+  "studio.calendar.address": "Oder die private Adresse Ihres Kalenders",
+  "studio.calendar.address.placeholder": "https://…",
+  "studio.calendar.address.use": "Adresse verwenden",
+  "studio.calendar.address.asking": "Wird gelesen…",
+  "studio.calendar.address.used":
+    "Wird online gelesen, wenn ein Anruf beginnt.",
+  "studio.calendar.address.waits":
+    "„Nur lokal“ ist eingeschaltet, deshalb wird diese Adresse nicht gelesen. Eine Kalenderdatei würde gelesen.",
+  "studio.calendar.address.secret":
+    "Wer diese Adresse hat, kann Ihren Kalender lesen. Sie liegt im Schlüsselspeicher Ihres Systems.",
+  "studio.calendar.remove": "Nicht mehr verwenden",
+  "studio.calendar.where": "Wo Sie die Adresse finden",
+  "studio.calendar.where.google":
+    "Google Kalender: Wählen Sie in den Einstellungen Ihren Kalender, dann „Kalender integrieren“ und „Privatadresse im iCal-Format“.",
+  "studio.calendar.where.outlook":
+    "Outlook im Web: Wählen Sie in den Einstellungen „Kalender“, „Freigegebene Kalender“ und „Kalender veröffentlichen“, und kopieren Sie den ICS-Link. Manche Firmen erlauben das nicht.",
+  "studio.calendar.where.apple":
+    "Apple, auf iCloud.com: Öffnen Sie die Informationen zu Ihrem Kalender, schalten Sie „Öffentlicher Kalender“ ein, und kopieren Sie die Adresse.",
+  "studio.words.calendar":
+    "ics, iCal, Google Kalender, Outlook, Apple, iCloud, Termine, Titel, Namen, eingeladen",
   "studio.tray.recordCall": "Anruf aufnehmen",
   "studio.tray.stopCall": "Aufnahme des Anrufs beenden",
   "studio.tray.inCall": "Sonolect: nimmt einen Anruf auf",
@@ -2395,6 +2435,18 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "„Nur lokal“ ist an. Wählen Sie die Cloud-Verarbeitung, bevor Sie Audio oder Text online senden.",
   "native.invalidRequest": "Ungültige Anfrage an den Anbieter.",
   "native.settingsOnly": "Das wird in den Einstellungen geändert.",
+  "native.calendarNotRead": "Der Kalender konnte nicht gelesen werden.",
+  "native.calendarGone":
+    "Die Kalenderdatei ist nicht mehr da. Wählen Sie sie noch einmal aus.",
+  "native.calendarFormat": "Das ist kein Kalender im Format .ics.",
+  "native.calendarTooLarge": "Der Kalender ist zu groß.",
+  "native.calendarNoAnswer": "Der Kalender hat nicht geantwortet.",
+  "native.calendarRefused":
+    "Der Kalender hat die Adresse abgelehnt (HTTP {status}).",
+  "native.calendarAddress":
+    "Geben Sie eine Adresse ein, die mit https:// oder webcal:// beginnt.",
+  "native.calendarLocalOnly":
+    "Eine Kalenderadresse wird online gelesen, und „Nur lokal“ ist eingeschaltet. Wählen Sie stattdessen eine Datei, oder schalten Sie „Nur lokal“ aus.",
   "native.notStarted": "Die App ist noch nicht gestartet.",
   "native.mainWindowMissing": "Das Hauptfenster fehlt",
   "native.bubbleMissing": "Das Fenster der Sprechblase fehlt",

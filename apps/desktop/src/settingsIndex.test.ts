@@ -47,6 +47,7 @@ describe("the index of the settings", () => {
       ["beep", "sounds"],
       ["start with windows", "windows.start"],
       ["ollama", "text-model"],
+      ["outlook", "calls.calendar"],
     ] as const)
       assert.ok(search(en, query).slice(0, 3).includes(id), query);
     for (const [query, id] of [
@@ -57,6 +58,7 @@ describe("the index of the settings", () => {
       ["demarrer avec windows", "windows.start"],
       ["ponctuation", "style.punctuation"],
       ["presse papiers", "paste.keep"],
+      ["agenda", "calls.calendar"],
     ] as const)
       assert.ok(
         search(fr, query).slice(0, 3).includes(id),

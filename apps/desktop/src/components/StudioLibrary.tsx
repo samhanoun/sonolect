@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { create } from "zustand";
 import { notesChangedInLibrary } from "../callStore";
-import { rememberAudioless } from "../captureAudio";
+import { rememberAudioless, rememberInvited } from "../captureAudio";
 import {
   captureAudioFilename,
   downloadFile,
@@ -129,6 +129,7 @@ export async function listSavedCaptures(): Promise<SavedCapture[]> {
     "list_local_captures",
   );
   rememberAudioless(captures);
+  rememberInvited(captures);
   return captures;
 }
 

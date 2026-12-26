@@ -1171,7 +1171,7 @@ export const en = {
   "studio.call.voicesFound.one":
     "One voice was heard on the side of the others.",
   "studio.call.voicesFound.other":
-    "{count} voices were heard on the side of the others. Name them in the editor.",
+    "{count} voices were heard on the side of the others.",
   "studio.call.voicesNone":
     "No voice could be told apart on the side of the others.",
   "studio.call.summaryNotes": "Include my notes",
@@ -1180,6 +1180,17 @@ export const en = {
     "The text model you chose is not on this computer. Your notes are then sent to it with the transcript.",
   "studio.call.voicesInEditor":
     "The voices of the others got names in the note that is open in the editor. Save it there to keep them.",
+  "studio.call.event": "From your calendar: {title}, {from} to {to}",
+  "studio.call.event.label": "From your calendar",
+  "studio.call.event.choice": "{title}, {from} to {to}",
+  "studio.call.event.none": "No event",
+  "studio.call.event.unused":
+    "In your calendar at this time: {title}, {from} to {to}",
+  "studio.call.event.use": "Use it",
+  "studio.call.event.remove": "Do not use it",
+  "studio.call.names": "Who is who?",
+  "studio.call.names.invited":
+    "The people in your calendar event are suggested. Only you know which voice is whose.",
   "studio.call.recent": "Your last calls",
   "studio.call.untitled": "Call",
   "studio.callSettings.title": "Calls",
@@ -1191,6 +1202,33 @@ export const en = {
     "When another app uses the microphone for a few seconds, the bubble asks. Nothing is recorded before you say so.",
   "studio.words.calls":
     "meeting, conference, Teams, Zoom, Meet, both sides, participants",
+  "studio.calendar.title": "Your calendar",
+  "studio.calendar.hint":
+    "When a call begins, Sonolect looks for its event in your calendar. The call gets its title, and the people who are invited are suggested as names for the voices. Nothing is changed in the calendar.",
+  "studio.calendar.kind": "Calendars",
+  "studio.calendar.choose": "Choose a calendar file",
+  "studio.calendar.file.used":
+    "Read when a call begins. A calendar that you exported stays as it was then.",
+  "studio.calendar.file.gone": "This file is no longer there. Choose it again.",
+  "studio.calendar.address": "Or the private address of your calendar",
+  "studio.calendar.address.placeholder": "https://…",
+  "studio.calendar.address.use": "Use this address",
+  "studio.calendar.address.asking": "Reading it…",
+  "studio.calendar.address.used": "Read online when a call begins.",
+  "studio.calendar.address.waits":
+    "Local only is on, so this address is not read. A calendar file would be.",
+  "studio.calendar.address.secret":
+    "Whoever has this address can read your calendar. It is kept in the key store of your system.",
+  "studio.calendar.remove": "Use it no longer",
+  "studio.calendar.where": "Where to find the address",
+  "studio.calendar.where.google":
+    "Google Calendar: in the settings, choose your calendar, then “Integrate calendar” and “Secret address in iCal format”.",
+  "studio.calendar.where.outlook":
+    "Outlook on the web: in the settings, choose “Calendar”, “Shared calendars” and “Publish a calendar”, then copy the ICS link. Some companies do not allow this.",
+  "studio.calendar.where.apple":
+    "Apple, at iCloud.com: open the information about your calendar, turn on “Public Calendar” and copy the address.",
+  "studio.words.calendar":
+    "ics, iCal, Google Calendar, Outlook, Apple, iCloud, appointments, events, title, names, invited",
   "studio.tray.recordCall": "Record a call",
   "studio.tray.stopCall": "Stop recording the call",
   "studio.tray.inCall": "Sonolect: recording a call",
@@ -2269,6 +2307,17 @@ export const en = {
     "Local only is enabled. Choose cloud processing before sending audio or text online.",
   "native.invalidRequest": "Invalid provider request.",
   "native.settingsOnly": "This is changed in Settings.",
+  "native.calendarNotRead": "The calendar could not be read.",
+  "native.calendarGone":
+    "The calendar file is no longer there. Choose it again.",
+  "native.calendarFormat": "This is not a calendar in the .ics format.",
+  "native.calendarTooLarge": "The calendar is too large.",
+  "native.calendarNoAnswer": "The calendar did not answer.",
+  "native.calendarRefused": "The calendar refused the address (HTTP {status}).",
+  "native.calendarAddress":
+    "Enter an address that begins with https:// or webcal://.",
+  "native.calendarLocalOnly":
+    "A calendar address is read online, and Local only is on. Choose a file instead, or turn Local only off.",
   "native.notStarted": "The app has not started yet.",
   "native.mainWindowMissing": "The main window is missing",
   "native.bubbleMissing": "The dictation bubble window is missing",

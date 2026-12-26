@@ -204,6 +204,13 @@ export function callTurns(segments: readonly TranscriptSegment[]): CallTurn[] {
   return turns;
 }
 
+/** What the voices of the others are called, in the order they spoke. */
+export const othersIn = (turns: readonly CallTurn[]): string[] => [
+  ...new Set(
+    turns.flatMap(({ track, speaker }) => (track === "you" ? [] : speaker)),
+  ),
+];
+
 /**
  * The turns with what is being spoken right now, where it will stay once it
  * is finished. `nameOf` is for a side that has not said anything yet.

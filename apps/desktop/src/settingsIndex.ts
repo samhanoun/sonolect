@@ -231,6 +231,10 @@ export const SETTINGS: readonly SettingEntry[] = [
           needs: "windows",
         },
       ],
+      calendar: [
+        "studio.calendar.title",
+        { words: ["studio.calendar.hint", "studio.words.calendar"] },
+      ],
     },
   ),
   ...card(

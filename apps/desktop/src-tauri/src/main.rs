@@ -13,6 +13,7 @@ mod audio_feed;
 mod audio_file;
 mod bubble;
 mod bubble_place;
+mod calendar;
 mod call_watch;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
@@ -574,11 +575,17 @@ fn main() {
             streaming::calls::call_begin,
             streaming::calls::call_append,
             streaming::calls::call_notes,
+            streaming::calls::call_event,
             streaming::calls::call_may_last,
             streaming::calls::call_in_progress,
             streaming::calls::call_finish,
             streaming::calls::call_cancel,
             call_watch::watch_for_calls,
+            calendar::calendar_state,
+            calendar::calendar_choose,
+            calendar::calendar_set_address,
+            calendar::calendar_forget,
+            calendar::calendar_read,
             insertion::insert_text_into_active_app,
             insertion::copy_text,
             insertion::clipboard_text,

@@ -1,0 +1,178 @@
+/* The calendar: which one is used, and the event a call belongs to. */
+
+.studio-calendar {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--n-line);
+}
+.studio-shell .studio-calendar h4,
+.studio-shell .studio-calendar > p {
+  margin: 0;
+}
+.studio-shell .studio-calendar h4 {
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-shell .studio-calendar > p {
+  max-width: 74ch;
+  margin-top: -9px;
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.studio-calendar-used {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--n-line);
+  border-radius: 10px;
+}
+.studio-calendar-used > svg {
+  flex: none;
+  color: var(--n-accent);
+}
+.studio-calendar-used > span {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 2px;
+  min-width: 0;
+}
+.studio-shell .studio-calendar-used strong {
+  overflow-wrap: anywhere;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-shell .studio-calendar-used small {
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.studio-calendar form {
+  width: min(100%, 560px);
+}
+.studio-shell .studio-calendar form label {
+  margin: 0;
+}
+.studio-calendar .studio-details,
+.studio-calendar > div[role="status"] {
+  width: 100%;
+  margin: 0;
+}
+/* It stays there for screen readers, without a gap of its own. */
+.studio-calendar > div[role="status"]:empty {
+  margin-top: -14px;
+}
+.studio-shell .studio-calendar .studio-notice {
+  margin: 0;
+}
+.studio-calendar .studio-details ul {
+  display: grid;
+  gap: 8px;
+  max-width: 74ch;
+  margin: 12px 0 0;
+  padding: 0 0 0 18px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.studio-calendar .studio-details li::marker {
+  color: var(--n-text-3);
+}
+
+/* On the page of the call: one quiet line. */
+.studio-call-event {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin-top: 14px;
+  padding: 0 4px;
+  color: var(--n-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.studio-call-event span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-call-event span:has(> svg) {
+  display: flex;
+  gap: 8px;
+}
+.studio-call-event svg {
+  flex: none;
+  margin-top: 0.2em;
+}
+.studio-shell .studio-call-event .studio-link {
+  font-size: 12px !important;
+}
+.studio-shell .studio-call-event label {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  max-width: 640px;
+  margin: 0;
+  color: inherit;
+  font-size: 13px;
+}
+.studio-shell .studio-call-event select {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+}
+.studio-card .studio-call-event {
+  margin-top: 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+/* The names of the voices, once a call is over. */
+.studio-call-names {
+  display: grid;
+  gap: 8px;
+}
+.studio-shell .studio-call-names > strong {
+  margin: 0;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-call-names ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-call-names li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+/* Framed, since nothing else here says that a name can be changed. */
+.studio-shell .studio-call-names input.studio-segment-speaker {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 320px;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--n-control);
+  font-size: 12px;
+}
+.studio-shell .studio-call-names p {
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}

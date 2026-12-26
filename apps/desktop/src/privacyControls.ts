@@ -207,6 +207,8 @@ export async function deleteAllLocalData(
   }
   const rest: [LocaleKeys, () => Promise<unknown>][] = [
     ["studio.privacy.problemSettings", () => call("own_program_forget")],
+    // The address in the key store opens the calendar to whoever has it.
+    ["studio.privacy.problemSettings", () => call("calendar_forget")],
     ["studio.privacy.problemLog", () => call("diagnostics_clear")],
     // The places of the bubble name the screens of this computer.
     [

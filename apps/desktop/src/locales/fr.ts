@@ -1227,7 +1227,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.call.voicesFound.one":
     "Une seule voix a été entendue du côté des autres.",
   "studio.call.voicesFound.other":
-    "{count} voix ont été entendues du côté des autres. Donnez-leur un nom dans l’éditeur.",
+    "{count} voix ont été entendues du côté des autres.",
   "studio.call.voicesNone":
     "Aucune voix n’a pu être distinguée du côté des autres.",
   "studio.call.summaryNotes": "Inclure mes notes",
@@ -1236,6 +1236,18 @@ export const fr: Record<LocaleKeys, string> = {
     "Le modèle de texte choisi n’est pas sur cet ordinateur. Vos notes lui sont alors envoyées avec la transcription.",
   "studio.call.voicesInEditor":
     "Les voix des autres ont reçu un nom dans la note ouverte dans l’éditeur. Enregistrez-la pour les garder.",
+  "studio.call.event":
+    "D’après votre calendrier\u00a0: {title}, de {from} à {to}",
+  "studio.call.event.label": "D’après votre calendrier",
+  "studio.call.event.choice": "{title}, de {from} à {to}",
+  "studio.call.event.none": "Aucun événement",
+  "studio.call.event.unused":
+    "Dans votre calendrier à cette heure\u00a0: {title}, de {from} à {to}",
+  "studio.call.event.use": "L’utiliser",
+  "studio.call.event.remove": "Ne pas l’utiliser",
+  "studio.call.names": "Qui est qui\u00a0?",
+  "studio.call.names.invited":
+    "Les personnes de l’événement de votre calendrier sont proposées. C’est à vous de dire à qui est chaque voix.",
   "studio.call.recent": "Vos derniers appels",
   "studio.call.untitled": "Appel",
   "studio.callSettings.title": "Appels",
@@ -1248,6 +1260,34 @@ export const fr: Record<LocaleKeys, string> = {
     "Quand une autre application utilise le microphone pendant quelques secondes, la bulle pose la question. Rien n’est enregistré sans votre accord.",
   "studio.words.calls":
     "réunion, conférence, visio, Teams, Zoom, Meet, deux côtés, participants",
+  "studio.calendar.title": "Votre calendrier",
+  "studio.calendar.hint":
+    "Quand un appel commence, Sonolect cherche son événement dans votre calendrier. L’appel en reçoit le titre, et les personnes invitées sont proposées comme noms pour les voix. Rien n’est modifié dans le calendrier.",
+  "studio.calendar.kind": "Calendriers",
+  "studio.calendar.choose": "Choisir un fichier de calendrier",
+  "studio.calendar.file.used":
+    "Lu quand un appel commence. Un calendrier exporté reste tel qu’il était ce jour-là.",
+  "studio.calendar.file.gone":
+    "Ce fichier n’est plus là. Choisissez-le de nouveau.",
+  "studio.calendar.address": "Ou l’adresse privée de votre calendrier",
+  "studio.calendar.address.placeholder": "https://…",
+  "studio.calendar.address.use": "Utiliser cette adresse",
+  "studio.calendar.address.asking": "Lecture…",
+  "studio.calendar.address.used": "Lue en ligne quand un appel commence.",
+  "studio.calendar.address.waits":
+    "«\u00a0Local uniquement\u00a0» est activé, donc cette adresse n’est pas lue. Un fichier de calendrier le serait.",
+  "studio.calendar.address.secret":
+    "Toute personne qui a cette adresse peut lire votre calendrier. Elle est gardée dans le coffre de clés de votre système.",
+  "studio.calendar.remove": "Ne plus l’utiliser",
+  "studio.calendar.where": "Où trouver l’adresse",
+  "studio.calendar.where.google":
+    "Google Agenda\u00a0: dans les paramètres, choisissez votre agenda, puis «\u00a0Intégrer l’agenda\u00a0» et «\u00a0Adresse secrète au format iCal\u00a0».",
+  "studio.calendar.where.outlook":
+    "Outlook sur le web\u00a0: dans les paramètres, choisissez «\u00a0Calendrier\u00a0», «\u00a0Calendriers partagés\u00a0» et «\u00a0Publier un calendrier\u00a0», puis copiez le lien ICS. Certaines entreprises ne le permettent pas.",
+  "studio.calendar.where.apple":
+    "Apple, sur iCloud.com\u00a0: ouvrez les informations de votre calendrier, activez «\u00a0Calendrier public\u00a0» et copiez l’adresse.",
+  "studio.words.calendar":
+    "ics, iCal, Google Agenda, Outlook, Apple, iCloud, rendez-vous, événements, titre, noms, invités, agenda",
   "studio.tray.recordCall": "Enregistrer un appel",
   "studio.tray.stopCall": "Arrêter l’enregistrement de l’appel",
   "studio.tray.inCall": "Sonolect\u00a0: enregistrement d’un appel",
@@ -2407,6 +2447,17 @@ export const fr: Record<LocaleKeys, string> = {
     "Local uniquement est activé. Choisissez le traitement cloud avant d’envoyer du son ou du texte en ligne.",
   "native.invalidRequest": "Requête au fournisseur non valide.",
   "native.settingsOnly": "Cela se change dans les réglages.",
+  "native.calendarNotRead": "Impossible de lire le calendrier.",
+  "native.calendarGone":
+    "Le fichier de calendrier n’est plus là. Choisissez-le de nouveau.",
+  "native.calendarFormat": "Ce n’est pas un calendrier au format .ics.",
+  "native.calendarTooLarge": "Le calendrier est trop volumineux.",
+  "native.calendarNoAnswer": "Le calendrier n’a pas répondu.",
+  "native.calendarRefused": "Le calendrier a refusé l’adresse (HTTP {status}).",
+  "native.calendarAddress":
+    "Saisissez une adresse qui commence par https:// ou webcal://.",
+  "native.calendarLocalOnly":
+    "L’adresse d’un calendrier est lue en ligne, et «\u00a0Local uniquement\u00a0» est activé. Choisissez plutôt un fichier, ou désactivez «\u00a0Local uniquement\u00a0».",
   "native.notStarted": "L’application n’a pas encore démarré.",
   "native.mainWindowMissing": "La fenêtre principale est introuvable",
   "native.bubbleMissing": "La fenêtre de la bulle de dictée est introuvable",

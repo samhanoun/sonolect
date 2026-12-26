@@ -452,6 +452,9 @@ export function StudioTranscribe({
   const libraryCaptureId = isTauriRuntime()
     ? singleCaptureId(state.transcriptSegments)
     : undefined;
+  const libraryTitle = captures.find(
+    ({ id }) => id === libraryCaptureId,
+  )?.title;
   const saveToLibrary = async () => {
     if (!libraryCaptureId) return;
     setBusy(true);
@@ -498,7 +501,7 @@ export function StudioTranscribe({
       format: exportFormat,
       transcript: state.transcript,
       segments: state.transcriptSegments,
-      title: t("studio.transcribe.exportTitle"),
+      title: libraryTitle || t("studio.transcribe.exportTitle"),
     });
     saveTextFile(`sonolect-${file.filename}`, file.content, file.mimeType);
   };
@@ -717,6 +720,7 @@ export function StudioTranscribe({
         <aside className="studio-editor-tools">
           <StudioSummary
             key={state.transcriptNumber}
+            title={libraryTitle}
             // With the names, it can say who does what.
             transcript={
               transcriptClipboard(state.transcript, state.transcriptSegments)

@@ -1191,7 +1191,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Distinguiendo las voces de los demás… {percent}\u00a0%",
   "studio.call.voicesFound.one": "Se oyó una sola voz del lado de los demás.",
   "studio.call.voicesFound.other":
-    "Se oyeron {count} voces del lado de los demás. Póngales nombre en el editor.",
+    "Se oyeron {count} voces del lado de los demás.",
   "studio.call.voicesNone":
     "No se pudo distinguir ninguna voz del lado de los demás.",
   "studio.call.summaryNotes": "Incluir mis notas",
@@ -1200,6 +1200,17 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "El modelo de texto elegido no está en este equipo. Sus notas se le envían entonces con la transcripción.",
   "studio.call.voicesInEditor":
     "Las voces de los demás tienen nombre en la nota abierta en el editor. Guárdela allí para conservarlos.",
+  "studio.call.event": "De su calendario: {title}, de {from} a {to}",
+  "studio.call.event.label": "De su calendario",
+  "studio.call.event.choice": "{title}, de {from} a {to}",
+  "studio.call.event.none": "Ningún evento",
+  "studio.call.event.unused":
+    "En su calendario a esta hora: {title}, de {from} a {to}",
+  "studio.call.event.use": "Usarlo",
+  "studio.call.event.remove": "No usarlo",
+  "studio.call.names": "¿Quién es quién?",
+  "studio.call.names.invited":
+    "Se sugieren las personas del evento de su calendario. Solo usted sabe de quién es cada voz.",
   "studio.call.recent": "Sus últimas llamadas",
   "studio.call.untitled": "Llamada",
   "studio.callSettings.title": "Llamadas",
@@ -1212,6 +1223,33 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Cuando otra aplicación usa el micrófono durante unos segundos, la burbuja pregunta. No se graba nada antes de que usted lo diga.",
   "studio.words.calls":
     "reunión, conferencia, videollamada, Teams, Zoom, Meet, los dos lados, participantes",
+  "studio.calendar.title": "Su calendario",
+  "studio.calendar.hint":
+    "Cuando empieza una llamada, Sonolect busca su evento en el calendario. La llamada recibe el título, y las personas invitadas se sugieren como nombres para las voces. En el calendario no se cambia nada.",
+  "studio.calendar.kind": "Calendarios",
+  "studio.calendar.choose": "Elegir un archivo de calendario",
+  "studio.calendar.file.used":
+    "Se lee cuando empieza una llamada. Un calendario exportado se queda como estaba entonces.",
+  "studio.calendar.file.gone": "Este archivo ya no está. Elíjalo de nuevo.",
+  "studio.calendar.address": "O la dirección privada de su calendario",
+  "studio.calendar.address.placeholder": "https://…",
+  "studio.calendar.address.use": "Usar esta dirección",
+  "studio.calendar.address.asking": "Leyendo…",
+  "studio.calendar.address.used": "Se lee en línea cuando empieza una llamada.",
+  "studio.calendar.address.waits":
+    "«Solo local» está activado, así que esta dirección no se lee. Un archivo de calendario sí se leería.",
+  "studio.calendar.address.secret":
+    "Quien tenga esta dirección puede leer su calendario. Se guarda en el almacén de claves de su sistema.",
+  "studio.calendar.remove": "Dejar de usarlo",
+  "studio.calendar.where": "Dónde encontrar la dirección",
+  "studio.calendar.where.google":
+    "Google Calendar: en los ajustes, elija su calendario, luego «Integrar el calendario» y «Dirección secreta en formato iCal».",
+  "studio.calendar.where.outlook":
+    "Outlook en la web: en los ajustes, elija «Calendario», «Calendarios compartidos» y «Publicar un calendario», y copie el vínculo ICS. Algunas empresas no lo permiten.",
+  "studio.calendar.where.apple":
+    "Apple, en iCloud.com: abra la información de su calendario, active «Calendario público» y copie la dirección.",
+  "studio.words.calendar":
+    "ics, iCal, Google Calendar, Outlook, Apple, iCloud, citas, eventos, título, nombres, invitados, agenda",
   "studio.tray.recordCall": "Grabar una llamada",
   "studio.tray.stopCall": "Detener la grabación de la llamada",
   "studio.tray.inCall": "Sonolect: grabando una llamada",
@@ -2345,6 +2383,18 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "«Solo local» está activado. Elija el procesamiento en la nube antes de enviar audio o texto a internet.",
   "native.invalidRequest": "Solicitud al proveedor no válida.",
   "native.settingsOnly": "Esto se cambia en los ajustes.",
+  "native.calendarNotRead": "No se pudo leer el calendario.",
+  "native.calendarGone":
+    "El archivo de calendario ya no está. Elíjalo de nuevo.",
+  "native.calendarFormat": "Esto no es un calendario en formato .ics.",
+  "native.calendarTooLarge": "El calendario es demasiado grande.",
+  "native.calendarNoAnswer": "El calendario no respondió.",
+  "native.calendarRefused":
+    "El calendario rechazó la dirección (HTTP {status}).",
+  "native.calendarAddress":
+    "Escriba una dirección que empiece por https:// o webcal://.",
+  "native.calendarLocalOnly":
+    "Una dirección de calendario se lee en línea, y «Solo local» está activado. Elija un archivo o desactive «Solo local».",
   "native.notStarted": "La aplicación aún no se ha iniciado.",
   "native.mainWindowMissing": "Falta la ventana principal",
   "native.bubbleMissing": "Falta la ventana de la burbuja de dictado",

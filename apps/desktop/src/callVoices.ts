@@ -12,8 +12,10 @@ import { useNotesChanged } from "./notesChanged";
 import { nativeProviderCall } from "./providerSettings";
 import {
   applySpeakerTurns,
+  assignSpeakerLabel,
   segmentsToSave,
   singleCaptureId,
+  type TranscriptSegment,
 } from "./segmentEditor";
 import {
   othersEverywhere,
@@ -62,8 +64,37 @@ const shown = (captureId: string) =>
   useCall.getState().captureId === captureId;
 
 /** Whether the note is open in the editor, whose text may be newer. */
-const inEditor = (captureId: string) =>
+export const inEditor = (captureId: string) =>
   singleCaptureId(useDesktopStore.getState().transcriptSegments) === captureId;
+
+/** Saves the call with other names in it. */
+async function saveSegments(captureId: string, segments: TranscriptSegment[]) {
+  await nativeProviderCall("update_local_capture", {
+    id: captureId,
+    transcript: callTurns(segments)
+      .map(({ text }) => text)
+      .join("\n"),
+    segments: segmentsToSave(segments),
+  });
+  if (!shown(captureId)) return;
+  useCall.setState({ segments });
+  useNotesChanged.getState().bump();
+}
+
+/** Gives a voice of the others its name. The user's own side keeps its. */
+export async function nameVoice(from: string, to: string): Promise<void> {
+  const { captureId, segments } = useCall.getState();
+  const name = to.trim();
+  if (!name || name === from || !shown(captureId)) return;
+  await saveSegments(
+    captureId,
+    segments.map((segment) =>
+      segment.track === "others" && segment.speaker === from
+        ? assignSpeakerLabel(segment, name)
+        : segment,
+    ),
+  );
+}
 
 /** Its call is not on the page any more: neither are its voices. */
 export function forgetVoices(): void {
@@ -140,16 +171,7 @@ async function listen(captureId: string): Promise<void> {
         otherLabels: speakerLabelsEverywhere,
         everybody: othersEverywhere(),
       });
-      await nativeProviderCall("update_local_capture", {
-        id: captureId,
-        transcript: callTurns(named)
-          .map(({ text }) => text)
-          .join("\n"),
-        segments: segmentsToSave(named),
-      });
-      if (!shown(captureId)) return;
-      useCall.setState({ segments: named });
-      useNotesChanged.getState().bump();
+      await saveSegments(captureId, named);
     }
     show(captureId, { step: "found", voices });
   } catch (error) {

@@ -612,6 +612,11 @@ mod tests {
                 json!({
                     "createdAtMs": 1_000, "durationMs": 61_000, "language": "en",
                     "title": "Garden", "transcript": "We plant the apple tree on Monday.",
+                    // What the calendar says about it is for this computer only.
+                    "event": {
+                        "title": "Garden", "startMs": 1_000, "endMs": 2_000,
+                        "people": ["Grace Hopper"],
+                    },
                     "extra": { "dictated": false },
                     "segments": [
                         { "startMs": 0, "endMs": 900, "text": " We plant ", "speaker": "Ada" },
@@ -797,6 +802,13 @@ mod tests {
         assert_eq!(search("ÉTÉ"), ["2000-1"]);
         assert!(search("apple pear").is_empty());
         assert!(search("private").is_empty());
+        // Who was invited is neither found nor told.
+        assert!(search("Grace").is_empty());
+        let whole = use_tool(folder.path(), "read_recording", json!({ "id": "1000-1" }));
+        for told in [&recent, &whole] {
+            let told = told.to_string();
+            assert!(told.contains("Garden") && !told.contains("Hopper"));
+        }
         let empty = use_tool(folder.path(), "search_recordings", json!({ "query": " " }));
         assert_eq!(empty["isError"], true);
     }

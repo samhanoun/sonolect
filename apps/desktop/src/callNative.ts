@@ -1,4 +1,5 @@
 /** The native commands and events of a call. Replaced by a fake in tests. */
+import type { CalendarEvent } from "./calendar";
 import type { CallStateEvent, HeardSegment } from "./calls";
 import type { LiveCaptureNativeResult } from "./liveCapture";
 import { captureAppendHeaders } from "./liveCaptureNative";
@@ -22,6 +23,8 @@ export type CallInProgress = {
   elapsedMs: number;
   segments: HeardSegment[];
   ownNotes?: string | null;
+  /** The event of the calendar it belongs to. */
+  event?: CalendarEvent | null;
   longestMinutes: number;
   /** The online speech service it goes to; none when it stays here. */
   provider?: string | null;
