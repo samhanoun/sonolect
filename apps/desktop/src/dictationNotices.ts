@@ -27,6 +27,7 @@ const TEXTS = {
   partMissing: "notice.partMissing",
   tookOver: "notice.tookOver",
   keyRefused: "notice.keyRefused",
+  questionFirst: "notice.questionFirst",
 } satisfies Record<string, LocaleKeys>;
 
 export type NoticeCode = keyof typeof TEXTS;
@@ -78,6 +79,7 @@ const TONES: Record<NoticeCode, "during" | "after" | "problem"> = {
   partMissing: "after",
   tookOver: "after",
   keyRefused: "problem",
+  questionFirst: "during",
 };
 
 export type DictationNotice = {

@@ -1507,10 +1507,10 @@ pub async fn retry_local_capture(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
-    id: String,
-    text: String,
+    pub(crate) id: String,
+    pub(crate) text: String,
     created_at_ms: u64,
-    updated_at_ms: u64,
+    pub(crate) updated_at_ms: u64,
 }
 
 static NOTES: Mutex<()> = Mutex::new(());
@@ -1532,7 +1532,7 @@ fn notes_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 /// The notes in `directory`, the one changed last first.
-fn read_notes(directory: &Path) -> Result<Vec<Note>, String> {
+pub(crate) fn read_notes(directory: &Path) -> Result<Vec<Note>, String> {
     let mut notes: Vec<Note> = fs::read_dir(directory)
         .map_err(|e| e.to_string())?
         .filter_map(|entry| Some(entry.ok()?.path()))

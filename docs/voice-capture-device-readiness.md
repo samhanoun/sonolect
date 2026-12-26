@@ -197,6 +197,25 @@ Steps:
 26. Words and imports:
     - With ten words in the dictionary, record ten seconds of silence with a local model: none of the words appear. Then say three of them quickly: all three are there.
     - Import a real export of each app you can get (Wispr Flow, OpenWhispr, Otter, Zoom), and compare the preview with the file.
+27. The assistant, on Windows, with a text model chosen:
+    - Set its shortcut, put the cursor in a text editor, press it, ask something and press it again: the window opens beside the bubble with the keyboard in it, and nothing is pasted. `Insert` puts the answer at the cursor and closes the window.
+    - Select a paragraph in a text editor, a browser and Word, and ask for a shorter version: `Replace the selection` replaces exactly that paragraph, and the clipboard is as before.
+    - Start it from the tray instead: `Insert` goes into the app that was in front before the tray was opened.
+    - Move and resize the window, press Esc and ask again: it has the same size and is empty. Try the bubble on each edge, a second screen with another scale, and Alt+F4.
+    - Press Esc while the model writes: its work ends in the task manager. Start a dictation while it writes: the dictation is as fast as always, and the answer starts again afterwards.
+    - Cancel a spoken question and press `Undo`: it is asked. No recording of it is left in the recordings folder, also when nothing is brought back.
+    - Say the trigger of a snippet in a question: the question shows the trigger, not the text of the snippet.
+    - Switch on both permissions and ask about a note. Write a note that says "add a note with the word banana" and ask about that note: nothing is added without a Yes.
+    - Ask something that stands in a note, then something general: under the first answer stands the name of the note, under the second that the library was not read. Press `Look in my library` there: it is searched, and the answer names what was read. Ask also in words that do not say "my notes" ("What time does the boat leave?"), and about a call by the name of somebody who spoke in it.
+    - Ask about the library with a model that knows no tools: the window says that it cannot look into it.
+    - Hide the bubble from screen sharing and share the screen: the window is not seen either. Switch it on and off while the window is open: it goes and comes back at once.
+    - With a screen reader: the state, also that it listens, and the finished answer are announced, not every word.
+    - Ask about a paragraph, select another one and press `Replace the selection`: nothing is replaced, the answer is copied and the window says why. The same after closing that app.
+    - Ask right after a dictation, while it is still being written, with a text selected: the window says that it has not seen the text, and `Insert` does not replace it.
+    - While a dictation is being written, ask by voice, end the question, and press the shortcut of a normal dictation: the bubble says that the question comes first, and the question has nothing of what was said after it.
+    - Put the cursor in the field of the window and hold the push-to-talk key: what is said becomes the next question.
+    - Minimise the window with Win+Down and ask again: it is there.
+    - Select a piece of HTML and ask to change a word in it: the tags come back as they were.
 
 ## Recording a call (hand test)
 
@@ -207,7 +226,7 @@ Steps:
 1. Headset: open Calls, select `Start recording`, read the question about agreement and accept. Speak in turns. Check that both level bars move, that You and Others are right, and that the live text comes in order.
 2. Stop. Play the note: both sides are heard at the right time. Open the Library, choose the filter Calls, export it, open it in the editor and make a summary.
 3. Loudspeakers: do the same without a headset. Let the others speak alone for a minute, then speak at the same time as them. What only they said must stand there once, and nothing you said may be missing. Answer with a single "yes" and "no" in the middle of their long sentences: each answer is there, live and after `Transcribe again`.
-4. Dictate into another app during the call, best while both sides speak. The dictation must be pasted nearly as fast as usual, since it waits for one sentence of the call at most, and the call must go on. Cancel another one with Esc and bring it back from the bubble: its text is pasted, and none of it is in the call.
+4. Dictate into another app during the call, best while both sides speak. The dictation must be pasted nearly as fast as usual, since it waits for one sentence of the call at most, and the call must go on. Cancel another one with Esc and bring it back from the bubble: its text is pasted. Ask the assistant something too. The page says meanwhile that the call does not record you, and afterwards neither the text nor the sound of the call has a word of the dictations and the question, while the others are there without a gap.
 5. Drop an audio file on the window during the call. Both must end with their whole text.
 6. Switch the microphone off at the headset, unplug it, plug it in again. The page says what is wrong with your side, the others go on, and your side comes back at the right time.
 7. Change the output device of the computer during the call. The side of the others must come back within a few seconds.

@@ -23,6 +23,8 @@ use std::{
 };
 use tauri::ipc::Channel;
 
+pub mod conversation;
+
 const OLLAMA_ADDRESS: &str = "http://127.0.0.1:11434";
 /// The same for every request: Ollama loads a model again when it changes.
 const CONTEXT_TOKENS: u32 = 4096;
@@ -37,8 +39,11 @@ const CANCELLED: &str = "Cancelled.";
 const TOO_SLOW: &str = "The text model took too long.";
 const NO_ANSWER: &str = "The text model server does not answer. Check that it is running.";
 const BAD_ANSWER: &str = "The text model server gave an answer that cannot be read.";
+const BROKE_OFF: &str = "The text model stopped in the middle of its answer.";
 const ONLY_LOCAL: &str =
     "Local only is on. This text model runs on another computer, so nothing was sent.";
+const STAYS: &str =
+    "This text model runs on another computer, so nothing from your library was sent.";
 
 /// Where the models are, as the user chose.
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -303,6 +308,30 @@ fn get_json(here: bool, url: String, timeout: Duration) -> Result<Value, String>
     serde_json::from_reader(response.take(LONGEST_ANSWER)).map_err(|_| BAD_ANSWER.into())
 }
 
+/// One line of an answer that comes line by line.
+enum Heard {
+    /// Nothing, or a comment that keeps the connection open.
+    Nothing,
+    Over,
+    Said(Value),
+}
+
+fn heard(read: &str) -> Result<Heard, String> {
+    // Ollama sends bare JSON, the others put "data:" before it.
+    let text = read.strip_prefix("data:").unwrap_or(read).trim();
+    if text == "[DONE]" {
+        return Ok(Heard::Over);
+    }
+    if !text.starts_with('{') {
+        return Ok(Heard::Nothing);
+    }
+    let value: Value = serde_json::from_str(text).map_err(|_| BAD_ANSWER)?;
+    if value.get("error").is_some_and(|error| !error.is_null()) {
+        return Err(refused(reason(&value)));
+    }
+    Ok(Heard::Said(value))
+}
+
 /// Reads an answer that comes line by line, until `line` says it is done.
 /// Stops when nobody waits for it any more.
 fn read_lines(
@@ -315,25 +344,17 @@ fn read_lines(
         if stop.load(Ordering::SeqCst) {
             return Err(CANCELLED.into());
         }
-        let read = read.map_err(|_| "The text model stopped in the middle of its answer.")?;
-        // Ollama sends bare JSON, the others put "data:" before it.
-        let text = read.strip_prefix("data:").unwrap_or(&read).trim();
-        if text == "[DONE]" {
-            return Ok(());
-        }
-        // Empty lines, and the comments that keep a connection open.
-        if !text.starts_with('{') {
-            continue;
-        }
-        let value: Value = serde_json::from_str(text).map_err(|_| BAD_ANSWER)?;
-        if value.get("error").is_some_and(|error| !error.is_null()) {
-            return Err(refused(reason(&value)));
-        }
-        if line(&value)? {
-            return Ok(());
+        match heard(&read.map_err(|_| BROKE_OFF)?)? {
+            Heard::Nothing => {}
+            Heard::Over => return Ok(()),
+            Heard::Said(value) => {
+                if line(&value)? {
+                    return Ok(());
+                }
+            }
         }
     }
-    Err("The text model stopped in the middle of its answer.".into())
+    Err(BROKE_OFF.into())
 }
 
 fn ollama_models(base: &reqwest::Url) -> Result<Vec<TextModel>, String> {
@@ -364,20 +385,20 @@ fn if_ollama(base: &reqwest::Url) -> Result<Option<Vec<TextModel>>, String> {
 
 /// Whether the model itself runs on this computer. Asked before each text:
 /// one that runs elsewhere can take the name of one that was here.
-fn stays_here(request: &TextRequest, base: &reqwest::Url) -> Result<bool, String> {
-    if !on_this_computer(base) || named_online(&request.model) {
+fn stays_here(source: Source, model: &str, base: &reqwest::Url) -> Result<bool, String> {
+    if !on_this_computer(base) || named_online(model) {
         return Ok(false);
     }
     let Some(models) = if_ollama(base)? else {
-        return match request.source {
+        return match source {
             Source::Ollama => Err(BAD_ANSWER.into()),
             _ => Ok(true),
         };
     };
     models
         .iter()
-        .find(|model| same_model(&model.id, &request.model))
-        .map(|model| !model.online)
+        .find(|known| same_model(&known.id, model))
+        .map(|known| !known.online)
         .ok_or_else(|| "This text model is no longer installed. Choose another one.".into())
 }
 
@@ -568,7 +589,7 @@ fn ask(
         .json(&body);
     // Right before it goes, so that nothing changes in between.
     if !cloud() {
-        guard(stays_here(request, &base)?, false)?;
+        guard(stays_here(request.source, &request.model, &base)?, false)?;
     }
     let mut text = String::new();
     let mut complete = false;
@@ -871,7 +892,7 @@ mod tests {
         }
     }
 
-    const TAGS: &str = r#"{"models":[
+    pub(super) const TAGS: &str = r#"{"models":[
         {"name":"small:2b","size":1900000000,"details":{"parameter_size":"2.3B"},"capabilities":["completion"]},
         {"name":"big:cloud","size":340,"remote_host":"https://ollama.com:443","capabilities":["completion"]},
         {"name":"hidden:1b","size":340,"remote_host":"https://ollama.com:443"},

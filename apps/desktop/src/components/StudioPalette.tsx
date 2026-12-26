@@ -13,6 +13,7 @@ import {
   Keyboard,
   Languages,
   ListChecks,
+  MessageSquareText,
   Mic,
   Palette,
   Phone,
@@ -34,6 +35,7 @@ import {
   changeAppearance,
   useAppearance,
 } from "../appearance";
+import { askByVoice, openAssistant } from "../assistantBridge";
 import { callIsBusy, toggleCall, useCall } from "../callStore";
 import type { SavedCapture } from "../captureStorage";
 import { CLEANUP_LEVELS } from "../cleanup";
@@ -263,6 +265,23 @@ function useCommands(
             toggleCall();
           },
         },
+      isTauriRuntime() && {
+        id: "do:ask",
+        kind: "action",
+        title: t("studio.tray.ask"),
+        words: t("studio.palette.ask.words"),
+        keys: state.shortcuts.assistant && keys(state.shortcuts.assistant),
+        Icon: MessageSquareText,
+        run: askByVoice,
+      },
+      isTauriRuntime() && {
+        id: "do:ask-typing",
+        kind: "action",
+        title: t("studio.palette.askTyping"),
+        words: t("studio.palette.ask.words"),
+        Icon: MessageSquareText,
+        run: openAssistant,
+      },
       cancellable() && {
         id: "do:cancel",
         kind: "action",

@@ -1,8 +1,9 @@
 //! The theme of the main window outside its page: the title bar, and the
 //! ground that is seen before the page has drawn anything. The page keeps the
 //! choice (`src/appearance.ts`); a copy of it is kept here, since the window
-//! is there before the page can be asked.
+//! is there before the page can be asked. The window of the assistant follows.
 
+use crate::assistant_window::LABEL;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use tauri::plugin::TauriPlugin;
@@ -70,10 +71,11 @@ fn dress<R: Runtime>(window: &WebviewWindow<R>, choice: Choice) {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("sonolect-look")
         .on_webview_ready(|webview| {
-            if webview.label() != MAIN {
+            // Not the bubble, which has its own dark glass.
+            if ![MAIN, LABEL].contains(&webview.label()) {
                 return;
             }
-            let Some(window) = webview.get_webview_window(MAIN) else {
+            let Some(window) = webview.get_webview_window(webview.label()) else {
                 return;
             };
             let folder = webview.path().app_local_data_dir();
@@ -93,6 +95,9 @@ pub fn window_theme(app: AppHandle, theme: Choice) -> Result<(), String> {
         .get_webview_window(MAIN)
         .ok_or("The main window is missing")?;
     dress(&window, theme);
+    if let Some(answers) = app.get_webview_window(LABEL) {
+        dress(&answers, theme);
+    }
     let folder = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let file = folder.join(FILE);
     if fs::read_to_string(&file).is_ok_and(|saved| saved == theme.name()) {

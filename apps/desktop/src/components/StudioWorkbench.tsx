@@ -36,6 +36,7 @@ import { StudioBubbleText } from "./StudioBubbleText";
 import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioAiTools } from "./StudioAiTools";
+import { StudioAssistant } from "./StudioAssistant";
 import { StudioOwnProgram } from "./StudioOwnProgram";
 import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioPasteSettings } from "./StudioPasteSettings";
@@ -1206,6 +1207,7 @@ export function StudioSettings({
           ),
           tools: (
             <>
+              <StudioAssistant />
               <StudioAiTools />
               <StudioSync />
             </>

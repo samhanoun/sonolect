@@ -116,7 +116,7 @@ export function dictationEnd({
   if (!isDictation(dictationSource)) return undefined;
   if (recordingState === "error") return "problem";
   if (recordingState !== "completed" || !outcome) return undefined;
-  if (outcome.kind === "inserted") return "done";
+  if (outcome.kind === "inserted" || outcome.kind === "asked") return "done";
   return outcome.kind === "copied" && !outcome.note ? "done" : "problem";
 }
 

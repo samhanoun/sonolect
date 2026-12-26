@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   formsOf,
   mistakenForms,
+  takenFrom,
   withForms,
   withWord,
   withoutWords,
@@ -91,6 +92,19 @@ describe("the ways a word is heard", () => {
       ["1", "Barri", "Barry", "berry"],
       ["2", "Kubernetes", "cooper netties"],
     ]);
+  });
+
+  it("are taken from another word only when that is said before", () => {
+    const list = [
+      word("1", "Bari", "barry", "berry"),
+      word("2", "Kubernetes", "cooper netties"),
+    ];
+    assert.equal(takenFrom(list, "Berry", "Barri"), "Bari");
+    assert.equal(takenFrom(list, "berry", "Bari"), undefined, "its own word");
+    assert.equal(takenFrom(list, "bear", "Barri"), undefined);
+    // As it is taken then.
+    const after = withWord(list, word("3", "Barri", "Berry"));
+    assert.equal(takenFrom(after, "berry", "Bari"), "Barri");
   });
 
   it("can be unlearned, and leave what was there before", () => {

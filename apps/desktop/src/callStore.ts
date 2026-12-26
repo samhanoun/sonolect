@@ -18,6 +18,7 @@ import { startCallMicrophone, type CallMicrophone } from "./callMicrophone";
 import { nativeCall, type CallNative } from "./callNative";
 import type { SavedCapture } from "./captureStorage";
 import { isTauriRuntime } from "./desktopNative";
+import { speaksToSonolect } from "./dictationBusy";
 import type { NoticeCode } from "./dictationNotices";
 import {
   changeDictationSettings,
@@ -169,6 +170,7 @@ function listenToMicrophone(captureId: string) {
     onOpened: (label) => {
       if (get().captureId === captureId) set({ microphone: label });
     },
+    isAside: () => speaksToSonolect(useDesktopStore.getState()),
     // The time limit, or a disk that is full: what is there is kept.
     onRefused: (message) => {
       if (get().captureId !== captureId || get().phase !== "recording") return;
@@ -455,19 +457,38 @@ export async function keepNotes(): Promise<void> {
 /** A clock that is off by less stays: the bubble need not be drawn again. */
 const CLOCK_MAY_BE_OFF_MS = 1_000;
 
+/** When the user last spoke to Sonolect, and not to the others. */
+let asideAt = 0;
+
+/**
+ * The side of the user. It is silent while they speak to Sonolect, which says
+ * neither that the call is over nor that the microphone is dead.
+ */
+function withoutAside(you: SideState): SideState {
+  const now = Date.now();
+  if (speaksToSonolect(useDesktopStore.getState())) asideAt = now;
+  const since = now - asideAt;
+  return {
+    ...you,
+    quietMs: Math.min(you.quietMs, since),
+    deadMs: Math.min(you.deadMs, since),
+  };
+}
+
 function hear(event: CallStateEvent) {
   const { phase, captureId, startedAt, silence } = get();
   if (phase !== "recording" || event.captureId !== captureId) return;
   const began = Date.now() - event.elapsedMs;
+  const you = withoutAside(event.you);
   set({
     elapsedMs: event.elapsedMs,
     ...(Math.abs(began - startedAt) > CLOCK_MAY_BE_OFF_MS
       ? { startedAt: began }
       : {}),
-    you: event.you,
+    you,
     others: event.others,
     othersProblem: event.othersProblem,
-    silence: silenceQuestion(silence, isQuiet(event)),
+    silence: silenceQuestion(silence, isQuiet({ you, others: event.others })),
   });
   if (event.full) void stopCall({ kind: "full" });
 }
@@ -525,7 +546,9 @@ export function startCalls(): () => void {
         if (!now.callReminder) dismissNoticed();
       }),
     );
-    // The page was loaded anew in the middle of a call.
+    // The page was loaded anew in the middle of a call, or of a dictation the
+    // call would wait for.
+    await native.leaveBehind().catch(() => undefined);
     const running = await native.inProgress().catch(() => null);
     if (!running || disposed || callIsBusy()) return;
     const { captureId, elapsedMs, segments, ownNotes, longestMinutes } =

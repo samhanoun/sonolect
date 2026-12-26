@@ -62,6 +62,7 @@ import {
   noticeText,
   type NoticeAction,
 } from "../dictationNotices";
+import { speaksToSonolect } from "../dictationBusy";
 import { useDictationSettings } from "../dictationSettings";
 import { useT, type LocaleKeys } from "../i18n";
 import { timeSpan } from "../lib/format";
@@ -508,6 +509,7 @@ function SideNotices() {
       left: minutesLeft(state.elapsedMs, state.longestMinutes),
     })),
   );
+  const aside = useDesktopStore(speaksToSonolect);
   // Whether the call is over is the one question then: that both sides are
   // silent says the same.
   const asking = silence === "asking";
@@ -560,6 +562,8 @@ function SideNotices() {
           {t(MIC_TEXTS[micProblem])}
           {!othersProblem && ` ${t("studio.call.mic.othersGoOn")}`}
         </Notice>
+      ) : aside ? (
+        <Notice tone="plain">{t("studio.call.aside")}</Notice>
       ) : (
         you &&
         !asking && (
@@ -676,7 +680,9 @@ function BeforeACall() {
             ? t("studio.call.goesOnline", { name: providerName(service) })
             : t("studio.call.stays")}
         </li>
-        <li>{t("studio.call.muteHint")}</li>
+        <li>
+          {t("studio.call.muteHint")} {t("studio.call.asideHint")}
+        </li>
         <li>
           {t("studio.call.limit", {
             time: timeSpan(longestCall * 60_000, t.locale),

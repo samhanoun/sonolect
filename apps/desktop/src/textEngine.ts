@@ -104,13 +104,20 @@ export const SUGGESTED_MODELS = [
   { id: "qwen3.5:4b-q4_K_M", name: "Qwen3.5 4B", bytes: 3.3e9 },
 ] as const;
 
-/** Roughly how many tokens a text takes. More for scripts without spaces. */
+/**
+ * Roughly how many tokens a text takes. More for scripts without spaces, and
+ * for a table of numbers: each digit is one. A request that is longer than the
+ * model reads is cut by Ollama without a word, and the question may be lost.
+ */
 export function tokensOf(text: string): number {
-  const dense =
-    text.match(
-      /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/gu,
-    )?.length ?? 0;
-  return Math.ceil((text.length - dense) / 3.2 + dense * 1.2);
+  const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
+  const dense = count(
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/gu,
+  );
+  const digits = count(/\p{Nd}/gu);
+  const signs = count(/[\p{P}\p{S}]/gu);
+  const letters = Math.max(0, text.length - dense - digits - signs);
+  return Math.ceil(letters / 3.2 + dense * 1.2 + digits + signs * 0.6);
 }
 
 export const textEngineStatus = ({
@@ -158,6 +165,71 @@ export function textRunner(
     return nativeProviderCall<TextReply>("text_engine_run", {
       job,
       request: { ...choice, ...task },
+    });
+  };
+}
+
+/** A message of a conversation, as the native side takes it. */
+export type ChatMessage = {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  /** What the assistant asked for in this message. */
+  calls?: ToolCall[];
+  /** For the result of a tool: the call it belongs to, and the tool. */
+  callId?: string;
+  tool?: string;
+};
+
+/** A tool the model asks for. `arguments` is JSON, as the model wrote it. */
+export type ToolCall = { id: string; name: string; arguments: string };
+
+export type ChatDoing = "loading" | "reading" | "thinking" | "writing";
+export type ChatEvent = { doing: ChatDoing } | { text: string };
+
+export type ChatTask = {
+  /** To cancel it by, with `cancelTextTask`. */
+  job: string;
+  messages: ChatMessage[];
+  tools: unknown[];
+  maxTokens: number;
+  budgetMs: number;
+  /** Must not leave this computer, whatever is allowed elsewhere. */
+  stays: boolean;
+};
+
+export type ChatReply = {
+  text: string;
+  complete: boolean;
+  calls: ToolCall[];
+  /** The model takes no tools: it answered without them. */
+  withoutTools: boolean;
+};
+
+export type ChatRunner = (
+  task: ChatTask,
+  onEvent: (event: ChatEvent) => void,
+) => Promise<ChatReply>;
+
+/**
+ * An answer that is told while it is written. For models on this computer or
+ * on a server of the user's: the online providers answer in one piece, with
+ * `textRunner`.
+ */
+export function chatRunner(
+  choice: TextModelChoice,
+  cloudAllowed: () => boolean,
+): ChatRunner {
+  return async ({ job, ...task }, tell) => {
+    if (!choice.model) throw new Error(getT()("studio.textModel.none"));
+    if (!isTauriRuntime()) throw new Error(getT()("provider.previewOnly"));
+    await setProviderMode(cloudAllowed());
+    const { Channel } = await import("@tauri-apps/api/core");
+    const onEvent = new Channel<ChatEvent>();
+    onEvent.onmessage = tell;
+    return await nativeProviderCall<ChatReply>("text_engine_chat", {
+      job,
+      request: { ...choice, ...task },
+      onEvent,
     });
   };
 }
@@ -272,14 +344,18 @@ export async function stopTextModelDownload(): Promise<void> {
   await cancelTextTask(DOWNLOAD_JOB);
 }
 
-/** What a model puts around its answer, though it was asked not to. */
-export function plainAnswer(answer: string): string {
-  let text = answer
+/** What a model thinks aloud before it answers is no part of the answer. */
+export const withoutThinking = (answer: string): string =>
+  answer
     .replace(/<think(?:ing)?>[^]*?<\/think(?:ing)?>/gi, "")
     // Some servers leave out the start of it.
     .replace(/^[^]*<\/think(?:ing)?>/i, "")
     // A model that was cut while it was thinking has answered nothing.
-    .replace(/<think(?:ing)?>[^]*$/i, "")
+    .replace(/<think(?:ing)?>[^]*$/i, "");
+
+/** What a model puts around its answer, though it was asked not to. */
+export function plainAnswer(answer: string): string {
+  let text = withoutThinking(answer)
     .replace(/<\/?(?:dictation|text|output|result)>/gi, "")
     .trim();
   const fenced = /^```[\w-]*\n([^]*?)\n?```$/.exec(text);

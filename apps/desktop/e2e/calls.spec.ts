@@ -362,11 +362,14 @@ test.describe("Calls", () => {
       (await nativeCalls(page, command)).length;
     await pressShortcut(page, "toggle", "Pressed", false);
     await expect.poll(() => sent("capture_append")).toBeGreaterThan(0);
-    // Both listen.
+    // Both go on. What is dictated is not said to the others.
     const before = await sent("call_append");
     await expect.poll(() => sent("call_append")).toBeGreaterThan(before);
+    const aside = page.getByText("You are speaking to Sonolect.");
+    await expect(aside).toBeVisible();
     await pressShortcut(page, "toggle", "Pressed", false);
     await expect.poll(() => sent("capture_finish")).toBe(1);
+    await expect(aside).toHaveCount(0);
     await expect(stop(page)).toBeVisible();
     // Its words are no words of the call.
     await expect(said(page)).toHaveCount(0);

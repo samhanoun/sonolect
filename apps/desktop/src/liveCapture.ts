@@ -39,6 +39,8 @@ export type LiveCaptureSettings = {
   dictation?: boolean;
   /** Whether what is said goes into another app. It stays with the record. */
   intoApp?: boolean;
+  /** Nothing of it is kept, whatever the user keeps of a dictation. */
+  forget?: boolean;
   /** How long to go on when it ends in the middle of a word. */
   tailMs?: number;
   /** "high" keeps a 48 kHz copy of a live recording; speech when absent. */

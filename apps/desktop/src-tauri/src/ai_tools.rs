@@ -5,6 +5,7 @@
 //! line. So there is no open port, and nothing runs when no tool asks. It can
 //! only read. Off until it is switched on in Settings, and each request looks
 //! at the switch again.
+use crate::local_history;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -26,6 +27,9 @@ const STATELESS: &str = "2026-07-28";
 const WITH_HANDSHAKE: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 
+/// The source of a note, beside those a recording has.
+const NOTE: &str = "note";
+
 const DEFAULT_LIMIT: usize = 20;
 const MOST: usize = 100;
 const EXCERPT: usize = 160;
@@ -40,6 +44,23 @@ pub struct AiTools {
     pub enabled: bool,
     /// Whether what was dictated into other apps can be read too.
     pub dictations: bool,
+}
+
+/// What of the library is read.
+#[derive(Clone, Copy)]
+struct Reach {
+    dictations: bool,
+    /// What the user wrote in Sonolect itself: the notes, and those of a call.
+    notes: bool,
+}
+
+impl AiTools {
+    fn reach(&self) -> Reach {
+        Reach {
+            dictations: self.dictations,
+            notes: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -67,6 +88,10 @@ struct Record {
     language: Option<String>,
     source: Option<String>,
     segments: Vec<Segment>,
+    /// What the two sides of a call are called.
+    sides: Option<local_history::Sides>,
+    /// What the user wrote down during a call.
+    own_notes: Option<String>,
     /// A call that still goes on.
     in_progress: Option<bool>,
     extra: Extra,
@@ -85,6 +110,8 @@ struct Segment {
     start_ms: u64,
     text: String,
     speaker: Option<String>,
+    /// The side of a call it comes from.
+    track: Option<String>,
 }
 
 impl Record {
@@ -101,17 +128,45 @@ impl Record {
             .unwrap_or_default()
     }
 
+    fn own_notes(&self) -> &str {
+        self.own_notes.as_deref().unwrap_or_default().trim()
+    }
+
+    /// Who said a part. The user can clear a name in a call: its side is known
+    /// all the same, and without it the line would seem to be of the one
+    /// before.
+    fn speaker<'a>(&'a self, segment: &'a Segment) -> Option<&'a str> {
+        let named = |name: &'a str| Some(name.trim()).filter(|name| !name.is_empty());
+        let side = |name: fn(&local_history::Sides) -> &String, usual: &'static str| {
+            let sides = self.sides.as_ref();
+            sides.and_then(|sides| named(name(sides))).or(Some(usual))
+        };
+        segment
+            .speaker
+            .as_deref()
+            .and_then(named)
+            .or_else(|| match segment.track.as_deref()? {
+                "you" => side(|sides| &sides.you, "You"),
+                "others" => side(|sides| &sides.others, "Others"),
+                _ => None,
+            })
+    }
+
     /// What it is, if it says so. Records from before the desktop app noted
     /// it do not, nor do voice notes from the phone: they may be dictations.
     fn kind(&self) -> Option<&'static str> {
         match (self.extra.dictated, self.source.as_deref()) {
             (Some(true), _) => Some("dictation"),
             (Some(false), _) | (None, Some("file" | "system" | "typed")) => Some("recording"),
+            (None, Some(NOTE)) => Some("note"),
             _ => None,
         }
     }
 
     fn summary(&self, excerpt: &str) -> Value {
+        // What tells it from others, where the excerpt is out of the middle.
+        let unnamed = self.title.as_deref().unwrap_or_default().trim().is_empty();
+        let begins = (unnamed && excerpt.starts_with('…')).then(|| beginning(self.words(), NAME));
         json!({
             "id": self.id,
             "date": iso_date(self.created_at_ms),
@@ -120,9 +175,20 @@ impl Record {
             "seconds": self.duration_ms / 1000,
             "language": self.language,
             "excerpt": excerpt,
+            "beginning": begins,
         })
     }
+
+    /// What was said, or else what was written down meanwhile.
+    fn words(&self) -> &str {
+        Some(self.text())
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| self.own_notes())
+    }
 }
+
+/// So many characters tell a text from others.
+const NAME: usize = 60;
 
 /// `2026-12-25T21:43:07Z`, from milliseconds since 1970.
 fn iso_date(ms: u64) -> String {
@@ -153,10 +219,10 @@ fn iso_date(ms: u64) -> String {
     )
 }
 
-/// The first characters of `text` on one line.
-fn beginning(text: &str) -> String {
+/// The first `length` characters of `text` on one line.
+fn beginning(text: &str, length: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    shorten(&line, 0, EXCERPT)
+    shorten(&line, 0, length)
 }
 
 /// `length` characters of `line` from `from`, with "…" where it is cut.
@@ -173,19 +239,33 @@ fn shorten(line: &str, from: usize, length: usize) -> String {
 
 /// The text around the first of the `words`, or nothing when one is missing.
 fn found(record: &Record, words: &[String]) -> Option<String> {
-    let line = record
-        .text()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let lower = line.to_lowercase();
-    let title = record.title.as_deref().unwrap_or_default().to_lowercase();
+    let on_one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut line = on_one_line(record.text());
+    let mut lower = line.to_lowercase();
+    let notes = on_one_line(record.own_notes());
+    let lower_notes = notes.to_lowercase();
+    // Who speaks is not in the text of a call.
+    let mut names = record.title.as_deref().unwrap_or_default().to_lowercase();
+    for segment in &record.segments {
+        if let Some(name) = record.speaker(segment) {
+            let name = name.to_lowercase();
+            if !names.contains(&name) {
+                names.push('\n');
+                names.push_str(&name);
+            }
+        }
+    }
     if words.is_empty()
         || !words
             .iter()
-            .all(|word| lower.contains(word) || title.contains(word))
+            .all(|word| lower.contains(word) || lower_notes.contains(word) || names.contains(word))
     {
         return None;
+    }
+    if !words.iter().any(|word| lower.contains(word))
+        && words.iter().any(|word| lower_notes.contains(word))
+    {
+        (line, lower) = (notes, lower_notes);
     }
     let at = words
         .iter()
@@ -195,12 +275,11 @@ fn found(record: &Record, words: &[String]) -> Option<String> {
     Some(shorten(&line, at.saturating_sub(EXCERPT / 4), EXCERPT))
 }
 
-/// Everything the AI tool may see, the newest first.
-fn library(folder: &Path, settings: &AiTools) -> Vec<Record> {
-    let Ok(entries) = fs::read_dir(folder.join("captures")) else {
-        return Vec::new();
-    };
-    let mut records: Vec<Record> = entries
+/// Everything that may be seen, the newest first.
+fn library(folder: &Path, reach: Reach) -> Vec<Record> {
+    let mut records: Vec<Record> = fs::read_dir(folder.join("captures"))
+        .into_iter()
+        .flatten()
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
@@ -208,13 +287,31 @@ fn library(folder: &Path, settings: &AiTools) -> Vec<Record> {
                 .is_some_and(|extension| extension == "json")
         })
         .filter_map(|path| serde_json::from_slice(&fs::read(path).ok()?).ok())
-        // This program is another one than Sonolect itself: only the record
-        // says that a call goes on.
+        // The program for other AI apps is another one than Sonolect itself: only
+        // the record says that a call goes on.
         .filter(|record: &Record| record.in_progress != Some(true))
+        .map(|mut record: Record| {
+            if !reach.notes {
+                record.own_notes = None;
+            }
+            record
+        })
         .filter(|record| {
-            !record.text().is_empty() && (settings.dictations || record.kind() == Some("recording"))
+            !(record.text().is_empty() && record.own_notes().is_empty())
+                && (reach.dictations || record.kind() == Some("recording"))
         })
         .collect();
+    if reach.notes {
+        let notes = local_history::read_notes(&folder.join("notes")).unwrap_or_default();
+        records.extend(notes.into_iter().map(|note| Record {
+            id: note.id,
+            created_at_ms: note.updated_at_ms,
+            transcript: Some(note.text),
+            source: Some(NOTE.into()),
+            ..Record::default()
+        }));
+        records.retain(|record| !(record.text().is_empty() && record.own_notes().is_empty()));
+    }
     records.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms).then(b.id.cmp(&a.id)));
     records
 }
@@ -238,7 +335,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Words that all have to be in the title or the text." },
+                    "query": { "type": "string", "description": "Words that all have to be in the title, the text or the names of the speakers." },
                     "limit": limit,
                 },
                 "required": ["query"],
@@ -259,16 +356,16 @@ fn tools() -> Value {
 }
 
 /// What one tool answers; an error is a sentence the AI tool can act on.
-fn call(folder: &Path, settings: &AiTools, name: &str, arguments: &Value) -> Result<Value, String> {
+fn call(folder: &Path, reach: Reach, name: &str, arguments: &Value) -> Result<Value, String> {
     let limit = arguments["limit"]
         .as_u64()
         .map_or(DEFAULT_LIMIT, |limit| (limit as usize).clamp(1, MOST));
     match name {
         "recent_recordings" => Ok(json!({
-            "recordings": library(folder, settings)
+            "recordings": library(folder, reach)
                 .iter()
                 .take(limit)
-                .map(|record| record.summary(&beginning(record.text())))
+                .map(|record| record.summary(&beginning(record.words(), EXCERPT)))
                 .collect::<Vec<_>>(),
         })),
         "search_recordings" => {
@@ -281,7 +378,7 @@ fn call(folder: &Path, settings: &AiTools, name: &str, arguments: &Value) -> Res
             if words.is_empty() {
                 return Err("Give at least one word to look for in \"query\".".into());
             }
-            let matches: Vec<Value> = library(folder, settings)
+            let matches: Vec<Value> = library(folder, reach)
                 .iter()
                 .filter_map(|record| Some(record.summary(&found(record, &words)?)))
                 .collect();
@@ -292,7 +389,7 @@ fn call(folder: &Path, settings: &AiTools, name: &str, arguments: &Value) -> Res
         }
         "read_recording" => {
             let id = arguments["id"].as_str().unwrap_or_default();
-            let record = library(folder, settings)
+            let record = library(folder, reach)
                 .into_iter()
                 .find(|record| record.id == id)
                 .ok_or("There is no recording with this id.")?;
@@ -300,10 +397,13 @@ fn call(folder: &Path, settings: &AiTools, name: &str, arguments: &Value) -> Res
             let answer = answer.as_object_mut().expect("a summary is an object");
             answer.remove("excerpt");
             answer.insert("text".into(), record.text().into());
+            if !record.own_notes().is_empty() {
+                answer.insert("ownNotes".into(), record.own_notes().into());
+            }
             if record
                 .segments
                 .iter()
-                .any(|segment| segment.speaker.is_some())
+                .any(|segment| record.speaker(segment).is_some())
             {
                 let said: Vec<Value> = record
                     .segments
@@ -311,7 +411,7 @@ fn call(folder: &Path, settings: &AiTools, name: &str, arguments: &Value) -> Res
                     .map(|segment| {
                         json!({
                             "seconds": segment.start_ms / 1000,
-                            "speaker": segment.speaker,
+                            "speaker": record.speaker(segment),
                             "text": segment.text.trim(),
                         })
                     })
@@ -401,7 +501,7 @@ impl Server<'_> {
             {
                 note_use(self.folder, &self.client, name);
             }
-            call(self.folder, &settings, name, &params["arguments"])
+            call(self.folder, settings.reach(), name, &params["arguments"])
         } else {
             Err(
                 "The user has not allowed AI tools to read Sonolect. It can be switched on in \
@@ -579,6 +679,25 @@ pub fn set_ai_tools(
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     write_whole(&folder.join(SETTINGS_FILE), &json!(settings)).map_err(|e| e.to_string())?;
     Ok(state(&folder))
+}
+
+/// The same tools for the assistant inside Sonolect, which the user lets read
+/// in its own settings: the dictations and the notes too.
+#[tauri::command(async)]
+pub fn assistant_library(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    tool: String,
+    arguments: Value,
+) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("Only the assistant reads the library this way.".into());
+    }
+    let reach = Reach {
+        dictations: true,
+        notes: true,
+    };
+    call(&app_folder(&app)?, reach, &tool, &arguments)
 }
 
 /// Closes the door and forgets who came through it, with everything else the
@@ -814,6 +933,43 @@ mod tests {
     }
 
     #[test]
+    fn the_assistant_also_reads_dictations_and_notes() {
+        let folder = library_with(&AiTools::default());
+        let notes = folder.path().join("notes");
+        fs::create_dir(&notes).unwrap();
+        for (id, text, at) in [("n1", "Buy an apple.", 5_000), ("n2", "  ", 6_000)] {
+            let note = json!({ "id": id, "text": text, "createdAtMs": 1, "updatedAtMs": at });
+            fs::write(notes.join(format!("{id}.json")), note.to_string()).unwrap();
+        }
+        let ids = |notes: bool| -> Vec<(String, Value)> {
+            let reach = Reach {
+                dictations: true,
+                notes,
+            };
+            let query = json!({ "query": "apple" });
+            let found = call(folder.path(), reach, "search_recordings", &query).unwrap();
+            let found = found["recordings"].as_array().unwrap().clone();
+            found
+                .into_iter()
+                .map(|one| (one["id"].as_str().unwrap().to_owned(), one["kind"].clone()))
+                .collect()
+        };
+        assert_eq!(
+            ids(true),
+            [
+                ("n1".to_owned(), json!("note")),
+                ("3000-1".to_owned(), json!("dictation")),
+                ("1000-1".to_owned(), json!("recording")),
+            ]
+        );
+        // What other programs may read has not grown.
+        assert_eq!(ids(false).len(), 2);
+        assert!(library(folder.path(), allowed().reach())
+            .iter()
+            .all(|record| record.kind() == Some("recording")));
+    }
+
+    #[test]
     fn dictations_are_read_only_when_allowed() {
         let settings = AiTools {
             enabled: true,
@@ -943,6 +1099,130 @@ mod tests {
         assert_eq!(look(&record), (true, true, true));
     }
 
+    /// A call as it is saved, after names were changed or cleared.
+    fn call_with(folder: &Path, speakers: [Option<&str>; 3]) {
+        let part = |at: u64, text: &str, track: &str, speaker: Option<&str>| json!({ "startMs": at, "endMs": at + 900, "text": text, "track": track, "speaker": speaker });
+        let record = json!({
+            "id": "9200-1", "createdAtMs": 9_200, "durationMs": 9_000, "source": "typed",
+            "title": "Harbour", "ownNotes": "Budget limit is 4000 euros.",
+            "transcript": "Shall I send the files on Monday?\nNo, I send them myself.\nFine, I book the room.",
+            "sides": { "you": "Ich", "others": "Die anderen" },
+            "segments": [
+                part(0, "Shall I send the files on Monday?", "you", speakers[0]),
+                part(1_000, "No, I send them myself.", "others", speakers[1]),
+                part(2_000, "Fine, I book the room.", "you", speakers[2]),
+            ],
+        });
+        fs::write(folder.join("captures/9200-1.json"), record.to_string()).unwrap();
+    }
+    const ASSISTANT: Reach = Reach {
+        dictations: true,
+        notes: true,
+    };
+    const OTHER_APPS: Reach = Reach {
+        dictations: true,
+        notes: false,
+    };
+
+    #[test]
+    fn a_side_of_a_call_is_told_when_its_name_was_cleared() {
+        let folder = library_with(&allowed());
+        let who = |speakers| {
+            call_with(folder.path(), speakers);
+            let read = call(
+                folder.path(),
+                OTHER_APPS,
+                "read_recording",
+                &json!({ "id": "9200-1" }),
+            );
+            let said = read.unwrap()["said"].as_array().unwrap().clone();
+            said.iter()
+                .map(|part| part["speaker"].as_str().unwrap_or("nobody").to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            who([Some("Ich"), None, Some("Ich")]),
+            ["Ich", "Die anderen", "Ich"]
+        );
+        assert_eq!(who([None, None, None]), ["Ich", "Die anderen", "Ich"]);
+        assert_eq!(
+            who([None, Some("Ada"), Some(" ")]),
+            ["Ich", "Ada", "Ich"],
+            "a name that was given stays"
+        );
+    }
+
+    #[test]
+    fn a_call_is_found_by_who_spoke_in_it() {
+        let folder = library_with(&allowed());
+        call_with(folder.path(), [Some("Ich"), Some("Ada"), Some("Ich")]);
+        let search = |reach, query: &str| {
+            let found = call(
+                folder.path(),
+                reach,
+                "search_recordings",
+                &json!({ "query": query }),
+            )
+            .unwrap();
+            found["recordings"][0]["excerpt"]
+                .as_str()
+                .map(str::to_owned)
+        };
+        assert!(search(OTHER_APPS, "ada files").unwrap().contains("files"));
+        // Only the name: the text from its beginning.
+        assert!(search(OTHER_APPS, "Ada").unwrap().starts_with("Shall I"));
+        assert_eq!(search(OTHER_APPS, "grace files"), None);
+    }
+
+    #[test]
+    fn what_was_written_down_during_a_call_is_for_the_assistant_only() {
+        let folder = library_with(&allowed());
+        call_with(folder.path(), [Some("Ich"), Some("Ada"), Some("Ich")]);
+        let ask = |reach, tool: &str, arguments: Value| {
+            call(folder.path(), reach, tool, &arguments).unwrap()
+        };
+        let budget = json!({ "query": "budget" });
+        let found = ask(ASSISTANT, "search_recordings", budget.clone());
+        assert_eq!(
+            found["recordings"][0]["excerpt"],
+            "Budget limit is 4000 euros."
+        );
+        let id = json!({ "id": "9200-1" });
+        let read = ask(ASSISTANT, "read_recording", id.clone());
+        assert_eq!(read["ownNotes"], "Budget limit is 4000 euros.");
+        assert_eq!(ask(OTHER_APPS, "search_recordings", budget)["found"], 0);
+        let read = ask(OTHER_APPS, "read_recording", id);
+        assert!(!read.to_string().contains("4000"), "{read}");
+        // A text without a title is told from others by how it begins.
+        let long = format!("Plan of the study. {}Bring paper.", "Read it. ".repeat(30));
+        let record = json!({
+            "id": "9250-1", "createdAtMs": 9_250, "durationMs": 9_000, "source": "typed",
+            "transcript": long,
+        });
+        let captures = folder.path().join("captures");
+        fs::write(captures.join("9250-1.json"), record.to_string()).unwrap();
+        let paper = ask(ASSISTANT, "search_recordings", json!({ "query": "paper" }));
+        let paper = &paper["recordings"][0];
+        assert!(paper["excerpt"].as_str().unwrap().starts_with('…'));
+        let begins = paper["beginning"].as_str().unwrap();
+        assert!(begins.starts_with("Plan of the study. Read it."));
+        // No space stands before the "…".
+        assert!(begins.ends_with('…') && begins.chars().count() <= NAME + 1);
+        // Also of a call in which nothing was understood.
+        let record = json!({
+            "id": "9300-1", "createdAtMs": 9_300, "durationMs": 9_000, "source": "typed",
+            "ownNotes": "Call Grace back.",
+        });
+        fs::write(captures.join("9300-1.json"), record.to_string()).unwrap();
+        let newest = |reach| {
+            let recent = ask(reach, "recent_recordings", json!({}));
+            recent["recordings"][0]["excerpt"].clone()
+        };
+        assert_eq!(newest(ASSISTANT), "Call Grace back.");
+        assert_ne!(newest(OTHER_APPS), "Call Grace back.");
+        assert_ne!(newest(OTHER_APPS), "");
+    }
+
     #[test]
     fn gives_nothing_until_it_is_switched_on() {
         let folder = library_with(&AiTools::default());
@@ -983,7 +1263,7 @@ mod tests {
         let excerpt = found(&record, &["needle".into()]).unwrap();
         assert!(excerpt.starts_with('…') && excerpt.ends_with('…'));
         assert!(excerpt.contains("needle"));
-        assert_eq!(beginning(&text).chars().count(), EXCERPT + 1);
+        assert_eq!(beginning(&text, EXCERPT).chars().count(), EXCERPT + 1);
     }
 
     #[test]
