@@ -32,8 +32,9 @@ const SCALES: Record<string, number> = {
 };
 const FRENCH = /^(?:cents?|mille|milliards?|et)$/;
 
+const isScale = (word: string) => HUNDREDS.has(word) || word in SCALES;
 const isNumberWord = (word: string) =>
-  word in UNITS || word in TENS || HUNDREDS.has(word) || word in SCALES;
+  word in UNITS || word in TENS || isScale(word);
 
 /** The number a run of words says, and how many of them it takes. */
 function readNumber(words: readonly string[]): { value: number; used: number } {
@@ -136,8 +137,13 @@ export function numbersAsDigits(text: string): string {
       if (mark === "point" || mark === "virgule") {
         let digits = "";
         let taken = used + 1;
+        const scale = words.findIndex(
+          (word, index) => index >= taken && isScale(word),
+        );
         for (;;) {
-          const decimal = readNumber(words.slice(taken));
+          const decimal = readNumber(
+            words.slice(taken, scale < 0 ? undefined : scale),
+          );
           if (!decimal.used || decimal.value > 99) break;
           digits += decimal.value;
           taken += decimal.used;
@@ -145,6 +151,11 @@ export function numbersAsDigits(text: string): string {
         if (digits) {
           written += (mark === "point" ? "." : ",") + digits;
           used = taken;
+          // "3.5 million": the word belongs to the whole amount, and stays.
+          if (used === scale) {
+            written += parts[at + used * 2 - 1]! + parts[at + used * 2]!;
+            used += 1;
+          }
         }
       }
       const rest = ahead.slice(used * 2 - 1).join("");

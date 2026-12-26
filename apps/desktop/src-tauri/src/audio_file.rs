@@ -156,7 +156,11 @@ impl AudioFile {
             Decoder::Known(decoder) => match decoder.decode(&packet) {
                 Ok(sound) => {
                     let channels = sound.spec().channels().count().max(1);
-                    self.rate = sound.spec().rate();
+                    // What is held grows to a second of this: a rate that no
+                    // sound has would fill the memory first.
+                    self.rate = PcmFormat::new(sound.spec().rate(), 1)
+                        .map_err(|_| UNSUPPORTED)?
+                        .rate;
                     self.scratch.resize(sound.samples_interleaved(), 0.0);
                     sound.copy_to_slice_interleaved(&mut self.scratch);
                     self.held
@@ -247,5 +251,23 @@ mod tests {
         let (rate, sound) = read.expect("read");
         let seconds = sound.len() as f64 / f64::from(rate);
         assert!((0.4..0.9).contains(&seconds), "{seconds} s");
+    }
+
+    #[test]
+    fn a_rate_that_no_sound_has_is_refused_before_anything_is_kept() {
+        let rate: u32 = 3_000_000_000;
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF\x24\x10\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend(rate.to_le_bytes());
+        wav.extend(rate.to_le_bytes());
+        wav.extend(b"\x02\0\x10\0data\0\x10\0\0");
+        wav.extend([0u8; 4096]);
+        let path = std::env::temp_dir().join(format!("sonolect-rate-{}.wav", std::process::id()));
+        std::fs::write(&path, wav).expect("write");
+        let mut file = AudioFile::open(&path, "rate.wav").expect("a sound file");
+        let read = file.next();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(read.unwrap_err(), UNSUPPORTED);
+        assert!(file.held.is_empty());
     }
 }
