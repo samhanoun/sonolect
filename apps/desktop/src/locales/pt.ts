@@ -1084,6 +1084,142 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "notice.action.chooseMicrophone": "Escolher um microfone",
   "notice.action.goOn": "Continuar",
   "notice.action.openLibrary": "Abrir a biblioteca",
+  "studio.nav.calls": "Chamadas",
+  "studio.call.eyebrow": "Chamadas",
+  "studio.call.title": "Gravar uma chamada",
+  "studio.call.subtitle":
+    "O que você diz e o que os outros dizem, em uma só nota, com quem disse o quê.",
+  "studio.call.you": "Você",
+  "studio.call.others": "Os outros",
+  "studio.call.start": "Começar a gravar",
+  "studio.call.starting": "Preparando…",
+  "studio.call.howTo":
+    "Entre na chamada em qualquer app e depois comece aqui. A chamada precisa tocar neste computador, com fone de ouvido ou alto-falantes. Com fone de ouvido, os dois lados se separam melhor.",
+  "studio.call.fromMicrophone": "Seu microfone",
+  "studio.call.fromComputer": "O som deste computador",
+  "studio.call.limit": "A gravação termina sozinha depois de {time}.",
+  "studio.call.stays": "A chamada é gravada e transcrita neste computador.",
+  "studio.call.goesOnline":
+    "Os dois lados são enviados para {name} para a transcrição.",
+  "studio.call.settings": "Configurações das chamadas",
+  "studio.call.preview":
+    "As chamadas são gravadas no app Sonolect, não nesta prévia.",
+  "studio.call.onMac":
+    "No Mac, o som do computador precisa do ffmpeg e do driver gratuito BlackHole. Sem eles, só o seu lado é gravado.",
+  "studio.call.onLinux":
+    "No Linux, o som do computador precisa dos programas pactl e parec, para PulseAudio ou PipeWire. Sem eles, só o seu lado é gravado.",
+  "studio.call.noComputerSound":
+    "Não é possível gravar o som deste computador agora. Só o seu lado é gravado.",
+  "studio.call.agreeTitle": "Os outros sabem?",
+  "studio.call.agreeBody":
+    "Em muitos lugares, todos precisam concordar antes que uma chamada seja gravada. Avise os outros primeiro. O Sonolect diz isso só desta vez.",
+  "studio.call.agreeStart": "Eles sabem, começar",
+  "studio.call.ready": "Pronto",
+  "studio.call.recording": "Gravando",
+  "studio.call.stop": "Parar a gravação",
+  "studio.call.discard": "Descartar",
+  "studio.call.discardAsk":
+    "Descartar esta chamada? O som, o texto e as notas são excluídos para sempre.",
+  "studio.call.discardNot": "Manter",
+  "studio.call.level": "Volume: {name}",
+  "studio.call.muteHint":
+    "Ficar no mudo na chamada não tira a sua voz desta gravação.",
+  "studio.call.textTitle": "O que está sendo dito",
+  "studio.call.textAfter": "O que foi dito",
+  "studio.call.textEmpty":
+    "O texto aparece aqui alguns segundos depois que alguém fala.",
+  "studio.call.newest": "Ir para o mais recente",
+  "studio.call.notes": "Minhas notas",
+  "studio.call.notesHint": "Salvas com a chamada enquanto você escreve.",
+  "studio.call.notesPlaceholder": "Decisões, nomes, próximos passos…",
+  "studio.call.quiet": "Ninguém fala há um minuto. A chamada terminou?",
+  "studio.call.goesOn": "Continuar gravando",
+  "studio.call.endsSoon.one":
+    "A gravação termina em um minuto, no limite que você escolheu.",
+  "studio.call.endsSoon.other":
+    "A gravação termina em {count} minutos, no limite que você escolheu.",
+  "studio.call.tryAgain": "Tentar de novo",
+  "studio.call.mic.blocked":
+    "O Sonolect não tem permissão para usar o microfone. Permita nas configurações do sistema e tente de novo.",
+  "studio.call.mic.missing":
+    "Nenhum microfone está conectado. Conecte um e ele será usado na hora.",
+  "studio.call.mic.busy":
+    "Outro app está ocupando o microfone. O Sonolect continua tentando.",
+  "studio.call.mic.gone":
+    "O microfone foi desconectado. O Sonolect procura outro.",
+  "studio.call.mic.muted":
+    "O microfone está desligado. Confira o botão do fone de ouvido ou as configurações do sistema.",
+  "studio.call.mic.failed":
+    "Nada chega do microfone. O Sonolect continua tentando.",
+  "studio.call.mic.othersGoOn": "Os outros estão sendo gravados.",
+  "studio.call.mic.never":
+    "Ainda não chegou nada do seu microfone. Ele está no mudo?",
+  "studio.call.mic.stopped":
+    "Faz um tempo que nada chega do seu microfone. Se você falou, confira se ele não está no mudo.",
+  "studio.call.computer.never":
+    "Nenhum som tocou neste computador ainda. Confira se a chamada toca aqui, e não em um telefone.",
+  "studio.call.computer.stopped":
+    "Faz um tempo que não se ouvem os outros. Se eles estiverem falando, confira onde a chamada toca.",
+  "studio.call.computer.problem":
+    "Os outros não estão sendo gravados agora. {reason}",
+  "studio.call.finishing": "Transcrevendo as últimas palavras…",
+  "studio.call.doNotWait": "Não esperar",
+  "studio.call.doNotWaitHint":
+    "A chamada é mantida de qualquer forma. A biblioteca pode transcrever o resto mais tarde.",
+  "studio.call.saved": "A chamada foi salva",
+  "studio.call.full": "A gravação chegou ao limite que você escolheu.",
+  "studio.call.nobody":
+    "Não se ouviu ninguém nesta chamada. O som está na biblioteca.",
+  "studio.call.notWritten":
+    "O texto desta chamada ainda não está pronto. O som está salvo: abra a biblioteca e escolha “{action}”.",
+  "studio.call.again": "Nova chamada",
+  "studio.call.openLibrary": "Abrir a biblioteca",
+  "studio.call.voicesOffer":
+    "O Sonolect pode distinguir as vozes dos outros. É preciso um modelo de {size}, uma única vez, e tudo acontece neste computador.",
+  "studio.call.voicesGet": "Baixar",
+  "studio.call.voicesDownloading": "Baixando o modelo… {percent}%",
+  "studio.call.voicesListening": "Distinguindo as vozes dos outros… {percent}%",
+  "studio.call.voicesFound.one": "Uma só voz foi ouvida do lado dos outros.",
+  "studio.call.voicesFound.other":
+    "{count} vozes foram ouvidas do lado dos outros. Dê um nome a elas no editor.",
+  "studio.call.voicesNone":
+    "Não foi possível distinguir nenhuma voz do lado dos outros.",
+  "studio.call.summaryNotes": "Incluir minhas notas",
+  "studio.call.summaryNotes.effect": "O modelo de texto também as lê.",
+  "studio.call.summaryNotes.away":
+    "O modelo de texto escolhido não está neste computador. Suas notas são então enviadas a ele com a transcrição.",
+  "studio.call.voicesInEditor":
+    "As vozes dos outros ganharam nomes na nota aberta no editor. Salve-a lá para mantê-los.",
+  "studio.call.recent": "Suas últimas chamadas",
+  "studio.call.untitled": "Chamada",
+  "studio.callSettings.title": "Chamadas",
+  "studio.callSettings.longest": "Encerrar uma chamada depois de",
+  "studio.callSettings.longest.effect":
+    "Uma gravação esquecida termina assim sozinha. A chamada é mantida.",
+  "studio.callSettings.reminder":
+    "Perguntar se quer gravar quando uma chamada começa",
+  "studio.callSettings.reminder.effect":
+    "Quando outro app usa o microfone por alguns segundos, o balão pergunta. Nada é gravado antes de você dizer que sim.",
+  "studio.words.calls":
+    "reunião, conferência, videochamada, ligação, Teams, Zoom, Meet, os dois lados, participantes",
+  "studio.tray.recordCall": "Gravar uma chamada",
+  "studio.tray.stopCall": "Parar a gravação da chamada",
+  "studio.tray.inCall": "Sonolect: gravando uma chamada",
+  "studio.shortcuts.recordCall.what":
+    "Começa a gravação de uma chamada e a encerra.",
+  "bubble.phase.call": "Chamada",
+  "bubble.phase.callEnding": "Transcrevendo a chamada",
+  "bubble.phase.callNoticed": "Gravar esta chamada?",
+  "bubble.callNoticed": "{app} está usando o microfone.",
+  "bubble.callRecord": "Gravar",
+  "bubble.callSideSilent": "{name}: nenhum som",
+  "studio.library.filterCalls": "Chamadas",
+  "studio.library.kindCall": "Chamada",
+  "studio.library.addNotes": "Adicionar notas",
+  "studio.library.editNotes": "Editar as notas",
+  "studio.library.saveNotes": "Salvar as notas",
+  "native.callFull": "A chamada atingiu a duração máxima.",
+  "native.callOneAtATime": "Uma chamada já está sendo gravada.",
   "studio.capture.title": "Início e fim de um ditado",
   "studio.capture.never": "Nunca",
   "studio.capture.seconds": "{count} segundos",

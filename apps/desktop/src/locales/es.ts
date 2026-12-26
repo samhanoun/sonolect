@@ -1093,6 +1093,143 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "notice.action.chooseMicrophone": "Elegir un micrófono",
   "notice.action.goOn": "Continuar",
   "notice.action.openLibrary": "Abrir la biblioteca",
+  "studio.nav.calls": "Llamadas",
+  "studio.call.eyebrow": "Llamadas",
+  "studio.call.title": "Grabar una llamada",
+  "studio.call.subtitle":
+    "Lo que dice usted y lo que dicen los demás, en una sola nota, con quién dijo qué.",
+  "studio.call.you": "Usted",
+  "studio.call.others": "Los demás",
+  "studio.call.start": "Empezar a grabar",
+  "studio.call.starting": "Preparando…",
+  "studio.call.howTo":
+    "Entre en la llamada con cualquier aplicación y después empiece aquí. La llamada tiene que sonar en este equipo, con auriculares o altavoces. Con auriculares, los dos lados se separan mejor.",
+  "studio.call.fromMicrophone": "Su micrófono",
+  "studio.call.fromComputer": "El sonido de este equipo",
+  "studio.call.limit": "La grabación termina sola después de {time}.",
+  "studio.call.stays": "La llamada se graba y se transcribe en este equipo.",
+  "studio.call.goesOnline":
+    "Los dos lados se envían a {name} para transcribirlos.",
+  "studio.call.settings": "Ajustes de las llamadas",
+  "studio.call.preview":
+    "Las llamadas se graban en la aplicación Sonolect, no en esta vista previa.",
+  "studio.call.onMac":
+    "En un Mac, el sonido del equipo necesita ffmpeg y el controlador gratuito BlackHole. Sin ellos, solo se graba su lado.",
+  "studio.call.onLinux":
+    "En Linux, el sonido del equipo necesita los programas pactl y parec, para PulseAudio o PipeWire. Sin ellos, solo se graba su lado.",
+  "studio.call.noComputerSound":
+    "El sonido de este equipo no se puede grabar en este momento. Solo se graba su lado.",
+  "studio.call.agreeTitle": "¿Lo saben los demás?",
+  "studio.call.agreeBody":
+    "En muchos lugares, todos tienen que estar de acuerdo antes de que se grabe una llamada. Avise primero a los demás. Sonolect lo dice solo esta vez.",
+  "studio.call.agreeStart": "Lo saben, empezar",
+  "studio.call.ready": "Listo",
+  "studio.call.recording": "Grabando",
+  "studio.call.stop": "Detener la grabación",
+  "studio.call.discard": "Descartar",
+  "studio.call.discardAsk":
+    "¿Descartar esta llamada? El sonido, el texto y las notas se eliminan para siempre.",
+  "studio.call.discardNot": "Conservarla",
+  "studio.call.level": "Volumen: {name}",
+  "studio.call.muteHint":
+    "Silenciarse en la llamada no silencia esta grabación.",
+  "studio.call.textTitle": "Lo que se dice",
+  "studio.call.textAfter": "Lo que se dijo",
+  "studio.call.textEmpty":
+    "El texto aparece aquí unos segundos después de que alguien hable.",
+  "studio.call.newest": "Ir a lo más reciente",
+  "studio.call.notes": "Mis notas",
+  "studio.call.notesHint": "Se guardan con la llamada mientras escribe.",
+  "studio.call.notesPlaceholder": "Decisiones, nombres, próximos pasos…",
+  "studio.call.quiet":
+    "Hace un minuto que nadie habla. ¿Ha terminado la llamada?",
+  "studio.call.goesOn": "Seguir grabando",
+  "studio.call.endsSoon.one":
+    "La grabación termina dentro de un minuto, en el límite que eligió.",
+  "studio.call.endsSoon.other":
+    "La grabación termina dentro de {count} minutos, en el límite que eligió.",
+  "studio.call.tryAgain": "Intentarlo de nuevo",
+  "studio.call.mic.blocked":
+    "Sonolect no tiene permiso para usar el micrófono. Permítalo en los ajustes del sistema e inténtelo de nuevo.",
+  "studio.call.mic.missing":
+    "No hay ningún micrófono conectado. Conecte uno y se usará enseguida.",
+  "studio.call.mic.busy":
+    "Otra aplicación tiene ocupado el micrófono. Sonolect lo sigue intentando.",
+  "studio.call.mic.gone": "El micrófono se desconectó. Sonolect busca otro.",
+  "studio.call.mic.muted":
+    "El micrófono está apagado. Revise el interruptor de los auriculares o los ajustes del sistema.",
+  "studio.call.mic.failed":
+    "El micrófono no da nada. Sonolect lo sigue intentando.",
+  "studio.call.mic.othersGoOn": "A los demás sí se los graba.",
+  "studio.call.mic.never":
+    "Todavía no ha llegado nada de su micrófono. ¿Está silenciado?",
+  "studio.call.mic.stopped":
+    "Hace un rato que no llega nada de su micrófono. Si ha hablado, compruebe que no esté silenciado.",
+  "studio.call.computer.never":
+    "Todavía no ha sonado nada en este equipo. Compruebe que la llamada suene aquí y no en un teléfono.",
+  "studio.call.computer.stopped":
+    "Hace un rato que no se oye a los demás. Si están hablando, compruebe dónde suena la llamada.",
+  "studio.call.computer.problem":
+    "En este momento no se graba a los demás. {reason}",
+  "studio.call.finishing": "Transcribiendo las últimas palabras…",
+  "studio.call.doNotWait": "No esperar",
+  "studio.call.doNotWaitHint":
+    "La llamada se conserva en cualquier caso. La biblioteca puede transcribir el resto más tarde.",
+  "studio.call.saved": "La llamada se ha guardado",
+  "studio.call.full": "La grabación llegó al límite que eligió.",
+  "studio.call.nobody":
+    "No se oyó a nadie en esta llamada. El sonido está en la biblioteca.",
+  "studio.call.notWritten":
+    "El texto de esta llamada aún no está. El sonido se ha guardado: abra la biblioteca y elija «{action}».",
+  "studio.call.again": "Nueva llamada",
+  "studio.call.openLibrary": "Abrir la biblioteca",
+  "studio.call.voicesOffer":
+    "Sonolect puede distinguir las voces de los demás. Necesita una sola vez un modelo de {size} y funciona en este equipo.",
+  "studio.call.voicesGet": "Descargarlo",
+  "studio.call.voicesDownloading": "Descargando el modelo… {percent}\u00a0%",
+  "studio.call.voicesListening":
+    "Distinguiendo las voces de los demás… {percent}\u00a0%",
+  "studio.call.voicesFound.one": "Se oyó una sola voz del lado de los demás.",
+  "studio.call.voicesFound.other":
+    "Se oyeron {count} voces del lado de los demás. Póngales nombre en el editor.",
+  "studio.call.voicesNone":
+    "No se pudo distinguir ninguna voz del lado de los demás.",
+  "studio.call.summaryNotes": "Incluir mis notas",
+  "studio.call.summaryNotes.effect": "El modelo de texto también las lee.",
+  "studio.call.summaryNotes.away":
+    "El modelo de texto elegido no está en este equipo. Sus notas se le envían entonces con la transcripción.",
+  "studio.call.voicesInEditor":
+    "Las voces de los demás tienen nombre en la nota abierta en el editor. Guárdela allí para conservarlos.",
+  "studio.call.recent": "Sus últimas llamadas",
+  "studio.call.untitled": "Llamada",
+  "studio.callSettings.title": "Llamadas",
+  "studio.callSettings.longest": "Terminar una llamada después de",
+  "studio.callSettings.longest.effect":
+    "Una grabación olvidada termina así por sí sola. La llamada se conserva.",
+  "studio.callSettings.reminder":
+    "Preguntar si se graba cuando empieza una llamada",
+  "studio.callSettings.reminder.effect":
+    "Cuando otra aplicación usa el micrófono durante unos segundos, la burbuja pregunta. No se graba nada antes de que usted lo diga.",
+  "studio.words.calls":
+    "reunión, conferencia, videollamada, Teams, Zoom, Meet, los dos lados, participantes",
+  "studio.tray.recordCall": "Grabar una llamada",
+  "studio.tray.stopCall": "Detener la grabación de la llamada",
+  "studio.tray.inCall": "Sonolect: grabando una llamada",
+  "studio.shortcuts.recordCall.what":
+    "Empieza la grabación de una llamada y la termina.",
+  "bubble.phase.call": "Llamada",
+  "bubble.phase.callEnding": "Transcribiendo la llamada",
+  "bubble.phase.callNoticed": "¿Grabar esta llamada?",
+  "bubble.callNoticed": "{app} usa el micrófono.",
+  "bubble.callRecord": "Grabarla",
+  "bubble.callSideSilent": "{name}: no se oye nada",
+  "studio.library.filterCalls": "Llamadas",
+  "studio.library.kindCall": "Llamada",
+  "studio.library.addNotes": "Añadir notas",
+  "studio.library.editNotes": "Editar las notas",
+  "studio.library.saveNotes": "Guardar las notas",
+  "native.callFull": "La llamada llegó a su duración máxima.",
+  "native.callOneAtATime": "Ya se está grabando una llamada.",
   "studio.capture.title": "Inicio y final de un dictado",
   "studio.capture.never": "Nunca",
   "studio.capture.seconds": "{count} segundos",

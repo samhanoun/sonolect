@@ -1123,6 +1123,149 @@ export const fr: Record<LocaleKeys, string> = {
   "notice.action.chooseMicrophone": "Choisir un micro",
   "notice.action.goOn": "Continuer",
   "notice.action.openLibrary": "Ouvrir la bibliothèque",
+  "studio.nav.calls": "Appels",
+  "studio.call.eyebrow": "Appels",
+  "studio.call.title": "Enregistrer un appel",
+  "studio.call.subtitle":
+    "Ce que vous dites et ce que disent les autres, dans une seule note, avec qui a dit quoi.",
+  "studio.call.you": "Vous",
+  "studio.call.others": "Les autres",
+  "studio.call.start": "Démarrer l’enregistrement",
+  "studio.call.starting": "Démarrage…",
+  "studio.call.howTo":
+    "Rejoignez votre appel dans n’importe quelle application, puis démarrez ici. L’appel doit passer par cet ordinateur, avec un casque ou des haut-parleurs. Un casque sépare le mieux les deux côtés.",
+  "studio.call.fromMicrophone": "Votre microphone",
+  "studio.call.fromComputer": "Le son de cet ordinateur",
+  "studio.call.limit":
+    "L’enregistrement s’arrête de lui-même au bout de {time}.",
+  "studio.call.stays":
+    "L’appel est enregistré et transcrit sur cet ordinateur.",
+  "studio.call.goesOnline":
+    "Les deux côtés sont envoyés à {name} pour être transcrits.",
+  "studio.call.settings": "Réglages des appels",
+  "studio.call.preview":
+    "Les appels s’enregistrent dans l’application Sonolect, pas dans cet aperçu.",
+  "studio.call.onMac":
+    "Sur un Mac, le son de l’ordinateur demande ffmpeg et le pilote gratuit BlackHole. Sans eux, seul votre côté est enregistré.",
+  "studio.call.onLinux":
+    "Sous Linux, le son de l’ordinateur demande les programmes pactl et parec, pour PulseAudio ou PipeWire. Sans eux, seul votre côté est enregistré.",
+  "studio.call.noComputerSound":
+    "Le son de cet ordinateur ne peut pas être enregistré pour le moment. Seul votre côté est enregistré.",
+  "studio.call.agreeTitle": "Les autres sont-ils au courant\u00a0?",
+  "studio.call.agreeBody":
+    "Dans de nombreux pays, tous les participants doivent être d’accord avant qu’un appel soit enregistré. Prévenez-les d’abord. Sonolect ne le dit qu’une fois.",
+  "studio.call.agreeStart": "Ils le savent, démarrer",
+  "studio.call.ready": "Prêt",
+  "studio.call.recording": "Enregistrement en cours",
+  "studio.call.stop": "Arrêter l’enregistrement",
+  "studio.call.discard": "Jeter",
+  "studio.call.discardAsk":
+    "Jeter cet appel\u00a0? Le son, le texte et les notes sont supprimés définitivement.",
+  "studio.call.discardNot": "Le garder",
+  "studio.call.level": "Volume\u00a0: {name}",
+  "studio.call.muteHint":
+    "Couper votre micro dans l’appel ne coupe pas cet enregistrement.",
+  "studio.call.textTitle": "Ce qui est dit",
+  "studio.call.textAfter": "Ce qui a été dit",
+  "studio.call.textEmpty":
+    "Le texte apparaît ici quelques secondes après que quelqu’un a parlé.",
+  "studio.call.newest": "Aller au plus récent",
+  "studio.call.notes": "Mes notes",
+  "studio.call.notesHint":
+    "Enregistrées avec l’appel à mesure que vous écrivez.",
+  "studio.call.notesPlaceholder": "Décisions, noms, suite à donner…",
+  "studio.call.quiet":
+    "Personne n’a parlé depuis une minute. L’appel est-il terminé\u00a0?",
+  "studio.call.goesOn": "Continuer",
+  "studio.call.endsSoon.one":
+    "L’enregistrement s’arrête dans une minute, à la limite que vous avez choisie.",
+  "studio.call.endsSoon.other":
+    "L’enregistrement s’arrête dans {count} minutes, à la limite que vous avez choisie.",
+  "studio.call.tryAgain": "Réessayer",
+  "studio.call.mic.blocked":
+    "Sonolect n’a pas accès au microphone. Autorisez-le dans les réglages du système, puis réessayez.",
+  "studio.call.mic.missing":
+    "Aucun microphone n’est branché. Branchez-en un, il sera utilisé aussitôt.",
+  "studio.call.mic.busy":
+    "Une autre application garde le microphone pour elle. Sonolect continue d’essayer.",
+  "studio.call.mic.gone":
+    "Le microphone a été débranché. Sonolect en cherche un autre.",
+  "studio.call.mic.muted":
+    "Le microphone est coupé. Vérifiez l’interrupteur de votre casque ou les réglages du système.",
+  "studio.call.mic.failed":
+    "Le microphone ne donne rien. Sonolect continue d’essayer.",
+  "studio.call.mic.othersGoOn": "Les autres sont enregistrés.",
+  "studio.call.mic.never":
+    "Rien n’est encore venu de votre microphone. Est-il coupé\u00a0?",
+  "studio.call.mic.stopped":
+    "Rien ne vient de votre microphone depuis un moment. Si vous avez parlé, vérifiez qu’il n’est pas coupé.",
+  "studio.call.computer.never":
+    "Aucun son n’est encore passé par cet ordinateur. Vérifiez que l’appel passe bien ici, et non par un téléphone.",
+  "studio.call.computer.stopped":
+    "On n’entend plus les autres depuis un moment. S’ils parlent, vérifiez par où passe l’appel.",
+  "studio.call.computer.problem":
+    "Les autres ne sont pas enregistrés pour le moment. {reason}",
+  "studio.call.finishing": "Transcription des derniers mots…",
+  "studio.call.doNotWait": "Ne pas attendre",
+  "studio.call.doNotWaitHint":
+    "L’appel est gardé dans tous les cas. La bibliothèque peut transcrire la suite plus tard.",
+  "studio.call.saved": "L’appel est enregistré",
+  "studio.call.full":
+    "L’enregistrement a atteint la limite que vous avez choisie.",
+  "studio.call.nobody":
+    "Personne n’a été entendu dans cet appel. Le son est dans la bibliothèque.",
+  "studio.call.notWritten":
+    "Le texte de cet appel n’est pas encore là. Le son est enregistré\u00a0: ouvrez la bibliothèque et choisissez «\u00a0{action}\u00a0».",
+  "studio.call.again": "Nouvel appel",
+  "studio.call.openLibrary": "Ouvrir la bibliothèque",
+  "studio.call.voicesOffer":
+    "Sonolect peut distinguer les voix des autres. Il lui faut une fois un modèle de {size}, et tout se passe sur cet ordinateur.",
+  "studio.call.voicesGet": "Le télécharger",
+  "studio.call.voicesDownloading": "Téléchargement du modèle… {percent}\u00a0%",
+  "studio.call.voicesListening":
+    "Distinction des voix des autres… {percent}\u00a0%",
+  "studio.call.voicesFound.one":
+    "Une seule voix a été entendue du côté des autres.",
+  "studio.call.voicesFound.other":
+    "{count} voix ont été entendues du côté des autres. Donnez-leur un nom dans l’éditeur.",
+  "studio.call.voicesNone":
+    "Aucune voix n’a pu être distinguée du côté des autres.",
+  "studio.call.summaryNotes": "Inclure mes notes",
+  "studio.call.summaryNotes.effect": "Le modèle de texte les lit alors aussi.",
+  "studio.call.summaryNotes.away":
+    "Le modèle de texte choisi n’est pas sur cet ordinateur. Vos notes lui sont alors envoyées avec la transcription.",
+  "studio.call.voicesInEditor":
+    "Les voix des autres ont reçu un nom dans la note ouverte dans l’éditeur. Enregistrez-la pour les garder.",
+  "studio.call.recent": "Vos derniers appels",
+  "studio.call.untitled": "Appel",
+  "studio.callSettings.title": "Appels",
+  "studio.callSettings.longest": "Terminer un appel au bout de",
+  "studio.callSettings.longest.effect":
+    "Un enregistrement oublié s’arrête alors de lui-même. L’appel est gardé.",
+  "studio.callSettings.reminder":
+    "Proposer d’enregistrer quand un appel commence",
+  "studio.callSettings.reminder.effect":
+    "Quand une autre application utilise le microphone pendant quelques secondes, la bulle pose la question. Rien n’est enregistré sans votre accord.",
+  "studio.words.calls":
+    "réunion, conférence, visio, Teams, Zoom, Meet, deux côtés, participants",
+  "studio.tray.recordCall": "Enregistrer un appel",
+  "studio.tray.stopCall": "Arrêter l’enregistrement de l’appel",
+  "studio.tray.inCall": "Sonolect\u00a0: enregistrement d’un appel",
+  "studio.shortcuts.recordCall.what":
+    "Démarre l’enregistrement d’un appel, puis l’arrête.",
+  "bubble.phase.call": "Appel",
+  "bubble.phase.callEnding": "Transcription de l’appel",
+  "bubble.phase.callNoticed": "Enregistrer cet appel\u00a0?",
+  "bubble.callNoticed": "{app} utilise le microphone.",
+  "bubble.callRecord": "L’enregistrer",
+  "bubble.callSideSilent": "{name}\u00a0: aucun son",
+  "studio.library.filterCalls": "Appels",
+  "studio.library.kindCall": "Appel",
+  "studio.library.addNotes": "Ajouter des notes",
+  "studio.library.editNotes": "Modifier les notes",
+  "studio.library.saveNotes": "Enregistrer les notes",
+  "native.callFull": "L’appel a atteint sa durée maximale.",
+  "native.callOneAtATime": "Un appel est déjà en cours d’enregistrement.",
   "studio.capture.title": "Début et fin d’une dictée",
   "studio.capture.never": "Jamais",
   "studio.capture.seconds": "{count} secondes",

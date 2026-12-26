@@ -44,7 +44,13 @@ export type BubblePhase =
   /** The user cancelled a dictation, and can still bring it back. */
   | "cancelled"
   /** A word the user corrected went into the dictionary. */
-  | "learned";
+  | "learned"
+  /** A call is recorded, with both sides. Never with a text of it. */
+  | "call"
+  /** Its last words are being written down. */
+  | "callEnding"
+  /** Another app seems to be in a call: whether to record it. */
+  | "callNoticed";
 
 export type DictationSource = "app" | "hotkey" | "bubble";
 
@@ -110,6 +116,7 @@ export type BubbleAction =
   | "cancel"
   | "forget-words"
   | "undo-cancel"
+  | "call-stop"
   /** Does what the notice offers. */
   | "notice"
   /** The right click. */
@@ -127,6 +134,7 @@ const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "cancel",
   "forget-words",
   "undo-cancel",
+  "call-stop",
   "notice",
   "menu",
   "drag",
@@ -311,6 +319,8 @@ export function shouldShowBubble(
   visibility: BubbleVisibility,
   phase: BubblePhase,
 ): boolean {
+  // Only asked by who turned the reminder on, bubble or not.
+  if (phase === "callNoticed") return true;
   if (visibility === "off") return false;
   if (visibility === "always") return true;
   return phase !== "idle";

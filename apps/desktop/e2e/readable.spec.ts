@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { aConversation, callState } from "./support/calls";
 import { faintThings } from "./support/contrast";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
-const PAGES = 11;
+const PAGES = 12;
 
 const recordings: MockCapture[] = [
   {
@@ -74,7 +75,7 @@ async function* states(page: Page) {
     });
     yield `page ${position + 1}`;
   }
-  const library = 3;
+  const library = 4;
   await pageButton(page, library).click();
   await page.getByRole("checkbox").first().check({ force: true });
   yield "chosen recordings";
@@ -148,6 +149,25 @@ async function* states(page: Page) {
   await page.getByRole("button", { name: "Segments", exact: true }).click();
   await page.getByLabel("Select segment 1", { exact: true }).check();
   yield "segments";
+  await pageButton(page, library - 2).click();
+  await page.getByRole("button", { name: "Start recording" }).click();
+  yield "whether the others in a call agree";
+  await page.getByRole("button", { name: "They know, start" }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await aConversation(page);
+  await callState(page, {
+    elapsedMs: 118 * 60_000,
+    you: { deadMs: 70_000 },
+    others: { deadMs: 130_000 },
+  });
+  yield "a call with two silent sides";
+  await page.getByRole("button", { name: "Throw away" }).click();
+  yield "a call that is thrown away";
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await page.getByRole("button", { name: "Stop recording" }).click();
+  await page.getByRole("button", { name: "Open the Library" }).click();
+  await page.getByRole("button", { name: "Add notes" }).click();
+  yield "notes of a call";
   await page.locator(".studio-new-recording").click();
   await expect(page.locator(".studio-recording-dock")).toBeVisible();
   await page.waitForTimeout(250);

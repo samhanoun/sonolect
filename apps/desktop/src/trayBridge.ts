@@ -8,6 +8,7 @@ import {
   showBubbleAgain,
   useBubblePlace,
 } from "./bubblePlace";
+import { callIsBusy, toggleCall, useCall } from "./callStore";
 import { CLEANUP_LEVELS, type CleanupLevel } from "./cleanup";
 import { isTauriRuntime } from "./desktopNative";
 import {
@@ -68,11 +69,17 @@ export type TrayFacts = {
   cleanupLevel: CleanupLevel;
   /** Whether the bubble was put away for an hour. */
   bubbleHidden: boolean;
+  /** Whether a call is recorded, or on its way from or to that. */
+  call?: "recording" | "busy" | undefined;
   /** The version that waits to be installed, and whether it may be now. */
   update?: { version: string; free: boolean } | undefined;
 };
 
-function tooltipFor({ state, dictation, problem }: TrayFacts, t: Translator) {
+function tooltipFor(
+  { state, dictation, problem, call }: TrayFacts,
+  t: Translator,
+) {
+  if (state === "idle" && call === "recording") return t("studio.tray.inCall");
   switch (state) {
     case "listening":
       return t(dictation ? "studio.tray.listening" : "studio.tray.recording");
@@ -99,6 +106,14 @@ const action = (id: string, label: string, enabled = true): TrayItem => ({
   enabled,
 });
 const line: TrayItem = { kind: "line" };
+
+/** The icon: a call that is recorded looks like a dictation. */
+const iconFor = ({ state, call }: TrayFacts): TrayState =>
+  state !== "idle" || !call
+    ? state
+    : call === "recording"
+      ? "listening"
+      : "working";
 
 /** What the menus of the tray and of the bubble have in common. */
 function sharedItems(facts: TrayFacts, t: Translator) {
@@ -140,6 +155,15 @@ function sharedItems(facts: TrayFacts, t: Translator) {
         checked: facts.language === code,
       })),
     },
+    call: action(
+      "call",
+      t(
+        facts.call === "recording"
+          ? "studio.tray.stopCall"
+          : "studio.tray.recordCall",
+      ),
+      facts.call !== "busy",
+    ),
     open: action("open", t("studio.tray.open")),
     settings: action("settings", t("studio.tray.settings")),
   } satisfies Record<string, TrayItem | TrayItem[]>;
@@ -150,6 +174,7 @@ export function bubbleItems(facts: TrayFacts, t: Translator): TrayItem[] {
   const shared = sharedItems(facts, t);
   return [
     ...shared.last,
+    shared.call,
     line,
     shared.languages,
     shared.microphones,
@@ -175,13 +200,14 @@ export function bubbleItems(facts: TrayFacts, t: Translator): TrayItem[] {
 export function trayView(facts: TrayFacts, t: Translator): TrayView {
   const shared = sharedItems(facts, t);
   return {
-    state: facts.state,
+    state: iconFor(facts),
     tooltip: tooltipFor(facts, t),
     items: [
       action("toggle", toggleLabel(facts, t)),
       facts.undoable
         ? action("undo-cancel", t("studio.tray.undoCancel"))
         : action("cancel", t("studio.tray.cancel"), facts.cancellable),
+      shared.call,
       line,
       ...shared.last,
       line,
@@ -322,6 +348,7 @@ export function startTrayBridge({
       // Those the user speaks, when they are known: one click instead of a search.
       const { languages: mine, cleanupLevel } = useDictationSettings.getState();
       const { ready: waiting } = useUpdates.getState();
+      const { phase: call } = useCall.getState();
       return {
         state,
         dictation: isDictation(dictationSource),
@@ -340,6 +367,7 @@ export function startTrayBridge({
         language: sttLanguage,
         cleanupLevel,
         bubbleHidden: useBubblePlace.getState().hiddenUntil !== undefined,
+        call: call === "recording" ? call : callIsBusy() ? "busy" : undefined,
         update: waiting && {
           version: waiting.version,
           free: mayRestartNow(),
@@ -406,6 +434,8 @@ export function startTrayBridge({
           return;
         case "undo-cancel":
           return store().undoCancel();
+        case "call":
+          return toggleCall();
         case "paste-last":
           return void pasteLast().catch(() => undefined);
         case "copy-last":
@@ -480,6 +510,9 @@ export function startTrayBridge({
       useDictationSettings.subscribe(push),
       useBubblePlace.subscribe(push),
       useUpdates.subscribe(push),
+      useCall.subscribe((now, before) => {
+        if (now.phase !== before.phase) push();
+      }),
       // Files that are being transcribed keep an update waiting.
       useFileQueue.subscribe(push),
     );

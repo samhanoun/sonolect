@@ -69,13 +69,15 @@ test("each filter shows its recordings, and older ones count as recordings", () 
     capture("old"),
     capture("meeting", { kind: "recording", error: "It stopped." }),
     capture("song", { kind: "file" }),
+    capture("call", { kind: "call" }),
     // From another computer: only the word that syncs says what it is.
     capture("elsewhere", { extra: { dictated: true } }),
   ];
   assert.deepEqual(countByFilter(captures), {
-    all: 5,
+    all: 6,
     dictations: 2,
     recordings: 2,
+    calls: 1,
     files: 1,
     favourites: 1,
     failed: 1,
@@ -83,6 +85,40 @@ test("each filter shows its recordings, and older ones count as recordings", () 
   assert.deepEqual(ids(libraryView(captures, { filter: "failed" })), [
     "meeting",
   ]);
+});
+
+const spoken = [
+  { startMs: 0, endMs: 900, text: "Can you hear me?", speaker: "Others" },
+  { startMs: 900, endMs: 1_500, text: "Yes.", speaker: "You" },
+  { startMs: 1_500, endMs: 2_400, text: "Good.", speaker: "Others" },
+];
+const inCall = capture("call", {
+  kind: "call",
+  transcript: "Can you hear me?\nYes.\nGood.",
+  segments: spoken,
+  ownNotes: "Send the plan to Ada.",
+});
+
+test("the text of a call says who said what", () => {
+  const [text] = captureTexts(inCall);
+  assert.equal(
+    text?.text,
+    "Others: Can you hear me?\n\nYou: Yes.\n\nOthers: Good.",
+  );
+  // An ordinary recording stays as it was transcribed.
+  const plain = capture("a", { transcript: "Yes.", segments: spoken });
+  assert.equal(captureTexts(plain)[0]?.text, "Yes.");
+});
+
+test("the notes of a call are found, and go into the file with it", () => {
+  const ids = libraryView([inCall], { query: "plan ada" }).map(({ id }) => id);
+  assert.deepEqual(ids, ["call"]);
+  const heading = () => "Call";
+  const text = joinCaptures([inCall], "md", heading, "My notes");
+  assert.match(text, /^## Call\n\nOthers: Can/);
+  assert.match(text, /### My notes\n\nSend the plan to Ada\.\n$/);
+  const [saved] = JSON.parse(joinCaptures([inCall], "json", heading));
+  assert.equal(saved.notes, "Send the plan to Ada.");
 });
 
 test("a search finds every word, in any text, without accents or capitals", () => {

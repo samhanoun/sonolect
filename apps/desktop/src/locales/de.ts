@@ -1119,6 +1119,148 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "notice.action.chooseMicrophone": "Mikrofon wählen",
   "notice.action.goOn": "Weitermachen",
   "notice.action.openLibrary": "Bibliothek öffnen",
+  "studio.nav.calls": "Anrufe",
+  "studio.call.eyebrow": "Anrufe",
+  "studio.call.title": "Anruf aufnehmen",
+  "studio.call.subtitle":
+    "Was Sie sagen und was die anderen sagen: in einer Notiz, in der steht, wer was gesagt hat.",
+  "studio.call.you": "Sie",
+  "studio.call.others": "Die anderen",
+  "studio.call.start": "Aufnahme starten",
+  "studio.call.starting": "Gleich geht es los…",
+  "studio.call.howTo":
+    "Nehmen Sie in einer beliebigen App an Ihrem Anruf teil, und starten Sie dann hier. Der Anruf muss über diesen Computer laufen, mit Headset oder Lautsprechern. Ein Headset trennt die beiden Seiten am besten.",
+  "studio.call.fromMicrophone": "Ihr Mikrofon",
+  "studio.call.fromComputer": "Der Ton dieses Computers",
+  "studio.call.limit": "Die Aufnahme endet nach {time} von selbst.",
+  "studio.call.stays":
+    "Der Anruf wird auf diesem Computer aufgenommen und transkribiert.",
+  "studio.call.goesOnline":
+    "Beide Seiten werden zum Transkribieren an {name} gesendet.",
+  "studio.call.settings": "Einstellungen für Anrufe",
+  "studio.call.preview":
+    "Anrufe werden in der App Sonolect aufgenommen, nicht in dieser Vorschau.",
+  "studio.call.onMac":
+    "Auf einem Mac sind für den Ton des Computers ffmpeg und der kostenlose Treiber BlackHole nötig. Ohne sie wird nur Ihre Seite aufgenommen.",
+  "studio.call.onLinux":
+    "Unter Linux sind für den Ton des Computers die Programme pactl und parec nötig, für PulseAudio oder PipeWire. Ohne sie wird nur Ihre Seite aufgenommen.",
+  "studio.call.noComputerSound":
+    "Der Ton dieses Computers lässt sich gerade nicht aufnehmen. Nur Ihre Seite wird aufgenommen.",
+  "studio.call.agreeTitle": "Wissen die anderen Bescheid?",
+  "studio.call.agreeBody":
+    "Vielerorts müssen alle zustimmen, bevor ein Anruf aufgenommen wird. Sagen Sie es den anderen zuerst. Sonolect sagt das nur dieses eine Mal.",
+  "studio.call.agreeStart": "Alle wissen Bescheid, starten",
+  "studio.call.ready": "Bereit",
+  "studio.call.recording": "Aufnahme läuft",
+  "studio.call.stop": "Aufnahme beenden",
+  "studio.call.discard": "Verwerfen",
+  "studio.call.discardAsk":
+    "Diesen Anruf verwerfen? Ton, Text und Notizen werden endgültig gelöscht.",
+  "studio.call.discardNot": "Behalten",
+  "studio.call.level": "Lautstärke: {name}",
+  "studio.call.muteHint":
+    "Auch wenn Sie sich im Anruf stummschalten, nimmt Sonolect Ihr Mikrofon weiter auf.",
+  "studio.call.textTitle": "Was gesagt wird",
+  "studio.call.textAfter": "Was gesagt wurde",
+  "studio.call.textEmpty":
+    "Der Text erscheint hier ein paar Sekunden, nachdem jemand gesprochen hat.",
+  "studio.call.newest": "Zum Neuesten",
+  "studio.call.notes": "Meine Notizen",
+  "studio.call.notesHint": "Werden beim Schreiben mit dem Anruf gespeichert.",
+  "studio.call.notesPlaceholder": "Beschlüsse, Namen, nächste Schritte…",
+  "studio.call.quiet":
+    "Seit einer Minute hat niemand gesprochen. Ist der Anruf vorbei?",
+  "studio.call.goesOn": "Weiter aufnehmen",
+  "studio.call.endsSoon.one":
+    "Die Aufnahme endet in einer Minute, an der Grenze, die Sie gewählt haben.",
+  "studio.call.endsSoon.other":
+    "Die Aufnahme endet in {count} Minuten, an der Grenze, die Sie gewählt haben.",
+  "studio.call.tryAgain": "Noch einmal versuchen",
+  "studio.call.mic.blocked":
+    "Sonolect darf das Mikrofon nicht nutzen. Erlauben Sie es in den Systemeinstellungen, und versuchen Sie es dann noch einmal.",
+  "studio.call.mic.missing":
+    "Es ist kein Mikrofon angeschlossen. Schließen Sie eines an: Es wird sofort genutzt.",
+  "studio.call.mic.busy":
+    "Eine andere App belegt das Mikrofon. Sonolect versucht es weiter.",
+  "studio.call.mic.gone":
+    "Das Mikrofon wurde getrennt. Sonolect sucht ein anderes.",
+  "studio.call.mic.muted":
+    "Das Mikrofon ist ausgeschaltet. Prüfen Sie den Schalter am Headset oder die Systemeinstellungen.",
+  "studio.call.mic.failed":
+    "Vom Mikrofon kommt nichts. Sonolect versucht es weiter.",
+  "studio.call.mic.othersGoOn": "Die anderen werden aufgenommen.",
+  "studio.call.mic.never":
+    "Von Ihrem Mikrofon ist noch nichts gekommen. Ist es stummgeschaltet?",
+  "studio.call.mic.stopped":
+    "Von Ihrem Mikrofon kommt seit einer Weile nichts. Falls Sie gesprochen haben, prüfen Sie, ob es stummgeschaltet ist.",
+  "studio.call.computer.never":
+    "Auf diesem Computer war noch kein Ton zu hören. Prüfen Sie, ob der Anruf hier läuft und nicht auf einem Telefon.",
+  "studio.call.computer.stopped":
+    "Von den anderen ist seit einer Weile nichts zu hören. Falls sie sprechen, prüfen Sie, wo der Anruf läuft.",
+  "studio.call.computer.problem":
+    "Die anderen werden gerade nicht aufgenommen. {reason}",
+  "studio.call.finishing": "Die letzten Worte werden transkribiert…",
+  "studio.call.doNotWait": "Nicht warten",
+  "studio.call.doNotWaitHint":
+    "Der Anruf bleibt in jedem Fall erhalten. Den Rest kann die Bibliothek später transkribieren.",
+  "studio.call.saved": "Der Anruf ist gespeichert",
+  "studio.call.full":
+    "Die Aufnahme hat die Grenze erreicht, die Sie gewählt haben.",
+  "studio.call.nobody":
+    "In diesem Anruf war niemand zu hören. Der Ton ist in der Bibliothek.",
+  "studio.call.notWritten":
+    "Der Text dieses Anrufs ist noch nicht da. Der Ton ist gespeichert: Öffnen Sie die Bibliothek, und wählen Sie „{action}“.",
+  "studio.call.again": "Neuer Anruf",
+  "studio.call.openLibrary": "Bibliothek öffnen",
+  "studio.call.voicesOffer":
+    "Sonolect kann die Stimmen der anderen unterscheiden. Dafür ist einmal ein Modell von {size} nötig, und alles geschieht auf diesem Computer.",
+  "studio.call.voicesGet": "Modell herunterladen",
+  "studio.call.voicesDownloading":
+    "Modell wird heruntergeladen… {percent}\u00a0%",
+  "studio.call.voicesListening":
+    "Stimmen der anderen werden unterschieden… {percent}\u00a0%",
+  "studio.call.voicesFound.one":
+    "Auf der Seite der anderen war eine einzige Stimme zu hören.",
+  "studio.call.voicesFound.other":
+    "Auf der Seite der anderen waren {count} Stimmen zu hören. Geben Sie ihnen im Editor einen Namen.",
+  "studio.call.voicesNone":
+    "Auf der Seite der anderen ließ sich keine Stimme unterscheiden.",
+  "studio.call.summaryNotes": "Meine Notizen einbeziehen",
+  "studio.call.summaryNotes.effect": "Das Textmodell liest sie dann ebenfalls.",
+  "studio.call.summaryNotes.away":
+    "Das gewählte Textmodell ist nicht auf diesem Computer. Ihre Notizen werden dann mit dem Transkript dorthin gesendet.",
+  "studio.call.voicesInEditor":
+    "Die Stimmen der anderen haben in der Notiz, die im Editor offen ist, Namen bekommen. Speichern Sie sie dort, um die Namen zu behalten.",
+  "studio.call.recent": "Ihre letzten Anrufe",
+  "studio.call.untitled": "Anruf",
+  "studio.callSettings.title": "Anrufe",
+  "studio.callSettings.longest": "Einen Anruf beenden nach",
+  "studio.callSettings.longest.effect":
+    "Eine vergessene Aufnahme endet dann von selbst. Der Anruf bleibt erhalten.",
+  "studio.callSettings.reminder":
+    "Fragen, ob ein Anruf aufgenommen werden soll",
+  "studio.callSettings.reminder.effect":
+    "Wenn eine andere App das Mikrofon ein paar Sekunden lang nutzt, fragt die Sprechblase nach. Ohne Ihr Ja wird nichts aufgenommen.",
+  "studio.words.calls":
+    "Besprechung, Meeting, Konferenz, Telefonat, Videoanruf, Teams, Zoom, Meet, beide Seiten, Teilnehmer",
+  "studio.tray.recordCall": "Anruf aufnehmen",
+  "studio.tray.stopCall": "Aufnahme des Anrufs beenden",
+  "studio.tray.inCall": "Sonolect: nimmt einen Anruf auf",
+  "studio.shortcuts.recordCall.what":
+    "Startet die Aufnahme eines Anrufs und beendet sie.",
+  "bubble.phase.call": "Anruf",
+  "bubble.phase.callEnding": "Anruf wird transkribiert",
+  "bubble.phase.callNoticed": "Anruf aufnehmen?",
+  "bubble.callNoticed": "{app} nutzt das Mikrofon.",
+  "bubble.callRecord": "Aufnehmen",
+  "bubble.callSideSilent": "{name}: nichts zu hören",
+  "studio.library.filterCalls": "Anrufe",
+  "studio.library.kindCall": "Anruf",
+  "studio.library.addNotes": "Notizen hinzufügen",
+  "studio.library.editNotes": "Notizen bearbeiten",
+  "studio.library.saveNotes": "Notizen speichern",
+  "native.callFull": "Der Anruf hat seine Höchstdauer erreicht.",
+  "native.callOneAtATime": "Es wird bereits ein Anruf aufgenommen.",
   "studio.capture.title": "Anfang und Ende eines Diktats",
   "studio.capture.never": "Nie",
   "studio.capture.seconds": "{count} Sekunden",

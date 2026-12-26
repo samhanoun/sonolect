@@ -5,6 +5,7 @@ import {
   Check,
   ClipboardCheck,
   Mic,
+  Phone,
   Square,
   Trash2,
   X,
@@ -31,6 +32,7 @@ import {
   type LocaleKeys,
 } from "../i18n";
 import { watchDrag } from "../bubbleDrag";
+import { formatTimestamp } from "../segmentEditor";
 import { LiveWords } from "./LiveWords";
 import "../dictation-bubble.css";
 
@@ -56,6 +58,9 @@ const PHASE_LABELS: Record<BubblePhase, LocaleKeys> = {
   error: "bubble.phase.error",
   cancelled: "bubble.phase.cancelled",
   learned: "bubble.phase.learned",
+  call: "bubble.phase.call",
+  callEnding: "bubble.phase.callEnding",
+  callNoticed: "bubble.phase.callNoticed",
 };
 
 async function send(action: BubbleAction) {
@@ -202,6 +207,7 @@ export default function DictationBubble() {
     phase === "error" && state.rewrite
       ? "bubble.phase.notRewritten"
       : PHASE_LABELS[phase];
+  const inCall = phase === "call" || phase === "callEnding";
   const thinking = phase === "transcribing" || phase === "rewriting";
   const inProgress = phase === "listening" || thinking;
   // Only a dictation is cancelled from here, with ✕ or Esc. A recording made
@@ -224,7 +230,7 @@ export default function DictationBubble() {
         aria-live="polite"
         aria-label={t(starting ? "studio.dock.starting" : label)}
       >
-        {inProgress && !cancellable ? (
+        {(inProgress || inCall) && !cancellable ? (
           <span className="bubble__spacer" />
         ) : (
           <button
@@ -280,6 +286,12 @@ export default function DictationBubble() {
               {phase === "error" && <AlertCircle size={15} strokeWidth={2.2} />}
               {phase === "learned" && <BookPlus size={15} strokeWidth={2.2} />}
               {phase === "cancelled" && <Trash2 size={14} strokeWidth={2.2} />}
+              {phase === "call" && (
+                <i className="bubble__recording" aria-hidden="true" />
+              )}
+              {(phase === "callNoticed" || phase === "callEnding") && (
+                <Phone size={14} strokeWidth={2.2} />
+              )}
               {t(label)}
             </span>
           )}
@@ -296,6 +308,21 @@ export default function DictationBubble() {
               onClick={() => void send("finish")}
               aria-label={stopLabel}
               title={stopLabel}
+            >
+              <Square size={11} strokeWidth={0} fill="currentColor" />
+            </button>
+          </>
+        ) : phase === "call" ? (
+          <>
+            <span className="bubble__timer" aria-hidden="true">
+              {formatTimestamp(elapsedMs)}
+            </span>
+            <button
+              type="button"
+              className="bubble__stop"
+              onClick={() => void send("call-stop")}
+              aria-label={t("studio.call.stop")}
+              title={t("studio.call.stop")}
             >
               <Square size={11} strokeWidth={0} fill="currentColor" />
             </button>

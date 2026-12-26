@@ -52,6 +52,9 @@ export const speakerLabel = (number: number) =>
 export const speakerLabelsEverywhere = (number: number) =>
   inEveryLocale("studio.speakers.label", { number });
 
+/** What the other side of a call is called at first, in every language. */
+export const othersEverywhere = () => inEveryLocale("studio.call.others");
+
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -148,6 +151,7 @@ export const useSpeakerDetection = create<SpeakerDetectionState>((set, get) => {
     if (
       typedSpeakerNames(segments, speakerLabel, {
         otherLabels: speakerLabelsEverywhere,
+        everybody: othersEverywhere(),
       }).length
     )
       set({ current: { step: "choose" } });

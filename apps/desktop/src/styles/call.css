@@ -1,0 +1,410 @@
+/* A call: the console with both sides, what is said and the notes. */
+
+.studio-call-console {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 18px 32px;
+  align-items: center;
+  padding: 22px 24px;
+  background: var(--n-surface);
+  border: 1px solid var(--n-line);
+  border-radius: 14px;
+  box-shadow: var(--n-shadow-card);
+}
+.studio-call-console.recording {
+  border-color: var(--n-line-strong);
+}
+.studio-call-clock {
+  display: grid;
+  gap: 4px;
+  /* As wide as its longest status, so that nothing moves with it. */
+  min-width: 176px;
+}
+.studio-call-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-call-time {
+  color: var(--n-text-3);
+  font: 400 34px/1.1 var(--n-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1px;
+}
+.recording .studio-call-time,
+.finishing .studio-call-time {
+  color: var(--n-text);
+}
+
+.studio-call-sides {
+  display: grid;
+  gap: 10px;
+}
+.studio-call-side {
+  --side: var(--n-speaker-0);
+  display: grid;
+  grid-template-columns: auto minmax(0, 168px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.studio-call-side.others {
+  --side: var(--n-speaker-1);
+}
+.studio-call-side > svg {
+  color: var(--n-text-3);
+}
+.recording .studio-call-side > svg {
+  color: var(--side);
+}
+.studio-call-side > div:nth-child(2) {
+  display: grid;
+}
+.studio-call-side strong {
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-call-side small {
+  overflow: hidden;
+  color: var(--n-text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The name of a microphone may be cut, but not our own words. */
+.studio-call-side.others small {
+  white-space: normal;
+}
+/* What was heard in the last seconds, the newest at the right. */
+.studio-call-strip {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  height: 32px;
+  overflow: hidden;
+}
+.studio-call-strip i {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: calc(2px + var(--level) * 30px);
+  background: var(--n-line-strong);
+  border-radius: 2px;
+}
+.recording .studio-call-strip i {
+  background: color-mix(
+    in srgb,
+    var(--side) calc(24% + var(--level) * 76%),
+    transparent
+  );
+}
+
+.studio-call-buttons {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+  max-width: 220px;
+}
+.studio-call-buttons .studio-button {
+  justify-content: center;
+}
+.studio-shell .studio-call-buttons small {
+  color: var(--n-text-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+/* Not yet, but in a moment: it can have the focus until then. */
+.studio-call-buttons .studio-button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.studio-shell .studio-call-service {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.studio-call-service svg {
+  flex: none;
+}
+/* It takes the focus so that it is read out, not to be used. */
+.studio-call h1:focus {
+  outline: none;
+}
+.studio-call-discard {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: none;
+  padding-top: 16px;
+  border-top: 1px solid var(--n-line);
+}
+.studio-shell .studio-call-discard p {
+  flex: 1 1 280px;
+  margin: 0;
+  color: var(--n-text);
+  font-size: 13px;
+}
+
+.studio-call-notices {
+  display: grid;
+}
+.studio-call-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 10px 12px 10px 16px;
+  color: var(--n-text);
+  font-size: 13px;
+  line-height: 1.55;
+  background: var(--n-accent-soft);
+  border: 1px solid var(--n-accent-line);
+  border-radius: 10px;
+}
+.studio-call-notice.warn {
+  background: var(--n-warn-soft);
+  border-color: var(--n-warn-line);
+}
+.studio-call-notice > svg {
+  flex: none;
+  color: var(--n-warn);
+}
+.studio-shell .studio-call-notice p {
+  flex: 1 1 300px;
+  min-width: 0;
+  margin: 4px 0;
+}
+
+.studio-call-agree {
+  margin-top: 20px;
+}
+.studio-shell .studio-call h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.studio-shell .studio-call-agree p {
+  max-width: 62ch;
+  margin: 8px 0 18px;
+  color: var(--n-text-2);
+  line-height: 1.6;
+}
+.studio-call-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-call-before {
+  max-width: 74ch;
+  margin-top: 24px;
+  color: var(--n-text-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.studio-shell .studio-call-before > p {
+  margin: 14px 0 0;
+}
+.studio-call-before ul {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0 0 0 18px;
+}
+.studio-call-before li::marker {
+  color: var(--n-text-3);
+}
+
+.studio-call-last {
+  margin-top: 38px;
+}
+.studio-call-last ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-shell .studio-call-last button {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 8px;
+  color: var(--n-text);
+  font-size: 13px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--n-line);
+}
+.studio-shell .studio-call-last button:hover {
+  background: var(--n-hover);
+}
+.studio-call-last button > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-call-last small {
+  flex: none;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+
+.studio-call-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+  margin-top: 20px;
+}
+.studio-call-columns > aside {
+  display: grid;
+  gap: 20px;
+}
+.studio-shell .studio-call-columns .studio-card {
+  margin: 0;
+}
+.studio-call-said {
+  position: relative;
+}
+.studio-shell .studio-call-said > p {
+  margin: 12px 0 0;
+}
+.studio-call-text {
+  margin: 14px -10px -8px 0;
+  padding-right: 10px;
+  outline-offset: 4px;
+}
+.studio-call-text:focus-visible {
+  outline: 2px solid var(--n-accent);
+  border-radius: 6px;
+}
+/* From its end: the newest text stays in view while it grows. */
+.studio-call-text.live {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: calc(100vh / var(--n-zoom) - 420px);
+  min-height: 220px;
+  overflow-y: auto;
+}
+.studio-call-text ol {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-call-text.live ol {
+  /* Few words begin at the top, as they do on any page. */
+  margin-bottom: auto;
+}
+.studio-call-text li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+.studio-call-text time {
+  padding-top: 4px;
+  color: var(--n-text-3);
+  font: 400 11px/1.6 var(--n-mono);
+  font-variant-numeric: tabular-nums;
+}
+.studio-call-text strong {
+  color: var(--speaker);
+  font-size: 12px;
+  font-weight: 500;
+}
+.studio-shell .studio-call-text p {
+  margin: 2px 0 0;
+  color: var(--n-text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.studio-shell .studio-call-newest {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  box-shadow: var(--n-shadow);
+  transform: translateX(-50%);
+}
+
+.studio-shell .studio-call-notes h2 label {
+  display: inline;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+.studio-shell .studio-call-notes textarea {
+  width: 100%;
+  min-height: 200px;
+  margin: 12px 0 8px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.studio-shell .studio-call-notes small,
+.studio-shell .studio-call-after > p,
+.studio-shell .studio-call-voices p {
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.studio-call-after {
+  display: grid;
+  gap: 14px;
+}
+.studio-call-voices {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+@container studio (max-width: 1150px) {
+  .studio-call-console {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .studio-call-clock {
+    min-width: 132px;
+  }
+  .studio-call-buttons:not(.studio-call-discard) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: none;
+  }
+  .studio-call-buttons small {
+    flex: 1 1 240px;
+  }
+  .studio-call-columns {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+}
+@container studio (max-width: 920px) {
+  .studio-call-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-call-text.live {
+    max-height: 340px;
+  }
+  .studio-shell .studio-call-notes textarea {
+    min-height: 120px;
+  }
+  .studio-call-side {
+    grid-template-columns: auto minmax(0, 148px) minmax(0, 1fr);
+  }
+}

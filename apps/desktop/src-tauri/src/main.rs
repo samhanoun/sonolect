@@ -13,6 +13,7 @@ mod audio_feed;
 mod audio_file;
 mod bubble;
 mod bubble_place;
+mod call_watch;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
 mod command_line;
@@ -570,6 +571,14 @@ fn main() {
             streaming::capture_cancel,
             streaming::cancelled::capture_cancel_over,
             streaming::cancelled::capture_cancel_undo,
+            streaming::calls::call_begin,
+            streaming::calls::call_append,
+            streaming::calls::call_notes,
+            streaming::calls::call_may_last,
+            streaming::calls::call_in_progress,
+            streaming::calls::call_finish,
+            streaming::calls::call_cancel,
+            call_watch::watch_for_calls,
             insertion::insert_text_into_active_app,
             insertion::copy_text,
             insertion::clipboard_text,

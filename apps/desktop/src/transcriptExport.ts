@@ -7,6 +7,8 @@ export type TranscriptExportOptions = {
   transcript: string;
   segments?: TranscriptSegment[];
   title?: string;
+  /** What the user wrote down during a call, below the text. */
+  notes?: { heading: string; text: string };
   sessionId?: string | null;
   exportedAt?: string;
 };
@@ -39,9 +41,13 @@ export function exportTranscript(
 function renderExportContent(options: TranscriptExportOptions) {
   switch (options.format) {
     case "txt":
-      return options.transcript;
+      return withNotes(options.transcript, options.notes, "");
     case "md":
-      return renderMarkdown(options.transcript, options.title);
+      return withNotes(
+        renderMarkdown(options.transcript, options.title),
+        options.notes,
+        "## ",
+      );
     case "srt":
       return renderSrt(options.segments, options.transcript);
     case "vtt":
@@ -53,12 +59,23 @@ function renderExportContent(options: TranscriptExportOptions) {
           title: options.title ?? null,
           transcript: options.transcript,
           segments: options.segments ?? [],
+          ...(options.notes ? { notes: options.notes.text } : {}),
           exportedAt: options.exportedAt ?? new Date().toISOString(),
         },
         null,
         2,
       );
   }
+}
+
+function withNotes(
+  text: string,
+  notes: TranscriptExportOptions["notes"],
+  mark: string,
+) {
+  return notes
+    ? `${text.trimEnd()}\n\n${mark}${notes.heading}\n\n${notes.text}`
+    : text;
 }
 
 function renderMarkdown(transcript: string, title?: string) {

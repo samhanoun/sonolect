@@ -62,6 +62,17 @@ describe("transcript export formats", () => {
     assert.equal(payload.segments.length, 2);
   });
 
+  it("puts the notes of a call below its text", () => {
+    const notes = { heading: "My notes", text: "Ask Ada." };
+    const file = (format: TranscriptExportFormat) =>
+      exportTranscript({ format, transcript: "A: Yes.", segments, notes });
+    assert.equal(file("txt").content, "A: Yes.\n\nMy notes\n\nAsk Ada.");
+    assert.match(file("md").content, /\n\n## My notes\n\nAsk Ada\.$/);
+    assert.equal(JSON.parse(file("json").content).notes, "Ask Ada.");
+    // Subtitles are what was said, and nothing else.
+    assert.ok(!file("srt").content.includes("Ada"));
+  });
+
   it("supports every required desktop export format", () => {
     const formats: TranscriptExportFormat[] = [
       "txt",

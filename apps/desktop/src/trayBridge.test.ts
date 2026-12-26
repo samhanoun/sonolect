@@ -93,6 +93,22 @@ describe("tray: what it says", () => {
     assert.equal(find(view.items, "cancel"), undefined);
   });
 
+  it("starts and ends the recording of a call", () => {
+    const idle = trayView(facts(), t);
+    assert.equal(action(idle, "call").label, "studio.tray.recordCall");
+    const call = trayView(facts({ call: "recording" }), t);
+    assert.equal(action(call, "call").label, "studio.tray.stopCall");
+    assert.equal(call.tooltip, "studio.tray.inCall");
+    // The icon shows it, and a dictation can still be started.
+    assert.equal(call.state, "listening");
+    assert.equal(action(call, "toggle").label, "studio.tray.start");
+    const busy = trayView(facts({ call: "busy" }), t);
+    assert.equal(action(busy, "call").enabled, false);
+    // A dictation meanwhile is what matters more.
+    const both = trayView(facts({ call: "recording", state: "working" }), t);
+    assert.equal(both.tooltip, "studio.tray.working");
+  });
+
   it("says what went wrong", () => {
     const view = trayView(facts({ state: "problem", problem: "No sound." }), t);
     assert.equal(view.tooltip, "studio.tray.problem No sound.");
@@ -129,6 +145,7 @@ describe("bubble: what a right click offers", () => {
     assert.deepEqual(ids, [
       "paste-last",
       "copy-last",
+      "call",
       "-",
       "languages",
       "microphones",

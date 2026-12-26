@@ -506,6 +506,17 @@ fn opus_length(path: &Path) -> Option<u64> {
     None
 }
 
+/// How many 16 kHz samples a recording's file holds, without decoding it.
+pub fn length(path: &Path) -> Option<u64> {
+    if is_compressed(path) {
+        opus_length(path)
+    } else {
+        read_wav(path)
+            .ok()
+            .map(|reader| u64::from(reader.duration()))
+    }
+}
+
 pub const GONE: &str = "The audio of this recording is no longer on this device.";
 
 /// Where a recording's audio is, whichever format it is kept in. The WAV
@@ -675,7 +686,7 @@ fn shorter(in_opus: u64, in_wav: u64) -> bool {
 /// its last page, or by decoding it when that page does not tell. A WAV
 /// that cannot be read holds nothing to compare.
 fn holds_the_wav(opus: &Path, wav: &Path) -> bool {
-    let Ok(in_wav) = read_wav(wav).map(|reader| u64::from(reader.duration())) else {
+    let Some(in_wav) = length(wav) else {
         return true;
     };
     let in_opus = match opus_length(opus) {
@@ -766,9 +777,7 @@ pub fn compress(directory: &Path, id: &str) -> Result<u64, String> {
                 writer,
             )
         })
-        // Synced to its disk by now; rename replaces atomically on supported
-        // desktop filesystems.
-        .and_then(|_| fs::rename(&temp, &opus).map_err(io_error));
+        .and_then(|_| put_in_place(&temp, &opus, &wav));
     if let Err(error) = written {
         let _ = fs::remove_file(&temp);
         return Err(error);
@@ -776,6 +785,18 @@ pub fn compress(directory: &Path, id: &str) -> Result<u64, String> {
     let after = fs::metadata(&opus).map(|m| m.len()).unwrap_or(0);
     fs::remove_file(&wav).map_err(io_error)?;
     Ok(before.saturating_sub(after))
+}
+
+/// Puts the compressed form of `wav` where it belongs. One that was deleted
+/// meanwhile does not come back: a delete holds the same lock.
+fn put_in_place(temp: &Path, opus: &Path, wav: &Path) -> Result<(), String> {
+    let _records = super::local_history::lock();
+    if !wav.is_file() {
+        return Err(GONE.into());
+    }
+    // Synced to its disk by now; rename replaces atomically on supported
+    // desktop filesystems.
+    fs::rename(temp, opus).map_err(io_error)
 }
 
 /// Takes up the high-quality copy (`{id}.hq.opus`) of a recording that was
@@ -848,6 +869,24 @@ pub fn held(id: &str) -> bool {
 /// Compresses every finished recording that is still a WAV, and takes up
 /// the high-quality copies that recordings cut off before they ended left.
 pub fn compress_all(directory: &Path) -> Result<Compressed, String> {
+    compress_those(directory, |_| true)
+}
+
+/// Compresses the two sides of every call that is over. Nobody plays them:
+/// they are there to be transcribed again and to tell the voices apart.
+pub fn compress_sides(directory: &Path) -> Result<Compressed, String> {
+    compress_those(directory, |file| file.contains('.'))
+}
+
+/// The recording a file without its ending belongs to: a call has a file for
+/// each side beside the one to play.
+fn recording_of(file: &str) -> &str {
+    file.strip_suffix(".you")
+        .or_else(|| file.strip_suffix(".others"))
+        .unwrap_or(file)
+}
+
+fn compress_those(directory: &Path, wanted: fn(&str) -> bool) -> Result<Compressed, String> {
     let _one_at_a_time = COMPRESSING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -858,17 +897,20 @@ pub fn compress_all(directory: &Path) -> Result<Compressed, String> {
         let Some(name) = name.to_str() else {
             continue;
         };
-        let Some(id) = name
+        let Some(file) = name
             .strip_suffix(".wav")
             .or_else(|| name.strip_suffix(".hq.opus"))
         else {
             continue;
         };
+        let id = recording_of(file);
         // Only the app's own recordings: system-audio files keep their format.
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit() || c == '-') || held(id) {
             continue;
         }
-        ids.push(id.to_owned());
+        if wanted(file) {
+            ids.push(file.to_owned());
+        }
     }
     ids.sort();
     ids.dedup();
@@ -876,7 +918,8 @@ pub fn compress_all(directory: &Path) -> Result<Compressed, String> {
         match compress(directory, &id) {
             Ok(0) => {}
             Ok(freed) => {
-                done.recordings += 1;
+                // The sides of a call are not recordings of their own.
+                done.recordings += u32::from(!id.contains('.'));
                 done.bytes_freed += freed;
             }
             Err(_) => done.failed += 1,
@@ -1505,6 +1548,25 @@ mod tests {
             open(&folder.path().join("2-1.opus")).unwrap().count(),
             audio.len()
         );
+    }
+
+    #[test]
+    fn a_recording_deleted_while_it_is_compressed_does_not_come_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = |name: &str| folder.path().join(name);
+        fs::write(file("4-1.you.opus.tmp"), b"OggS").unwrap();
+        let put = || {
+            put_in_place(
+                &file("4-1.you.opus.tmp"),
+                &file("4-1.you.opus"),
+                &file("4-1.you.wav"),
+            )
+        };
+        assert_eq!(put(), Err(GONE.to_owned()));
+        assert!(!file("4-1.you.opus").exists());
+        fs::write(file("4-1.you.wav"), b"RIFF").unwrap();
+        assert_eq!(put(), Ok(()));
+        assert!(file("4-1.you.opus").is_file());
     }
 
     #[test]

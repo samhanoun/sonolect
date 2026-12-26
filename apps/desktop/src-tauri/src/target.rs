@@ -634,6 +634,15 @@ mod system {
         process_of(window)
     }
 
+    /// What to call the app of a process: its own name, or that of its file.
+    pub fn name_of(process: u32) -> Option<String> {
+        let path = path_of(process)?;
+        described(&path).or_else(|| {
+            let file = std::path::Path::new(&path).file_stem()?;
+            Some(file.to_str()?.chars().take(60).collect())
+        })
+    }
+
     /// The name an app gives itself, such as "Google Chrome".
     fn described(path: &str) -> Option<String> {
         let path = wide(path);

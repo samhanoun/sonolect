@@ -28,7 +28,7 @@ use super::{
 };
 
 /// Ends a source from outside its thread (a recorder process is told to quit).
-type Closer = Box<dyn FnOnce() + Send>;
+pub(super) type Closer = Box<dyn FnOnce() + Send>;
 
 struct Session {
     closing: Arc<AtomicBool>,
@@ -111,7 +111,7 @@ fn available() -> bool {
 }
 
 #[cfg(target_os = "windows")]
-fn open(
+pub(super) fn open(
     closing: &Arc<AtomicBool>,
     _quality: Quality,
 ) -> Result<(Box<dyn Source>, Option<Closer>), String> {
@@ -217,7 +217,7 @@ fn recorder(format: PcmFormat) -> Result<std::process::Command, String> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn open(
+pub(super) fn open(
     _closing: &Arc<AtomicBool>,
     quality: Quality,
 ) -> Result<(Box<dyn Source>, Option<Closer>), String> {
@@ -265,7 +265,7 @@ fn quit(mut child: std::process::Child) {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-fn open(
+pub(super) fn open(
     _closing: &Arc<AtomicBool>,
     _quality: Quality,
 ) -> Result<(Box<dyn Source>, Option<Closer>), String> {

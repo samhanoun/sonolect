@@ -245,11 +245,21 @@ fn words_of(text: &str) -> Vec<String> {
 /// although nobody said them. It does so in a pause, and is sure of them then.
 /// With enough voice for that many words, they were said.
 pub fn is_echo(expected: &str, text: &str, voiced: &[bool], start_ms: u64, end_ms: u64) -> bool {
+    says_again(expected, text, around(voiced, start_ms, end_ms))
+}
+
+/// The same for what the engine has just `written`: in the silence after a
+/// sentence it writes it once more, or ten times.
+pub fn is_repeat(written: &str, text: &str, voiced: &[bool], start_ms: u64, end_ms: u64) -> bool {
+    // The voice before it belongs to the sentence that is repeated.
+    let start_ms = start_ms.saturating_add(MARGIN_MS);
+    says_again(written, text, around(voiced, start_ms, end_ms))
+}
+
+/// Whether `text` stands in `expected`, with too little voice for its words.
+fn says_again(expected: &str, text: &str, voiced: &[bool]) -> bool {
     let words = words_of(text);
-    let heard = around(voiced, start_ms, end_ms)
-        .iter()
-        .filter(|voiced| **voiced)
-        .count();
+    let heard = voiced.iter().filter(|voiced| **voiced).count();
     let enough = if words.len() < ECHO_WORDS {
         FEWEST_VOICED
     } else {
@@ -308,6 +318,26 @@ mod tests {
         voiced.extend(vec![false; 200]);
         assert!(is_echo(list, "Ada Lovelace, Grafana.", &voiced, 4000, 6000));
         assert!(!is_echo(list, "Ada Lovelace, Grafana.", &voiced, 0, 2000));
+    }
+
+    #[test]
+    fn a_sentence_written_again_in_a_silence_is_a_repeat() {
+        let written = "I don't believe a word of it. Who told you that?";
+        // Two seconds of voice, three of silence, two of voice.
+        let voiced = [vec![true; 100], vec![false; 150], vec![true; 100]].concat();
+        let repeat = |text: &str, start, end| is_repeat(written, text, &voiced, start, end);
+        for (start, end) in [(2000, 2000), (2000, 4400), (1900, 1900)] {
+            assert!(repeat(written, start, end), "{start} to {end}");
+            assert!(repeat("Who told you that?", start, end));
+            assert!(repeat("And who told you that?", start, end));
+        }
+        // Said again, or something else.
+        assert!(!repeat(written, 5000, 7000));
+        assert!(!repeat("Who told you that?", 4400, 7000));
+        assert!(!repeat("Nobody told me anything.", 2000, 4400));
+        assert!(!is_repeat("", written, &voiced, 2000, 4400));
+        // "No. No." with the second one right after the first.
+        assert!(!is_repeat("No.", "No.", &voiced, 1000, 1400));
     }
 
     const SECOND: usize = 16_000;

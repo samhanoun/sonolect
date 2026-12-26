@@ -308,6 +308,15 @@ html[data-edge="right"] .bubble {
   color: var(--lime);
 }
 
+/* A call is recorded for hours: a still light, not a moving one. */
+.bubble__recording {
+  width: 8px;
+  height: 8px;
+  margin-right: 2px;
+  background: #f49a8e;
+  border-radius: 50%;
+}
+
 .bubble__undo {
   flex: none;
   height: 30px;
