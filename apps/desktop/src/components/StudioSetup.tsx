@@ -232,8 +232,9 @@ export function StudioSetup() {
     }
     if (part === "switches")
       return (changes.switches?.dictation.appRules ?? []).map(
-        ({ name, method, enter }) => ({
-          name,
+        ({ name, exe, method, enter }) => ({
+          // The rule goes by the program, whatever the file calls it.
+          name: name === exe ? exe : `${name} (${exe})`,
           text: t("studio.setup.rule", {
             method: t(METHOD_NAMES[method]),
             enter: t(ENTER_NAMES[enter]),

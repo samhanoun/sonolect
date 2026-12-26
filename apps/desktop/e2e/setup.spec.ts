@@ -70,7 +70,7 @@ test.describe("the setup as a file", () => {
     for (const list of await lists.all()) await list.click();
     await expect(changes).toContainText("Ada Lovelace");
     await expect(changes).toContainText("F8Before:");
-    await expect(changes).toContainText("Paste with: Ctrl+V");
+    await expect(changes).toContainText("Code (code.exe)Paste with: Ctrl+V");
     await changes.getByText("1 instruction to the text model").click();
     await expect(changes).toContainText("Write like a pirate.");
     // What is not wanted stays as it is, and is not warned of.
