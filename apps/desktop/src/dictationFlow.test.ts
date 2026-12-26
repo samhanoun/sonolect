@@ -20,6 +20,8 @@ let captures = 0;
 let heard = "Hello there.";
 /** What the last paste was asked for. */
 let pastedArgs: Record<string, unknown> = {};
+/** The window the user is in. */
+let front = 7;
 /** The commands that fail. */
 const failing = new Set<string>();
 
@@ -44,7 +46,8 @@ const tauri = {
     if (command === "capture_finish") {
       return { text: heard, segments: [], captureId: args.id };
     }
-    if (command === "dictation_target_remember") return { id: 7, app: null };
+    if (command === "dictation_target_remember")
+      return { id: front, app: null };
     if (command === "insert_text_into_active_app") {
       pastedArgs = args;
       return { ok: true, method: "native-insert", status: "Inserted." };
@@ -252,6 +255,21 @@ describe("a dictation from the key press to the paste", () => {
     await waitFor("the end", () => count("capture_cancel") === 2);
   });
 
+  it("starts anew when the key is let go and pressed again meanwhile", async () => {
+    hold("capture_begin");
+    start();
+    await waitFor("the recorder", () => count("capture_begin") === 1);
+    state().cancelVoiceCapture();
+    startPushToTalk("hotkey");
+    stopPushToTalk();
+    startPushToTalk("hotkey");
+    release("capture_begin");
+    await waitFor("the next one", () => count("capture_begin") === 2);
+    await recording();
+    state().cancelVoiceCapture();
+    await waitFor("the end", () => count("capture_cancel") === 2);
+  });
+
   it("forgets the next one when it is cancelled too", async () => {
     hold("capture_begin");
     start();
@@ -406,6 +424,28 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(state().queuedCapture, undefined);
     await recording();
     state().cancelVoiceCapture();
+  });
+
+  it("pastes the next dictation into the window it was asked for in", async () => {
+    start();
+    await recording();
+    hold("capture_finish");
+    state().stopVoiceCapture();
+    front = 8;
+    state().toggleRecording("hotkey");
+    await waitFor("the window", () => count("dictation_target_remember") === 2);
+    // The first paste brings its own window back to the front.
+    front = 7;
+    release("capture_finish");
+    await waitFor("the next recording", () => count("capture_begin") === 2);
+    assert.deepEqual((pastedArgs.options as { target: number }).target, 7);
+    await recording();
+    state().stopVoiceCapture();
+    await waitFor(
+      "the next paste",
+      () => count("insert_text_into_active_app") === 2,
+    );
+    assert.deepEqual((pastedArgs.options as { target: number }).target, 8);
   });
 
   it("starts the next dictation after the paste, not during it", async () => {

@@ -244,6 +244,8 @@ export type DesktopState = {
   startVoiceCapture: (
     source?: DictationSource,
     byHold?: boolean,
+    /** The window it is for, when that was asked before. */
+    remembered?: Promise<DictationTarget | undefined>,
   ) => Promise<void>;
   stopVoiceCapture: () => void;
   /** Stop listening and throw the audio away (bubble ✕ / Esc). */
@@ -342,7 +344,13 @@ let permissionCancelled = false;
 /** Whether the recording that is starting takes the sound of the computer. */
 let openingSystemSound = false;
 /** Asked for while a start that is thrown away was still going on. */
-let startNext: { source: DictationSource; byHold: boolean } | undefined;
+let startNext:
+  | {
+      source: DictationSource;
+      byHold: boolean;
+      target: Promise<DictationTarget | undefined> | undefined;
+    }
+  | undefined;
 /** When a recording that was still starting was stopped: it ends once it has. */
 let stoppedAt: number | undefined;
 /** The microphone of a recording that is still starting. */
@@ -373,6 +381,8 @@ let captureGeneration = 0;
 let capturesStarted = 0;
 /** The window the last dictation was started for. */
 let dictationTarget: Promise<DictationTarget | undefined> | undefined;
+/** The same for the dictation that waits: the paste before it changes windows. */
+let queuedTarget: Promise<DictationTarget | undefined> | undefined;
 /** The app's own recording that was stopped last. */
 let finishingCapture: string | undefined;
 let meterContext: AudioContext | undefined;
@@ -407,6 +417,7 @@ function startQueuedCapture() {
     startVoiceCapture,
   } = useDesktopStore.getState();
   if (!queuedCapture) return;
+  const target = queuedTarget;
   queueCapture(undefined);
   if (
     recordingState !== "completed" ||
@@ -416,7 +427,7 @@ function startQueuedCapture() {
   )
     return;
   resetVoiceCapture();
-  void startVoiceCapture(queuedCapture, startedByHold);
+  void startVoiceCapture(queuedCapture, startedByHold, target);
 }
 
 /** A start ended without a recording. */
@@ -425,7 +436,7 @@ function endStart() {
   startNext = undefined;
   const { startVoiceCapture } = useDesktopStore.getState();
   useDesktopStore.setState({ recordingState: "idle" });
-  if (next) void startVoiceCapture(next.source, next.byHold);
+  if (next) void startVoiceCapture(next.source, next.byHold, next.target);
 }
 
 type LevelListener = (level: number) => void;
@@ -963,6 +974,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     // one stopped by itself: the press was meant to stop it.
     const waits =
       source !== "app" && get().dictationSource !== "app" && !stallNotice;
+    // Letting the key go asks again for the one that waits already.
+    if (!waits || !source) queuedTarget = undefined;
+    else if (!get().queuedCapture) queuedTarget = rememberTarget();
     set({
       queuedCapture: waits ? source : undefined,
       ...(source ? { startedByHold: byHold } : {}),
@@ -973,22 +987,24 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         QUEUE_EXPIRES_MS,
       );
   },
-  startVoiceCapture: async (source = "app", byHold = false) => {
+  startVoiceCapture: async (source = "app", byHold = false, remembered) => {
+    const targetNow = () =>
+      source === "app" ? undefined : (remembered ?? rememberTarget());
     keepShortcuts(get().shortcuts);
     if (get().recordingState === "requesting-permission") {
-      const cancelled = get().startCancelled;
+      const cancelled = get().startCancelled || permissionCancelled;
       if (stoppedAt === undefined && !cancelled) return;
       if (cancelled || (openingSystemSound && source !== "app")) {
         // What was cancelled does not come back, and the sound of the computer
         // is no dictation: a new start follows once this one has ended.
         permissionCancelled = true;
-        startNext = { source, byHold };
+        startNext = { source, byHold, target: targetNow() };
       } else {
         // Asked for again before it had stopped: the same start goes on, with
         // the sound it already has.
         stoppedAt = undefined;
         muteOpeningStream(false);
-        dictationTarget = source === "app" ? undefined : rememberTarget();
+        dictationTarget = targetNow();
       }
       set({
         dictationSource: source,
@@ -1000,7 +1016,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     if (!["idle", "completed", "error"].includes(get().recordingState)) return;
     capturesStarted += 1;
     startNext = undefined;
-    dictationTarget = source === "app" ? undefined : rememberTarget();
+    dictationTarget = targetNow();
     set({
       dictationSource: source,
       dictationOutcome: undefined,

@@ -30,6 +30,11 @@ describe("words said twice", () => {
       ["I know that that is", "I know that that is"],
       ["nous nous voyons", "nous nous voyons"],
       ["to a tot", "to a tot"],
+      ["What it is is irrelevant.", "What it is is irrelevant."],
+      ["Is it on on Monday?", "Is it on on Monday?"],
+      ["Without it it fails.", "Without it it fails."],
+      ["Pour elle elle est prête.", "Pour elle elle est prête."],
+      ["Die, die das wissen.", "Die, die das wissen."],
       ["is it it's", "is it it's"],
     ]);
   });
@@ -113,6 +118,9 @@ describe("numbers in words", () => {
       ["one million five hundred thousand", "1500000"],
       ["five percent of it", "5% of it"],
       ["two point five", "2.5"],
+      ["three point five million dollars", "3.5 million dollars"],
+      ["two point twenty-five billion", "2.25 billion"],
+      ["three point five percent", "3.5%"],
       ["ten and twenty", "10 and 20"],
       ["one two three", "one two three"],
       ["a point of view", "a point of view"],

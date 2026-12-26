@@ -79,11 +79,15 @@ export function parseTextRules(saved: unknown): TextRules {
 const START = "(^|[^\\p{L}\\p{M}\\p{N}_'’-])";
 const END = "(?![\\p{L}\\p{M}\\p{N}_'’-])";
 
-/** Said twice, these are a stumble. "Very very" and "nous nous" are not. */
+/**
+ * Said twice, these are a stumble. "Very very" and "nous nous" are not, nor
+ * are words that a sentence can hold twice in a row: "what it is is", "the one
+ * I log in in", "pour elle elle est", "die, die".
+ */
 const STUMBLES =
-  "a|an|and|at|but|for|from|i|if|in|is|it|my|of|on|so|the|this|to|was|we|with|" +
-  "au|ce|dans|de|des|du|elle|et|il|je|le|les|mais|ma|mon|on|où|par|pour|que|" +
-  "qui|sur|un|une|el|los|las|der|die|und|ich";
+  "a|an|and|at|but|for|from|i|if|my|of|the|to|we|with|" +
+  "au|ce|dans|de|des|du|et|il|je|le|les|mais|ma|mon|où|par|pour|que|" +
+  "qui|sur|un|une|los|las|und|ich";
 /** Said again and again on purpose. */
 const ON_PURPOSE =
   "no|yes|very|really|bye|ha|he|hey|go|la|na|non|oui|si|très|sí|nein|ja|muy";
