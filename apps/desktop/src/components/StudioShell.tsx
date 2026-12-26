@@ -27,7 +27,9 @@ import {
   liveTail,
 } from "../dictationBubble";
 import { formatTimestamp } from "../lib/format";
+import { followFiles } from "../fileQueue";
 import { shortcutKeyNames } from "../shortcuts";
+import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
 import {
   StudioOverview,
@@ -315,6 +317,16 @@ export default function StudioShell() {
   useEffect(() => {
     void setProviderMode(privacyLevel === "cloud").catch(() => undefined);
   }, [privacyLevel]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    return followFiles((taken, others) => {
+      const { activeView, addToast } = useDesktopStore.getState();
+      if (taken) setActiveView("transcribe");
+      // A page of its own may take other files.
+      else if (others && activeView === "transcribe")
+        addToast("toast.filesNotMedia");
+    });
+  }, [setActiveView]);
   const pages: Partial<Record<ViewId, React.ReactNode>> = {
     home: <StudioOverview captures={captures} />,
     transcribe: <StudioTranscribe onSaved={refresh} />,
@@ -441,6 +453,7 @@ export default function StudioShell() {
         {pages[activeView] || pages.home}
       </main>
       <RecordingDock />
+      <FileDropCover />
       <StudioNotices />
       <QuickNavigation />
     </div>

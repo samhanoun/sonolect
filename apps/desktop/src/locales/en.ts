@@ -330,8 +330,6 @@ export const en = {
   "studio.transcribe.subtitle":
     "Record your voice, import audio, or work on your next draft.",
   "studio.transcribe.import": "Import audio",
-  "studio.transcribe.importRunning":
-    "An audio file is being transcribed. Its transcript opens here when it is done.",
   "studio.transcribe.yourTranscript": "Your transcript",
   "studio.transcribe.editorLabel": "Transcript editor",
   "studio.transcribe.placeholder":
@@ -906,8 +904,6 @@ export const en = {
   "native.fourHourLimit": "The recording reached the four-hour limit.",
   "native.notInProgress": "This recording is no longer in progress.",
   "native.cannotReadRecording": "Cannot read recording: {reason}",
-  "studio.transcribe.fileTooLargeApp": "Choose an audio file under 100 MB.",
-  "studio.transcribe.reading": "Reading the audio file…",
   "studio.transcribe.progress": "Transcribing… {done} of {total}",
   "studio.mic.title": "Microphone",
   "studio.mic.meta": "Which input records your voice",
@@ -957,8 +953,6 @@ export const en = {
   "native.invalidCompressed": "Invalid compressed audio.",
   "native.cannotCompress": "Cannot write compressed audio: {reason}",
   "native.opusError": "Opus error: {reason}",
-  "error.importInProgress":
-    "An audio file is being transcribed. Record again once it has finished.",
   "studio.source.label": "Record from",
   "studio.source.microphone": "The microphone",
   "studio.source.system": "This computer's sound",
@@ -1288,6 +1282,31 @@ export const en = {
     "This window has administrator rights, so Sonolect cannot read the selection.",
   "native.selectionSwitched": "Another window came to the front.",
   "native.clipboardBusy": "Another program keeps the clipboard busy.",
+  "studio.files.title": "Files to transcribe",
+  "studio.files.drop": "Drop audio or video files here",
+  "studio.files.dropNow": "Drop to transcribe",
+  "studio.files.hint":
+    "MP3, M4A, WAV, FLAC, OGG, MP4, MOV, MKV and WebM, up to four hours each. They stay where they are.",
+  "studio.files.pick": "Choose files",
+  "studio.files.kind": "Audio and video",
+  "studio.files.count": "{done} of {total} finished",
+  "studio.files.clear": "Clear finished",
+  "studio.files.waiting": "waiting",
+  "studio.files.working": "Transcribing…",
+  "studio.files.saved": "saved in the library",
+  "studio.files.cut": "only the first four hours, saved in the library",
+  "studio.files.open": "Open",
+  "studio.files.openNamed": "Open the text of {name}",
+  "studio.files.progress": "Progress of {name}",
+  "studio.files.retry": "Try {name} again",
+  "studio.files.cancel": "Stop transcribing {name}",
+  "studio.files.remove": "Take {name} off the list",
+  "toast.filesNotMedia": "Only audio and video files can be transcribed.",
+  "native.fileUnreadable": "This file cannot be read.",
+  "native.fileNoSound": "There is no sound in this file.",
+  "native.fileGone": "This file is no longer in the list. Add it again.",
+  "native.fileCancelled": "The transcription was cancelled.",
+  "native.fileTwice": "This file is being transcribed already.",
 } as const;
 
 export type LocaleKeys = keyof typeof en;

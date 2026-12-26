@@ -9,11 +9,13 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Manager;
 mod audio_feed;
+mod audio_file;
 mod bubble;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
 mod compact_audio;
 mod fbank;
+mod file_import;
 mod graphics_card;
 mod input_hook;
 mod insertion;
@@ -374,7 +376,12 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(bubble::init())
         .plugin(graphics_card::init())
+        .on_window_event(file_import::on_window_event)
         .invoke_handler(tauri::generate_handler![
+            file_import::audio_files_pick,
+            file_import::audio_files_forget,
+            file_import::audio_file_transcribe,
+            file_import::audio_file_cancel,
             bubble::bubble_show,
             bubble::bubble_hide,
             bubble::bubble_open_main,

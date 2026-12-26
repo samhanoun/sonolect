@@ -60,7 +60,6 @@ import {
   saveCaptureFormat,
   type CaptureFormat,
 } from "../captureStorage";
-import { transcribeAudioFile } from "../liveCaptureNative";
 import { downloadFile, readCaptureAudioFile } from "../captureAudioFile";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { loadBubbleVisibility, saveBubbleVisibility } from "../bubbleBridge";
@@ -85,7 +84,9 @@ import {
   type RetentionDays,
 } from "../privacyControls";
 import { rememberAudioless } from "../captureAudio";
+import { clearFiles } from "../fileQueue";
 import { useNotesChanged } from "../notesChanged";
+import { StudioFileQueue } from "./StudioFileQueue";
 import { localizeNativeMessage } from "../nativeMessages";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
@@ -203,28 +204,6 @@ export type SavedCapture = {
  */
 function cameThroughSync(capture: SavedCapture): boolean {
   return capture.hasAudio === false && capture.origin !== undefined;
-}
-/**
- * A recording just transcribed into the editor: reads the version it was
- * saved with, so that a later save keeps a version that sync wrote
- * meanwhile. Unknown until then (and when it cannot be read): the first
- * save then overwrites as before.
- */
-function learnOpenedVersion(id: string) {
-  void nativeProviderCall<{ hlc?: CaptureVersion } | null>("read_sync_note", {
-    id,
-  })
-    .then((note) => {
-      const { openedVersion, transcriptSegments, setOpenedVersion } =
-        useDesktopStore.getState();
-      if (
-        note &&
-        openedVersion === null &&
-        singleCaptureId(transcriptSegments) === id
-      )
-        setOpenedVersion(id, note.hlc ?? null);
-    })
-    .catch(() => undefined);
 }
 /** Lists the library, and remembers which notes have no audio here. */
 async function listSavedCaptures(): Promise<SavedCapture[]> {
@@ -448,84 +427,23 @@ export function StudioTranscribe({
   const instruction =
     customInstruction ?? t("studio.transcribe.defaultInstruction");
   const allowCloud = () => useDesktopStore.getState().privacyLevel === "cloud";
-  // The app's recorder holds one recording at a time: a file is not imported
-  // while it records or takes another file, and nothing is recorded while it
-  // takes a file. An import goes on when the page is left, so whether one
-  // runs is asked of the store, not of this page.
   const capturing = isCapturing(state.recordingState);
-  const importing = isTauriRuntime() && state.importingAudio;
+  /** The browser preview takes one short file; the app has its own list. */
   const importAudio = async (file?: File) => {
     if (!file) return;
-    const native = isTauriRuntime();
-    // The browser preview has no speech engine: say so before the file is read.
-    if (
-      !native &&
-      !previewCanTranscribe({
-        privacyLevel: useDesktopStore.getState().privacyLevel,
-        sttProvider: preferences.stt.provider,
-      })
-    ) {
+    const settings = {
+      privacyLevel: useDesktopStore.getState().privacyLevel,
+      sttProvider: preferences.stt.provider,
+    };
+    // It has no speech engine: say so before the file is read.
+    if (!previewCanTranscribe(settings)) {
       setMessage(t("studio.transcribe.previewImport"));
       if (input.current) input.current.value = "";
       return;
     }
-    if (native) {
-      const { recordingState, importingAudio } = useDesktopStore.getState();
-      // The notice under the editor already says an import is running.
-      if (isCapturing(recordingState) || importingAudio) {
-        if (input.current) input.current.value = "";
-        return;
-      }
-      useDesktopStore.setState({ importingAudio: true });
-    }
     setBusy(true);
     setMessage("");
     try {
-      if (isTauriRuntime()) {
-        // The app records files of any length through its chunked recorder.
-        if (file.size > 100 * 1024 * 1024)
-          throw new Error(t("studio.transcribe.fileTooLargeApp"));
-        setMessage(t("studio.transcribe.reading"));
-        const online = preferences.stt.provider !== "local" && allowCloud();
-        if (online) await setProviderMode(true);
-        const long = await transcribeAudioFile(
-          file,
-          {
-            language: state.sttLanguage,
-            modelPath: state.whisperConfig.modelPath,
-            ...(online
-              ? {
-                  provider: preferences.stt.provider,
-                  model: preferences.stt.model,
-                }
-              : {}),
-          },
-          ({ transcribedMs, durationMs }) =>
-            setMessage(
-              t("studio.transcribe.progress", {
-                done: formatTimestamp(transcribedMs),
-                total: formatTimestamp(durationMs),
-              }),
-            ),
-        );
-        if (long) {
-          void applyCaptureFormat(nativeProviderCall).catch(() => undefined);
-          state.openCapture({
-            id: long.captureId!,
-            durationMs: long.durationMs,
-            transcript: long.text,
-            segments: long.segments,
-          });
-          learnOpenedVersion(long.captureId!);
-          setMessage(
-            long.text
-              ? t("studio.transcribe.saved")
-              : t("studio.transcribe.noSpeech"),
-          );
-          return;
-        }
-        setMessage("");
-      }
       if (file.size > 25 * 1024 * 1024)
         throw new Error(t("studio.transcribe.fileTooLarge"));
       const wav = await prepareLocalAudio(file);
@@ -570,7 +488,6 @@ export function StudioTranscribe({
           transcript: result.transcript || "",
           segments: result.segments ?? [],
         });
-        learnOpenedVersion(result.captureId);
       } else state.setTranscript(result.transcript || "");
       setMessage(
         result.transcript
@@ -580,7 +497,6 @@ export function StudioTranscribe({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
-      if (native) useDesktopStore.setState({ importingAudio: false });
       setBusy(false);
       await onSaved();
       if (input.current) input.current.value = "";
@@ -661,22 +577,27 @@ export function StudioTranscribe({
           <h1>{t("studio.transcribe.title")}</h1>
           <p>{t("studio.transcribe.subtitle")}</p>
         </div>
-        <button
-          className="studio-button secondary"
-          onClick={() => input.current?.click()}
-          disabled={busy || importing || (capturing && isTauriRuntime())}
-        >
-          <Upload size={16} />
-          {t("studio.transcribe.import")}
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept="audio/*"
-          hidden
-          onChange={(event) => void importAudio(event.target.files?.[0])}
-        />
+        {!isTauriRuntime() && (
+          <>
+            <button
+              className="studio-button secondary"
+              onClick={() => input.current?.click()}
+              disabled={busy}
+            >
+              <Upload size={16} />
+              {t("studio.transcribe.import")}
+            </button>
+            <input
+              ref={input}
+              type="file"
+              accept="audio/*"
+              hidden
+              onChange={(event) => void importAudio(event.target.files?.[0])}
+            />
+          </>
+        )}
       </div>
+      {isTauriRuntime() && <StudioFileQueue />}
       {/* Not in the one developer setup where the preview transcribes. */}
       {!isTauriRuntime() &&
         !previewCanTranscribe({
@@ -828,17 +749,10 @@ export function StudioTranscribe({
                 <p>{state.liveTranscript}</p>
               </div>
             )}
-          {(message ||
-            player.error ||
-            state.voiceError ||
-            (importing && !busy)) && (
+          {(message || player.error || state.voiceError) && (
             <StatusNotice
               text={
-                message ||
-                player.error ||
-                (state.voiceError
-                  ? t.message(state.voiceError)
-                  : t("studio.transcribe.importRunning"))
+                message || player.error || t.message(state.voiceError ?? "")
               }
             />
           )}
@@ -1335,6 +1249,7 @@ function PrivacyControls({
           return;
         }
       }
+      clearFiles();
       const result = await deleteAllLocalData(
         native
           ? nativeProviderCall

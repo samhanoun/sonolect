@@ -336,8 +336,6 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.transcribe.subtitle":
     "Enregistrez votre voix, importez un fichier audio ou travaillez votre prochain brouillon.",
   "studio.transcribe.import": "Importer un audio",
-  "studio.transcribe.importRunning":
-    "Un fichier audio est en cours de transcription. Sa transcription s'ouvrira ici une fois terminée.",
   "studio.transcribe.yourTranscript": "Votre transcription",
   "studio.transcribe.editorLabel": "Éditeur de transcription",
   "studio.transcribe.placeholder":
@@ -961,9 +959,6 @@ export const fr: Record<LocaleKeys, string> = {
   "native.notInProgress": "Cet enregistrement n'est plus en cours.",
   "native.cannotReadRecording":
     "Impossible de lire l'enregistrement\u00a0: {reason}",
-  "studio.transcribe.fileTooLargeApp":
-    "Choisissez un fichier audio de moins de 100 Mo.",
-  "studio.transcribe.reading": "Lecture du fichier audio…",
   "studio.transcribe.progress": "Transcription en cours… {done} sur {total}",
   "studio.mic.title": "Microphone",
   "studio.mic.meta": "L'entrée qui enregistre votre voix",
@@ -1014,8 +1009,6 @@ export const fr: Record<LocaleKeys, string> = {
   "native.cannotCompress":
     "Impossible d'écrire l'audio compressé\u00a0: {reason}",
   "native.opusError": "Erreur Opus\u00a0: {reason}",
-  "error.importInProgress":
-    "Un fichier audio est en cours de transcription. Réessayez une fois qu'elle est terminée.",
   "studio.source.label": "Enregistrer depuis",
   "studio.source.microphone": "Le microphone",
   "studio.source.system": "Le son de cet ordinateur",
@@ -1371,4 +1364,32 @@ export const fr: Record<LocaleKeys, string> = {
     "Cette fenêtre a les droits d’administrateur, donc Sonolect ne peut pas lire la sélection.",
   "native.selectionSwitched": "Une autre fenêtre est passée au premier plan.",
   "native.clipboardBusy": "Un autre programme occupe le presse-papiers.",
+  "studio.files.title": "Fichiers à transcrire",
+  "studio.files.drop": "Déposez ici des fichiers audio ou vidéo",
+  "studio.files.dropNow": "Déposez pour transcrire",
+  "studio.files.hint":
+    "MP3, M4A, WAV, FLAC, OGG, MP4, MOV, MKV et WebM, jusqu’à quatre heures chacun. Ils restent où ils sont.",
+  "studio.files.pick": "Choisir des fichiers",
+  "studio.files.kind": "Audio et vidéo",
+  "studio.files.count": "{done} sur {total} terminés",
+  "studio.files.clear": "Retirer les terminés",
+  "studio.files.waiting": "en attente",
+  "studio.files.working": "Transcription en cours…",
+  "studio.files.saved": "enregistré dans la bibliothèque",
+  "studio.files.cut":
+    "les quatre premières heures seulement, enregistrées dans la bibliothèque",
+  "studio.files.open": "Ouvrir",
+  "studio.files.openNamed": "Ouvrir le texte de {name}",
+  "studio.files.progress": "Avancement de {name}",
+  "studio.files.retry": "Réessayer {name}",
+  "studio.files.cancel": "Arrêter la transcription de {name}",
+  "studio.files.remove": "Retirer {name} de la liste",
+  "toast.filesNotMedia":
+    "Seuls les fichiers audio et vidéo peuvent être transcrits.",
+  "native.fileUnreadable": "Ce fichier ne peut pas être lu.",
+  "native.fileNoSound": "Il n’y a pas de son dans ce fichier.",
+  "native.fileGone":
+    "Ce fichier n’est plus dans la liste. Ajoutez-le à nouveau.",
+  "native.fileCancelled": "La transcription a été annulée.",
+  "native.fileTwice": "Ce fichier est déjà en cours de transcription.",
 };

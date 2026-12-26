@@ -401,7 +401,7 @@ pub struct Listed {
     has_audio: bool,
 }
 
-fn list_directory(directory: &Path, live: Option<&str>) -> Result<Vec<Listed>, String> {
+fn list_directory(directory: &Path, live: &[String]) -> Result<Vec<Listed>, String> {
     let mut captures = vec![];
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
@@ -410,7 +410,7 @@ fn list_directory(directory: &Path, live: Option<&str>) -> Result<Vec<Listed>, S
         }
         if let Ok(data) = fs::read(&path) {
             if let Ok(capture) = serde_json::from_slice::<Capture>(&data) {
-                if live != Some(capture.id.as_str()) {
+                if !live.contains(&capture.id) {
                     let has_audio =
                         super::compact_audio::audio_file(directory, &capture.id).is_some();
                     captures.push(Listed { capture, has_audio });
@@ -427,7 +427,7 @@ fn list_directory(directory: &Path, live: Option<&str>) -> Result<Vec<Listed>, S
 #[tauri::command(async)]
 pub fn list_local_captures(app: tauri::AppHandle) -> Result<Vec<Listed>, String> {
     // The recording in progress joins the library once it is finished.
-    list_directory(&directory(&app)?, super::streaming::live_id().as_deref())
+    list_directory(&directory(&app)?, &super::streaming::live_ids())
 }
 /// How the audio of a recording is asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -848,8 +848,8 @@ pub enum Applied {
 
 /// The notes that take part in sync: those with a transcript (a recording
 /// that failed has nothing to sync yet), except the recording in progress.
-fn syncable(capture: &Capture, live: Option<&str>) -> bool {
-    capture.transcript.is_some() && live != Some(capture.id.as_str())
+fn syncable(capture: &Capture, live: &[String]) -> bool {
+    capture.transcript.is_some() && !live.contains(&capture.id)
 }
 
 /// The record saved as `{id}.json`, when it really is that note: where file
@@ -865,7 +865,7 @@ fn matches(local: Option<&Capture>, expected: &Expected) -> bool {
     }
 }
 
-fn sync_summaries(directory: &Path, live: Option<&str>) -> Result<Vec<SyncSummary>, String> {
+fn sync_summaries(directory: &Path, live: &[String]) -> Result<Vec<SyncSummary>, String> {
     let mut notes = vec![];
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
@@ -895,7 +895,7 @@ impl Library {
         &self,
         mut note: Capture,
         expected: Option<&Expected>,
-        live: Option<&str>,
+        live: &[String],
     ) -> Result<Applied, String> {
         valid_id(&note.id)?;
         if note.transcript.is_none() || !note.hlc.as_ref().is_some_and(Hlc::is_valid) {
@@ -909,7 +909,7 @@ impl Library {
         if existing.as_ref().is_some_and(|saved| saved.id != note.id) {
             return Ok(Applied::Skipped);
         }
-        if live == Some(note.id.as_str()) {
+        if live.contains(&note.id) {
             return Ok(Applied::Changed);
         }
         let visible = existing.as_ref().filter(|saved| syncable(saved, live));
@@ -927,7 +927,7 @@ impl Library {
         &self,
         id: &str,
         expected: &Expected,
-        live: Option<&str>,
+        live: &[String],
     ) -> Result<Applied, String> {
         valid_id(id)?;
         if reserved_name(id) {
@@ -953,15 +953,15 @@ impl Library {
 /// Every note that takes part in sync, without its text.
 #[tauri::command(async)]
 pub fn list_sync_notes(app: tauri::AppHandle) -> Result<Vec<SyncSummary>, String> {
-    sync_summaries(&directory(&app)?, super::streaming::live_id().as_deref())
+    sync_summaries(&directory(&app)?, &super::streaming::live_ids())
 }
 
 /// One note for the sync engine, with every field it holds.
 #[tauri::command(async)]
 pub fn read_sync_note(app: tauri::AppHandle, id: String) -> Result<Option<Capture>, String> {
     valid_id(&id)?;
-    let live = super::streaming::live_id();
-    Ok(read_note(&directory(&app)?, &id).filter(|capture| syncable(capture, live.as_deref())))
+    let live = super::streaming::live_ids();
+    Ok(read_note(&directory(&app)?, &id).filter(|capture| syncable(capture, &live)))
 }
 
 /// Writes a note that came through sync (see `Library::upsert_synced`).
@@ -971,11 +971,7 @@ pub fn upsert_synced_capture(
     capture: Capture,
     expected: Option<Expected>,
 ) -> Result<Applied, String> {
-    Library::open(&app)?.upsert_synced(
-        capture,
-        expected.as_ref(),
-        super::streaming::live_id().as_deref(),
-    )
+    Library::open(&app)?.upsert_synced(capture, expected.as_ref(), &super::streaming::live_ids())
 }
 
 /// Applies a delete made on another device (see `Library::delete_synced`).
@@ -985,7 +981,7 @@ pub fn apply_remote_delete(
     id: String,
     expected: Expected,
 ) -> Result<Applied, String> {
-    Library::open(&app)?.delete_synced(&id, &expected, super::streaming::live_id().as_deref())
+    Library::open(&app)?.delete_synced(&id, &expected, &super::streaming::live_ids())
 }
 
 #[cfg(test)]
@@ -1334,7 +1330,7 @@ mod tests {
         let id = "turn_1700000000000_ab12cd";
         let first = synced(id, "Milk and eggs", hlc(10, 0, "phone"));
         assert_eq!(
-            notes.upsert_synced(first.clone(), Some(&expected(false, None)), None),
+            notes.upsert_synced(first.clone(), Some(&expected(false, None)), &[]),
             Ok(Applied::Written)
         );
         // Written whole, with every field kept and no audio.
@@ -1343,7 +1339,7 @@ mod tests {
         assert!(!folder.path().join(format!("{id}.json.tmp")).exists());
         // The engine expected no note, but there is one now.
         assert_eq!(
-            notes.upsert_synced(first.clone(), Some(&expected(false, None)), None),
+            notes.upsert_synced(first.clone(), Some(&expected(false, None)), &[]),
             Ok(Applied::Changed)
         );
         let second = synced(id, "Milk, eggs and bread", hlc(11, 0, "phone"));
@@ -1351,7 +1347,7 @@ mod tests {
             notes.upsert_synced(
                 second.clone(),
                 Some(&expected(true, Some(hlc(10, 0, "phone")))),
-                None
+                &[]
             ),
             Ok(Applied::Written)
         );
@@ -1360,7 +1356,7 @@ mod tests {
             notes.upsert_synced(
                 first.clone(),
                 Some(&expected(true, Some(hlc(10, 0, "phone")))),
-                None
+                &[]
             ),
             Ok(Applied::Changed)
         );
@@ -1373,25 +1369,25 @@ mod tests {
         };
         for _ in 0..2 {
             assert_eq!(
-                notes.upsert_synced(copy.clone(), None, None),
+                notes.upsert_synced(copy.clone(), None, &[]),
                 Ok(Applied::Written)
             );
         }
         // The recording in progress is never replaced.
         assert_eq!(
-            notes.upsert_synced(second.clone(), None, Some(id)),
+            notes.upsert_synced(second.clone(), None, &[id.into()]),
             Ok(Applied::Changed)
         );
         // A note without text or without a valid version is refused.
         let mut empty = second.clone();
         empty.transcript = None;
-        assert!(notes.upsert_synced(empty, None, None).is_err());
+        assert!(notes.upsert_synced(empty, None, &[]).is_err());
         let mut unversioned = second.clone();
         unversioned.hlc = Some(hlc(1, 0, "a/b"));
-        assert!(notes.upsert_synced(unversioned, None, None).is_err());
+        assert!(notes.upsert_synced(unversioned, None, &[]).is_err());
         let mut outside = second;
         outside.id = "../outside".into();
-        assert!(notes.upsert_synced(outside, None, None).is_err());
+        assert!(notes.upsert_synced(outside, None, &[]).is_err());
     }
 
     #[test]
@@ -1406,7 +1402,7 @@ mod tests {
         store(directory, &failed).unwrap();
         let version = synced("5-1", "Transcribed elsewhere", hlc(3, 0, "other"));
         assert_eq!(
-            library(directory).upsert_synced(version, Some(&expected(false, None)), None),
+            library(directory).upsert_synced(version, Some(&expected(false, None)), &[]),
             Ok(Applied::Written)
         );
         let saved = read_record(directory, "5-1").unwrap();
@@ -1425,38 +1421,38 @@ mod tests {
         saved.hlc = Some(hlc(20, 1, "desk"));
         store(directory, &saved).unwrap();
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, Some(hlc(20, 0, "desk"))), None),
+            notes.delete_synced("6-1", &expected(true, Some(hlc(20, 0, "desk"))), &[]),
             Ok(Applied::Changed)
         );
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, None), None),
+            notes.delete_synced("6-1", &expected(true, None), &[]),
             Ok(Applied::Changed)
         );
         {
             // Audio still being transcribed stays until that is over.
             let _transcribing = crate::compact_audio::hold("6-1");
             assert_eq!(
-                notes.delete_synced("6-1", &expected(true, Some(hlc(20, 1, "desk"))), None),
+                notes.delete_synced("6-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
                 Ok(Applied::Changed)
             );
         }
         assert!(directory.join("6-1.json").exists());
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, Some(hlc(20, 1, "desk"))), None),
+            notes.delete_synced("6-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
             Ok(Applied::Written)
         );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
         // Nothing left to delete is no change.
         assert_eq!(
-            notes.delete_synced("6-1", &expected(false, None), None),
+            notes.delete_synced("6-1", &expected(false, None), &[]),
             Ok(Applied::Written)
         );
         assert_eq!(
-            notes.delete_synced("6-1", &expected(true, None), None),
+            notes.delete_synced("6-1", &expected(true, None), &[]),
             Ok(Applied::Changed)
         );
         assert!(notes
-            .delete_synced("../6-1", &expected(true, None), None)
+            .delete_synced("../6-1", &expected(true, None), &[])
             .is_err());
     }
 
@@ -1467,11 +1463,11 @@ mod tests {
         let notes = library(directory);
         let version = || synced("con", "Reserved on Windows", hlc(1, 0, "phone"));
         assert_eq!(
-            notes.upsert_synced(version(), None, None),
+            notes.upsert_synced(version(), None, &[]),
             Ok(Applied::Skipped)
         );
         assert_eq!(
-            notes.delete_synced("NUL", &expected(true, None), None),
+            notes.delete_synced("NUL", &expected(true, None), &[]),
             Ok(Applied::Skipped)
         );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
@@ -1483,14 +1479,14 @@ mod tests {
         )
         .unwrap();
         let mine = synced("abc", "This note", hlc(2, 0, "phone"));
-        assert_eq!(notes.upsert_synced(mine, None, None), Ok(Applied::Skipped));
+        assert_eq!(notes.upsert_synced(mine, None, &[]), Ok(Applied::Skipped));
         assert_eq!(
-            notes.delete_synced("abc", &expected(true, Some(hlc(1, 0, "phone"))), None),
+            notes.delete_synced("abc", &expected(true, Some(hlc(1, 0, "phone"))), &[]),
             Ok(Applied::Skipped)
         );
         assert_eq!(read_record(directory, "abc"), Some(other));
         assert_eq!(read_note(directory, "abc"), None);
-        assert_eq!(sync_summaries(directory, None), Ok(vec![]));
+        assert_eq!(sync_summaries(directory, &[]), Ok(vec![]));
     }
 
     #[test]
@@ -1500,7 +1496,7 @@ mod tests {
         record(directory, "1-1", 30);
         let phone = synced("turn_2_abc", "From the phone", hlc(40, 0, "phone"));
         library(directory)
-            .upsert_synced(phone.clone(), Some(&expected(false, None)), None)
+            .upsert_synced(phone.clone(), Some(&expected(false, None)), &[])
             .unwrap();
         // A failed recording without audio, and the recording in progress.
         store(
@@ -1515,7 +1511,7 @@ mod tests {
         .unwrap();
         record(directory, "4-1", 50);
 
-        let listed = list_directory(directory, Some("4-1")).unwrap();
+        let listed = list_directory(directory, &["4-1".into()]).unwrap();
         let shown: Vec<(&str, bool)> = listed
             .iter()
             .map(|listed| (listed.capture.id.as_str(), listed.has_audio))
@@ -1532,7 +1528,7 @@ mod tests {
         assert_eq!(json["extra"]["privacyMode"], "local");
         assert_eq!(json["segments"][0]["confidence"], 0.9);
 
-        let mut summaries = sync_summaries(directory, Some("4-1")).unwrap();
+        let mut summaries = sync_summaries(directory, &["4-1".into()]).unwrap();
         summaries.sort_by(|a, b| a.id.cmp(&b.id));
         assert_eq!(
             summaries,
@@ -2022,7 +2018,7 @@ mod tests {
         store(&notes.captures, &saved).unwrap();
         // A synced note without audio is deleted the same way.
         notes
-            .upsert_synced(synced("turn_3_x", "phone", hlc(4, 0, "phone")), None, None)
+            .upsert_synced(synced("turn_3_x", "phone", hlc(4, 0, "phone")), None, &[])
             .unwrap();
         notes.delete_by_user("2-1").unwrap();
         notes.delete_by_user("turn_3_x").unwrap();

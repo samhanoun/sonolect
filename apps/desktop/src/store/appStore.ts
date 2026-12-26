@@ -187,11 +187,6 @@ export type DesktopState = {
    * app's recorder reports it; empty otherwise.
    */
   liveTranscript: string;
-  /**
-   * An audio file is going through the app's recorder. The recorder holds
-   * one recording at a time, so a new one waits until the file is done.
-   */
-  importingAudio: boolean;
   dictionaryEntries: DictionaryEntry[];
   snippets: Snippet[];
   onboardingChecklist: OnboardingChecklist;
@@ -872,7 +867,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   voiceCapture: undefined,
   voiceError: undefined,
   liveTranscript: "",
-  importingAudio: false,
   dictionaryEntries: loadJsonArray<DictionaryEntry>(
     SETTINGS_KEYS.dictionaryEntries,
     normalizeDictionaryEntry,
@@ -1020,18 +1014,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       if (generation !== captureGeneration) return;
       set({ liveTranscript: segments.map(({ text }) => text).join(" ") });
     };
-
-    // Starting now would take the recorder away from the file being
-    // transcribed and lose it.
-    if (get().importingAudio) {
-      set({
-        recordingState: "error",
-        voiceError: "error.importInProgress",
-        voiceCapture: undefined,
-        liveTranscript: "",
-      });
-      return;
-    }
 
     // The browser preview has no speech engine. Every way to start a
     // recording (buttons, keys, the bubble) comes here, so it says so before
