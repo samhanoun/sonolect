@@ -1,0 +1,452 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  emitNativeEvent,
+  installMockTauri,
+  nativeCalls,
+  pressShortcut,
+  releaseNative,
+  type MockCapture,
+} from "./support/mockTauri";
+
+type Options = Parameters<typeof installMockTauri>[2];
+
+const nav = (page: Page, name: string) =>
+  page.getByRole("navigation").getByRole("button", { name }).first();
+
+const recording: MockCapture = {
+  id: "1700000000000-42",
+  createdAtMs: Date.UTC(2026, 10, 19, 9, 30),
+  durationMs: 4000,
+  title: "Point du matin",
+  transcript: "Bonjour à tous. On commence avec le budget.",
+  error: null,
+  language: "fr",
+  segments: [
+    { startMs: 0, endMs: 1500, text: "Bonjour à tous.", speaker: "Ada" },
+    {
+      startMs: 1500,
+      endMs: 4000,
+      text: "On commence avec le budget.",
+      speaker: "Grace",
+    },
+  ],
+};
+
+/** The app as somebody left it who speaks these languages. */
+async function open(
+  page: Page,
+  {
+    dictation = {},
+    sttLanguage = "auto",
+    shortcuts,
+    captures = [],
+    ...options
+  }: {
+    dictation?: object;
+    sttLanguage?: string;
+    shortcuts?: object;
+    captures?: MockCapture[];
+  } & Options = {},
+) {
+  await installMockTauri(page, captures, options);
+  await page.addInitScript(
+    ({ dictation, sttLanguage, shortcuts }) => {
+      const save = (key: string, value: string) =>
+        localStorage.setItem(`sonolect.${key}`, value);
+      save("dictation.v1", JSON.stringify(dictation));
+      save("sttLanguage", sttLanguage);
+      if (shortcuts) save("shortcuts", JSON.stringify(shortcuts));
+    },
+    { dictation, sttLanguage, shortcuts },
+  );
+  await page.goto("/");
+}
+
+const saved = async (page: Page, key: string) =>
+  page.evaluate((key) => localStorage.getItem(`sonolect.${key}`), key);
+
+const spoken = (page: Page) =>
+  page.getByRole("group", { name: "The languages I speak" });
+
+test.describe("The languages somebody dictates in", () => {
+  test("are found by each of their names", async ({ page }) => {
+    await open(page);
+    await nav(page, "Settings").click();
+    const find = page.getByRole("searchbox", { name: "Find a language" });
+    const all = await spoken(page).getByRole("checkbox").count();
+    // By the keyboard alone.
+    await find.focus();
+    await page.keyboard.type("swedish");
+    const count = page.getByText("1 language found", { exact: true });
+    await expect(count).toBeVisible();
+    await expect(spoken(page).getByRole("checkbox")).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(
+      spoken(page).getByRole("checkbox", { name: "Svenska" }),
+    ).toBeChecked();
+    // It stays in sight without the search, at the end: nothing else moves.
+    await find.fill("");
+    await expect(count).toHaveCount(0);
+    await expect(spoken(page).getByRole("checkbox")).toHaveCount(all + 1);
+    await expect(spoken(page).getByRole("checkbox").last()).toBeChecked();
+    await find.fill("suomi");
+    await expect(
+      spoken(page).getByRole("checkbox", { name: "Suomi" }),
+    ).toBeVisible();
+    await find.fill("klingon");
+    await expect(page.getByText("No language has that name.")).toBeVisible();
+  });
+
+  test("can change inside a dictation when there are two", async ({ page }) => {
+    await open(page);
+    await nav(page, "Settings").click();
+    const change = page.getByText(/^You can change from one to another while/);
+    const single = page.getByText(/^With a single language, dictation is/);
+    await spoken(page).getByRole("checkbox", { name: "Français" }).check();
+    await expect(single).toBeVisible();
+    await expect(change).toHaveCount(0);
+    await spoken(page).getByRole("checkbox", { name: "English" }).check();
+    await expect(change).toBeVisible();
+    await expect(single).toHaveCount(0);
+  });
+
+  test("come first in every list, and the weak ones last", async ({ page }) => {
+    await open(page, { dictation: { languages: ["is", "fr"] } });
+    await nav(page, "Transcribe").click();
+    const list = page
+      .getByRole("combobox", { name: "Language", exact: true })
+      .filter({ hasText: "Auto-detect" });
+    const groups = list.locator("optgroup");
+    await expect(groups.first()).toHaveAttribute(
+      "label",
+      "The languages I speak",
+    );
+    await expect(groups.first().locator("option")).toHaveCount(2);
+    await expect(groups.last()).toHaveAttribute("label", "Hardly recognized");
+    await expect(list.locator('option[value="so"]')).toHaveCount(1);
+    await list.selectOption("so");
+    await expect(page.getByText(/Somali/).first()).toBeAttached();
+    expect(await saved(page, "sttLanguage")).toBe("so");
+  });
+
+  test("tell whether a larger model would help", async ({ page }) => {
+    await open(page, { dictation: { languages: ["ar"] } });
+    await nav(page, "Settings").click();
+    const hint = page.getByText(/^The speech model in use makes many mistakes/);
+    await expect(hint).toContainText("Arabic");
+    await expect(
+      hint.getByRole("button", { name: "Choose a model" }),
+    ).toBeVisible();
+    await spoken(page).getByRole("checkbox", { name: "العربية" }).uncheck();
+    await expect(hint).toHaveCount(0);
+    // Nobody hears that one well.
+    await page.getByRole("searchbox", { name: "Find a language" }).fill("lao");
+    await spoken(page).getByRole("checkbox").first().check();
+    await expect(
+      page.getByText(/^Even the largest speech models make many mistakes/),
+    ).toContainText("Lao");
+  });
+});
+
+test.describe("The next language", () => {
+  const shortcuts = {
+    toggle: "CommandOrControl+Shift+D",
+    pushToTalk: "CommandOrControl+Shift+Space",
+    cancel: "Escape",
+    commandPalette: "CommandOrControl+K",
+    nextLanguage: "Alt+Shift+L",
+  };
+
+  /** What the bubble was told last. */
+  const bubble = async (page: Page) =>
+    (await nativeCalls(page, "plugin:event|emit_to"))
+      .map(({ args }) => args as { event: string; payload: object })
+      .filter(({ event }) => event === "sonolect://bubble/state")
+      .at(-1)?.payload;
+
+  test("comes with its shortcut, and the bubble says which", async ({
+    page,
+  }) => {
+    await open(page, { dictation: { languages: ["fr", "en"] }, shortcuts });
+    for (const language of ["fr", "en", "auto"]) {
+      await pressShortcut(page, "nextLanguage", "Pressed", false);
+      await pressShortcut(page, "nextLanguage", "Released", false);
+      await expect
+        .poll(() => bubble(page))
+        .toMatchObject({ phase: "language", language });
+      expect(await saved(page, "sttLanguage")).toBe(language);
+    }
+    await expect
+      .poll(async () => await bubble(page), { timeout: 8000 })
+      .toMatchObject({ phase: "idle" });
+  });
+
+  test("has a shortcut only when somebody chooses one", async ({ page }) => {
+    await open(page);
+    await nav(page, "Settings").click();
+    const row = page.getByText("Next dictation language", { exact: true });
+    await expect(row).toBeVisible();
+    await expect(
+      page.getByText(/^Goes through your languages and shows the new one/),
+    ).toBeVisible();
+    expect((await saved(page, "shortcuts")) ?? "").not.toContain("nextLang");
+  });
+
+  test("is an action of the palette with two languages", async ({ page }) => {
+    await open(page, { dictation: { languages: ["fr", "en"] } });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const query = page.getByRole("dialog").getByRole("textbox");
+    // The many languages do not crowd it out, and are found by their names.
+    await query.fill("dictation language");
+    await expect(
+      page.getByRole("option", { name: /^Dictation language: / }),
+    ).toHaveText([/Auto-detect/, /English/, /Français/]);
+    await expect(
+      page.getByRole("option", { name: /^Next dictation language/ }),
+    ).toBeVisible();
+    await query.fill("swedish");
+    await expect(
+      page.getByRole("option", { name: /^Svenska/ }).first(),
+    ).toContainText("Dictation language");
+    await query.fill("next dictation");
+    await page
+      .getByRole("option", { name: /^Next dictation language/ })
+      .first()
+      .click();
+    await expect(page.getByText("Dictation language: French")).toBeVisible();
+    expect(await saved(page, "sttLanguage")).toBe("fr");
+  });
+});
+
+test.describe("The bubble", () => {
+  const show = (page: Page, state: object) =>
+    emitNativeEvent(page, "sonolect://bubble/state", {
+      phase: "listening",
+      startedAt: Date.now(),
+      detail: null,
+      hotkey: "Ctrl+Shift+M",
+      locale: "en",
+      dictation: true,
+      ...state,
+    });
+
+  test("says the language in two letters", async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 92 });
+    await installMockTauri(page, []);
+    await page.goto("/?window=recorder");
+    await expect
+      .poll(
+        async () => (await nativeCalls(page, "plugin:event|emit_to")).length,
+      )
+      .toBeGreaterThan(0);
+    const letters = page.locator(".bubble__language");
+    await show(page, {});
+    await expect(page.locator(".bubble")).toBeVisible();
+    await expect(letters).toHaveCount(0);
+    await show(page, { language: "fr" });
+    await expect(letters).toHaveText("FR");
+    await show(page, { language: "en" });
+    await expect(letters).toHaveText("EN");
+    // Nothing of the pill is pushed out of its window.
+    const box = (await page.locator(".bubble").boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(300);
+    await show(page, { phase: "language", startedAt: null, language: "fr" });
+    await expect(page.locator(".bubble")).toContainText("French");
+  });
+});
+
+test.describe("A recording in two languages", () => {
+  test("says both, and is heard again in both", async ({ page }) => {
+    await open(page, {
+      dictation: { languages: ["fr", "en"] },
+      captures: [
+        { ...recording, languages: ["fr", "en"] },
+        {
+          ...recording,
+          id: "1700000000000-41",
+          inEnglish: true,
+        },
+      ],
+    });
+    await nav(page, "Library").click();
+    await expect(page.getByText(/French and English/).first()).toBeVisible();
+    await expect(
+      page.getByText(/translated by the speech model/).first(),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Transcribe again" })
+      .first()
+      .click();
+    await expect(page.getByLabel(/^Language/).last()).toHaveValue("auto");
+  });
+});
+
+test.describe("The speech model's own translation", () => {
+  const WITH = "Who translates";
+
+  const openCleanup = async (
+    page: Page,
+    options: Parameters<typeof open>[1],
+  ) => {
+    await open(page, options);
+    await nav(page, "Settings").click();
+  };
+
+  test("is offered for English, and works without a text model", async ({
+    page,
+  }) => {
+    await openCleanup(page, {});
+    const to = page.getByLabel("Translate my dictations into");
+    await to.selectOption("de");
+    await expect(page.getByLabel(WITH)).toHaveCount(0);
+    await expect(
+      page.getByText(/^Without a text model, nothing is translated/),
+    ).toBeVisible();
+    await to.selectOption("en");
+    await page.getByLabel(WITH).selectOption("speech");
+    await expect(
+      page.getByText(/^It writes in English what you say/),
+    ).toBeVisible();
+    await expect(page.getByText(/^Without a text model/)).toHaveCount(0);
+    await expect(page.getByText(/^The speech model in use cannot/)).toHaveCount(
+      0,
+    );
+  });
+
+  test("says which models can when the one in use cannot", async ({ page }) => {
+    await openCleanup(page, {
+      dictation: { translateTo: "en", translateWith: "speech" },
+      models: ["large-v3-turbo-q5_0"],
+    });
+    const notice = page.getByText(/^The speech model in use cannot translate/);
+    await expect(notice).toContainText(/These can: .*base.*small/i);
+    await expect(notice).toContainText("Until then, nothing is translated.");
+    await notice.getByRole("button").click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Make yourself at home",
+    );
+  });
+
+  test("is told to the native side, and taken back", async ({ page }) => {
+    await openCleanup(page, {});
+    const told = async () =>
+      (await nativeCalls(page, "set_dictation_options"))
+        .map(({ args }) => (args as { options: object }).options)
+        .at(-1);
+    await expect.poll(told).toMatchObject({ inEnglish: false });
+    await page.getByLabel("Translate my dictations into").selectOption("en");
+    await page.getByLabel(WITH).selectOption("speech");
+    await expect.poll(told).toMatchObject({ inEnglish: true });
+    await page.getByLabel("Translate my dictations into").selectOption("de");
+    await expect.poll(told).toMatchObject({ inEnglish: false });
+  });
+});
+
+test.describe("The translation of a transcript", () => {
+  const ENGLISH = ["Good morning everyone.", "We start with the budget."];
+  const NUMBERED = ENGLISH.map((text, at) => `[${at + 1}] ${text}`).join("\n");
+  const card = (page: Page) =>
+    page.getByRole("region", { name: "Translate the transcript" });
+  const editor = (page: Page) => page.getByLabel("Transcript editor");
+
+  const openRecording = async (page: Page, options: Options = {}) => {
+    await open(page, {
+      dictation: { textModel: "llama3.2", transformLanguage: "en" },
+      textModels: [{ id: "llama3.2" }],
+      textAnswer: NUMBERED,
+      captures: [recording],
+      ...options,
+    });
+    await nav(page, "Library").click();
+    await page
+      .getByRole("button", { name: /^Open editor/ })
+      .first()
+      .click();
+    await expect(editor(page)).toHaveValue(/^Bonjour à tous/);
+  };
+  const translate = (page: Page) =>
+    card(page).getByRole("button", { name: "Translate", exact: true }).click();
+
+  test("keeps times and speakers, and the original", async ({ page }) => {
+    await openRecording(page);
+    await translate(page);
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    await expect(card(page).getByRole("status")).toHaveText(
+      "Translated into English.",
+    );
+    // Saved beside the original, with the same times and speakers.
+    await page
+      .getByRole("button", { name: "Save beside the original" })
+      .click();
+    await expect(
+      page.getByText(/^The translation is in your library/).first(),
+    ).toBeVisible();
+    expect((await nativeCalls(page, "add_local_transcripts"))[0]!.args).toEqual(
+      {
+        transcripts: [
+          expect.objectContaining({
+            title: "Point du matin (English)",
+            language: "en",
+            segments: recording.segments!.map((segment, at) => ({
+              ...segment,
+              text: ENGLISH[at],
+            })),
+          }),
+        ],
+      },
+    );
+    expect(await nativeCalls(page, "update_local_capture")).toEqual([]);
+    // Back, with one press.
+    await card(page)
+      .getByRole("button", { name: "Back to the original" })
+      .click();
+    await expect(editor(page)).toHaveValue(/^Bonjour à tous/);
+    await expect(
+      page.getByRole("button", { name: "Save beside the original" }),
+    ).toHaveCount(0);
+  });
+
+  test("changes nothing when it is stopped", async ({ page }) => {
+    await openRecording(page, { hold: ["text_engine_run"] });
+    await translate(page);
+    await card(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(card(page).getByRole("status")).toHaveText(
+      "Stopped. The transcript is as it was.",
+    );
+    expect((await nativeCalls(page, "text_engine_cancel")).at(-1)).toEqual({
+      command: "text_engine_cancel",
+      args: { job: "translate-transcript" },
+    });
+    await releaseNative(page, "text_engine_run");
+    await page.waitForTimeout(200);
+    await expect(editor(page)).toHaveValue(/^Bonjour à tous/);
+  });
+
+  test("does not overwrite what was written meanwhile", async ({ page }) => {
+    await openRecording(page, { hold: ["text_engine_run"] });
+    await translate(page);
+    await editor(page).fill("Tout autre chose.");
+    await releaseNative(page, "text_engine_run");
+    await expect(card(page).getByRole("status")).toContainText(
+      "The transcript has changed meanwhile",
+    );
+    await expect(editor(page)).toHaveValue("Tout autre chose.");
+  });
+
+  test("starts from the palette", async ({ page }) => {
+    await openRecording(page);
+    await page.keyboard.press("Control+k");
+    await page
+      .getByRole("dialog")
+      .getByRole("textbox")
+      .fill("translate the tr");
+    await page
+      .getByRole("option", { name: /^Translate the transcript/ })
+      .first()
+      .click();
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+  });
+});

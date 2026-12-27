@@ -237,6 +237,14 @@ Steps:
     - Cancel a dictation and bring it back with its shortcut. Listen to the sounds for a cancelled dictation and for a tap that keeps it listening, with loudspeakers: no extra word appears in the text.
     - As a new user, close the window: the bubble says where Sonolect went. Close it again: it says nothing.
     - On Linux, copy a text, dictate, and paste by hand a second later: it is the copied text again, on X11 with `xclip` and on Wayland with `wl-clipboard`. What was copied after the dictation is never replaced.
+30. Several languages, with a Whisper model and two languages you speak, chosen in `Settings` > `Dictation`:
+    - Dictate into another app: two sentences in one language, a breath, two in the other, and back. Each is written in its own language, and the letters in the bubble change with them.
+    - Say an English word or a name inside a French sentence, without a pause: the sentence stays French. Answer with "oui", "yes" and "OK" alone, right after a sentence of the other language.
+    - Dictate in one language only for a while: the text comes as fast as with a single language chosen. On a computer without a graphics card too.
+    - In the Library, the dictation names both languages. `Transcribe again` gives both again.
+    - Give `Next dictation language` a shortcut and press it in another app: the bubble says the new language for two seconds. Press it during a dictation: it says that it counts from the next one, and this dictation goes on.
+    - Set `Translate my dictations into` to English and `Who translates` to the speech model, with the base model. Dictate in your language into another app: English text is pasted. A recording made in the Studio stays in your language. Change to the large turbo model: the page says which models can, and the text is not lost.
+    - Translate a transcript with speakers in the Studio, stop it once halfway, then let it end. Save it, and open the original from the Library: it is unchanged, with its sound.
 
 ## Recording a call (hand test)
 
