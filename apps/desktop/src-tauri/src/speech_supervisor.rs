@@ -116,12 +116,24 @@ struct Life {
     ahead: bool,
     /// Where it keeps what the driver of the card has made.
     programs: Option<PathBuf>,
+    /// The process is no more. That can be known before `load` has heard of
+    /// the model it still loaded.
+    ended: bool,
 }
 
 impl Life {
+    /// The model is in the memory of the process, unless that has just ended.
+    fn has_loaded(&mut self, model: u64) {
+        self.model = Some(model);
+        if self.ended {
+            self.is_over();
+        }
+    }
+
     /// The process has ended, and not because the app was done with it. No
     /// model is in memory any more. What was done ahead is not tried again.
     fn is_over(&mut self) {
+        self.ended = true;
         let Some(model) = self.model.take() else {
             return;
         };
@@ -381,7 +393,7 @@ impl SpeechEngine for Worker {
             Answer::Loaded => {
                 self.on_card = card.is_some();
                 self.fresh = true;
-                lock(&self.life).model = Some(local_engine::size_of(model));
+                lock(&self.life).has_loaded(local_engine::size_of(model));
                 Ok(())
             }
             other => self.unexpected(other),
@@ -675,6 +687,29 @@ pub mod tests {
             assert!(!still_made(), "waits: {waits}");
         }
         model_now::none();
+    }
+
+    #[test]
+    fn a_process_that_ends_right_after_it_has_loaded_keeps_no_model() {
+        let _alone = model_now::tests::ALONE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let folder = tempfile::tempdir().unwrap();
+        model_now::set(Path::new(MODEL), Some(State::OnCard));
+        let mut life = Life {
+            ahead: true,
+            programs: Some(card_programs::tests::begun_for(folder.path(), ITS_SIZE)),
+            ..Default::default()
+        };
+        // The thread that reads sees the end before `load` has its answer.
+        life.is_over();
+        life.has_loaded(ITS_SIZE);
+        assert_eq!(life.model, None);
+        assert!(speech_model_now().is_none());
+        assert!(!card_programs::tests::is_still_made(
+            folder.path(),
+            ITS_SIZE
+        ));
     }
 
     fn until(done: impl FnMut() -> bool) {
