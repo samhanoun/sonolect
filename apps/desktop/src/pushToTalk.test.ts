@@ -3,6 +3,8 @@ import { strict as assert } from "node:assert";
 import { practiseIn } from "./practice";
 import { bindDictationShortcuts } from "./pushToTalk";
 import { defaultShortcuts, type ShortcutConfig } from "./shortcuts";
+import { useBubbleMessages } from "./bubbleMessages";
+import { useShortcutTrouble } from "./shortcutTrouble";
 import { useDesktopStore } from "./store/appStore";
 
 type PluginEvent = { state: "Pressed" | "Released" };
@@ -114,6 +116,7 @@ describe("the shortcuts that start and end a dictation", () => {
   };
 
   it("keeps the other shortcut when one is taken, and says which", async () => {
+    focused = true;
     takenElsewhere.add(TOGGLE);
     await bind();
     assert.deepEqual([...registered.keys()], [HOLD]);
@@ -132,6 +135,32 @@ describe("the shortcuts that start and end a dictation", () => {
     listeners.get("focus")?.();
     await settle();
     assert.equal(state().shortcutStates[TOGGLE], "works");
+    focused = false;
+  });
+
+  it("finds out by itself when a taken shortcut is free", async (test) => {
+    test.mock.timers.enable({ apis: ["setTimeout"] });
+    const soon = () =>
+      new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+    takenElsewhere.add(TOGGLE);
+    release = bindDictationShortcuts(CONFIG);
+    await soon();
+    // The window is in the tray: no toast that nobody would see.
+    assert.equal(toasts.length, 0);
+    assert.deepEqual(useShortcutTrouble.getState().taken, [TOGGLE]);
+    assert.equal(useBubbleMessages.getState().waiting.length, 1);
+
+    test.mock.timers.tick(30_000);
+    await soon();
+    assert.equal(registered.has(TOGGLE), false);
+    takenElsewhere.clear();
+    test.mock.timers.tick(30_000);
+    await soon();
+    assert.equal(registered.has(TOGGLE), true);
+    assert.equal(state().shortcutStates[TOGGLE], "works");
+    assert.deepEqual(useShortcutTrouble.getState().taken, []);
+    assert.equal(useBubbleMessages.getState().waiting.length, 0);
+    test.mock.timers.reset();
   });
 
   it("stays registered when it is let go and taken again at once", async () => {

@@ -38,6 +38,15 @@ import {
   registerShortcut,
 } from "./desktopNative";
 import {
+  doMessageAction,
+  messageAction,
+  messageNow,
+  messageText,
+  unsay,
+  useBubbleMessages,
+  type BubbleMessage,
+} from "./bubbleMessages";
+import {
   findBubblePlace,
   showBubbleAgain,
   useBubblePlace,
@@ -70,6 +79,7 @@ import {
   keepDictating,
   subscribeMicLevel,
   useDesktopStore,
+  type ViewId,
 } from "./store/appStore";
 import { bubbleMenu } from "./trayBridge";
 import {
@@ -178,6 +188,8 @@ export function startDictationBubbleBridge(): () => void {
     let transcribingSince: number | null = null;
     let lingerTimer: ReturnType<typeof setTimeout> | undefined;
     let lastShown: string | undefined;
+    /** The message on the screen. One that had to give way is over. */
+    let shownMessage: BubbleMessage | undefined;
     /** Where the bubble was put last, as the native side said. */
     let edge: BubbleEdge = "bottom";
     let cancelKeys = "";
@@ -223,7 +235,8 @@ export function startDictationBubbleBridge(): () => void {
         words !== dismissedWords
       )
         return "learned";
-      return over || phase === "idle" ? (callPhaseNow() ?? "idle") : phase;
+      if (!over && phase !== "idle") return phase;
+      return callPhaseNow() ?? (messageNow() ? "message" : "idle");
     };
 
     /** What is wrong with the dictation the bubble is about, if anything. */
@@ -274,6 +287,8 @@ export function startDictationBubbleBridge(): () => void {
       if (CALL_PHASES.has(phase)) return callLine(phase).detail;
       const st = useDesktopStore.getState();
       const t = getT();
+      const message = messageNow();
+      if (phase === "message") return message ? messageText(message, t) : null;
       const notice = noticeNow(phase);
       if (notice) return noticeText(notice, t);
       const { rewrite } = useSelectionRewrite.getState();
@@ -336,6 +351,13 @@ export function startDictationBubbleBridge(): () => void {
       if (disposed) return;
       const st = useDesktopStore.getState();
       const phase = computePhase();
+      const message = phase === "message" ? messageNow() : undefined;
+      if (shownMessage && shownMessage !== message) {
+        const { code } = shownMessage;
+        shownMessage = undefined;
+        // It calls this function again when there was something to take back.
+        if (messageNow()?.code === code && !message) return unsay(code);
+      }
       const dictation = isDictation(st.dictationSource);
       // In the interface language as it is now: the bubble follows it.
       const t = getT();
@@ -346,8 +368,10 @@ export function startDictationBubbleBridge(): () => void {
       const dictationNotice = noticeNow(phase);
       const action = inCall
         ? callLine(phase).action
-        : dictationNotice && noticeActionLabel(dictationNotice, t);
-      const notice = inCall ? action !== undefined : dictationNotice;
+        : message
+          ? messageAction(message, t)
+          : dictationNotice && noticeActionLabel(dictationNotice, t);
+      const notice = inCall || message ? action !== undefined : dictationNotice;
       const live =
         dictation &&
         !notice &&
@@ -402,6 +426,7 @@ export function startDictationBubbleBridge(): () => void {
       const visible =
         shouldShowBubble(visibility, phase) &&
         useBubblePlace.getState().hiddenUntil === undefined;
+      if (visible) shownMessage = message;
       const key = visible ? `${size.width}x${size.height}` : "hidden";
       if (key !== lastShown) {
         lastShown = key;
@@ -415,6 +440,8 @@ export function startDictationBubbleBridge(): () => void {
       }
 
       clearTimeout(lingerTimer);
+      if (message && visible)
+        lingerTimer = setTimeout(() => unsay(message.code), lingerMsFor(phase));
       if (FINISHED.has(phase) || phase === "learned") {
         const lingerFor = generation;
         const { words } = useLearnedWords.getState();
@@ -471,6 +498,7 @@ export function startDictationBubbleBridge(): () => void {
     cleanups.push(startWordLearning());
     cleanups.push(useLearnedWords.subscribe(() => push()));
     cleanups.push(useDictationNotice.subscribe(() => push()));
+    cleanups.push(useBubbleMessages.subscribe(() => push()));
     cleanups.push(
       useDictationSettings.subscribe((now, before) => {
         if (now.bubbleText !== before.bubbleText) push();
@@ -567,6 +595,11 @@ export function startDictationBubbleBridge(): () => void {
               store.forgetCancelled();
               return;
             }
+            if (computePhase() === "message") {
+              const said = messageNow();
+              if (said) unsay(said.code);
+              return;
+            }
             if (FINISHED.has(computePhase()) || computePhase() === "learned") {
               dismissedGeneration = generation;
               dismissedWords = useLearnedWords.getState().words;
@@ -595,14 +628,17 @@ export function startDictationBubbleBridge(): () => void {
             const phase = computePhase();
             if (phase === "call") return callGoesOn();
             if (phase === "callNoticed") return void startCall();
+            const open = (page: ViewId) => {
+              store.setActiveView(page);
+              void invoke("bubble_open_main").catch(() => undefined);
+            };
+            const said = messageNow();
+            if (phase === "message" && said) return doMessageAction(said, open);
             const { notice } = useDictationNotice.getState();
             if (!notice?.action) return;
             if (FINISHED.has(phase)) dismissedGeneration = generation;
             void doNoticeAction(notice.action, {
-              open: (page) => {
-                store.setActiveView(page);
-                void invoke("bubble_open_main").catch(() => undefined);
-              },
+              open,
               goOn: keepDictating,
             });
             return;

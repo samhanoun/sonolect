@@ -51,7 +51,9 @@ export type BubblePhase =
   /** Its last words are being written down. */
   | "callEnding"
   /** Another app seems to be in a call: whether to record it. */
-  | "callNoticed";
+  | "callNoticed"
+  /** Something to know that is about no dictation. Said once. */
+  | "message";
 
 export type DictationSource = "app" | "hotkey" | "bubble";
 
@@ -323,8 +325,9 @@ export function shouldShowBubble(
   visibility: BubbleVisibility,
   phase: BubblePhase,
 ): boolean {
-  // Only asked by who turned the reminder on, bubble or not.
-  if (phase === "callNoticed") return true;
+  // Only asked by who turned the reminder on, bubble or not. A message comes
+  // once, and there is no other place for it while the window is closed.
+  if (phase === "callNoticed" || phase === "message") return true;
   if (visibility === "off") return false;
   if (visibility === "always") return true;
   return phase !== "idle";
@@ -335,6 +338,8 @@ export function shouldShowBubble(
  * and a learned word can be taken back.
  */
 export function lingerMsFor(phase: BubblePhase, notice = false): number {
+  // Nobody waits for it, so it takes a moment to be noticed.
+  if (phase === "message") return 12_000;
   return notice || phase === "error" || phase === "learned" ? 7000 : 2200;
 }
 
@@ -362,7 +367,9 @@ export function bubbleSizeFor(
   if (notice) return BUBBLE_NOTICE_SIZE;
   if (panel) return BUBBLE_PANEL_SIZE;
   if (phase === "idle") return BUBBLE_IDLE_SIZE;
-  return phase === "error" ? BUBBLE_ERROR_SIZE : BUBBLE_ACTIVE_SIZE;
+  return phase === "error" || phase === "message"
+    ? BUBBLE_ERROR_SIZE
+    : BUBBLE_ACTIVE_SIZE;
 }
 
 /** Root-mean-square of a block of PCM samples, scaled to a 0..1 meter value. */

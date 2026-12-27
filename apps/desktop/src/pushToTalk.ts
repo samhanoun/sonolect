@@ -15,6 +15,7 @@ import { getT } from "./i18n";
 import { repeatLast } from "./lastDictation";
 import { practiceField } from "./practice";
 import { rewriteSelection } from "./selectionRewrite";
+import { shortcutIsFine, shortcutIsTaken } from "./shortcutTrouble";
 import {
   combinationsOf,
   matchesShortcutEvent,
@@ -96,9 +97,14 @@ const reported = new Set<string>();
 function reportShortcut({ state }: RegisteredShortcut, accelerator: string) {
   const { setShortcutState, addToast } = useDesktopStore.getState();
   setShortcutState(accelerator, state);
+  const inFront = document.hasFocus();
+  if (state === "taken") shortcutIsTaken(accelerator, inFront);
+  else shortcutIsFine(accelerator, state === "works");
   if (state === "works") reported.delete(accelerator);
   else if (!reported.has(accelerator)) {
     reported.add(accelerator);
+    // Nobody would see the toast: the bubble and the tray say it.
+    if (state === "taken" && !inFront) return;
     const t = getT();
     addToast(
       t(state === "taken" ? "toast.shortcutTaken" : "toast.shortcutFails", {
@@ -187,6 +193,9 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
   return isTauriRuntime() ? bindNative(wanted) : bindPreview(wanted);
 }
 
+/** How often a shortcut that another app has is tried again. */
+const TRY_AGAIN_MS = 30_000;
+
 type WantedShortcut = {
   accelerator: string;
   onPress: (press: ShortcutPress) => void;
@@ -196,9 +205,12 @@ function bindNative(wanted: readonly WantedShortcut[]): () => void {
   const taken = new Map<string, RegisteredShortcut>();
   let released = false;
   let busy = false;
+  let later: ReturnType<typeof setTimeout> | undefined;
   const take = async () => {
     if (busy) return;
     busy = true;
+    clearTimeout(later);
+    let missing = false;
     for (const { accelerator, onPress } of wanted) {
       if (released) break;
       if (taken.has(accelerator)) continue;
@@ -208,9 +220,12 @@ function bindNative(wanted: readonly WantedShortcut[]): () => void {
         break;
       }
       if (shortcut.state === "works") taken.set(accelerator, shortcut);
+      missing ||= shortcut.state === "taken";
       reportShortcut(shortcut, accelerator);
     }
     busy = false;
+    // Nobody may open the window for days.
+    if (missing && !released) later = setTimeout(again, TRY_AGAIN_MS);
   };
   // The app that had a shortcut may have been closed since.
   const again = () => void take();
@@ -218,7 +233,9 @@ function bindNative(wanted: readonly WantedShortcut[]): () => void {
   void take();
   return () => {
     released = true;
+    clearTimeout(later);
     window.removeEventListener("focus", again);
+    for (const { accelerator } of wanted) shortcutIsFine(accelerator, false);
     taken.forEach((shortcut) => void shortcut.unregister());
   };
 }

@@ -1333,6 +1333,16 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.phase.call": "Appel",
   "bubble.phase.callEnding": "Transcription de l’appel",
   "bubble.phase.callNoticed": "Enregistrer cet appel\u00a0?",
+  "bubble.phase.message": "Sonolect",
+  "bubble.message.staysInTray":
+    "Sonolect reste actif près de l’horloge. Pour le quitter, faites un clic droit sur son icône.",
+  "bubble.message.shortcutTaken":
+    "Une autre application utilise {keys}. Ce raccourci n’a donc pas d’effet dans Sonolect.",
+  "bubble.message.changeShortcut": "Changer le raccourci",
+  "bubble.message.pageLoaded":
+    "Sonolect ne répondait plus et a redémarré. Tout fonctionne à nouveau.",
+  "bubble.message.pageLoadedRecording":
+    "Sonolect ne répondait plus et a redémarré. Votre enregistrement est dans la bibliothèque.",
   "bubble.callNoticed": "{app} utilise le microphone.",
   "bubble.callRecord": "L’enregistrer",
   "bubble.callSideSilent": "{name}\u00a0: aucun son",
@@ -2212,6 +2222,11 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.recording": "Sonolect\u00a0: enregistrement en cours",
   "studio.tray.working": "Sonolect\u00a0: transcription en cours",
   "studio.tray.problem": "Sonolect\u00a0: {detail}",
+  "studio.tray.stopped": "Sonolect : ne répond plus. Cliquez pour réessayer.",
+  "studio.tray.shortcutTaken":
+    "Sonolect : une autre application utilise {keys}",
+  "studio.tray.changeShortcut":
+    "Changer {keys} (utilisé par une autre application)",
   "studio.tray.start": "Démarrer la dictée",
   "studio.tray.stop": "Arrêter la dictée",
   "studio.tray.stopRecording": "Arrêter l’enregistrement",

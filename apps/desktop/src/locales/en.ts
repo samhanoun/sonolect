@@ -1272,6 +1272,16 @@ export const en = {
   "bubble.phase.call": "Call",
   "bubble.phase.callEnding": "Writing down the call",
   "bubble.phase.callNoticed": "Record this call?",
+  "bubble.phase.message": "Sonolect",
+  "bubble.message.staysInTray":
+    "Sonolect keeps running by the clock. To quit it, right-click its icon there.",
+  "bubble.message.shortcutTaken":
+    "Another app uses {keys}, so it does nothing in Sonolect.",
+  "bubble.message.changeShortcut": "Change shortcut",
+  "bubble.message.pageLoaded":
+    "Sonolect stopped responding and started again. It works now.",
+  "bubble.message.pageLoadedRecording":
+    "Sonolect stopped responding and started again. Your recording is in the library.",
   "bubble.callNoticed": "{app} uses the microphone.",
   "bubble.callRecord": "Record it",
   "bubble.callSideSilent": "{name}: nothing is heard",
@@ -2082,6 +2092,9 @@ export const en = {
   "studio.tray.recording": "Sonolect: recording",
   "studio.tray.working": "Sonolect: transcribing",
   "studio.tray.problem": "Sonolect: {detail}",
+  "studio.tray.stopped": "Sonolect: stopped responding. Click to try again.",
+  "studio.tray.shortcutTaken": "Sonolect: another app uses {keys}",
+  "studio.tray.changeShortcut": "Change {keys} (used by another app)",
   "studio.tray.start": "Start dictation",
   "studio.tray.stop": "Stop dictation",
   "studio.tray.stopRecording": "Stop recording",

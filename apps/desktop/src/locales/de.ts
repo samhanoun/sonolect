@@ -1327,6 +1327,16 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.call": "Anruf",
   "bubble.phase.callEnding": "Anruf wird transkribiert",
   "bubble.phase.callNoticed": "Anruf aufnehmen?",
+  "bubble.phase.message": "Sonolect",
+  "bubble.message.staysInTray":
+    "Sonolect läuft neben der Uhr weiter. Zum Beenden klicken Sie dort mit der rechten Maustaste auf das Symbol.",
+  "bubble.message.shortcutTaken":
+    "Eine andere App verwendet {keys}. In Sonolect wirkt das Tastenkürzel deshalb nicht.",
+  "bubble.message.changeShortcut": "Tastenkürzel ändern",
+  "bubble.message.pageLoaded":
+    "Sonolect reagierte nicht mehr und hat neu gestartet. Jetzt funktioniert es wieder.",
+  "bubble.message.pageLoadedRecording":
+    "Sonolect reagierte nicht mehr und hat neu gestartet. Ihre Aufnahme ist in der Bibliothek.",
   "bubble.callNoticed": "{app} nutzt das Mikrofon.",
   "bubble.callRecord": "Aufnehmen",
   "bubble.callSideSilent": "{name}: nichts zu hören",
@@ -2200,6 +2210,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.recording": "Sonolect: nimmt auf",
   "studio.tray.working": "Sonolect: transkribiert",
   "studio.tray.problem": "Sonolect: {detail}",
+  "studio.tray.stopped":
+    "Sonolect: reagiert nicht mehr. Klicken Sie, um es noch einmal zu versuchen.",
+  "studio.tray.shortcutTaken": "Sonolect: eine andere App verwendet {keys}",
+  "studio.tray.changeShortcut": "{keys} ändern (von anderer App belegt)",
   "studio.tray.start": "Diktat starten",
   "studio.tray.stop": "Diktat beenden",
   "studio.tray.stopRecording": "Aufnahme beenden",

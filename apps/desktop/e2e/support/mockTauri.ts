@@ -332,6 +332,8 @@ export async function installMockTauri(
     update?: MockUpdate;
     /** The calendar that gives calls their titles. None by default. */
     calendar?: MockCalendar;
+    /** The page before this one crashed, maybe with a recording. */
+    lostPage?: { recording: boolean };
   } = {},
 ) {
   await page.addInitScript(
@@ -372,6 +374,7 @@ export async function installMockTauri(
       keepSettings,
       update,
       calendar,
+      lostPage,
       callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
@@ -1163,6 +1166,11 @@ export async function installMockTauri(
                       ]
                     : [],
                 };
+              case "page_was_lost": {
+                const lost = lostPage;
+                lostPage = null;
+                return lost;
+              }
               case "bubble_put":
                 bubbleEdge = args.edge as string;
                 return { movable: placesWindows, edge: bubbleEdge };
@@ -1757,6 +1765,7 @@ export async function installMockTauri(
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
       calendar: options.calendar ?? {},
+      lostPage: options.lostPage ?? null,
       callId: CALL_ID,
     },
   );

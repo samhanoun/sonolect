@@ -1304,6 +1304,16 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.call": "Chiamata",
   "bubble.phase.callEnding": "Trascrizione della chiamata",
   "bubble.phase.callNoticed": "Registrare questa chiamata?",
+  "bubble.phase.message": "Sonolect",
+  "bubble.message.staysInTray":
+    "Sonolect resta attivo vicino all’orologio. Per uscire, fai clic destro sulla sua icona.",
+  "bubble.message.shortcutTaken":
+    "Un’altra app usa {keys}, quindi la scorciatoia non funziona in Sonolect.",
+  "bubble.message.changeShortcut": "Cambia scorciatoia",
+  "bubble.message.pageLoaded":
+    "Sonolect non rispondeva più e si è riavviato. Ora funziona di nuovo.",
+  "bubble.message.pageLoadedRecording":
+    "Sonolect non rispondeva più e si è riavviato. La tua registrazione è nella libreria.",
   "bubble.callNoticed": "{app} usa il microfono.",
   "bubble.callRecord": "Registrala",
   "bubble.callSideSilent": "{name}: non si sente nulla",
@@ -2175,6 +2185,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.recording": "Sonolect: registrazione in corso",
   "studio.tray.working": "Sonolect: trascrizione in corso",
   "studio.tray.problem": "Sonolect: {detail}",
+  "studio.tray.stopped": "Sonolect: non risponde più. Fai clic per riprovare.",
+  "studio.tray.shortcutTaken": "Sonolect: un’altra app usa {keys}",
+  "studio.tray.changeShortcut": "Cambia {keys} (usata da un’altra app)",
   "studio.tray.start": "Inizia a dettare",
   "studio.tray.stop": "Ferma la dettatura",
   "studio.tray.stopRecording": "Ferma la registrazione",

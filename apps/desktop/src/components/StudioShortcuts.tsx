@@ -16,6 +16,7 @@ import {
 import type { TapToLock } from "../holdOrTap";
 import { useT, type LocaleKeys } from "../i18n";
 import { askForSetting } from "../settingsPage";
+import { shortcutTroubleSeen, useShortcutTrouble } from "../shortcutTrouble";
 import {
   EXTRA_ACTIONS,
   MOST_COMBINATIONS,
@@ -182,6 +183,16 @@ export function StudioShortcuts() {
   } = useDesktopStore.getState();
   const [slot, setSlot] = useState<Slot | null>(null);
   const [notice, setNotice] = useState<Notice>({ text: "" });
+  // Who sees the card knows it: the icon by the clock is as always again.
+  const taken = useShortcutTrouble((state) => state.taken);
+  useEffect(() => {
+    const look = () => {
+      if (document.hasFocus()) shortcutTroubleSeen();
+    };
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [taken]);
   /** Tells an answer for the slot of now from one that was left since. */
   const attempt = useRef(0);
   const rows = useRef(new Map<ShortcutAction, HTMLElement>());
