@@ -89,13 +89,20 @@ struct WhisperSegment {
     extra: serde_json::Map<String, serde_json::Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WhisperResult {
     text: String,
     segments: Vec<WhisperSegment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     language: Option<String>,
+    /// All of its languages, the main one first, when it has more than one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    languages: Vec<String>,
+    /// The speech was in another language, and this is what it means in
+    /// English.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    in_english: bool,
     /// The saved recording this transcript belongs to, so the editor can play
     /// its audio. Set by `local_history` once the recording is on disk.
     #[serde(skip_serializing_if = "Option::is_none")]

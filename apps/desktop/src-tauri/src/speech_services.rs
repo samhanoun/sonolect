@@ -524,7 +524,7 @@ impl Service {
                 .and_then(Value::as_str)
                 .and_then(language_code)
                 .or_else(|| self.language.clone()),
-            capture_id: None,
+            ..Default::default()
         })
     }
 }
@@ -1148,7 +1148,7 @@ mod tests {
                     text: "written here".into(),
                     segments: vec![],
                     language: None,
-                    capture_id: None,
+                    ..Default::default()
                 })
             }))
         }))

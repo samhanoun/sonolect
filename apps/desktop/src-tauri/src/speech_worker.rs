@@ -400,7 +400,7 @@ pub mod tests {
                 text: samples.len().to_string(),
                 segments: vec![],
                 language: heard.language.clone(),
-                capture_id: None,
+                ..Default::default()
             })
         }
     }

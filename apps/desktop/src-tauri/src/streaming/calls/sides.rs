@@ -181,12 +181,7 @@ pub fn without_echo(transcribe: Transcriber, mut others: Others) -> Transcriber 
         );
         // The engine need not hear it a second time.
         if echo::judge(mic, &theirs) == Verdict::Echo {
-            return Ok(WhisperResult {
-                text: String::new(),
-                segments: vec![],
-                language: None,
-                capture_id: None,
-            });
+            return Ok(WhisperResult::default());
         }
         let mut result = transcribe(mic)?;
         let length_ms = mic.len() as u64 * 1000 / SAMPLE_RATE;
@@ -265,8 +260,32 @@ pub fn text_of(segments: &[WhisperSegment]) -> String {
     text
 }
 
+/// The languages of both sides, those of the others first. Nothing when all
+/// was said in one.
+fn languages_of(sides: [&Outcome; 2]) -> Vec<String> {
+    let mut all: Vec<String> = vec![];
+    for side in sides {
+        let of_side = if side.languages.is_empty() {
+            let said = letters(&side.text) >= LETTERS_OF_A_LANGUAGE;
+            side.language.as_slice().iter().filter(|_| said).collect()
+        } else {
+            side.languages.iter().collect::<Vec<_>>()
+        };
+        for language in of_side {
+            if !all.contains(language) {
+                all.push(language.clone());
+            }
+        }
+    }
+    if all.len() < 2 {
+        all.clear();
+    }
+    all
+}
+
 /// One recording of what came of its two sides.
 pub fn join(you: Outcome, others: Outcome, names: &local_history::Sides) -> Outcome {
+    let languages = languages_of([&others, &you]);
     let segments = in_order(you.segments, others.segments, names);
     let interrupted = [&you.error, &others.error]
         .into_iter()
@@ -275,6 +294,8 @@ pub fn join(you: Outcome, others: Outcome, names: &local_history::Sides) -> Outc
         text: text_of(&segments),
         segments,
         language: others.language.or(you.language),
+        languages,
+        in_english: false,
         error: if interrupted {
             Some(INTERRUPTED.into())
         } else {

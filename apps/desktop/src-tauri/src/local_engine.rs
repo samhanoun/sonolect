@@ -33,7 +33,8 @@ use super::{
     model_download::{self, DownloadError, PinnedModel},
     model_file::{self, Kind},
     parakeet::{self, Parakeet},
-    speech, speech_supervisor,
+    speech::{self, LanguageClue},
+    speech_supervisor,
     speech_worker::{Failure, SpeechEngine, Stop},
     streaming, WhisperResult,
 };
@@ -107,6 +108,9 @@ enum Model {
 struct Whisper {
     /// The fewest encoder frames it needs; see `shortest_window`.
     shortest_window: usize,
+    /// The encoder frames of the last call, with which the state looks for a
+    /// language: all of them (0) when it is new.
+    window: i32,
     // Declared before `context` so the state drops before its context.
     state: WhisperState,
     context: WhisperContext,
@@ -124,6 +128,10 @@ pub struct ModelStatus {
     pub languages: Option<&'static [&'static str]>,
     /// Whether it takes a language to listen for and words to expect.
     pub takes_hints: bool,
+    /// Whether it can write down in English what is said in any language.
+    pub translates: bool,
+    /// How large a Whisper model is, as the number of its layers; 0 for others.
+    pub layers: i32,
 }
 
 #[derive(Serialize)]
@@ -138,6 +146,8 @@ pub struct LocalModelPresetStatus {
     pub installed: bool,
     /// The languages it hears; nothing when it hears all of them.
     pub languages: Option<&'static [&'static str]>,
+    /// Whether it can write down in English what is said in any language.
+    pub translates: bool,
 }
 
 /// How far the download of a model is.
@@ -154,6 +164,11 @@ impl ModelPreset {
         self.id
             .starts_with("parakeet")
             .then_some(&model_file::PARAKEET_LANGUAGES[..])
+    }
+
+    /// As `model_file::translates` finds it in the file.
+    fn translates(&self) -> bool {
+        self.languages().is_none() && !self.id.contains("turbo")
     }
 }
 
@@ -252,6 +267,7 @@ impl Whisper {
             .map_err(|e| format!("Cannot load speech model: {e}"))?;
         Ok(Self {
             shortest_window: shortest_window(context.model_n_audio_layer(), card.is_some()),
+            window: 0,
             state,
             context,
         })
@@ -817,6 +833,8 @@ pub fn local_model_status(
         size_bytes: size,
         languages: model_file::languages(&path),
         takes_hints: model_file::takes_hints(&path),
+        translates: model_file::translates(&path),
+        layers: model_file::layers(&path),
     })
 }
 
@@ -836,6 +854,7 @@ pub fn list_local_models(app: tauri::AppHandle) -> Result<Vec<LocalModelPresetSt
                 partial_bytes: model_download::partial_size(&path),
                 installed,
                 languages: preset.languages(),
+                translates: preset.translates(),
             }
         })
         .collect())
@@ -1051,6 +1070,9 @@ fn at_least_shortest(samples: &[f32]) -> Cow<'_, [f32]> {
 /// Beyond 24.32 s at 16 kHz, use Whisper's full 1500-frame encoder context (0).
 const FULL_CTX_THRESHOLD_SAMPLES: usize = 389_120;
 
+/// Tiny has 4 encoder layers, base 6, small 12, medium 24 and large 32.
+const LAYERS_OF_BASE: i32 = 6;
+
 /// The fewest encoder frames (50 a second) a model gets, however short the
 /// phrase is.
 ///
@@ -1068,8 +1090,6 @@ const FULL_CTX_THRESHOLD_SAMPLES: usize = 389_120;
 /// they take twice as long, so the small models, which hardly gain from them,
 /// stay at 512 there.
 fn shortest_window(encoder_layers: i32, on_card: bool) -> usize {
-    /// Tiny has 4 encoder layers, base 6, small 12, medium 24 and large 32.
-    const LAYERS_OF_BASE: i32 = 6;
     if encoder_layers <= LAYERS_OF_BASE && !on_card {
         512
     } else {
@@ -1207,6 +1227,17 @@ pub fn set_expected_words(words: Vec<String>) {
     }
 }
 
+/// Where speech can be in another language than what was said before it. Only
+/// somebody who speaks several changes, and nobody without a pause.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Change {
+    #[default]
+    Nowhere,
+    AtStart,
+    /// Several pieces with a pause between them, joined to hear them in one go.
+    Within,
+}
+
 /// What is known of some speech before the engine hears it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Heard {
@@ -1214,6 +1245,11 @@ pub struct Heard {
     pub language: Option<String>,
     /// The only languages it can be in then; any when this is empty.
     pub among: Vec<String>,
+    /// Where it can change to another one of these.
+    pub change: Change,
+    /// To be written down in English, whatever the language. Only for a model
+    /// that can (see `model_file::translates`).
+    pub in_english: bool,
     /// Whispered or very soft speech is expected.
     pub quiet: bool,
     /// What was said just before, perhaps in the same sentence.
@@ -1282,7 +1318,7 @@ pub fn transcribe_samples(
             text: String::new(),
             segments: vec![],
             language: heard.language.clone(),
-            capture_id: None,
+            ..Default::default()
         });
     }
     let given_up = GIVEN_UP.with_borrow(Clone::clone);
@@ -1301,25 +1337,99 @@ pub fn transcribe_samples(
     )
 }
 
-/// The likeliest of the languages `among` which the speech must be. It costs
-/// what the engine's own detection does, which would take a word of French
-/// with an accent for any of a hundred languages.
-fn detect_among(state: &mut WhisperState, samples: &[f32], among: &[String]) -> Option<String> {
+/// How likely each language is which the speech must be: all those `among`,
+/// the likeliest first, or only the likeliest there is. The engine's own
+/// detection would take a word of French with an accent for any of a hundred
+/// languages. The pass of the encoder that it takes is used again for the
+/// words.
+fn chances_among(
+    state: &mut WhisperState,
+    samples: &[f32],
+    among: &[String],
+) -> Option<Vec<(String, f32)>> {
     let threads = default_threads() as usize;
     state.pcm_to_mel(samples, threads).ok()?;
-    let (_, chances) = state.lang_detect(0, threads).ok()?;
-    likeliest(among, |code| {
+    let (best, chances) = state.lang_detect(0, threads).ok()?;
+    if among.is_empty() {
+        return Some(vec![(whisper_rs::get_lang_str(best)?.to_owned(), 1.0)]);
+    }
+    Some(likeliest_first(among, |code| {
         let index = usize::try_from(whisper_rs::get_lang_id(code)?).ok()?;
         chances.get(index).copied()
-    })
+    }))
 }
 
-fn likeliest(among: &[String], chance: impl Fn(&str) -> Option<f32>) -> Option<String> {
-    among
+fn likeliest_first(among: &[String], chance: impl Fn(&str) -> Option<f32>) -> Vec<(String, f32)> {
+    let mut chances: Vec<_> = among
         .iter()
-        .filter_map(|code| Some((code, chance(code)?)))
-        .max_by(|(_, one), (_, other)| one.total_cmp(other))
-        .map(|(code, _)| code.clone())
+        .filter_map(|code| Some((code.clone(), chance(code)?)))
+        .collect();
+    chances.sort_by(|(_, one), (_, other)| other.total_cmp(one));
+    chances
+}
+
+/// A change is only looked for where there is enough voice to tell. A word or
+/// two stay in the language before.
+fn told_by(voiced: &[bool], change: Change) -> Change {
+    match speech::language_clue(voiced) {
+        LanguageClue::Clear | LanguageClue::Fair => change,
+        LanguageClue::Weak | LanguageClue::Unvoiced => Change::Nowhere,
+    }
+}
+
+/// Another language is only taken for a change when it is this likely, and so
+/// many times likelier than the one before.
+///
+/// Measured with 66 recordings of 639 pieces in French and English, by nine
+/// voices, for the large turbo model and the base one. In those that mix the
+/// two, 34 and 45 words of a hundred were wrong with the language of the first
+/// piece for all, and are 6 and 14 with this. In no recording of one language
+/// did a piece change to the other, not even with English words in the French.
+///
+/// French with a very strong English accent is what sets the limit of the
+/// large models: with that of base, turbo took 21 of 55 such pieces for
+/// English, and got 64 words of a hundred wrong instead of 57. Base cannot
+/// write that accent down in either language, and is less sure of itself: with
+/// the limit of the large ones, it would miss 27 changes of a hundred and not 8.
+/// The models between the two were not measured and get the careful limit.
+fn clearly_ahead(encoder_layers: i32) -> (f32, f32) {
+    if encoder_layers <= LAYERS_OF_BASE {
+        (0.7, 20.0)
+    } else {
+        (0.98, 50.0)
+    }
+}
+
+/// In joined pieces, already this share of a second language gives it away.
+/// Of 43 that had two, it finds 42 and 36, and suspects 3 and 16 of 112 that
+/// had one. Those only take longer.
+const TRACE: f32 = 1.0 / 300.0;
+
+/// The language of some speech after what was `spoken` before, by the chances
+/// of the languages it can be in, the likeliest first. Nothing for joined
+/// pieces that are in more than one: they have to be heard one by one.
+fn language_after(
+    spoken: Option<&str>,
+    change: Change,
+    chances: &[(String, f32)],
+    (likely, times_likelier): (f32, f32),
+) -> Option<String> {
+    let (best, chance) = chances.first()?;
+    if change == Change::Within
+        && chances
+            .get(1)
+            .is_some_and(|(_, second)| *second > TRACE * (chance + second))
+    {
+        return None;
+    }
+    let before = |spoken: &str| {
+        let of = |(code, chance): &(String, f32)| (code == spoken).then_some(*chance);
+        chances.iter().find_map(of).unwrap_or(0.0)
+    };
+    Some(match spoken {
+        Some(spoken) if *chance < likely.max(times_likelier * before(spoken)) => spoken.to_owned(),
+        _ => best.clone(),
+    })
 }
 
 /// Whisper's marks (end of text, languages, times) come after its words.
@@ -1358,6 +1468,7 @@ fn goes_on(
     state: &mut WhisperState,
     before: &Before,
     text: &str,
+    in_english: bool,
 ) -> Option<bool> {
     const MOST: usize = 256;
     let threads = default_threads() as usize;
@@ -1374,7 +1485,11 @@ fn goes_on(
     let start = [
         context.token_sot(),
         context.token_lang(language),
-        context.token_transcribe(),
+        if in_english {
+            context.token_translate()
+        } else {
+            context.token_transcribe()
+        },
     ];
     let mut lower_over_upper = |tokens: &[i32], known: usize| {
         state.decode(tokens, known, threads).ok()?;
@@ -1430,7 +1545,7 @@ fn run_parakeet(
         text: text_of(&segments),
         segments,
         language: None,
-        capture_id: None,
+        ..Default::default()
     })
 }
 
@@ -1456,15 +1571,34 @@ fn run(
         .as_deref()
         .filter(|l| *l != "auto")
         .map(|l| l.split('-').next().unwrap_or(l).to_owned());
-    if language.is_none() {
-        limit_language_detection(state, audio_ctx);
-        if !heard.among.is_empty() {
-            language = detect_among(state, samples, &heard.among);
+    let voiced = speech::voiced_frames(samples);
+    let change = told_by(&voiced, heard.change);
+    if language.is_none() || change != Change::Nowhere {
+        if model.window != audio_ctx {
+            limit_language_detection(state, audio_ctx);
+            model.window = audio_ctx;
+        }
+        // The engine would find it out by itself, but too late to tell whether
+        // there is anything to translate.
+        if let Some(chances) = (!heard.among.is_empty() || heard.in_english)
+            .then(|| chances_among(state, samples, &heard.among))
+            .flatten()
+            .filter(|chances| !chances.is_empty())
+        {
+            let limit = clearly_ahead(model.context.model_n_audio_layer());
+            language = language_after(language.as_deref(), change, &chances, limit);
+            if language.is_none() {
+                return Ok(WhisperResult {
+                    languages: chances.into_iter().map(|(code, _)| code).take(2).collect(),
+                    ..Default::default()
+                });
+            }
         }
     }
+    let in_english = heard.in_english && language.as_deref() != Some("en");
     params.set_language(language.as_deref());
     params.set_detect_language(false);
-    params.set_translate(false);
+    params.set_translate(in_english);
     params.set_print_progress(false);
     params.set_print_realtime(false);
     params.set_print_special(false);
@@ -1474,8 +1608,8 @@ fn run(
     params.set_suppress_nst(true);
     params.set_temperature_inc(0.4);
     params.set_audio_ctx(audio_ctx);
+    model.window = audio_ctx;
     params.set_n_threads(default_threads());
-    let voiced = speech::voiced_frames(samples);
     let whispered = heard.quiet && speech::has_whisper(samples);
     // Only for a voice. Measured: with words to expect, the engine is sure of
     // the text it makes up for a hum, which is dropped without them.
@@ -1525,7 +1659,7 @@ fn run(
         samples.len() <= HEARD_AT_ONCE && language.is_some() && language == before.language
     });
     if let (Some(before), Some(first)) = (before, segments.first_mut()) {
-        if goes_on(&model.context, state, before, &first.text) == Some(true) {
+        if goes_on(&model.context, state, before, &first.text, in_english) == Some(true) {
             first.text = joining::in_mid_sentence(&first.text);
         }
     }
@@ -1533,7 +1667,8 @@ fn run(
         text: text_of(&segments),
         segments,
         language,
-        capture_id: None,
+        in_english,
+        ..Default::default()
     })
 }
 
@@ -1600,13 +1735,65 @@ mod tests {
         };
         let among = |codes: &[&str]| codes.iter().map(|c| (*c).to_owned()).collect::<Vec<_>>();
         assert_eq!(
-            likeliest(&among(&["en", "fr"]), chances).as_deref(),
-            Some("fr"),
+            likeliest_first(&among(&["en", "fr"]), chances),
+            [("fr".to_owned(), 0.2), ("en".to_owned(), 0.05)],
             "although Chinese is likelier"
         );
-        assert_eq!(likeliest(&among(&["xx"]), chances), None);
-        assert_eq!(likeliest(&[], chances), None);
+        assert_eq!(likeliest_first(&among(&["xx"]), chances), []);
+        assert_eq!(likeliest_first(&[], chances), []);
         assert!(knows_language("fr") && !knows_language("xx") && !knows_language("f\0r"));
+    }
+
+    #[test]
+    fn a_language_changes_only_when_another_is_clearly_ahead() {
+        let of = |fr: f32, en: f32| {
+            likeliest_first(&["fr".to_owned(), "en".to_owned()], |code| {
+                Some(if code == "fr" { fr } else { en })
+            })
+        };
+        let (base, large) = (clearly_ahead(6), clearly_ahead(32));
+        let after = |spoken, change, fr, en| language_after(spoken, change, &of(fr, en), base);
+        use Change::{AtStart, Within};
+        for (fr, en, language) in [
+            (0.01, 0.97, "en"),
+            (0.03, 0.9, "en"),
+            // A strong accent, or an English word in a French sentence.
+            (0.1, 0.8, "fr"),
+            (0.3, 0.6, "fr"),
+            // Neither: a language the user does not speak, or noise.
+            (0.001, 0.3, "fr"),
+            (0.98, 0.01, "fr"),
+        ] {
+            let spoken = after(Some("fr"), AtStart, fr, en);
+            assert_eq!(spoken.as_deref(), Some(language), "{fr} and {en}");
+        }
+        // Nothing was said before: the likeliest one.
+        assert_eq!(after(None, AtStart, 0.3, 0.2).as_deref(), Some("fr"));
+        assert_eq!(language_after(Some("fr"), AtStart, &[], base), None);
+        // The large models are surer of themselves, also with a strong accent.
+        for (fr, en, language) in [
+            (0.003, 0.97, "fr"),
+            (0.03, 0.985, "fr"),
+            (0.002, 0.99, "en"),
+        ] {
+            for limit in [large, clearly_ahead(12)] {
+                let spoken = language_after(Some("fr"), AtStart, &of(fr, en), limit);
+                assert_eq!(spoken.as_deref(), Some(language), "{fr} and {en}");
+            }
+        }
+
+        let voice = |frames| told_by(&vec![true; frames], AtStart);
+        assert_eq!([voice(60), voice(30)], [AtStart; 2]);
+        assert_eq!([voice(16), voice(0)], [Change::Nowhere; 2]);
+
+        // Two languages in one stretch, even if one is there for a moment only.
+        assert_eq!(after(Some("fr"), Within, 0.93, 0.05), None);
+        assert_eq!(after(None, Within, 0.02, 0.97), None);
+        assert_eq!(after(None, Within, 0.98, 0.001).as_deref(), Some("fr"));
+        assert_eq!(
+            after(Some("fr"), Within, 0.001, 0.98).as_deref(),
+            Some("en")
+        );
     }
 
     #[test]
@@ -1766,6 +1953,12 @@ mod tests {
         for preset in &PRESETS {
             let is_parakeet = preset.filename.contains("parakeet");
             assert_eq!(preset.languages().is_some(), is_parakeet, "{}", preset.id);
+            assert_eq!(
+                preset.translates(),
+                !is_parakeet && !preset.filename.contains("turbo"),
+                "{}",
+                preset.id
+            );
             // The quickest installed one is found among all of them.
             assert!(FASTEST_FIRST.contains(&preset.filename));
         }
@@ -1845,6 +2038,141 @@ mod tests {
         // This one has the header of a Whisper and nothing else.
         let whisper = fake_model(dir.path(), "whisper.bin");
         assert!(error(&whisper).starts_with("Cannot load"));
+    }
+
+    /// Prints how likely the languages of `LAB_LANGUAGES` ("fr,en") are for
+    /// each piece of the recordings in the folder `LAB_DICTATIONS`, and what
+    /// each of them makes of it. `LAB_JOINED` joins the pieces as those of a
+    /// saved recording. The limits of `language_after` come from it.
+    #[test]
+    #[ignore = "needs a model and recordings"]
+    fn language_lab() {
+        let var = |name| std::env::var(name).unwrap_or_default();
+        let folder = PathBuf::from(var("LAB_DICTATIONS"));
+        let path = PathBuf::from(var("LAB_MODEL"));
+        let among: Vec<String> = var("LAB_LANGUAGES").split(',').map(str::to_owned).collect();
+        let mut here = Here::new(true);
+        let card = match graphics_card::for_model(size_of(&path), &mut here) {
+            Place::Card(card) => Some(card.index),
+            _ => None,
+        };
+        let mut model = Whisper::load(&path, card).unwrap();
+        let list: Vec<serde_json::Value> =
+            serde_json::from_slice(&fs::read(folder.join("list.json")).unwrap()).unwrap();
+        for entry in list {
+            let name = entry["name"].as_str().unwrap();
+            let samples: Vec<i16> = hound::WavReader::open(folder.join(format!("{name}.wav")))
+                .unwrap()
+                .into_samples::<i16>()
+                .map(Result::unwrap)
+                .collect();
+            let mut found = vec![];
+            if var("LAB_JOINED").is_empty() {
+                let mut chunker = streaming::Chunker::default();
+                found.extend(chunker.push(&samples));
+                found.extend(chunker.finish());
+            } else {
+                let mut pieces = streaming::Pieces::new(100.0);
+                found.extend(pieces.push(&samples));
+                found.extend(pieces.finish());
+            }
+            for piece in found.iter().filter(|piece| !piece.silent) {
+                let audio: Vec<f32> = piece
+                    .samples
+                    .iter()
+                    .map(|s| f32::from(*s) / 32768.0)
+                    .collect();
+                let audio = at_least_shortest(&audio);
+                let window = audio_ctx_for_samples(audio.len(), model.shortest_window);
+                limit_language_detection(&mut model.state, window);
+                let chances = chances_among(&mut model.state, &audio, &among).unwrap();
+                let texts: Vec<_> = among
+                    .iter()
+                    .map(|language| {
+                        let heard = Heard {
+                            language: Some(language.clone()),
+                            ..Default::default()
+                        };
+                        run(&mut model, &audio, &heard, &|| false).unwrap().text
+                    })
+                    .collect();
+                let voiced = speech::voiced_frames(&audio);
+                println!(
+                    "PIECE {}",
+                    serde_json::json!({
+                        "name": name,
+                        "start": piece.start_sample as f64 / 16_000.0,
+                        "seconds": piece.samples.len() as f64 / 16_000.0,
+                        "voiced": voiced.iter().filter(|voiced| **voiced).count(),
+                        "chances": chances,
+                        "texts": texts,
+                    })
+                );
+            }
+        }
+    }
+
+    /// The real engine with somebody who goes from one language to another.
+    /// `LAB_MODEL` names a model, `LAB_CLIP` a WAV file of 16 kHz with a
+    /// sentence in French, and `LAB_ENGLISH` one with a sentence in English.
+    #[test]
+    #[ignore = "needs a model and recordings"]
+    fn the_real_engine_follows_a_change_of_language() {
+        let var = |name| PathBuf::from(std::env::var(name).unwrap());
+        let read = |path: &Path| -> Vec<f32> {
+            let clip = hound::WavReader::open(path).unwrap().into_samples::<i16>();
+            clip.map(|s| f32::from(s.unwrap()) / 32768.0).collect()
+        };
+        let (path, french, english) =
+            (var("LAB_MODEL"), read(&var("LAB_CLIP")), var("LAB_ENGLISH"));
+        let english = read(&english);
+        let hear = |samples: &[f32], heard: &Heard| {
+            let result = transcribe_samples(&path, samples, heard).unwrap();
+            println!(
+                "{:?} {:?} {}",
+                result.language, result.languages, result.text
+            );
+            result
+        };
+        let after = |language: Option<&str>, change| Heard {
+            language: language.map(str::to_owned),
+            among: vec!["en".into(), "fr".into()],
+            change,
+            ..Default::default()
+        };
+        // The words do not depend on how the language was found out.
+        let told = hear(&french, &after(Some("fr"), Change::Nowhere));
+        for heard in [
+            after(None, Change::Nowhere),
+            after(Some("en"), Change::AtStart),
+        ] {
+            let found = hear(&french, &heard);
+            assert_eq!((&found.text, &found.language), (&told.text, &told.language));
+        }
+        // Without a pause, it stays with the language before.
+        let kept = hear(&french, &after(Some("en"), Change::Nowhere));
+        assert_eq!(kept.language.as_deref(), Some("en"));
+        let told = hear(&english, &after(Some("en"), Change::Nowhere));
+        assert_eq!(hear(&english, &after(Some("fr"), Change::AtStart)), told);
+
+        let both = [&french[..], &vec![0.0; 16_000], &english].concat();
+        let joined = hear(&both, &after(Some("fr"), Change::Within));
+        assert_eq!((joined.text.as_str(), joined.languages.len()), ("", 2));
+
+        if model_file::translates(&path) {
+            let translated = |samples: &[f32]| {
+                let heard = Heard {
+                    in_english: true,
+                    ..after(None, Change::Nowhere)
+                };
+                hear(samples, &heard)
+            };
+            let from_french = translated(&french);
+            assert_eq!(from_french.language.as_deref(), Some("fr"));
+            assert!(from_french.in_english && from_french.text != told.text);
+            assert_eq!(translated(&english), told, "it is English already");
+        }
+        unload(|| ());
     }
 
     /// Runs the real engine through everything that can happen to it, and

@@ -256,6 +256,7 @@ fn finish_again(
     let mut record = local_history::read_record(&directory, id)
         .unwrap_or_else(|| begun(id, made_at_ms(id), language.clone(), None, Some(true)));
     let asked = Instant::now();
+    let in_english = options().in_english;
     let made = transcriber(
         app,
         language,
@@ -263,6 +264,7 @@ fn finish_again(
         provider,
         model,
         Utterance::Dictation,
+        in_english,
     )
     .and_then(|(transcribe, took_over)| {
         transcribe_saved(
@@ -355,7 +357,7 @@ mod tests {
                     text: "One.".into(),
                     segments: vec![],
                     language: None,
-                    capture_id: None,
+                    ..Default::default()
                 })
             }),
             Arc::clone(&abandoned),

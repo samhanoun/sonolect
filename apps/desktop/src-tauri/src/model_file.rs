@@ -113,6 +113,33 @@ pub fn takes_hints(path: &Path) -> bool {
     engine_for(path) != Some(Kind::Parakeet)
 }
 
+/// The numbers of a Whisper model, if it is one.
+fn whisper(path: &Path) -> Option<Header> {
+    let mut file = BufReader::new(File::open(path).ok()?);
+    let header = header(&mut file).ok()??;
+    (kind_by(&header)? == Kind::Whisper).then_some(header)
+}
+
+/// How many layers the encoder of a Whisper model has: 6 in base, 12 in small,
+/// 24 in medium and 32 in large. None in another engine's.
+pub fn layers(path: &Path) -> i32 {
+    whisper(path).map_or(0, |header| header[4])
+}
+
+/// The models for English alone have one word less.
+const WORDS_OF_ALL_LANGUAGES: i32 = 51_865;
+
+/// Whether a model can write down in English what is said in another language.
+/// All of OpenAI's for all languages learned it, but not the turbo ones: those
+/// "will return the original language even if `--task translate` is specified"
+/// (https://github.com/openai/whisper, "Available models and languages"). They
+/// are the large model with most layers of the decoder taken out, and so are
+/// the models others have made smaller that way.
+pub fn translates(path: &Path) -> bool {
+    whisper(path)
+        .is_some_and(|header| header[0] >= WORDS_OF_ALL_LANGUAGES && header[8] == header[4])
+}
+
 /// Whether nothing is missing from a Parakeet file, and nothing in it is out
 /// of place. It reads the names and the sizes, not the weights: 10 ms.
 pub fn is_whole_parakeet(path: &Path) -> bool {
@@ -316,6 +343,28 @@ pub mod tests {
         let mut english = PARAKEET_V3;
         english[0] = 1024;
         assert_eq!(file(&english), Some(&["en"][..]));
+    }
+
+    #[test]
+    fn a_model_says_how_large_it_is_and_whether_it_translates() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("model.bin");
+        let file = |numbers: &[i32]| {
+            let mut bytes = start(numbers);
+            bytes.resize(200, 0);
+            fs::write(&path, bytes).unwrap();
+            (layers(&path), translates(&path))
+        };
+        assert_eq!(file(&BASE), (6, true));
+        assert_eq!(file(&TURBO), (32, false), "it never learned it");
+        let mut large = TURBO;
+        large[8] = 32;
+        assert_eq!(file(&large), (32, true));
+        let mut english = BASE;
+        english[0] = 51_864;
+        assert_eq!(file(&english), (6, false), "it knows no other language");
+        assert_eq!(file(&PARAKEET_V3), (0, false));
+        assert_eq!(layers(folder.path()), 0);
     }
 
     #[test]

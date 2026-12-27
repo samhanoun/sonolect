@@ -36,7 +36,7 @@ fn engine(name: &'static str, pieces: &Arc<AtomicUsize>) -> Transcriber {
                 ..Default::default()
             }],
             language: Some("en".into()),
-            capture_id: None,
+            ..Default::default()
         })
     })
 }
@@ -44,7 +44,7 @@ fn engine(name: &'static str, pieces: &Arc<AtomicUsize>) -> Transcriber {
 fn ear(transcribe: Transcriber) -> Ear {
     Ear {
         transcribe,
-        on_partial: Box::new(|_| {}),
+        on_partial: Box::new(|_, _| {}),
     }
 }
 
@@ -452,7 +452,9 @@ fn a_call_nobody_waits_for_does_not_wait_for_a_dictation() {
     let (you, others) = taking_turns();
     let end = play(&mut sides, 0.0, Some(&you), Some(&others));
     let (done, is_done) = mpsc::channel();
-    thread::spawn(move || done.send(sides.finish_at(end, &names())));
+    thread::spawn(move || {
+        let _ = done.send(sides.finish_at(end, &names()));
+    });
     assert!(is_done.recv_timeout(4 * WAY_CHECK).is_err());
 
     stopped.store(true, Ordering::SeqCst);
@@ -934,6 +936,8 @@ fn a_call_is_marked_until_it_has_ended() {
         text: "Hello.".into(),
         segments: vec![],
         language: None,
+        languages: vec![],
+        in_english: false,
         error: error.map(str::to_owned),
         duration_ms: 1_000,
     };
@@ -1025,7 +1029,14 @@ fn a_call_with_the_real_engine() {
     write("you", &[vec![0; others.len()], user.clone()].concat());
     write("others", &[others, vec![0; user.len()]].concat());
     let model = PathBuf::from(var("LAB_MODEL"));
-    let hears = || ear(local_transcriber(None, model.clone(), Utterance::Recording));
+    let hears = || {
+        ear(local_transcriber(
+            None,
+            model.clone(),
+            Utterance::Recording,
+            false,
+        ))
+    };
     let outcome =
         sides::transcribe_saved_sides(folder.path(), "9-1", hears(), hears(), &names()).unwrap();
     for segment in &outcome.segments {

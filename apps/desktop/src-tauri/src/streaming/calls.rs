@@ -376,14 +376,14 @@ fn insert(heard: &Text, segments: &[WhisperSegment]) {
 fn side_sink(app: &tauri::AppHandle, id: &str, side: Side, name: &str, heard: Text) -> PartialSink {
     let tell = partial_sink(app, id);
     let name = name.to_owned();
-    Box::new(move |segments| {
+    Box::new(move |segments, language| {
         let mut segments = segments.to_vec();
         for segment in &mut segments {
             echo::forget_mark(segment);
         }
         sides::mark(&mut segments, side, &name);
         insert(&heard, &segments);
-        tell(&segments);
+        tell(&segments, language);
     })
 }
 
@@ -407,7 +407,7 @@ fn side_preview(
 ) -> Previewer {
     let (app, capture_id) = (app.clone(), id.to_owned());
     let people = Arc::clone(people);
-    let mut show = local_previewer(language, model_path, false, move |start_ms, text| {
+    let mut show = local_previewer(language, model_path, false, false, move |start_ms, text| {
         let _ = app.emit(
             "capture-preview",
             SidePreview {
@@ -646,6 +646,7 @@ pub fn call_begin(
             provider.clone(),
             model.clone(),
             Utterance::Recording,
+            false,
         )?;
         let preview = model_for_words
             .clone()
@@ -1069,6 +1070,7 @@ pub(super) fn transcribe_again(
             provider.clone(),
             model.clone(),
             Utterance::Recording,
+            false,
         )?;
         let on_partial = side_sink(app, id, side, name, Text::default());
         Ok((

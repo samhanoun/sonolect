@@ -125,6 +125,13 @@ pub struct Local {
     /// the next start (see `Library::end_calls`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_progress: Option<bool>,
+    /// All languages of a recording with more than one, the main one first.
+    /// `language` names that one, for older versions and other devices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    /// The speech model wrote down in English what was said in `language`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_english: Option<bool>,
 }
 
 /// The names of the two sides of a call, in the language it was recorded in.
@@ -176,6 +183,10 @@ pub struct Previous {
     segments: Vec<super::WhisperSegment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     language: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    languages: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    in_english: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     final_is_older: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -198,6 +209,8 @@ impl Previous {
             transcript: record.transcript.clone().unwrap_or_default(),
             segments: record.segments.clone(),
             language: record.language.clone(),
+            languages: record.local.languages.clone(),
+            in_english: record.local.in_english,
             final_is_older: record.local.final_is_older,
             took_over: record.local.took_over,
             refined_text: record.refined_text.clone(),
@@ -723,6 +736,7 @@ impl Library {
                 record.transcript = Some(output.text.clone());
                 record.error = None;
                 record.language = output.language.clone();
+                record.local.languages.clone_from(&output.languages);
                 record.segments = output.segments.clone();
             }
             Err(error) => record.error = Some(error.clone()),
@@ -1332,6 +1346,8 @@ fn swap_previous(record: &mut Capture) -> bool {
     record.transcript = Some(previous.transcript);
     record.segments = previous.segments;
     record.language = previous.language;
+    record.local.languages = previous.languages;
+    record.local.in_english = previous.in_english;
     record.local.final_is_older = previous.final_is_older;
     record.local.took_over = previous.took_over;
     record.refined_text = previous.refined_text;
@@ -2959,7 +2975,7 @@ mod tests {
             text: text.into(),
             segments: vec![segment(0, 100, text, None)],
             language: Some("en".into()),
-            capture_id: None,
+            ..Default::default()
         }
     }
 
@@ -3297,6 +3313,7 @@ mod tests {
                         record.transcript = text.map(Into::into);
                         record.language = Some("fr".into());
                         record.error = error.map(Into::into);
+                        record.local.languages = vec!["fr".into(), "en".into()];
                         record.local.took_over = Some(true);
                         keep_replaced_text(&before, record);
                     },
@@ -3312,6 +3329,7 @@ mod tests {
         assert_eq!(failed.local.previous, None);
         assert_eq!(failed.local.took_over, None);
         assert_eq!(failed.refined_text.as_deref(), Some("Hello."));
+        assert_eq!(failed.local.languages, [""; 0]);
 
         let done = again(Some("bonjour"), None);
         assert_eq!(done.transcript.as_deref(), Some("bonjour"));
@@ -3335,6 +3353,7 @@ mod tests {
         assert_eq!(back.refined_text.as_deref(), Some("Hello."));
         // What wrote a text down belongs to that text.
         assert_eq!(back.local.took_over, None);
+        assert_eq!(back.local.languages, [""; 0]);
         assert_eq!(back.local.previous.unwrap().transcript, "bonjour");
         // And the other way again.
         let forth = swap();
@@ -3342,6 +3361,7 @@ mod tests {
         assert_eq!(forth.language.as_deref(), Some("fr"));
         assert_eq!(forth.local.final_is_older, Some(true));
         assert_eq!(forth.local.took_over, Some(true));
+        assert_eq!(forth.local.languages, ["fr", "en"]);
 
         // The same words leave no copy behind.
         record(folder.path(), "1-1", 5);
