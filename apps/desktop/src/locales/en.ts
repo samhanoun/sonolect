@@ -1084,6 +1084,8 @@ export const en = {
   "notice.silent": "No voice is heard. Speak closer, or check the microphone.",
   "notice.unplugged": "The microphone stopped. What you said before is kept.",
   "notice.slept": "The computer went to sleep, so the dictation ended there.",
+  "notice.sleptRecording":
+    "The computer went to sleep, so the recording ended there.",
   "notice.endsSoon": "This dictation ends in one minute.",
   "notice.stoppedSilence": "Stopped: nobody had spoken for a while.",
   "notice.stoppedLength": "Stopped: the dictation reached its time limit.",

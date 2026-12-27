@@ -1,6 +1,7 @@
 /**
- * What the user is told about a dictation: one thing at a time, with the one
- * step that helps. The bubble and the window show the same.
+ * What the user is told about a dictation, or a recording of the Studio: one
+ * thing at a time, with the one step that helps. The bubble and the recording
+ * bar of the window show the same.
  */
 import { create } from "zustand";
 import type { WatchdogReport } from "./captureWatchdog";
@@ -8,6 +9,7 @@ import { getT, type LocaleKeys, type Translator } from "./i18n";
 import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
 import { askForSetting } from "./settingsPage";
+import type { RecordingState } from "./store/appStore";
 
 const TEXTS = {
   noModel: "notice.noModel",
@@ -22,6 +24,7 @@ const TEXTS = {
   silent: "notice.silent",
   unplugged: "notice.unplugged",
   slept: "notice.slept",
+  sleptRecording: "notice.sleptRecording",
   endsSoon: "notice.endsSoon",
   stoppedSilence: "notice.stoppedSilence",
   stoppedLength: "notice.stoppedLength",
@@ -78,6 +81,7 @@ const TONES: Record<NoticeCode, "during" | "after" | "problem"> = {
   endsSoon: "during",
   unplugged: "after",
   slept: "after",
+  sleptRecording: "after",
   stoppedSilence: "after",
   stoppedLength: "after",
   partMissing: "after",
@@ -157,12 +161,40 @@ const ENDS: ReadonlySet<WatchdogReport> = new Set([
   "slept",
 ]);
 
-/** Shows what the watchdog noticed. Returns whether the dictation ends. */
-export function noticeFromWatchdog(report: WatchdogReport): boolean {
-  const code = NOTICE_OF[report];
+/**
+ * Shows what the watchdog noticed. Returns whether the recording ends.
+ * `dictation`: it goes into an app, and is no recording of the Studio.
+ */
+export function noticeFromWatchdog(
+  report: WatchdogReport,
+  dictation = true,
+): boolean {
+  const code =
+    report === "slept" && !dictation ? "sleptRecording" : NOTICE_OF[report];
   if (code) showNotice(code);
   else clearNotice("muted", "silent");
   return ENDS.has(report);
+}
+
+/** Said by a toast already, which comes also when another page is open. */
+const TOLD_APART: ReadonlySet<NoticeCode> = new Set([
+  "micOther",
+  "partMissing",
+  "tookOver",
+]);
+
+/** What the recording bar says beside its state. A problem is its error. */
+export function noticeInBar(
+  notice: DictationNotice | undefined,
+  state: RecordingState,
+): DictationNotice | undefined {
+  if (!notice || TOLD_APART.has(notice.code)) return undefined;
+  const now =
+    state === "recording"
+      ? notice.tone === "during"
+      : // Nothing was understood, and a silent microphone is why.
+        state === "completed" && notice.tone !== "problem";
+  return now ? notice : undefined;
 }
 
 /** Whether a recording failed because the speech service refused the key. */

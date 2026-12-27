@@ -45,7 +45,11 @@ import {
   type Ear,
   type MicrophoneWish,
 } from "../warmMicrophone";
-import { watchCapture, type RunningWatchdog } from "../captureWatchdog";
+import {
+  watchCapture,
+  type RunningWatchdog,
+  type WatchdogLimits,
+} from "../captureWatchdog";
 import {
   clearNotice,
   isKeyRefusal,
@@ -608,18 +612,28 @@ function letEarGo(ear: Promise<Ear> | undefined) {
   void ear?.then((open) => open.release()).catch(() => undefined);
 }
 
-/** Listens along with a dictation, and ends one that cannot go on. */
-function watchDictation() {
+/** A recording of the Studio lasts, and may be silent, as long as it likes. */
+const STUDIO_LIMITS: WatchdogLimits = {
+  quietVoice: false,
+  stopAfterSilence: 0,
+  longestMinutes: 0,
+};
+
+/** Listens along with who speaks, and ends what cannot go on. */
+function watchSpeaker(dictation: boolean, stream: MediaStream) {
   stopWatching();
   const { quietVoice, stopAfterSilence, longestDictation } =
     useDictationSettings.getState();
   watchdog = watchCapture(
-    { quietVoice, stopAfterSilence, longestMinutes: longestDictation },
+    dictation
+      ? { quietVoice, stopAfterSilence, longestMinutes: longestDictation }
+      : STUDIO_LIMITS,
     (report) => {
-      if (noticeFromWatchdog(report))
+      if (noticeFromWatchdog(report, dictation))
         useDesktopStore.getState().stopVoiceCapture();
     },
   );
+  watchdog.follow(stream.getAudioTracks?.()[0]);
 }
 
 function stopWatching() {
@@ -914,6 +928,8 @@ export async function completeCapture(
       ...withUndoSnapshot(state, next),
     };
   });
+  if (dictationSource === "app" && api.transcript?.trim())
+    clearNotice("muted", "silent");
   if (dictationSource === "app" || api.status === "offline") return;
   if (pending) {
     // Nothing to paste: the bubble says why instead.
@@ -1671,7 +1687,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         // The app's own recorder: no length limit short of four hours, the
         // audio goes to disk as it is spoken, and text arrives at each pause.
         if (online) await setProviderMode(get().privacyLevel === "cloud");
-        if (isDictation(source)) watchDictation();
+        watchSpeaker(isDictation(source), stream);
         const live = await recordLive(
           stream,
           {
@@ -1761,6 +1777,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           set({ recordingState: "idle" });
           return;
         }
+        // It ends by itself when the microphone is unplugged.
+        if (stream.getAudioTracks?.()[0]?.readyState === "ended")
+          showNotice("unplugged");
         const recorderMimeType =
           activeRecorder?.mimeType || mimeType || "audio/webm";
         const durationMs = Date.now() - activeStartedAt;

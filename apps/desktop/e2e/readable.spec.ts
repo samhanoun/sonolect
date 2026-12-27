@@ -7,6 +7,7 @@ import {
   workFile,
 } from "./support/calls";
 import { faintThings } from "./support/contrast";
+import { installMicrophone } from "./support/microphone";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
 const PAGES = 12;
@@ -47,6 +48,7 @@ async function openWith(
   saved: Record<string, string>,
   more: Parameters<typeof installMockTauri>[2] = {},
 ) {
+  await installMicrophone(page, false);
   await installMockTauri(page, recordings, {
     textModels: [{ id: "llama3.2" }],
     graphicsCards: {
@@ -194,6 +196,8 @@ async function* states(page: Page) {
   await expect(page.locator(".studio-recording-dock")).toBeVisible();
   await page.waitForTimeout(250);
   yield "a recording";
+  await expect(page.locator(".studio-dock-notice")).toBeVisible();
+  yield "a recording that hears nothing";
 }
 
 /** The first steps, from the settings to the practice field. */

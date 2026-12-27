@@ -1,0 +1,40 @@
+/* The recording bar: how loud it is, and what is wrong. */
+.studio-recording-dock {
+  /* Not only as wide as the half of the window it starts in. */
+  width: max-content;
+  max-width: min(650px, calc(100% - 190px));
+}
+.studio-recording-dock > span:not(.studio-dock-level) {
+  min-width: 0;
+}
+.studio-recording-dock > .studio-dock-level {
+  display: flex;
+  flex-direction: row;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  width: 24px;
+  height: 24px;
+}
+.studio-dock-level i {
+  flex: 1;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--n-accent);
+  transform: scaleY(max(0.14, var(--level, 0)));
+}
+.studio-recording-dock .studio-dock-notice {
+  margin-top: 2px;
+  color: var(--n-warn);
+}
+.studio-recording-dock button {
+  flex: none;
+}
+.studio-recording-dock .studio-dock-help {
+  border: 1px solid var(--n-line-strong);
+  background: transparent;
+  color: var(--n-text);
+}
+.studio-recording-dock .studio-dock-help:hover {
+  background: var(--n-hover);
+}

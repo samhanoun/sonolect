@@ -1112,6 +1112,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Il microfono si è fermato. Ciò che hai detto prima è conservato.",
   "notice.slept":
     "Il computer è andato in sospensione, quindi la dettatura è finita lì.",
+  "notice.sleptRecording":
+    "Il computer è andato in sospensione, quindi la registrazione è finita lì.",
   "notice.endsSoon": "Questa dettatura finisce tra un minuto.",
   "notice.stoppedSilence": "Fermata: nessuno parlava da un po’.",
   "notice.stoppedLength":

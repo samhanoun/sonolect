@@ -1135,6 +1135,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Le micro s’est arrêté. Ce que vous avez dit avant est gardé.",
   "notice.slept":
     "L’ordinateur s’est mis en veille, la dictée s’est donc arrêtée là.",
+  "notice.sleptRecording":
+    "L’ordinateur s’est mis en veille, l’enregistrement s’est donc arrêté là.",
   "notice.endsSoon": "Cette dictée se termine dans une minute.",
   "notice.stoppedSilence":
     "Dictée arrêtée : personne ne parlait depuis un moment.",

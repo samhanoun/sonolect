@@ -1105,6 +1105,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "notice.unplugged": "El micrófono se detuvo. Lo que dijo antes se conserva.",
   "notice.slept":
     "El equipo entró en suspensión, así que el dictado terminó ahí.",
+  "notice.sleptRecording":
+    "El equipo entró en suspensión, así que la grabación terminó ahí.",
   "notice.endsSoon": "Este dictado termina dentro de un minuto.",
   "notice.stoppedSilence": "Detenido: hacía un rato que nadie hablaba.",
   "notice.stoppedLength": "Detenido: el dictado llegó a su duración máxima.",

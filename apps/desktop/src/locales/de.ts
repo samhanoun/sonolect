@@ -1131,6 +1131,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Das Mikrofon hat aufgehört. Was Sie vorher gesagt haben, bleibt erhalten.",
   "notice.slept":
     "Der Computer ging in den Ruhezustand. Das Diktat endete deshalb dort.",
+  "notice.sleptRecording":
+    "Der Computer ging in den Ruhezustand. Die Aufnahme endete deshalb dort.",
   "notice.endsSoon": "Dieses Diktat endet in einer Minute.",
   "notice.stoppedSilence": "Beendet: Eine Weile hat niemand gesprochen.",
   "notice.stoppedLength": "Beendet: Das Diktat hat seine Höchstdauer erreicht.",

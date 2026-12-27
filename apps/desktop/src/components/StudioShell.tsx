@@ -19,7 +19,12 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { useDesktopStore, type ViewId } from "../store/appStore";
+import {
+  keepDictating,
+  subscribeMicLevel,
+  useDesktopStore,
+  type ViewId,
+} from "../store/appStore";
 import { useProviderStore, setProviderMode } from "../providerSettings";
 import { useT, type LocaleKeys } from "../i18n";
 import {
@@ -32,7 +37,15 @@ import {
   compactAccelerator,
   isDictation,
   liveTail,
+  pushLevel,
 } from "../dictationBubble";
+import {
+  doNoticeAction,
+  noticeActionLabel,
+  noticeInBar,
+  noticeText,
+  useDictationNotice,
+} from "../dictationNotices";
 import { formatTimestamp } from "../lib/format";
 import { liveTextOf } from "../liveText";
 import { followLibrary } from "../callStore";
@@ -63,6 +76,7 @@ import { useReaderStore } from "../reader/readerStore";
 import "../studio.css";
 import "../studio-night.css";
 import "../studio-day.css";
+import "../styles/dock.css";
 import "../styles/own-program.css";
 import "../styles/paste.css";
 import "../styles/library.css";
@@ -155,6 +169,7 @@ const navigationGroups: { id: NavigationGroup; label: LocaleKeys }[] = [
 ];
 /** The dock has room for a line or two of live text. */
 const DOCK_LIVE_MAX = 120;
+const DOCK_LEVELS = 5;
 
 /** How long something has been running, ticking once a second. */
 function useElapsedMs(running: boolean) {
@@ -169,6 +184,33 @@ function useElapsedMs(running: boolean) {
     };
   }, [running]);
   return elapsed;
+}
+
+/** How loud it is now: one sees that one is heard. */
+function DockLevel() {
+  const [levels, setLevels] = useState<number[]>([]);
+  useEffect(
+    () =>
+      subscribeMicLevel((level) =>
+        setLevels((before) => pushLevel(before, level, DOCK_LEVELS)),
+      ),
+    [],
+  );
+  return (
+    // Not announced: it changes all the time.
+    <span className="studio-dock-level" aria-hidden="true">
+      {Array.from({ length: DOCK_LEVELS }, (_, place) => (
+        <i
+          key={place}
+          style={
+            {
+              "--level": levels.at(place - DOCK_LEVELS) ?? 0,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </span>
+  );
 }
 
 function RecordingDock() {
@@ -191,8 +233,16 @@ function RecordingDock() {
       startCancelled: state.startCancelled,
     })),
   );
-  const { toggleRecording, cancelVoiceCapture, resetVoiceCapture } =
-    useDesktopStore.getState();
+  const {
+    toggleRecording,
+    cancelVoiceCapture,
+    resetVoiceCapture,
+    setActiveView,
+  } = useDesktopStore.getState();
+  const notice = noticeInBar(
+    useDictationNotice((state) => state.notice),
+    recordingState,
+  );
   const t = useT();
   // Only a recording started here can take the computer's sound.
   const listening =
@@ -217,7 +267,11 @@ function RecordingDock() {
       <span
         className={`studio-live-dot ${recordingState === "recording" ? "live" : ""}`}
       />
-      <AudioLines size={24} />
+      {recordingState === "recording" ? (
+        <DockLevel />
+      ) : (
+        <AudioLines size={24} />
+      )}
       <span>
         <span>
           {recordingState === "recording"
@@ -235,6 +289,9 @@ function RecordingDock() {
           )}
         </span>
         {voiceError && <small>{t.message(voiceError)}</small>}
+        {notice && (
+          <small className="studio-dock-notice">{noticeText(notice, t)}</small>
+        )}
         {liveText && (recordingState === "recording" || processing) && (
           // Not announced: the dock is a status region and this changes
           // every few seconds. The finished transcript is what gets read.
@@ -246,6 +303,19 @@ function RecordingDock() {
           </small>
         )}
       </span>
+      {notice?.action && (
+        <button
+          className="studio-dock-help"
+          onClick={() =>
+            void doNoticeAction(notice.action!, {
+              open: setActiveView,
+              goOn: keepDictating,
+            })
+          }
+        >
+          {noticeActionLabel(notice, t)}
+        </button>
+      )}
       {recordingState === "recording" ? (
         <button onClick={() => toggleRecording()}>
           {t("studio.dock.stop")}

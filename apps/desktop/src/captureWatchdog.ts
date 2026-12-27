@@ -1,7 +1,7 @@
 /**
- * Listens along with a dictation and says when something is wrong with it: a
- * muted or silent microphone, one that went away, or a dictation that was
- * forgotten and would record for hours.
+ * Listens along with whoever speaks into the microphone and says when
+ * something is wrong: a muted or silent microphone, one that went away, or a
+ * dictation that was forgotten and would record for hours.
  *
  * It only tells. What happens then is up to the caller.
  */
@@ -40,13 +40,24 @@ const QUIET_VOICE = 0.0012;
 /** A click or a key is over sooner; blocks last 64 ms. */
 const VOICE_BLOCKS = 3;
 const MUTED_AFTER_MS = 2_500;
+/** A microphone that worked and gives nothing at all since then. */
+const MUTED_LATER_MS = 10_000;
+/**
+ * Some microphones cut off the noise between sentences themselves: one that
+ * came back by itself before has to be still for longer.
+ */
+const CUTS_OFF_MS = 1_000;
+const MUTED_AGAIN_MS = 60_000;
 /** People think before they speak: the second time it says so again. */
 const SILENT_AFTER_MS = [7_000, 20_000];
 const WARNING_MS = 60_000;
 /** Checks without a single block in between: three seconds. */
 const GONE_CHECKS = 3;
 const CHECK_MS = 1_000;
-/** Timers can be late by a few seconds in a hidden window, not by this. */
+/**
+ * Nothing at all happened for so long. A hidden window has its timers once a
+ * minute at times, but the sound of the microphone keeps coming.
+ */
 const SLEPT_MS = 45_000;
 
 export class CaptureWatchdog {
@@ -62,6 +73,12 @@ export class CaptureWatchdog {
   private blocksSinceCheck = 0;
   private emptyChecks = 0;
   private checkedAt: number;
+  private heardAt: number;
+  /** Since when it gives nothing at all, and whether it does so in pauses. */
+  private nothingSince: number | undefined;
+  private cutsOff = false;
+  /** Since when the system says that it is muted. */
+  private mutedSince: number | undefined;
   private over = false;
 
   constructor(
@@ -72,6 +89,7 @@ export class CaptureWatchdog {
     this.startedAt = now;
     this.lastVoiceAt = now;
     this.checkedAt = now;
+    this.heardAt = now;
     if (limits.longestMinutes > 0)
       this.endsAt = now + limits.longestMinutes * 60_000;
   }
@@ -79,8 +97,16 @@ export class CaptureWatchdog {
   /** One block of sound, with its loudness from 0 to 1. */
   hear(level: number, now: number) {
     if (this.over) return;
+    if (this.isLate(now)) return this.end("slept");
+    this.heardAt = now;
     this.blocksSinceCheck += 1;
-    if (level > NOTHING) this.heardAnything = true;
+    if (level > NOTHING) {
+      this.heardAnything = true;
+      if (now - (this.nothingSince ?? now) >= CUTS_OFF_MS) this.cutsOff = true;
+      this.nothingSince = undefined;
+    } else this.nothingSince ??= now;
+    // The timer of a hidden window can be slow.
+    if (now - this.checkedAt >= 2 * CHECK_MS) this.check(now);
     const voice = level > (this.limits.quietVoice ? QUIET_VOICE : VOICE);
     this.voiceBlocks = voice ? this.voiceBlocks + 1 : 0;
     if (this.voiceBlocks < VOICE_BLOCKS) return;
@@ -97,25 +123,45 @@ export class CaptureWatchdog {
       this.endsAt = now + this.limits.longestMinutes * 60_000;
   }
 
+  /** The microphone was unplugged, or taken away. */
+  gone() {
+    if (!this.over) this.end("gone");
+  }
+
+  /** The system says that it is muted, or no longer. */
+  muted(on: boolean, now: number) {
+    if (on) this.mutedSince ??= now;
+    else this.mutedSince = undefined;
+  }
+
+  private isLate(now: number) {
+    return now - Math.max(this.checkedAt, this.heardAt) > SLEPT_MS;
+  }
+
   /** Called about once a second. */
   check(now: number) {
     if (this.over) return;
-    const slept = now - this.checkedAt > SLEPT_MS;
+    const slept = this.isLate(now);
     this.checkedAt = now;
     if (slept) return this.end("slept");
     this.emptyChecks = this.blocksSinceCheck ? 0 : this.emptyChecks + 1;
     this.blocksSinceCheck = 0;
     if (this.emptyChecks >= GONE_CHECKS) return this.end("gone");
-    if (!this.heardVoice) this.checkFirstWords(now - this.startedAt);
+    if (this.isMuted(now)) {
+      if (this.told !== "muted") this.say("muted");
+    } else if (this.heardAnything && !this.heardVoice)
+      this.checkFirstWords(now - this.startedAt);
     this.checkEnd(now);
   }
 
+  private isMuted(now: number) {
+    if (now - (this.mutedSince ?? now) >= MUTED_AFTER_MS) return true;
+    if (!this.heardAnything) return now - this.startedAt >= MUTED_AFTER_MS;
+    const patience = this.cutsOff ? MUTED_AGAIN_MS : MUTED_LATER_MS;
+    return now - (this.nothingSince ?? now) >= patience;
+  }
+
   private checkFirstWords(waitedMs: number) {
-    if (!this.heardAnything) {
-      if (waitedMs >= MUTED_AFTER_MS && this.told !== "muted")
-        this.say("muted");
-      return;
-    }
     const next = SILENT_AFTER_MS[this.silentSaid];
     if (next !== undefined && waitedMs >= next) {
       this.silentSaid += 1;
@@ -150,14 +196,22 @@ export class CaptureWatchdog {
   }
 }
 
+/** What a microphone tells about itself. */
+export type WatchedTrack = Pick<
+  MediaStreamTrack,
+  "readyState" | "muted" | "addEventListener" | "removeEventListener"
+>;
+
 export type RunningWatchdog = {
   hear: (level: number) => void;
+  /** Listens to what the microphone says about itself too. */
+  follow: (track: WatchedTrack | undefined) => void;
   goOn: () => void;
   stop: () => void;
 };
 
 /**
- * Watches a dictation until `stop`. The clock is the one of the wall: it goes
+ * Watches a recording until `stop`. The clock is the one of the wall: it goes
  * on while the computer sleeps, which is how a sleep is noticed.
  */
 export function watchCapture(
@@ -171,9 +225,40 @@ export function watchCapture(
 ): RunningWatchdog {
   const watchdog = new CaptureWatchdog(limits, report, now());
   const stop = every(() => watchdog.check(now()), CHECK_MS);
+  let leave = () => {};
   return {
     hear: (level) => watchdog.hear(level, now()),
+    follow: (track) => {
+      leave();
+      leave = track ? listenTo(track, watchdog, now) : () => {};
+    },
     goOn: () => watchdog.goOn(now()),
-    stop,
+    stop: () => {
+      leave();
+      stop();
+    },
+  };
+}
+
+/**
+ * An unplugged microphone goes on as silence for a page: only its track says
+ * that it ended. One that we end ourselves says nothing.
+ */
+function listenTo(
+  track: WatchedTrack,
+  watchdog: CaptureWatchdog,
+  now: () => number,
+): () => void {
+  const ended = () => watchdog.gone();
+  const muted = () => watchdog.muted(track.muted, now());
+  if (track.readyState === "ended") ended();
+  muted();
+  track.addEventListener("ended", ended);
+  track.addEventListener("mute", muted);
+  track.addEventListener("unmute", muted);
+  return () => {
+    track.removeEventListener("ended", ended);
+    track.removeEventListener("mute", muted);
+    track.removeEventListener("unmute", muted);
   };
 }
