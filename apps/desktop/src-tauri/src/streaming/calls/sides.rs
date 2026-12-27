@@ -388,13 +388,15 @@ impl Reading {
 }
 
 /// Transcribes both sides of a saved call, a piece of one and a piece of the
-/// other, so that the text grows in the order in which it was said.
+/// other, so that the text grows in the order in which it was said. `at` is
+/// told how far it has read, and can end it.
 pub fn transcribe_saved_sides(
     directory: &Path,
     id: &str,
     you: Ear,
     others: Ear,
     names: &local_history::Sides,
+    at: &mut dyn FnMut(u64) -> Result<(), String>,
 ) -> Result<Outcome, String> {
     let behind = Arc::<Mutex<Behind>>::default();
     let heard = Arc::clone(&behind);
@@ -431,6 +433,7 @@ pub fn transcribe_saved_sides(
             break;
         }
         know(&next);
+        at(you.total.max(others.total))?;
         others.transcribe(&theirs);
         you.transcribe(&mine);
         theirs = next;

@@ -243,6 +243,33 @@ test("a deletion from last time does not start before the page can follow it", a
   assert.deepEqual(hidden, []);
 });
 
+test("a recording that is saved again is not deleted with the others", async () => {
+  const asked: string[][] = [];
+  const storage = memoryStorage();
+  const made: PendingDeletes = createPendingDeletes({
+    call: (async (_command: string, { ids }: { ids: string[] }) => {
+      asked.push(ids);
+      return [];
+    }) as unknown as NativeCall,
+    changed: () => undefined,
+    reload: async () => undefined,
+    failed: () => assert.fail("nothing failed"),
+    storage,
+    delayMs: 60_000,
+  });
+  made.remove(["1", "2"]);
+  made.keep("1");
+  made.keep("9");
+  assert.deepEqual([...made.ids()], ["2"]);
+  assert.equal(storage.getItem(PENDING_DELETES_KEY), '["2"]');
+  await made.flush();
+  assert.deepEqual(asked, [["2"]]);
+  made.remove(["3"]);
+  made.keep("3");
+  await made.flush();
+  assert.equal(asked.length, 1);
+});
+
 test("what became of a dictation is kept, and never gets in its way", async () => {
   const calls: unknown[] = [];
   const call = (async (command: string, args: unknown) => {

@@ -222,6 +222,9 @@ export function createDesktopNoteStore(invoke: Invoke): NoteStore {
         note === null
           ? await call<Applied>("apply_remote_delete", {
               id,
+              // When it was deleted there: to bring it back from the trash
+              // here has to be later than that.
+              hlc,
               expected: expectation(expected),
             })
           : await call<Applied>("upsert_synced_capture", {

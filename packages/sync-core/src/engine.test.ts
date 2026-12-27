@@ -194,6 +194,94 @@ describe("sync engine", () => {
     assert.deepEqual(a.ids(), ["n1"]);
   });
 
+  /** Two devices that have the same note, a second later. */
+  async function sharing(extra: Partial<SyncNote> = {}) {
+    const { device, clock } = setup();
+    const [a, b] = [await device(), await device()];
+    a.edit("n1", "base", extra);
+    await a.engine.sync();
+    await b.engine.sync();
+    clock.advance(1000);
+    const meet = async () => {
+      await a.engine.sync();
+      const { conflictCopies } = await b.engine.sync();
+      await a.engine.sync();
+      assert.deepEqual(a.ids(), b.ids());
+      for (const id of a.ids())
+        assert.deepEqual(a.notes.get(id), b.notes.get(id));
+      // Nothing is left to say.
+      assert.equal((await b.engine.sync()).pushed, 0);
+      assert.equal((await a.engine.sync()).pushed, 0);
+      return { copies: conflictCopies, note: a.notes.get("n1")!.note };
+    };
+    return { a, b, clock, meet };
+  }
+  const summed = (line: string, done: string[] = []) => ({
+    template: "meeting",
+    parts: [{ key: "tasks", lines: [line, "Call Ada"] }],
+    done,
+  });
+
+  it("keeps a summary of one device and a tag of the other", async () => {
+    for (const first of ["a", "b"] as const) {
+      const { a, b, clock, meet } = await sharing({ tags: ["Ideas"] });
+      const [one, other] = first === "a" ? [a, b] : [b, a];
+      one.edit("n1", "base", { summary: summed("Write") });
+      clock.advance(1000);
+      other.edit("n1", "base", { tags: ["Ideas", "Work"] });
+      const { copies, note } = await meet();
+      assert.deepEqual(copies, []);
+      assert.deepEqual(note.tags, ["Ideas", "Work"]);
+      assert.deepEqual(note.summary, summed("Write"));
+    }
+  });
+
+  it("keeps tags and a summary when the other device edits the text", async () => {
+    const { a, b, clock, meet } = await sharing({ tags: ["Old"] });
+    a.edit("n1", "base", { tags: ["Work"], summary: summed("Write") });
+    clock.advance(1000);
+    b.edit("n1", "new text");
+    const { copies, note } = await meet();
+    assert.deepEqual(copies, []);
+    assert.equal(note.rawText, "new text");
+    // "Old" was taken away: it does not come back.
+    assert.deepEqual(note.tags, ["Work"]);
+    assert.deepEqual(note.summary, summed("Write"));
+  });
+
+  it("puts the tags and the ticks of both devices together", async () => {
+    const { a, b, clock, meet } = await sharing({
+      tags: ["Work"],
+      summary: summed("Write"),
+    });
+    a.edit("n1", "base", {
+      tags: ["Work", "Ada"],
+      summary: summed("Write", ["Write"]),
+    });
+    clock.advance(1000);
+    b.edit("n1", "base", {
+      tags: ["ada", "Work", "Home"],
+      summary: summed("Write", ["Call Ada"]),
+    });
+    const { copies, note } = await meet();
+    assert.deepEqual(copies, []);
+    assert.deepEqual(note.tags, ["ada", "Work", "Home"]);
+    assert.deepEqual(note.summary, summed("Write", ["Call Ada", "Write"]));
+  });
+
+  it("keeps the other summary as a copy when both devices made one", async () => {
+    const { a, b, clock, meet } = await sharing();
+    a.edit("n1", "base", { summary: summed("Of the first") });
+    clock.advance(1000);
+    b.edit("n1", "base", { summary: summed("Of the second") });
+    const { copies, note } = await meet();
+    assert.deepEqual(note.summary, summed("Of the second"));
+    assert.equal(copies.length, 1);
+    const copy = a.notes.get(copies[0]!)!.note;
+    assert.deepEqual(copy.summary, summed("Of the first"));
+    assert.equal(copy.conflictOf, "n1");
+  });
+
   it("brings a note back when an edit is newer than its delete", async () => {
     const { device, clock } = setup();
     const a = await device();

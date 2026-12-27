@@ -250,7 +250,107 @@ export function noteFingerprint(note: SyncNote): string {
       segment.speaker ?? null,
     ]),
   ]);
-  return base64urlEncode(sha256(utf8Encode(content)).subarray(0, 12));
+  return shortHash(content);
+}
+
+const shortHash = (text: string): string =>
+  base64urlEncode(sha256(utf8Encode(text)).subarray(0, 12));
+
+/** The same value, whatever order its keys were stored in. */
+const inKeyOrder = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(inKeyOrder)
+    : isRecord(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, inKeyOrder(value[key])]),
+        )
+      : value;
+
+/**
+ * What people add to a note beside its text: tags to find it by, and a
+ * summary with the tasks that are ticked. note/1 does not name them, so they
+ * are passed through like any other field, but a version that loses must not
+ * take them along.
+ */
+const ADDED_FIELDS = ["tags", "summary"] as const;
+
+const fieldMark = (value: unknown): string =>
+  value === undefined ? "" : shortHash(JSON.stringify(inKeyOrder(value)));
+
+/**
+ * Stands for a version of a note: its fingerprint, and behind it one for each
+ * of `ADDED_FIELDS`. A note without them is marked by its fingerprint alone.
+ */
+export function noteMark(note: SyncNote): string {
+  const added = ADDED_FIELDS.map((field) => fieldMark(note[field]));
+  return [noteFingerprint(note), ...(added.some(Boolean) ? added : [])].join(
+    ".",
+  );
+}
+
+/** The fingerprint in a mark. */
+export const textOfMark = (mark: string | undefined): string | undefined =>
+  mark?.split(".")[0];
+
+/** The tags of both, each once: "Work" and "work" are the same. */
+function allTags(winner: unknown, loser: unknown): unknown {
+  if (!Array.isArray(winner) || !Array.isArray(loser)) return winner;
+  const lower = (tag: unknown) => String(tag).toLowerCase();
+  const known = new Set(winner.map(lower));
+  return [
+    ...(winner as unknown[]),
+    ...(loser as unknown[]).filter((tag) => !known.has(lower(tag))),
+  ];
+}
+
+/** Two versions of one summary that only differ in what is ticked. */
+function allTicked(winner: unknown, loser: unknown): unknown {
+  if (!isRecord(winner) || !isRecord(loser)) return undefined;
+  const { done: ticked, ...one } = winner;
+  const { done, ...other } = loser;
+  if (fieldMark(one) !== fieldMark(other)) return undefined;
+  if (!Array.isArray(ticked) || !Array.isArray(done)) return winner;
+  return {
+    ...winner,
+    done: [...new Set([...(ticked as unknown[]), ...(done as unknown[])])],
+  };
+}
+
+/**
+ * Gives the winner of two versions the tags and the summary that only the
+ * other one changed since `base`, the mark of what both started from. Tags
+ * that both changed are put together, and so is what was ticked. `lost` says
+ * that both wrote a summary: the other one has to be kept as a copy. Without a
+ * `base` nobody knows who changed what, and nothing is given up.
+ */
+export function withAdded(
+  winner: SyncNote,
+  loser: SyncNote,
+  base: string | undefined,
+): { note: SyncNote; lost: boolean } {
+  const note: SyncNote = { ...winner };
+  const marks = base?.split(".").slice(1);
+  let lost = false;
+  for (const [index, field] of ADDED_FIELDS.entries()) {
+    const [ours, theirs] = [winner[field], loser[field]];
+    const before = marks && (marks[index] ?? "");
+    const [mark, other] = [fieldMark(ours), fieldMark(theirs)];
+    if (mark === other || other === before) continue;
+    let value: unknown;
+    if (mark === before || ours === undefined) value = theirs;
+    else if (theirs === undefined) continue;
+    else if (field === "tags") value = allTags(ours, theirs);
+    else {
+      value = allTicked(ours, theirs);
+      lost ||= value === undefined;
+      value ??= ours;
+    }
+    if (value === undefined) delete note[field];
+    else note[field] = value;
+  }
+  return { note, lost };
 }
 
 /**

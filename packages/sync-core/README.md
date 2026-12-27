@@ -47,6 +47,11 @@ this as part of `pnpm lint`. The dependencies are pinned exactly:
   `{t, c, d}`: milliseconds, a counter and the device id. The later HLC wins.
   - When both sides changed the content, the losing version is kept as a
     conflict copy, a new note whose `conflictOf` names the original.
+  - Tags and a summary (the fields `tags` and `summary`, which note/1 does
+    not name) are put together field by field: the winner takes over what only
+    the loser changed, tags and ticked tasks that both changed are joined, and
+    the result is a new version. Two different summaries of the same text are
+    a conflict of content like any other.
   - A newer edit beats a delete.
   - A remote HLC more than an hour ahead of this device's clock is clamped,
     so a device with a wrong clock cannot pin a note.

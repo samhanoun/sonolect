@@ -39,6 +39,8 @@ use super::{
 
 /// Tries a dictation once more that could not be transcribed.
 pub mod again;
+/// Transcribes a recording in the library again.
+pub mod attempt;
 /// A call, with what the user says and what the others say apart.
 pub mod calls;
 /// Brings back a dictation that was cancelled a moment ago.
@@ -1331,10 +1333,16 @@ fn transcribe_saved(
     transcribe: Transcriber,
     on_partial: PartialSink,
 ) -> Result<Outcome, String> {
-    let pieces = Pieces::new(silence);
+    let samples = saved_samples(audio_path)?;
+    transcribe_samples(samples, Pieces::new(silence), transcribe, on_partial)
+}
+
+type Samples = Box<dyn Iterator<Item = Result<i16, String>>>;
+
+/// The sound of a saved recording, whichever format it is kept in.
+fn saved_samples(audio_path: &Path) -> Result<Samples, String> {
     if compact_audio::is_compressed(audio_path) {
-        let samples = compact_audio::open(audio_path)?;
-        return transcribe_samples(samples, pieces, transcribe, on_partial);
+        return Ok(Box::new(compact_audio::open(audio_path)?));
     }
     // Counts the last seconds of a recording cut off by a crash, which its
     // header was not brought up to date with.
@@ -1347,14 +1355,9 @@ fn transcribe_saved(
     {
         return Err("Local speech requires mono 16 kHz PCM audio.".into());
     }
-    transcribe_samples(
-        reader
-            .into_samples::<i16>()
-            .map(|sample| sample.map_err(|e| format!("Invalid WAV audio: {e}"))),
-        pieces,
-        transcribe,
-        on_partial,
-    )
+    Ok(Box::new(reader.into_samples::<i16>().map(|sample| {
+        sample.map_err(|e| format!("Invalid WAV audio: {e}"))
+    })))
 }
 
 fn transcribe_samples(
@@ -1610,9 +1613,24 @@ pub fn forget_old_failures(app: &tauri::AppHandle) {
 
 /// Removes the sound of a recording whose text is kept.
 fn remove_sound(directory: &Path, id: &str) {
-    for extension in local_history::SOUND_FILES {
-        let _ = fs::remove_file(directory.join(format!("{id}.{extension}")));
-    }
+    let _ = local_history::remove_sound(directory, id);
+}
+
+/// What stays of one of `waiting_to_go` that the user deletes: as much as
+/// would once its time is over.
+pub fn stays_of_waiting(record: Option<&local_history::Capture>) -> Stays {
+    stays_when_over(record, options().keep)
+}
+
+/// The recordings that only stay for a retry: the user keeps no sound of a
+/// dictation, or nothing at all.
+pub fn waiting_to_go(app: &tauri::AppHandle) -> Vec<String> {
+    let Ok(_one_at_a_time) = WAITING.lock() else {
+        return vec![];
+    };
+    waiting_file(app)
+        .map(|path| read_waiting(&path).into_iter().map(|one| one.id).collect())
+        .unwrap_or_default()
 }
 
 // ── Commands ──────────────────────────────────────────────────────────
@@ -2670,7 +2688,7 @@ fn keep_by_now(id: &str, keep: Keep) -> (Keep, bool) {
 
 /// What becomes of a recording that has ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stays {
+pub enum Stays {
     Everything,
     /// The text, without the sound.
     Text,
@@ -2878,34 +2896,36 @@ pub fn retranscribe(
     );
     let wav = compact_audio::audio_file(&directory, id)
         .unwrap_or_else(|| directory.join(format!("{id}.wav")));
-    let (outcome, took_over) = if calls::has_sides(&directory, id) {
-        calls::transcribe_again(
-            app,
-            &directory,
-            id,
-            language.clone(),
-            model_path,
-            provider,
-            model,
-        )?
+    let is_call = calls::has_sides(&directory, id);
+    let total = if is_call {
+        calls::length_ms(&directory, id) * SAMPLE_RATE / 1000
     } else {
+        compact_audio::length(&wav).unwrap_or(0)
+    };
+    let (outcome, took_over) = attempt::run(app, id, total, |watch| {
+        if is_call {
+            return calls::transcribe_again(
+                app, &directory, id, language, model_path, provider, model, watch,
+            );
+        }
         let (said, silence) = if dictated {
             (Utterance::OldDictation, silence_of_dictations())
         } else {
             (Utterance::Recording, SILENCE_RMS)
         };
-        let (transcribe, took_over) = transcriber(
-            app,
-            language.clone(),
-            model_path,
-            provider,
-            model,
-            said,
-            false,
-        )?;
-        let outcome = transcribe_saved(&wav, silence, transcribe, partial_sink(app, id));
-        (outcome, took_over)
-    };
+        let (transcribe, took_over) =
+            transcriber(app, language, model_path, provider, model, said, false)?;
+        let outcome = saved_samples(&wav).and_then(|samples| {
+            let samples = watch.follow(samples);
+            transcribe_samples(
+                samples,
+                Pieces::new(silence),
+                transcribe,
+                partial_sink(app, id),
+            )
+        });
+        Ok((outcome, took_over))
+    })?;
     // Read again now: a change that came through sync while this ran stays.
     local_history::change_record(
         app,

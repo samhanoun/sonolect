@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {
+  askAboutText,
   askByVoice,
   assistant,
   openAssistant,
@@ -650,6 +651,51 @@ describe("the assistant and its window", () => {
     await press(yes);
     assert.equal(texts().filter((text) => text === "Buy bread").length, 1);
     assert.equal(useScratchpad.getState().open, open);
+  });
+
+  it("is asked about one text of the library, which is said once", async () => {
+    selected = "Something else";
+    askAboutText({ title: "Weekly planning", text: "We open on the 14th." });
+    await settle();
+    // The window opens and says what the question is about.
+    assert.equal(count("assistant_show"), 1);
+    assert.deepEqual((await shown()).about, {
+      title: "Weekly planning",
+      text: "We open on the 14th.",
+      cut: false,
+    });
+    await press({ do: "ask", question: "When do we open?" });
+    const first = (await shown()).turns.at(-1)!;
+    assert.equal(first.about?.title, "Weekly planning");
+    assert.equal(first.selection, undefined);
+    const sent = JSON.stringify(
+      calls.find(({ command }) => command === "text_engine_chat")?.args,
+    );
+    assert.match(sent, /We open on the 14th/);
+    assert.doesNotMatch(sent, /search_recordings|Something else/);
+    assert.equal((await shown()).about, undefined);
+    // A further question stays with it, and shows it no second time.
+    await press({ do: "ask", question: "Who said so?" });
+    assert.equal((await shown()).turns.at(-1)!.about, undefined);
+    assert.match(
+      JSON.stringify(
+        calls.filter(({ command }) => command === "text_engine_chat").at(-1)
+          ?.args,
+      ),
+      /We open on the 14th/,
+    );
+    // Closed, the next question is about nothing.
+    askAboutText({ title: "Weekly planning", text: "We open on the 14th." });
+    await settle();
+    await press({ do: "close" });
+    await openAssistant();
+    await settle();
+    assert.equal((await shown()).about, undefined);
+    await press({ do: "ask", question: "And now?" });
+    assert.equal(
+      assistant.store.getState().turns.at(-1)?.topic.material,
+      undefined,
+    );
   });
 
   it("stops the model and forgets everything when it is closed", async () => {

@@ -9,9 +9,11 @@ import {
   groupByDay,
   highlight,
   joinCaptures,
+  languageChoices,
   libraryView,
   searchTerms,
   shownText,
+  textBefore,
 } from "./libraryView";
 
 const capture = (
@@ -257,4 +259,61 @@ test("several recordings go into one file with what was pasted", () => {
   const read = JSON.parse(joinCaptures(captures, "json", heading));
   assert.equal(read[0].text, "Hello!");
   assert.equal(read[0].transcript, "hello");
+});
+
+test("several recordings go out with their summaries and tags", () => {
+  const call = {
+    ...capture("1", { transcript: "We open on the 14th." }),
+    tags: ["Budget"],
+  };
+  const join = (format: "txt" | "md" | "json") =>
+    joinCaptures(
+      [call, capture("2")],
+      format,
+      ({ id }) => `Recording ${id}`,
+      "",
+      {
+        heading: "Summary",
+        of: ({ id }) => (id === "1" ? "## Tasks\n\n- [ ] Call Ada" : undefined),
+      },
+    );
+  assert.match(join("md"), /### Summary\n\n#### Tasks\n\n- \[ \] Call Ada/);
+  assert.match(join("txt"), /Summary\n\nTasks\n\n- \[ \] Call Ada/);
+  assert.equal(join("txt").match(/Summary/g)?.length, 1);
+  const all = JSON.parse(join("json")) as {
+    tags?: string[];
+    summary?: string;
+  }[];
+  assert.deepEqual(all[0]?.tags, ["Budget"]);
+  assert.match(all[0]?.summary ?? "", /Call Ada/);
+  assert.ok(!("tags" in all[1]!) && !("summary" in all[1]!));
+});
+
+test("the text before a second transcription is the one that was pasted", () => {
+  const again = capture("1", { transcript: "yellow" });
+  const before = { transcript: "um hello", refinedText: "Hello" };
+  assert.equal(textBefore(again, before), "Hello");
+  const pasted = { text: "Hello Ada.", app: "mail.exe" };
+  assert.equal(textBefore(again, { ...before, final: pasted }), "Hello Ada.");
+  // It was changed after it was pasted: the change is what was there.
+  assert.equal(
+    textBefore(again, { ...before, final: pasted, finalIsOlder: true }),
+    "Hello",
+  );
+});
+
+test("a recording with two languages is found by each of them", () => {
+  const captures = [
+    capture("1", { language: "fr", languages: ["fr", "en"] }),
+    capture("2", { language: "en_US" }),
+    capture("3", { language: "auto" }),
+  ];
+  assert.deepEqual(languageChoices(captures), [
+    { value: "en", count: 2 },
+    { value: "fr", count: 1 },
+  ]);
+  const inOne = (language: string) =>
+    ids(libraryView(captures, { narrow: { language } }));
+  assert.deepEqual(inOne("en").sort(), ["1", "2"]);
+  assert.deepEqual(inOne("fr"), ["1"]);
 });

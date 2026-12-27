@@ -280,3 +280,22 @@ Steps:
     - End the app in the Task Manager during a call that has an event. After the next start, the call has its title.
     - Make a problem report and a setup file: neither has the address, the host, a title or a name in it. `Delete all my data` empties the card, and the entry `com.sonolect.local.calendar` is gone from the key store of the system.
 20. macOS with `ffmpeg` and BlackHole, Linux with `pactl` and `parec`: repeat 1 and 2. Then once without these programs: only your side is recorded, and the page says why.
+
+## The library (hand test)
+
+CI covers the page with a stand-in for the native side, and the native side with files of its own. Use this pass in the desktop app for what only the real one shows.
+
+Steps:
+
+1. Tags: give one to a recording, a call and a note, rename it under `Filters`, `Manage tags`, and quit. After the next start all three have the new name. With the version before this one the recordings still open, and after going back the tags are there.
+2. Trash: delete a recording with its sound, wait ten seconds, open the trash and restore it: it plays and can be transcribed again. Delete one and quit within the ten seconds: after the next start it is in the trash. Delete one and end the app in the Task Manager right after the ten seconds: it is either in the library or in the trash, whole, never in both and never gone.
+3. Trash with two devices on sync: delete a recording here. It goes from the phone at the next sync and can be restored here; after that it is on the phone again. Delete one on the phone: it is in the trash here. Edit a note on the phone while it is in the trash here: the edited one comes back by itself, and is no longer in the trash. Then, with this computer offline, give a recording a tag here and sum it up on another computer: after the next sync both have the tag and the summary, and there is no second copy of it.
+4. Password field and `Nothing`: dictate into a password field, then choose `Nothing` and dictate again. Neither is in the library, in the trash or in the numbers of Insights, and no file with their number is in `captures` or `trash`.
+5. Keys with a screen reader (NVDA, Narrator, VoiceOver): from the search, press the arrow down. It says what the recording is, when it was and how it begins. Select three with Shift and the arrow: it says how many. The browse mode of the reader must not swallow the arrows once a recording has the focus.
+6. Search a library of some thousand recordings while typing fast: the letters appear at once.
+7. Summary: sum up a real call, tick a task, press the time beside a sentence and compare it with what is heard. Change the text, save it and open the recording again: the summary says that it is older. Quit, start again: everything is still there. Export it as Markdown.
+8. `Ask about this text`, with a model on this computer and with an online one: the window names the text, and the answer comes from it. A question about something that is not in it is answered with one sentence that says so.
+9. The sound for 7 days and the text for ever, with a recording older than that: its sound file is gone from `captures`, its text is there, and the player and `Transcribe again` are not. A favourite of the same age still plays.
+10. Transcribe a long recording again and dictate into another app meanwhile: the dictation is pasted as fast as usual, the page says that it goes first, and the recording goes on afterwards. Cancel one: the old text is still there, and the speech engine is free for the next dictation at once. Cancel a dictation while it says `Cleaning up…`: the old text is there again. Do the same on the graphics card and with `The processor only`.
+11. Insights: note the numbers, delete a dictation for good, start again: they are the same. Bring a cancelled dictation back, and try a failed one again: each counts once. Dictate and say nothing: it does not count. `Remove the numbers`: they begin again from nothing.
+12. `Delete all my data`: the folders `captures` and `trash` are empty and `usage.json` is gone.

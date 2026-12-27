@@ -22,6 +22,7 @@ export const en = {
   "studio.library.filterFavourites": "Favourites",
   "studio.library.filterFailed": "Failed",
   "studio.library.sort": "Sort by",
+  "studio.library.sortBest": "Best match first",
   "studio.library.sortNewest": "Newest first",
   "studio.library.sortOldest": "Oldest first",
   "studio.library.sortLongest": "Longest first",
@@ -30,6 +31,9 @@ export const en = {
   "studio.library.kindFile": "File",
   "studio.library.kindImported": "Imported transcript",
   "studio.library.kindComposed": "Text from the editor",
+  "studio.library.hasSummary": "with a summary",
+  "studio.library.keys":
+    "Go through the recordings with the arrow keys. Enter opens one, Space selects it, Delete deletes it.",
   "studio.library.today": "Today",
   "studio.library.yesterday": "Yesterday",
   "studio.library.showMore": "Show more",
@@ -43,13 +47,12 @@ export const en = {
   "studio.library.selectAll.other": "Select all {count}",
   "studio.library.selectNone": "Clear selection",
   "studio.library.deleteSelected": "Delete selected",
-  "studio.library.deleted.one": "{count} recording deleted from this device.",
-  "studio.library.deleted.other":
-    "{count} recordings deleted from this device.",
+  "studio.library.deleted.one": "{count} recording moved to the trash.",
+  "studio.library.deleted.other": "{count} recordings moved to the trash.",
   "studio.library.deletedEverywhere.one":
-    "{count} recording deleted from all your devices.",
+    "{count} recording moved to the trash here and deleted from your other devices.",
   "studio.library.deletedEverywhere.other":
-    "{count} recordings deleted from all your devices.",
+    "{count} recordings moved to the trash here and deleted from your other devices.",
   "studio.library.notDeleted":
     "Some recordings could not be deleted. Please try again.",
   "studio.library.favourite": "Favourite",
@@ -78,6 +81,117 @@ export const en = {
   "studio.library.transcribedAgain":
     "Transcribed again. The text from before is under “Before”.",
   "studio.library.transcribedSame": "Transcribed again. The text is the same.",
+  "studio.tags.title": "Tags",
+  "studio.tags.show": "Show everything with the tag “{tag}”",
+  "studio.tags.remove": "Remove the tag “{tag}”",
+  "studio.tags.new": "New tag",
+  "studio.tags.type": "Such as a project or a person",
+  "studio.tags.full": "No more tags fit here.",
+  "studio.tags.add": "Add",
+  "studio.tags.addFirst": "Add a tag",
+  "studio.tags.change": "Change tags",
+  "studio.tags.done": "Done",
+  "studio.tags.suggested": "Tags you have",
+  "studio.tags.notChanged":
+    "Some recordings could not be changed. Please try again.",
+  "studio.tags.notFit.one":
+    "“{tag}” did not fit on {count} recording: it has {most} tags already.",
+  "studio.tags.notFit.other":
+    "“{tag}” did not fit on {count} recordings: they have {most} tags already.",
+  "studio.tags.none": "No tags yet. Add one to a recording or a note.",
+  "studio.tags.all.one": "All {count} tags",
+  "studio.tags.all.other": "All {count} tags",
+  "studio.tags.manage": "Manage tags",
+  "studio.tags.manageHint":
+    "A change applies everywhere at once, also to your notes.",
+  "studio.tags.count.one": "{count} time",
+  "studio.tags.count.other": "{count} times",
+  "studio.tags.renameOne": "Rename “{tag}”",
+  "studio.tags.newName": "New name for “{tag}”",
+  "studio.tags.save": "Save",
+  "studio.tags.join": "Join",
+  "studio.tags.joinHint": "“{tag}” exists already. Both become one.",
+  "studio.tags.removeOne": "Remove “{tag}” everywhere",
+  "studio.tags.removeEverywhere": "Remove",
+  "studio.tags.confirmRemove.one":
+    "Remove the tag “{tag}” from {count} recording or note? The recording or note itself stays.",
+  "studio.tags.confirmRemove.other":
+    "Remove the tag “{tag}” from {count} recordings and notes? They stay themselves.",
+  "studio.tags.renamed.one": "The tag is called “{tag}” now, in {count} place.",
+  "studio.tags.renamed.other":
+    "The tag is called “{tag}” now, in {count} places.",
+  "studio.tags.removedAll.one": "The tag “{tag}” is removed in {count} place.",
+  "studio.tags.removedAll.other":
+    "The tag “{tag}” is removed in {count} places.",
+  "studio.filters.title": "Filters",
+  "studio.filters.active": "Active filters",
+  "studio.filters.remove": "Remove the filter “{name}”",
+  "studio.filters.clear": "Clear all",
+  "studio.filters.app": "App",
+  "studio.filters.anyApp": "Every app",
+  "studio.filters.anyLanguage": "Every language",
+  "studio.filters.time": "Time",
+  "studio.filters.anyTime": "Any time",
+  "studio.filters.today": "Today",
+  "studio.filters.week": "Last 7 days",
+  "studio.filters.month": "Last 30 days",
+  "studio.filters.days": "Between two days",
+  "studio.filters.firstDay": "First day",
+  "studio.filters.lastDay": "Last day",
+  "studio.filters.fromTo": "{from} to {to}",
+  "studio.filters.from": "From {date}",
+  "studio.filters.until": "Until {date}",
+  "studio.trash.title": "Trash",
+  "studio.trash.toLibrary": "Back to the library",
+  "studio.trash.subtitle.one":
+    "What you delete stays here for {count} day. After that it is gone for good.",
+  "studio.trash.subtitle.other":
+    "What you delete stays here for {count} days. After that it is gone for good.",
+  "studio.trash.synced":
+    "Your other devices delete it right away. If you restore it here, it comes back there too.",
+  "studio.trash.empty": "Empty the trash",
+  "studio.trash.nothing": "The trash is empty",
+  "studio.trash.nothingHint": "What you delete can be brought back from here.",
+  "studio.trash.note": "Note",
+  "studio.trash.left.one": "goes in {count} day",
+  "studio.trash.left.other": "goes in {count} days",
+  "studio.trash.restore": "Restore",
+  "studio.trash.restoreOne": "Restore: {name}",
+  "studio.trash.delete": "Delete now",
+  "studio.trash.deleteOne": "Delete now: {name}",
+  "studio.trash.confirmDelete": "Delete this for good? This cannot be undone.",
+  "studio.trash.confirmEmpty.one":
+    "Delete {count} item for good? This cannot be undone.",
+  "studio.trash.confirmEmpty.other":
+    "Delete {count} items for good? This cannot be undone.",
+  "studio.trash.back": "It is back in your library.",
+  "studio.trash.noteBack": "It is back among your notes.",
+  "studio.trash.gone": "Deleted for good.",
+  "studio.trash.emptied": "The trash is empty now.",
+  "studio.trash.failed": "Not everything could be changed. Please try again.",
+  "studio.retry.ownLanguage": "Each in its own language",
+  "studio.retry.waiting": "Waiting for its turn",
+  "studio.retry.dictationFirst": "Your dictation goes first…",
+  "studio.retry.cleaning": "Cleaning up…",
+  "studio.retry.progress": "Progress of the transcription",
+  "studio.retry.of": "Recording {number} of {all}",
+  "studio.retry.stopAll": "Stop all",
+  "studio.retry.doneAll.one": "{count} recording transcribed again.",
+  "studio.retry.doneAll.other": "{count} recordings transcribed again.",
+  "studio.retry.changed.one": "{count} text is different now.",
+  "studio.retry.changed.other": "{count} texts are different now.",
+  "studio.compare.title": "Old and new text",
+  "studio.compare.isNew": "This text is new.",
+  "studio.compare.open": "Compare",
+  "studio.compare.old": "Old text",
+  "studio.compare.new": "New text",
+  "studio.compare.words.one": "{count} word is different.",
+  "studio.compare.words.other": "{count} words are different.",
+  "studio.compare.onlySigns": "Only spaces or signs are different.",
+  "studio.compare.tooDifferent":
+    "The two texts have too little in common to mark each change.",
+  "studio.compare.keepNew": "Keep the new text",
+  "studio.compare.keepOld": "Keep the old text",
   "studio.captureText.which": "Version of the text",
   "studio.captureText.pasted": "As pasted",
   "studio.captureText.copied": "As copied",
@@ -95,7 +209,7 @@ export const en = {
   "studio.insights.eyebrow": "Your voice in figures",
   "studio.insights.title": "What you dictated",
   "studio.insights.subtitle":
-    "Counted on this computer, from your library. Nothing is sent anywhere.",
+    "Counted on this computer. Nothing is sent anywhere.",
   "studio.insights.emptyTitle": "No dictations yet.",
   "studio.insights.emptyBody":
     "Once you have dictated something, you will see your words, your speed and the time you saved here.",
@@ -157,7 +271,17 @@ export const en = {
   "studio.insights.typing": "How fast you type",
   "studio.insights.typingSpeed": "{count} words a minute",
   "studio.insights.howCounted":
-    "Only dictations that are still in your library count. Once you delete one, its words are gone from here too. Meetings, files and notes from other devices are left out.",
+    "Every dictation that was kept in your library counts, also once it is deleted. Meetings, files and notes from other devices are left out.",
+  "studio.insights.weekBefore": "{count} the week before",
+  "studio.insights.before": "{count} in the {days} days before",
+  "studio.insights.stay":
+    "These numbers stay when you delete a recording. They hold no texts, no titles and no names of notes, and they never leave this computer.",
+  "studio.insights.since": "Counted since {date}.",
+  "studio.insights.forget": "Remove the numbers",
+  "studio.insights.confirmForget":
+    "Remove all these numbers? Your recordings stay. Counting begins again from nothing.",
+  "studio.insights.emptySince":
+    "The numbers were removed on {date}. They begin again with your next dictation.",
   "studio.notes.eyebrow": "A quiet place to think",
   "studio.notes.title": "Notes",
   "studio.notes.subtitle":
@@ -624,8 +748,7 @@ export const en = {
   // Studio library
   "studio.library.eyebrow": "A place for every thought",
   "studio.library.title": "Your voice library",
-  "studio.library.subtitle":
-    "Saved recordings, ready to revisit. Audio stays here until you delete it.",
+  "studio.library.subtitle": "What you said, ready to be found and used again.",
   "studio.library.searchLabel": "Search saved recordings",
   "studio.library.searchPlaceholder": "Search your recordings…",
   "studio.library.noMatch": "No matching recordings",
@@ -846,9 +969,9 @@ export const en = {
   "studio.privacy.deleteAll": "Delete all my data",
   "studio.privacy.deleting": "Deleting…",
   "studio.privacy.deleteAllHint":
-    "Deletes recordings, transcripts, your dictionary and snippets, the documents you listen to, saved API keys and settings. Downloaded speech models and reading voices are kept.",
+    "Deletes recordings, transcripts, what is in the trash, the numbers of Insights, your dictionary and snippets, the documents you listen to, saved API keys and settings. Downloaded speech models and reading voices are kept.",
   "studio.privacy.confirmDeleteAll":
-    "Delete all your recordings, transcripts, dictionary, snippets, documents to listen to, saved API keys and settings from this device? This cannot be undone.",
+    "Delete all your recordings, transcripts, what is in the trash, the numbers of Insights, dictionary, snippets, documents to listen to, saved API keys and settings from this device? This cannot be undone.",
   "studio.privacy.partialFailure": "Some data could not be deleted: {problems}",
   "studio.privacy.keptForever": "Recordings are kept until you delete them.",
   "studio.privacy.savedPreview": "Saved. It applies in the desktop app.",
@@ -858,6 +981,17 @@ export const en = {
     "Saved. Deleted {count} recordings older than {period}.",
   "studio.privacy.savedAuto":
     "Saved. Recordings older than {period} are deleted automatically.",
+  "studio.privacy.sound": "Keep the audio",
+  "studio.privacy.soundAsText": "As long as the text",
+  "studio.privacy.soundStays": "The audio stays as long as the text.",
+  "studio.privacy.soundSaved":
+    "Saved. Recordings older than {period} keep only their text.",
+  "studio.privacy.confirmSound.one":
+    "Keep the audio for {period}? {count} older recording loses its audio now and keeps its text. This cannot be undone.",
+  "studio.privacy.confirmSound.other":
+    "Keep the audio for {period}? {count} older recordings lose their audio now and keep their text. This cannot be undone.",
+  "studio.privacy.confirmSoundUnknown":
+    "Keep the audio for {period}? Older recordings lose their audio now and keep their text. This cannot be undone.",
   "studio.privacy.confirmRetention.one":
     "Keep recordings for {period}? This deletes {count} recording older than that from this device now. This cannot be undone.",
   "studio.privacy.confirmRetention.other":
@@ -1392,7 +1526,7 @@ export const en = {
     "The audio is deleted once it is transcribed. After a failure it stays for a day, so you can try again.",
   "studio.capture.keep.nothing": "Nothing",
   "studio.capture.keep.nothing.effect":
-    "The text is pasted and leaves no trace in Sonolect. After a failure the audio stays for an hour, so you can try again.",
+    "The text is pasted and leaves no trace in Sonolect, not even in the numbers of Insights. After a failure the audio stays for an hour, so you can try again.",
   "studio.capture.free": "Free the speech model’s memory after",
   "studio.capture.free.effect":
     "Time without a dictation. The next one loads the model again while you speak, so its text comes a little later.",
@@ -1906,6 +2040,17 @@ export const en = {
   "studio.shortcuts.sheetPreview": "Dictation, on this page only",
   "studio.shortcuts.sheetSonolect": "In Sonolect",
   "studio.shortcuts.sheetTranscript": "In the transcript",
+  "studio.shortcuts.sheetLibrary": "In the library",
+  "studio.shortcuts.listMove": "Next or previous recording",
+  "studio.shortcuts.listOpen": "Open it",
+  "studio.shortcuts.listCopy": "Copy its text",
+  "studio.shortcuts.listDelete": "Delete it",
+  "studio.shortcuts.listUndo": "Undo the last deletion",
+  "studio.shortcuts.listSelect": "Select it",
+  "studio.shortcuts.listSelectAll": "Select all",
+  "studio.palette.trash": "Open the trash",
+  "studio.palette.trash.words": "deleted, restore, recover, bin",
+  "studio.palette.tags.words": "label, folder, organise, category, rename",
   "studio.shortcuts.sheetShow": "Show this list",
   "studio.shortcuts.undo": "Undo",
   "studio.shortcuts.redo": "Redo",
@@ -2549,6 +2694,41 @@ export const en = {
   "studio.summary.section.decisions": "Decisions",
   "studio.summary.section.tasks": "Tasks",
   "studio.summary.section.questions": "Open questions",
+  "studio.summary.older":
+    "The text has changed since. Sum it up again to bring this up to date.",
+  "studio.summary.notKept":
+    "Save the text to your library to keep its summary.",
+  "studio.summary.remove": "Remove",
+  "studio.summary.confirmRemove":
+    "Remove this summary? The text stays, and you can sum it up again.",
+  "studio.summary.removed": "The summary is removed.",
+  "studio.summary.listen": "Listen from {time}",
+  "studio.summary.ask": "Ask about this text",
+  "studio.summary.own": "Your own templates",
+  "studio.summary.templates": "Your own summary templates",
+  "studio.summary.templates.hint":
+    "Say which headings a summary has and what matters to you. You choose the template when you sum something up.",
+  "studio.summary.templates.add": "New template",
+  "studio.summary.templates.headings": "Headings, one per line",
+  "studio.summary.templates.headings.example": "Decisions\nRisks\nNext steps",
+  "studio.summary.templates.ready": "Headings to add",
+  "studio.summary.templates.headings.hint":
+    "Up to {most}. What stands under “Tasks” can be ticked later.",
+  "studio.summary.templates.wish": "What matters to you",
+  "studio.summary.templates.wish.example":
+    "Such as: name the customer first, and keep it short.",
+  "studio.words.summaries": "minutes, meeting notes, report, headings, AI",
+  "studio.words.sound": "audio, disk space, delete, retention, text only",
+  "assistant.about": "About “{title}”",
+  "assistant.about.untitled": "About this text",
+  "assistant.about.cut":
+    "This text is long. The parts that fit your question best are read.",
+  "assistant.ask.about": "Ask something about this text",
+  "native.attemptStopped": "This was stopped. The text stays as it was.",
+  "native.attemptRunning": "This recording is being transcribed already.",
+  "native.notInTrash": "This is no longer in the trash.",
+  "native.tagNeedsName": "Give this tag a name.",
+  "native.summaryTooLong": "This summary is too long to save.",
   "native.textCancelled": "Cancelled.",
   "native.textTooSlow": "The text model took too long.",
   "native.textNoAnswer":

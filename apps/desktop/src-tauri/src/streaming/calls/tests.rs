@@ -240,6 +240,7 @@ fn again(folder: &Path, id: &str) -> (Outcome, usize) {
         ear(engine("mine", &counts[0])),
         ear(engine("theirs", &counts[1])),
         &names(),
+        &mut |_| Ok(()),
     )
     .unwrap();
     (outcome, counts[0].load(Ordering::SeqCst))
@@ -331,6 +332,7 @@ fn after_a_crash_both_sides_are_there_and_can_be_transcribed_again() {
             ear(engine("mine", &counts[0])),
             ear(engine("theirs", &counts[1])),
             &names(),
+            &mut |_| Ok(()),
         )
         .unwrap()
     };
@@ -370,6 +372,7 @@ fn a_call_with_one_side_left_can_be_played_and_transcribed() {
         ear(engine("mine", &counts[0])),
         ear(engine("theirs", &counts[1])),
         &names(),
+        &mut |_| Ok(()),
     )
     .unwrap();
     assert!(!outcome.segments.is_empty());
@@ -1037,8 +1040,15 @@ fn a_call_with_the_real_engine() {
             false,
         ))
     };
-    let outcome =
-        sides::transcribe_saved_sides(folder.path(), "9-1", hears(), hears(), &names()).unwrap();
+    let outcome = sides::transcribe_saved_sides(
+        folder.path(),
+        "9-1",
+        hears(),
+        hears(),
+        &names(),
+        &mut |_| Ok(()),
+    )
+    .unwrap();
     for segment in &outcome.segments {
         let who = segment.speaker.as_deref().unwrap_or("nobody");
         let (from, to) = (segment.start_ms, segment.end_ms);

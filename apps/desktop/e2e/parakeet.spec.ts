@@ -252,8 +252,9 @@ test.describe("With Parakeet in use", () => {
       { sttLanguage: "fr" },
     );
     const { form, model, language, start } = await again(page);
-    // Whisper is the usual one here, and can be told.
-    await expect(language).toHaveValue("fr");
+    // Whisper is the usual one here, and can be told. French is what is
+    // dictated now: this recording is in English.
+    await expect(language).toHaveValue("en");
     await model.selectOption({ label: PARAKEET_NAME });
     await expect(language).toHaveCount(0);
     await expect(form).toContainText(

@@ -8,8 +8,18 @@ import {
 } from "./support/calls";
 import { faintThings } from "./support/contrast";
 import { statesOfLanguages } from "./support/languages";
+import {
+  libraryNotes,
+  libraryRecordings,
+  libraryTrash,
+} from "./support/library";
 import { installMicrophone } from "./support/microphone";
-import { installMockTauri, type MockCapture } from "./support/mockTauri";
+import {
+  installMockTauri,
+  nativeCalls,
+  releaseNative,
+  type MockCapture,
+} from "./support/mockTauri";
 
 const PAGES = 12;
 const PARAKEET = "parakeet-tdt-0.6b-v3-q4_k";
@@ -231,6 +241,160 @@ async function* firstSteps(page: Page) {
   yield "the first steps wait on Home";
 }
 
+/**
+ * What the library can do beside its list. In every language: things are found
+ * by what they are, not by their names.
+ */
+async function* libraryStates(page: Page) {
+  const list = 4;
+  const card = (id: string) => page.locator(`[data-row="${id}"]`);
+  const action = (id: string, icon: string) =>
+    card(id)
+      .locator(".studio-card-actions button")
+      .filter({ has: page.locator(`svg.lucide-${icon}`) });
+  await pageButton(page, list).click();
+  await page.locator(".studio-filters-button").click();
+  await page
+    .locator(".studio-filters .studio-tag-pills button")
+    .first()
+    .click();
+  await page.locator(".studio-filters select").last().selectOption("days");
+  await page
+    .locator(".studio-filters input[type=date]")
+    .first()
+    .fill("2026-03-01");
+  yield "filters";
+  await page.locator(".studio-filters .studio-link").last().click();
+  await page.locator(".studio-tag-manage li .studio-link").first().click();
+  yield "all tags";
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator(".studio-filter-chips .studio-link").click();
+
+  await page.locator(".studio-search").fill("printer friday");
+  await expect(page.locator(".studio-library-day")).toHaveCount(0);
+  yield "a search";
+  await page.locator(".studio-search").fill("");
+  await expect(page.locator(".studio-library-day")).not.toHaveCount(0);
+  await action("5000-1", "tag").click();
+  yield "the tags of a recording";
+  await page.keyboard.press("Escape");
+
+  await card("4000-1").getByRole("checkbox").first().check();
+  await card("3000-1").getByRole("checkbox").first().check();
+  const chosen = page.locator(".studio-library-selection");
+  const again = chosen
+    .getByRole("button")
+    .filter({ has: page.locator("svg.lucide-refresh-cw") });
+  await again.click();
+  yield "several are transcribed again";
+  await card("4000-1").focus();
+  await page.keyboard.press("Control+c");
+  await expect(chosen.getByRole("status")).toBeVisible();
+  yield "what was done, in the bar of the selection";
+  await chosen.locator("form .studio-button").first().click();
+  await expect(page.locator(".studio-retry-row")).toBeVisible();
+  yield "one is transcribed, another one waits";
+  await page.locator(".studio-retry-row button").click();
+  await expect(page.locator(".studio-retry-row")).toHaveCount(0);
+  await action("5000-1", "refresh-cw").click();
+  yield "how it is transcribed again";
+  await card("5000-1").locator("form .studio-button").first().click();
+  await expect(page.locator(".studio-retry-state progress")).toBeVisible();
+  await releaseNative(page, "retry_local_capture");
+  await expect(page.locator(".studio-compare del")).not.toHaveCount(0);
+  yield "the old text beside the new one";
+  await page.locator(".studio-compare button").first().click();
+
+  await action("2000-1", "trash-2").click();
+  await expect(page.locator(".studio-library-undo button")).toBeVisible();
+  yield "a recording that was deleted";
+  await page
+    .locator(".studio-library-heading button")
+    .filter({ has: page.locator("svg.lucide-trash-2") })
+    .click();
+  // The one that was just deleted is among them.
+  await expect(page.locator(".studio-trash-list li")).toHaveCount(4);
+  yield "the trash";
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.locator(".studio-page-heading > button").click();
+  await expect(page.locator(".studio-empty")).toBeVisible();
+  yield "an empty trash";
+
+  await pageButton(page, list + 1).click();
+  await page.locator(".studio-notes-tags button").first().click();
+  await page.locator(".studio-notes-own-tags button").click();
+  yield "the tags of the notes";
+
+  await pageButton(page, list).click();
+  await card("4000-1")
+    .locator(".studio-card-actions button")
+    .filter({ hasText: "→" })
+    .click();
+  const summary = page.locator(".studio-editor-tools .studio-card").first();
+  await expect(summary.getByRole("checkbox")).toHaveCount(2);
+  await page
+    .locator(".studio-transcript textarea, textarea")
+    .first()
+    .fill("Hm.");
+  await expect(summary.locator(".studio-summary-older")).toBeVisible();
+  yield "a summary that is older than its text";
+  await summary.locator(".studio-summary-own").click();
+  const templates = page.getByRole("region").filter({
+    has: page.locator("#summary-templates"),
+  });
+  await templates.last().getByRole("button").last().click();
+  yield "a template of one's own";
+
+  await pageButton(page, list + 2).click();
+  await page.locator(".studio-page button").first().click();
+  yield "a week beside the one before";
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page
+    .locator(".studio-page button")
+    .filter({ has: page.locator("svg") })
+    .last()
+    .click();
+  await expect
+    .poll(async () => (await nativeCalls(page, "usage_forget")).length)
+    .toBe(1);
+  yield "numbers that were removed";
+}
+
+/** The library with everything in it, a call that is typed about included. */
+async function openLibrary(page: Page, saved: Record<string, string>) {
+  const day = (ago: number) =>
+    new Date(Date.now() - ago * 86_400_000).toLocaleDateString("en-CA");
+  const counts = {
+    dictations: 3,
+    words: 1200,
+    said: 1250,
+    speakingMs: 600_000,
+    apps: { Outlook: { dictations: 3, words: 1200 } },
+    languages: { en: { dictations: 3, words: 1200 } },
+    hours: { 9: 1200 },
+  };
+  page.setDefaultTimeout(10_000);
+  await installMicrophone(page, false);
+  await installMockTauri(page, libraryRecordings(), {
+    textModels: [{ id: "llama3.2" }],
+    notes: libraryNotes(),
+    trash: libraryTrash(),
+    usage: { days: { [day(1)]: counts, [day(8)]: counts } },
+    heardAgain: "can you send me the budget for the painter until friday",
+    textAnswer: "Can you send me the budget for the painter until Friday?",
+    hold: ["retry_local_capture"],
+  });
+  await page.addInitScript(
+    (saved) => {
+      for (const [name, value] of Object.entries(saved))
+        window.localStorage.setItem(`sonolect.${name}`, value);
+    },
+    { "dictation.v1": JSON.stringify({ textModel: "llama3.2" }), ...saved },
+  );
+  await page.goto("/");
+}
+
 /** How far the studio is wider than its window, or a text than its card. */
 const sticksOut = (page: Page) =>
   page.evaluate(() =>
@@ -249,6 +413,32 @@ for (const theme of ["dark", "light"]) {
       expect.soft(await faintThings(page), state).toEqual([]);
   });
 }
+
+for (const theme of ["dark", "light"])
+  test(`the library is easy to read in the ${theme} theme`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await openLibrary(page, { theme });
+    for await (const state of libraryStates(page)) {
+      await page.waitForTimeout(250);
+      expect.soft(await faintThings(page), state).toEqual([]);
+    }
+  });
+
+for (const [locale, textSize] of [
+  ["de", "125"],
+  ["fr", "100"],
+] as const)
+  test(`nothing of the library sticks out in a small window (${locale})`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 900, height: 760 });
+    await openLibrary(page, { locale, textSize });
+    for await (const state of libraryStates(page))
+      expect.soft(await sticksOut(page), state).toEqual([]);
+  });
 
 for (const theme of ["dark", "light"])
   test(`the first steps are easy to read in the ${theme} theme`, async ({

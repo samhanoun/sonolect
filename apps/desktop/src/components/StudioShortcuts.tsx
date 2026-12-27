@@ -578,6 +578,27 @@ export function ShortcutSheet() {
       ],
     },
     {
+      title: "studio.shortcuts.sheetLibrary" as const,
+      rows: [
+        { label: t("studio.shortcuts.listMove"), keys: ["Up", "Down"] },
+        { label: t("studio.shortcuts.listOpen"), keys: ["Enter"] },
+        {
+          label: t("studio.shortcuts.listCopy"),
+          keys: ["CommandOrControl+C"],
+        },
+        { label: t("studio.shortcuts.listDelete"), keys: ["Delete"] },
+        {
+          label: t("studio.shortcuts.listUndo"),
+          keys: ["CommandOrControl+Z"],
+        },
+        { label: t("studio.shortcuts.listSelect"), keys: ["Space"] },
+        {
+          label: t("studio.shortcuts.listSelectAll"),
+          keys: ["CommandOrControl+A"],
+        },
+      ],
+    },
+    {
       title: "studio.shortcuts.sheetTranscript" as const,
       rows: [
         {

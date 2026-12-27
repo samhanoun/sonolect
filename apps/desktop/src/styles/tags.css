@@ -1,0 +1,279 @@
+/* Tags, and the filters of the library */
+.studio-shell .studio-tag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-shell .studio-tag-pills button:not(.studio-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 9px;
+  color: var(--n-text-2);
+  font-size: 12px;
+  text-align: start;
+  background: none;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 7px;
+}
+.studio-tag-pills button span,
+.studio-filter-chips button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-tag-pills button svg,
+.studio-filter-chips button svg {
+  flex: none;
+}
+.studio-tag-pills small {
+  color: var(--n-text-2);
+  font: 400 11px var(--n-mono);
+}
+.studio-shell .studio-tag-pills button:not(.studio-link):hover {
+  color: var(--n-text);
+  background: var(--n-hover);
+}
+.studio-shell .studio-tag-pills button[aria-pressed="true"] {
+  color: var(--n-accent);
+  background: var(--n-accent-soft);
+  border-color: var(--n-accent);
+}
+.studio-tag-pills button[aria-pressed="true"] small {
+  color: inherit;
+}
+.studio-shell .studio-tag-pills button.removable {
+  color: var(--n-text);
+  background: var(--n-hover);
+}
+.studio-shell .studio-tag-pills.offered button {
+  border-style: dashed;
+}
+/* On a card they are there to be read first. */
+.studio-shell .studio-library-card > .studio-tag-pills {
+  margin-top: 14px;
+}
+.studio-shell .studio-library-card > .studio-tag-pills button {
+  gap: 1px;
+  background: var(--n-raised);
+  border-color: var(--n-line);
+}
+
+.studio-tag-field {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: var(--n-raised);
+  border: 1px solid var(--n-line);
+  border-radius: 10px;
+}
+.studio-tag-field form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.studio-shell .studio-tag-field label {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+.studio-shell .studio-tag-field input {
+  flex: 1 1 260px;
+  width: auto;
+  max-width: 340px;
+  margin: 0;
+  padding: 8px 11px;
+}
+.studio-library-selection .studio-tag-field {
+  margin: 6px 0 4px;
+  padding: 12px 0 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--n-line-strong);
+  border-radius: 0;
+}
+
+.studio-shell .studio-tag-manage {
+  display: block;
+  margin: 0 0 22px;
+  padding: 18px 20px;
+}
+.studio-tag-manage:focus {
+  outline: none;
+}
+.studio-tag-manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.studio-shell .studio-tag-manage h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+.studio-shell .studio-tag-manage > ul {
+  max-height: calc(46vh / var(--n-zoom));
+  margin: 14px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.studio-tag-manage li {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  min-height: 44px;
+  padding: 6px 4px;
+  color: var(--n-text-2);
+  border-top: 1px solid var(--n-line);
+}
+.studio-tag-manage li > svg {
+  flex: none;
+}
+.studio-tag-manage li > span {
+  color: var(--n-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.studio-tag-manage li > small {
+  margin-right: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.studio-tag-manage li .studio-link {
+  flex: none;
+}
+.studio-tag-manage li form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  width: 100%;
+}
+.studio-shell .studio-tag-manage li input {
+  width: 240px;
+  margin: 0;
+  padding: 7px 10px;
+}
+.studio-tag-manage li form small {
+  font-size: 12px;
+}
+
+.studio-shell .studio-filters-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  color: var(--n-text-2);
+  font-size: 12px;
+  background: none;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 9px;
+}
+.studio-shell .studio-filters-button:hover,
+.studio-shell .studio-filters-button[aria-expanded="true"] {
+  color: var(--n-text);
+  background: var(--n-hover);
+}
+.studio-shell .studio-filters-button[data-active="true"] {
+  color: var(--n-accent);
+  border-color: var(--n-accent);
+}
+.studio-filters-button span {
+  font: 400 11px var(--n-mono);
+}
+.studio-shell .studio-filters {
+  margin: -8px 0 22px;
+}
+.studio-filters-tags {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  min-width: 0;
+}
+.studio-filters-tags > span {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-shell .studio-filters-tags p {
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-filters-tags .studio-link {
+  margin-left: 8px;
+}
+.studio-shell .studio-filters label {
+  color: var(--n-text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+.studio-shell .studio-filters select,
+.studio-shell .studio-filters input {
+  width: 100%;
+  margin: 6px 0 0;
+}
+.studio-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -8px 0 22px;
+}
+.studio-shell .studio-filter-chips button:not(.studio-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 9px 5px 11px;
+  color: var(--n-text);
+  font-size: 12px;
+  background: var(--n-accent-soft);
+  border: 1px solid var(--n-accent-line);
+  border-radius: 999px;
+}
+.studio-shell .studio-filter-chips button:not(.studio-link):hover {
+  border-color: var(--n-accent);
+}
+.studio-filter-chips .studio-link {
+  margin-left: 6px;
+}
+
+/* Notes */
+.studio-shell .studio-library-notes .studio-notes-tags {
+  margin: 0 2px 12px;
+}
+.studio-shell .studio-library-notes .studio-notes-tags button {
+  display: inline-flex;
+  width: auto;
+  padding: 3px 9px;
+  border-color: var(--n-line-strong);
+  border-radius: 7px;
+}
+.studio-shell .studio-library-notes .studio-notes-tags [aria-pressed="true"] {
+  border-color: var(--n-accent);
+}
+.studio-notes-own-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 12px;
+}
+.studio-tag-plain {
+  color: var(--n-text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

@@ -917,12 +917,23 @@ pub(super) fn record_delete(
     hlc: Option<Hlc>,
     now_ms: u64,
 ) -> Result<(), String> {
+    let deleted_at = local_stamp(sync, hlc.as_ref(), now_ms);
+    record_delete_at(sync, id, hlc, deleted_at)
+}
+
+/// The same with the moment it was made, for a recording in the trash that
+/// remembers it.
+pub(super) fn record_delete_at(
+    sync: &Path,
+    id: &str,
+    hlc: Option<Hlc>,
+    deleted_at: Option<Hlc>,
+) -> Result<(), String> {
     let _files = files_lock();
     if !is_on(sync) {
         return Ok(());
     }
     let mut deletes = read_deletes(sync);
-    let deleted_at = local_stamp(sync, hlc.as_ref(), now_ms);
     deletes.insert(
         id.to_owned(),
         DeleteEntry {
@@ -931,6 +942,18 @@ pub(super) fn record_delete(
             ..DeleteEntry::default()
         },
     );
+    write_deletes(sync, &deletes)
+}
+
+/// Takes a delete back that the engine has not recorded yet: the user
+/// restored the note. One that it has recorded gives way to the restored
+/// note, which carries a later version.
+pub(super) fn take_back_delete(sync: &Path, id: &str) -> Result<(), String> {
+    let _files = files_lock();
+    let mut deletes = read_deletes(sync);
+    if deletes.remove(id).is_none() {
+        return Ok(());
+    }
     write_deletes(sync, &deletes)
 }
 

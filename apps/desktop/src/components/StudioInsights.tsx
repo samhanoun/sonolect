@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { ChartNoAxesColumn } from "lucide-react";
+import { ChartNoAxesColumn, Trash2 } from "lucide-react";
 import type { SavedCapture } from "../captureStorage";
 import {
   changeDictationSettings,
@@ -21,7 +21,10 @@ import {
   type Share,
 } from "../insights";
 import { timeSpan } from "../lib/format";
+import { localizeNativeMessage } from "../nativeMessages";
+import { nativeProviderCall } from "../providerSettings";
 import { useDesktopStore } from "../store/appStore";
+import { forgetUsage, useUsage } from "../usage";
 import { useModelThatHears } from "./useSpeechModel";
 
 const PERIOD_NAMES: Record<InsightPeriod, LocaleKeys> = {
@@ -206,13 +209,18 @@ function Figure({
   name,
   value,
   note,
-}: Record<"name" | "value" | "note", string>) {
+  before,
+}: Record<"name" | "value" | "note", string> & {
+  /** The same for the days before, to compare. */
+  before?: string | undefined;
+}) {
   return (
     <div>
       <dt>{name}</dt>
       <dd>
         <strong>{value}</strong>
         <span>{note}</span>
+        {before && <span>{before}</span>}
       </dd>
     </div>
   );
@@ -281,19 +289,74 @@ function LookBack({
   );
 }
 
-/** What the user dictated, in figures. Counted here, from the library. */
+/** That the numbers stay, since when they are counted, and how they go. */
+function KeptNumbers({ sinceMs }: { sinceMs: number | undefined }) {
+  const t = useT();
+  const [problem, setProblem] = useState("");
+  return (
+    <div className="studio-library-numbers">
+      <p>
+        {t("studio.insights.stay")}
+        {sinceMs !== undefined &&
+          ` ${t("studio.insights.since", {
+            date: new Date(sinceMs).toLocaleDateString(t.locale, {
+              dateStyle: "long",
+            }),
+          })}`}
+      </p>
+      <button
+        type="button"
+        className="studio-button ghost"
+        onClick={() => {
+          if (!window.confirm(t("studio.insights.confirmForget"))) return;
+          setProblem("");
+          void forgetUsage(nativeProviderCall).catch((error: unknown) =>
+            setProblem(
+              localizeNativeMessage(
+                error instanceof Error ? error.message : String(error),
+                t,
+              ),
+            ),
+          );
+        }}
+      >
+        <Trash2 size={14} aria-hidden="true" />
+        {t("studio.insights.forget")}
+      </button>
+      {problem && (
+        <p className="studio-notice" role="status">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What the user dictated, in figures. Counted here: the numbers stay when a
+ * recording is deleted, its text does not.
+ */
 export function StudioInsights({ captures }: { captures: SavedCapture[] }) {
   const t = useT();
   const [period, setPeriod] = useState<InsightPeriod>(30);
   const typingSpeed = useDictationSettings((state) => state.typingSpeed);
+  const usage = useUsage((state) => state.usage);
   // The button answers at once, the figures follow.
   const counted = useDeferredValue(period);
   const insights = useMemo(
-    () => buildInsights(captures, { period: counted, typingSpeed }),
-    [captures, counted, typingSpeed],
+    () => buildInsights(captures, { period: counted, typingSpeed, usage }),
+    [captures, counted, typingSpeed, usage],
   );
-  const streak = useMemo(() => dictationStreak(captures), [captures]);
-  const any = useMemo(() => captures.some(isDictated), [captures]);
+  const streak = useMemo(
+    () => dictationStreak(captures, new Date(), usage),
+    [captures, usage],
+  );
+  const any = useMemo(
+    () =>
+      usage ? Object.keys(usage.days).length > 0 : captures.some(isDictated),
+    [captures, usage],
+  );
+  const { before } = insights;
   const spans = groupDays(insights.days);
   const bestDay = busiest(insights.days.map(({ words }) => words));
   const bestHour = busiest(insights.hours);
@@ -317,7 +380,15 @@ export function StudioInsights({ captures }: { captures: SavedCapture[] }) {
         <div className="studio-empty">
           <ChartNoAxesColumn size={38} aria-hidden="true" />
           <h3>{t("studio.insights.emptyTitle")}</h3>
-          <p>{t("studio.insights.emptyBody")}</p>
+          <p>
+            {usage?.sinceMs === undefined
+              ? t("studio.insights.emptyBody")
+              : t("studio.insights.emptySince", {
+                  date: new Date(usage.sinceMs).toLocaleDateString(t.locale, {
+                    dateStyle: "long",
+                  }),
+                })}
+          </p>
           <button
             type="button"
             className="studio-button"
@@ -356,6 +427,17 @@ export function StudioInsights({ captures }: { captures: SavedCapture[] }) {
                 "studio.insights.inDictations",
                 insights.dictations,
               )}
+              before={
+                before &&
+                (counted === 7
+                  ? t("studio.insights.weekBefore", {
+                      count: number(before.words, t),
+                    })
+                  : t("studio.insights.before", {
+                      count: number(before.words, t),
+                      days: counted,
+                    }))
+              }
             />
             <Figure
               name={t("studio.insights.speaking")}
@@ -482,6 +564,7 @@ export function StudioInsights({ captures }: { captures: SavedCapture[] }) {
             </label>
             <p>{t("studio.insights.howCounted")}</p>
           </div>
+          {usage && <KeptNumbers sinceMs={usage.sinceMs} />}
         </>
       )}
     </div>

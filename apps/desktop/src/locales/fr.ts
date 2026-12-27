@@ -24,6 +24,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.filterFavourites": "Favoris",
   "studio.library.filterFailed": "Échecs",
   "studio.library.sort": "Trier par",
+  "studio.library.sortBest": "Les plus pertinents d’abord",
   "studio.library.sortNewest": "Plus récents",
   "studio.library.sortOldest": "Plus anciens",
   "studio.library.sortLongest": "Plus longs",
@@ -32,6 +33,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.kindFile": "Fichier",
   "studio.library.kindImported": "Transcription importée",
   "studio.library.kindComposed": "Texte de l’éditeur",
+  "studio.library.hasSummary": "avec un résumé",
+  "studio.library.keys":
+    "Parcourez les enregistrements avec les flèches. Entrée en ouvre un, Espace le sélectionne, Suppr le supprime.",
   "studio.library.today": "Aujourd’hui",
   "studio.library.yesterday": "Hier",
   "studio.library.showMore": "Afficher la suite",
@@ -45,14 +49,12 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.selectAll.other": "Sélectionner les {count}",
   "studio.library.selectNone": "Tout désélectionner",
   "studio.library.deleteSelected": "Supprimer la sélection",
-  "studio.library.deleted.one":
-    "{count} enregistrement supprimé de cet appareil.",
-  "studio.library.deleted.other":
-    "{count} enregistrements supprimés de cet appareil.",
+  "studio.library.deleted.one": "{count} enregistrement mis à la corbeille.",
+  "studio.library.deleted.other": "{count} enregistrements mis à la corbeille.",
   "studio.library.deletedEverywhere.one":
-    "{count} enregistrement supprimé de tous vos appareils.",
+    "{count} enregistrement mis à la corbeille ici et supprimé de vos autres appareils.",
   "studio.library.deletedEverywhere.other":
-    "{count} enregistrements supprimés de tous vos appareils.",
+    "{count} enregistrements mis à la corbeille ici et supprimés de vos autres appareils.",
   "studio.library.notDeleted":
     "Certains enregistrements n’ont pas pu être supprimés. Veuillez réessayer.",
   "studio.library.favourite": "Favori",
@@ -81,6 +83,122 @@ export const fr: Record<LocaleKeys, string> = {
     "Transcription refaite. L’ancien texte se trouve sous « Avant ».",
   "studio.library.transcribedSame":
     "Transcription refaite. Le texte est identique.",
+  "studio.tags.title": "Étiquettes",
+  "studio.tags.show": "Afficher tout ce qui a l’étiquette «\u00a0{tag}\u00a0»",
+  "studio.tags.remove": "Retirer l’étiquette «\u00a0{tag}\u00a0»",
+  "studio.tags.new": "Nouvelle étiquette",
+  "studio.tags.type": "Par exemple un projet ou une personne",
+  "studio.tags.full": "Il n’y a plus de place pour une étiquette.",
+  "studio.tags.add": "Ajouter",
+  "studio.tags.addFirst": "Ajouter une étiquette",
+  "studio.tags.change": "Modifier les étiquettes",
+  "studio.tags.done": "Terminé",
+  "studio.tags.suggested": "Étiquettes existantes",
+  "studio.tags.notChanged":
+    "Certains enregistrements n’ont pas pu être modifiés. Réessayez.",
+  "studio.tags.notFit.one":
+    "L’étiquette «\u00a0{tag}\u00a0» n’a pas été ajoutée à {count} enregistrement\u00a0: il a déjà {most} étiquettes.",
+  "studio.tags.notFit.other":
+    "L’étiquette «\u00a0{tag}\u00a0» n’a pas été ajoutée à {count} enregistrements\u00a0: ils ont déjà {most} étiquettes.",
+  "studio.tags.none":
+    "Aucune étiquette pour l’instant. Ajoutez-en une à un enregistrement ou à une note.",
+  "studio.tags.all.one": "Voir {count} étiquette",
+  "studio.tags.all.other": "Voir les {count} étiquettes",
+  "studio.tags.manage": "Gérer les étiquettes",
+  "studio.tags.manageHint":
+    "Un changement s’applique partout d’un coup, y compris dans vos notes.",
+  "studio.tags.count.one": "{count} fois",
+  "studio.tags.count.other": "{count} fois",
+  "studio.tags.renameOne": "Renommer «\u00a0{tag}\u00a0»",
+  "studio.tags.newName": "Nouveau nom de «\u00a0{tag}\u00a0»",
+  "studio.tags.save": "Enregistrer",
+  "studio.tags.join": "Réunir",
+  "studio.tags.joinHint":
+    "«\u00a0{tag}\u00a0» existe déjà. Les deux n’en feront plus qu’une.",
+  "studio.tags.removeOne": "Retirer «\u00a0{tag}\u00a0» partout",
+  "studio.tags.removeEverywhere": "Retirer",
+  "studio.tags.confirmRemove.one":
+    "Retirer l’étiquette «\u00a0{tag}\u00a0» de {count} enregistrement ou note\u00a0? L’enregistrement ou la note reste.",
+  "studio.tags.confirmRemove.other":
+    "Retirer l’étiquette «\u00a0{tag}\u00a0» de {count} enregistrements et notes\u00a0? Eux-mêmes restent.",
+  "studio.tags.renamed.one":
+    "L’étiquette s’appelle maintenant «\u00a0{tag}\u00a0», à {count} endroit.",
+  "studio.tags.renamed.other":
+    "L’étiquette s’appelle maintenant «\u00a0{tag}\u00a0», à {count} endroits.",
+  "studio.tags.removedAll.one":
+    "L’étiquette «\u00a0{tag}\u00a0» est retirée à {count} endroit.",
+  "studio.tags.removedAll.other":
+    "L’étiquette «\u00a0{tag}\u00a0» est retirée à {count} endroits.",
+  "studio.filters.title": "Filtres",
+  "studio.filters.active": "Filtres actifs",
+  "studio.filters.remove": "Retirer le filtre «\u00a0{name}\u00a0»",
+  "studio.filters.clear": "Tout retirer",
+  "studio.filters.app": "Application",
+  "studio.filters.anyApp": "Toutes",
+  "studio.filters.anyLanguage": "Toutes",
+  "studio.filters.time": "Période",
+  "studio.filters.anyTime": "Toutes",
+  "studio.filters.today": "Aujourd’hui",
+  "studio.filters.week": "7 derniers jours",
+  "studio.filters.month": "30 derniers jours",
+  "studio.filters.days": "Entre deux jours",
+  "studio.filters.firstDay": "Premier jour",
+  "studio.filters.lastDay": "Dernier jour",
+  "studio.filters.fromTo": "du {from} au {to}",
+  "studio.filters.from": "À partir du {date}",
+  "studio.filters.until": "Jusqu’au {date}",
+  "studio.trash.title": "Corbeille",
+  "studio.trash.toLibrary": "Retour à la bibliothèque",
+  "studio.trash.subtitle.one":
+    "Ce que vous supprimez reste ici {count} jour, puis disparaît définitivement.",
+  "studio.trash.subtitle.other":
+    "Ce que vous supprimez reste ici {count} jours, puis disparaît définitivement.",
+  "studio.trash.synced":
+    "Vos autres appareils le suppriment aussitôt. Si vous le restaurez ici, il y revient aussi.",
+  "studio.trash.empty": "Vider la corbeille",
+  "studio.trash.nothing": "La corbeille est vide",
+  "studio.trash.nothingHint": "Ce que vous supprimez peut être récupéré ici.",
+  "studio.trash.note": "Note",
+  "studio.trash.left.one": "encore {count} jour",
+  "studio.trash.left.other": "encore {count} jours",
+  "studio.trash.restore": "Restaurer",
+  "studio.trash.restoreOne": "Restaurer\u00a0: {name}",
+  "studio.trash.delete": "Supprimer",
+  "studio.trash.deleteOne": "Supprimer\u00a0: {name}",
+  "studio.trash.confirmDelete":
+    "Supprimer définitivement\u00a0? Cette action est irréversible.",
+  "studio.trash.confirmEmpty.one":
+    "Supprimer définitivement {count} élément\u00a0? Cette action est irréversible.",
+  "studio.trash.confirmEmpty.other":
+    "Supprimer définitivement {count} éléments\u00a0? Cette action est irréversible.",
+  "studio.trash.back": "C’est de nouveau dans votre bibliothèque.",
+  "studio.trash.noteBack": "C’est de nouveau parmi vos notes.",
+  "studio.trash.gone": "Supprimé définitivement.",
+  "studio.trash.emptied": "La corbeille est vide maintenant.",
+  "studio.trash.failed": "Tout n’a pas pu être modifié. Réessayez.",
+  "studio.retry.ownLanguage": "Chacun dans sa langue",
+  "studio.retry.waiting": "En attente de son tour",
+  "studio.retry.dictationFirst": "Votre dictée passe d’abord…",
+  "studio.retry.cleaning": "Nettoyage…",
+  "studio.retry.progress": "Avancement de la transcription",
+  "studio.retry.of": "Enregistrement {number} sur {all}",
+  "studio.retry.stopAll": "Tout arrêter",
+  "studio.retry.doneAll.one": "{count} enregistrement transcrit à nouveau.",
+  "studio.retry.doneAll.other": "{count} enregistrements transcrits à nouveau.",
+  "studio.retry.changed.one": "{count} texte est différent maintenant.",
+  "studio.retry.changed.other": "{count} textes sont différents maintenant.",
+  "studio.compare.title": "Ancien et nouveau texte",
+  "studio.compare.isNew": "Ce texte est nouveau.",
+  "studio.compare.open": "Comparer",
+  "studio.compare.old": "Ancien texte",
+  "studio.compare.new": "Nouveau texte",
+  "studio.compare.words.one": "{count} mot est différent.",
+  "studio.compare.words.other": "{count} mots sont différents.",
+  "studio.compare.onlySigns": "Seuls des espaces ou des signes changent.",
+  "studio.compare.tooDifferent":
+    "Les deux textes ont trop peu en commun pour marquer chaque changement.",
+  "studio.compare.keepNew": "Garder le nouveau texte",
+  "studio.compare.keepOld": "Garder l’ancien texte",
   "studio.captureText.which": "Version du texte",
   "studio.captureText.pasted": "Texte collé",
   "studio.captureText.copied": "Texte copié",
@@ -97,8 +215,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.captureText.putBackDone": "L’ancien texte est rétabli.",
   "studio.insights.eyebrow": "Votre voix en chiffres",
   "studio.insights.title": "Ce que vous avez dicté",
-  "studio.insights.subtitle":
-    "Compté sur cet ordinateur, à partir de votre bibliothèque. Rien n’est envoyé.",
+  "studio.insights.subtitle": "Compté sur cet ordinateur. Rien n’est envoyé.",
   "studio.insights.emptyTitle": "Aucune dictée pour l’instant.",
   "studio.insights.emptyBody":
     "Dès votre première dictée, vous verrez ici vos mots, votre vitesse et le temps gagné.",
@@ -160,7 +277,17 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.insights.typing": "Votre vitesse de frappe",
   "studio.insights.typingSpeed": "{count} mots par minute",
   "studio.insights.howCounted":
-    "Seules les dictées encore dans votre bibliothèque comptent. Si vous en supprimez une, ses mots disparaissent aussi d’ici. Les réunions, les fichiers et les notes d’autres appareils ne sont pas comptés.",
+    "Chaque dictée gardée dans votre bibliothèque compte, même une fois supprimée. Les réunions, les fichiers et les notes d’autres appareils ne sont pas comptés.",
+  "studio.insights.weekBefore": "{count} la semaine précédente",
+  "studio.insights.before": "{count} les {days} jours précédents",
+  "studio.insights.stay":
+    "Ces chiffres restent quand vous supprimez un enregistrement. Ils ne contiennent ni texte, ni titre, ni nom de note, et ne quittent jamais cet ordinateur.",
+  "studio.insights.since": "Comptés depuis le {date}.",
+  "studio.insights.forget": "Effacer les chiffres",
+  "studio.insights.confirmForget":
+    "Effacer tous ces chiffres\u00a0? Vos enregistrements restent. Le compte repart de zéro.",
+  "studio.insights.emptySince":
+    "Les chiffres ont été effacés le {date}. Ils reprendront avec votre prochaine dictée.",
   "studio.notes.eyebrow": "Un endroit pour réfléchir",
   "studio.notes.title": "Notes",
   "studio.notes.subtitle":
@@ -648,7 +775,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.eyebrow": "Une place pour chaque idée",
   "studio.library.title": "Votre bibliothèque vocale",
   "studio.library.subtitle":
-    "Vos enregistrements, prêts à être repris. L'audio reste ici jusqu'à ce que vous le supprimiez.",
+    "Ce que vous avez dit, prêt à être retrouvé et réutilisé.",
   "studio.library.searchLabel": "Rechercher dans les enregistrements",
   "studio.library.searchPlaceholder": "Rechercher dans vos enregistrements…",
   "studio.library.noMatch": "Aucun enregistrement correspondant",
@@ -873,9 +1000,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.privacy.deleteAll": "Supprimer toutes mes données",
   "studio.privacy.deleting": "Suppression…",
   "studio.privacy.deleteAllHint":
-    "Supprime les enregistrements, les transcriptions, votre dictionnaire et vos extraits, les documents à écouter, les clés API enregistrées et les réglages. Les modèles vocaux et les voix de lecture téléchargés sont conservés.",
+    "Supprime les enregistrements, les transcriptions, le contenu de la corbeille, les chiffres de Statistiques, votre dictionnaire et vos extraits, les documents à écouter, les clés API enregistrées et les réglages. Les modèles vocaux et les voix de lecture téléchargés sont conservés.",
   "studio.privacy.confirmDeleteAll":
-    "Supprimer de cet appareil tous vos enregistrements, transcriptions, dictionnaire, extraits, documents à écouter, clés API enregistrées et réglages\u202f? Cette action est irréversible.",
+    "Supprimer de cet appareil tous vos enregistrements, transcriptions, contenu de la corbeille, chiffres de Statistiques, dictionnaire, extraits, documents à écouter, clés API enregistrées et réglages\u00a0? Cette action est irréversible.",
   "studio.privacy.partialFailure":
     "Certaines données n'ont pas pu être supprimées\u00a0: {problems}",
   "studio.privacy.keptForever":
@@ -888,6 +1015,17 @@ export const fr: Record<LocaleKeys, string> = {
     "Enregistré. {count} enregistrements de plus de {period} ont été supprimés.",
   "studio.privacy.savedAuto":
     "Enregistré. Les enregistrements de plus de {period} sont supprimés automatiquement.",
+  "studio.privacy.sound": "Conserver l’audio",
+  "studio.privacy.soundAsText": "Aussi longtemps que le texte",
+  "studio.privacy.soundStays": "L’audio reste aussi longtemps que le texte.",
+  "studio.privacy.soundSaved":
+    "Enregistré. Les enregistrements de plus de {period} ne gardent que leur texte.",
+  "studio.privacy.confirmSound.one":
+    "Conserver l’audio pendant {period}\u00a0? {count} enregistrement plus ancien perd son audio maintenant et garde son texte. Cette action est irréversible.",
+  "studio.privacy.confirmSound.other":
+    "Conserver l’audio pendant {period}\u00a0? {count} enregistrements plus anciens perdent leur audio maintenant et gardent leur texte. Cette action est irréversible.",
+  "studio.privacy.confirmSoundUnknown":
+    "Conserver l’audio pendant {period}\u00a0? Les enregistrements plus anciens perdent leur audio maintenant et gardent leur texte. Cette action est irréversible.",
   "studio.privacy.confirmRetention.one":
     "Conserver les enregistrements pendant {period}\u202f? {count} enregistrement plus ancien sera supprimé de cet appareil dès maintenant. Cette action est irréversible.",
   "studio.privacy.confirmRetention.other":
@@ -1456,7 +1594,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Le son est supprimé dès qu’il est transcrit. Après un échec, il reste un jour pour pouvoir réessayer.",
   "studio.capture.keep.nothing": "Rien",
   "studio.capture.keep.nothing.effect":
-    "Le texte est collé et ne laisse aucune trace dans Sonolect. Après un échec, le son reste une heure pour pouvoir réessayer.",
+    "Le texte est collé et ne laisse aucune trace dans Sonolect, pas même dans les chiffres de Statistiques. Après un échec, le son reste une heure pour pouvoir réessayer.",
   "studio.capture.free": "Libérer la mémoire du modèle vocal après",
   "studio.capture.free.effect":
     "Temps passé sans dicter. La dictée suivante recharge le modèle pendant que vous parlez, son texte arrive donc un peu plus tard.",
@@ -2027,6 +2165,18 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.shortcuts.sheetPreview": "Dictée, sur cette page seulement",
   "studio.shortcuts.sheetSonolect": "Dans Sonolect",
   "studio.shortcuts.sheetTranscript": "Dans la transcription",
+  "studio.shortcuts.sheetLibrary": "Dans la bibliothèque",
+  "studio.shortcuts.listMove": "Enregistrement suivant ou précédent",
+  "studio.shortcuts.listOpen": "L’ouvrir",
+  "studio.shortcuts.listCopy": "Copier son texte",
+  "studio.shortcuts.listDelete": "Le supprimer",
+  "studio.shortcuts.listUndo": "Annuler la dernière suppression",
+  "studio.shortcuts.listSelect": "Le sélectionner",
+  "studio.shortcuts.listSelectAll": "Tout sélectionner",
+  "studio.palette.trash": "Ouvrir la corbeille",
+  "studio.palette.trash.words": "supprimé, restaurer, récupérer, poubelle",
+  "studio.palette.tags.words":
+    "libellé, dossier, organiser, catégorie, renommer",
   "studio.shortcuts.sheetShow": "Afficher cette liste",
   "studio.shortcuts.undo": "Annuler la dernière modification",
   "studio.shortcuts.redo": "Rétablir la modification",
@@ -2696,6 +2846,44 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.summary.section.decisions": "Décisions",
   "studio.summary.section.tasks": "Tâches",
   "studio.summary.section.questions": "Questions ouvertes",
+  "studio.summary.older":
+    "Le texte a changé depuis. Résumez-le à nouveau pour mettre ceci à jour.",
+  "studio.summary.notKept":
+    "Enregistrez le texte dans votre bibliothèque pour garder son résumé.",
+  "studio.summary.remove": "Retirer",
+  "studio.summary.confirmRemove":
+    "Retirer ce résumé\u00a0? Le texte reste, et vous pourrez le résumer à nouveau.",
+  "studio.summary.removed": "Le résumé est retiré.",
+  "studio.summary.listen": "Écouter à partir de {time}",
+  "studio.summary.ask": "Poser une question sur ce texte",
+  "studio.summary.own": "Vos propres modèles",
+  "studio.summary.templates": "Vos propres modèles de résumé",
+  "studio.summary.templates.hint":
+    "Dites quels titres a un résumé et ce qui compte pour vous. Vous choisissez le modèle au moment de résumer.",
+  "studio.summary.templates.add": "Nouveau modèle",
+  "studio.summary.templates.headings": "Titres, un par ligne",
+  "studio.summary.templates.headings.example":
+    "Décisions\nRisques\nProchaines étapes",
+  "studio.summary.templates.ready": "Titres à ajouter",
+  "studio.summary.templates.headings.hint":
+    "{most} au plus. Ce qui figure sous «\u00a0Tâches\u00a0» peut être coché ensuite.",
+  "studio.summary.templates.wish": "Ce qui compte pour vous",
+  "studio.summary.templates.wish.example":
+    "Par exemple\u00a0: nommer d’abord le client, et rester bref.",
+  "studio.words.summaries": "compte rendu, réunion, rapport, titres, IA",
+  "studio.words.sound":
+    "audio, espace disque, supprimer, conservation, texte seul",
+  "assistant.about": "À propos de «\u00a0{title}\u00a0»",
+  "assistant.about.untitled": "À propos de ce texte",
+  "assistant.about.cut":
+    "Ce texte est long. Les passages les plus proches de votre question sont lus.",
+  "assistant.ask.about": "Posez une question sur ce texte",
+  "native.attemptStopped": "C’est arrêté. Le texte reste comme il était.",
+  "native.attemptRunning":
+    "Cet enregistrement est déjà en cours de transcription.",
+  "native.notInTrash": "Ce n’est plus dans la corbeille.",
+  "native.tagNeedsName": "Donnez un nom à cette étiquette.",
+  "native.summaryTooLong": "Ce résumé est trop long pour être enregistré.",
   "native.textCancelled": "Annulé.",
   "native.textTooSlow": "Le modèle de texte a mis trop de temps.",
   "native.textNoAnswer":

@@ -89,3 +89,38 @@ describe("transcript export formats", () => {
     }
   });
 });
+
+describe("a recording that was summed up", () => {
+  const summary = {
+    heading: "Summary",
+    text: "## Decisions\n\n- Open on the 14th\n\n## Tasks\n\n- [x] Write to the printers",
+  };
+  const written = (format: TranscriptExportFormat) =>
+    exportTranscript({
+      format,
+      transcript: "Hello world.",
+      title: "Demo",
+      segments,
+      summary,
+    }).content as string;
+
+  it("has it above its text", () => {
+    assert.equal(
+      written("txt"),
+      "Summary\n\nDecisions\n\n- Open on the 14th\n\nTasks\n\n- [x] Write to the printers\n\nHello world.",
+    );
+    assert.equal(
+      written("md"),
+      "# Demo\n\n## Summary\n\n### Decisions\n\n- Open on the 14th\n\n### Tasks\n\n- [x] Write to the printers\n\n---\n\nHello world.",
+    );
+    assert.equal(
+      (JSON.parse(written("json")) as { summary: string }).summary,
+      summary.text,
+    );
+  });
+
+  it("has nothing of it in subtitles", () => {
+    for (const format of ["srt", "vtt"] as const)
+      assert.doesNotMatch(written(format), /Decisions|printers/);
+  });
+});

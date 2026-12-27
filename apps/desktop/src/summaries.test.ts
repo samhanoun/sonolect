@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  headingsAsText,
+  headingsFrom,
   isEmptySummary,
+  LONGEST_HEADING,
+  MOST_HEADINGS,
+  MOST_TEMPLATES,
+  ownSummaryTemplate,
   parseSummary,
+  parseSummaryTemplates,
   summarize,
   summaryAsText,
   withoutInventions,
@@ -156,4 +163,65 @@ test("a summary becomes text to paste", () => {
     ),
     "## summary\n\nOne. Two.\n\n## tasks\n\n- [ ] Write to Ada",
   );
+});
+
+test("a template of the user's own is saved without what is missing or twice", () => {
+  const made = ownSummaryTemplate({
+    id: "one",
+    name: "  Site visit ",
+    wish: " Name the customer first. ",
+    headings: [
+      "summary",
+      { title: "Risks  and\ncosts" },
+      { title: "risks and costs" },
+      { title: " " },
+      "summary",
+      { title: "x".repeat(200) },
+    ],
+  });
+  assert.deepEqual(made, {
+    id: "one",
+    name: "Site visit",
+    wish: "Name the customer first.",
+    headings: [
+      "summary",
+      { title: "Risks and costs" },
+      { title: "x".repeat(LONGEST_HEADING) },
+    ],
+  });
+  // Without a name or a heading it is none.
+  assert.equal(
+    ownSummaryTemplate({ name: " ", headings: ["tasks"] }),
+    undefined,
+  );
+  assert.equal(ownSummaryTemplate({ name: "Empty", headings: [] }), undefined);
+  assert.ok(ownSummaryTemplate({ name: "New", headings: ["tasks"] })!.id);
+  const many = Array.from({ length: 12 }, (_, at) => ({ title: `Part ${at}` }));
+  assert.equal(
+    ownSummaryTemplate({ name: "Long", headings: many })!.headings.length,
+    MOST_HEADINGS,
+  );
+});
+
+test("one broken template does not take the others with it", () => {
+  const good = { id: "one", name: "One", wish: "", headings: ["tasks"] };
+  assert.deepEqual(
+    parseSummaryTemplates([null, 7, { id: "two" }, good, good]),
+    [good],
+  );
+  assert.deepEqual(parseSummaryTemplates("nothing"), []);
+  assert.equal(
+    parseSummaryTemplates(
+      Array.from({ length: 40 }, (_, at) => ({ ...good, id: String(at) })),
+    ).length,
+    MOST_TEMPLATES,
+  );
+});
+
+test("headings are written one per line, and ours are known by their names", () => {
+  const t = (key: string) =>
+    key.endsWith("section.tasks") ? "Aufgaben" : key.split(".").pop()!;
+  const headings = headingsFrom("# aufgaben\n\n - Risiken \n", t);
+  assert.deepEqual(headings, ["tasks", { title: "Risiken" }]);
+  assert.equal(headingsAsText(headings, t), "Aufgaben\nRisiken");
 });

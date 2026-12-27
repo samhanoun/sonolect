@@ -224,6 +224,7 @@ test.describe("First steps", () => {
     await installMockTauri(page, recordings, {
       keepSettings: true,
       hold: ["list_local_captures"],
+      usage: { days: {} },
     });
     await onWindows(page);
     await page.addInitScript(() =>

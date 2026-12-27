@@ -7,7 +7,7 @@
 //! What only this device knows about a recording (the text as it was pasted,
 //! the app it went to) is in the same file, as `Local`. The sync engine never
 //! reads it, and a version that comes through sync keeps it.
-use super::sync::Hlc;
+use super::{streaming::Stays, sync::Hlc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
@@ -19,6 +19,11 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager};
+
+pub mod summary;
+pub mod tags;
+pub mod trash;
+pub mod usage;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,6 +137,14 @@ pub struct Local {
     /// The speech model wrote down in English what was said in `language`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_english: Option<bool>,
+    /// The first version of the note that has the text it has now, when a
+    /// later one only has other tags, say. Without it, that is the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_since: Option<Hlc>,
+    /// What a later version of Sonolect wrote here. It is kept as it is, for
+    /// somebody who goes back to this version for a while.
+    #[serde(flatten)]
+    pub later: Map<String, Value>,
 }
 
 /// The names of the two sides of a call, in the language it was recorded in.
@@ -194,10 +207,36 @@ pub struct Previous {
     /// The text that the phone made of it, which is shown in its place.
     #[serde(skip_serializing_if = "Option::is_none")]
     refined_text: Option<String>,
+    /// The text that went out then, where a new one took its place as well.
+    /// Without it, the text that went out stayed the same.
+    #[serde(rename = "final", skip_serializing_if = "Option::is_none")]
+    written: Option<Written>,
     /// One from before it. Nothing here can make a refined text again, so it
     /// is not given up for the next change.
     #[serde(skip_serializing_if = "Option::is_none")]
     older: Option<Box<Previous>>,
+}
+
+/// A text as it left Sonolect, and how it was written (see `Local`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Written {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    writing: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    words: Option<u32>,
+}
+
+impl Written {
+    fn of(local: &Local) -> Self {
+        Self {
+            text: local.final_text.clone(),
+            writing: local.writing.clone(),
+            words: local.words,
+        }
+    }
 }
 
 impl Previous {
@@ -214,6 +253,7 @@ impl Previous {
             final_is_older: record.local.final_is_older,
             took_over: record.local.took_over,
             refined_text: record.refined_text.clone(),
+            written: None,
         }
     }
 
@@ -225,6 +265,15 @@ impl Previous {
         }
         self.older = older;
         Some(Box::new(self))
+    }
+
+    /// Whether neither it nor one behind it has a word.
+    fn says_nothing(&self) -> bool {
+        let written = self.written.as_ref().and_then(|one| one.text.as_deref());
+        is_blank(Some(&self.transcript))
+            && is_blank(self.refined_text.as_deref())
+            && is_blank(written)
+            && self.older.as_deref().is_none_or(Self::says_nothing)
     }
 
     /// Puts `last` behind all of them.
@@ -242,6 +291,34 @@ impl Capture {
     pub(super) fn is_dictation(&self) -> bool {
         self.local.kind.as_deref() == Some("dictation")
     }
+}
+
+fn is_blank(text: Option<&str>) -> bool {
+    text.is_none_or(|text| text.trim().is_empty())
+}
+
+/// The device of a version that a note without one has here.
+const NO_DEVICE: &str = "here";
+
+/// The version of a note, or its time while it has none.
+fn version_of(record: &Capture) -> Hlc {
+    record.hlc.clone().unwrap_or_else(|| Hlc {
+        t: record.updated_at_ms.unwrap_or(record.created_at_ms),
+        c: 0,
+        d: NO_DEVICE.into(),
+    })
+}
+
+/// Writes into `record`, which takes the place of `saved`, since which version
+/// it has its text: what the studio changes and shows of it.
+fn note_text_version(saved: &Capture, record: &mut Capture) {
+    let same = saved.transcript == record.transcript
+        && saved.refined_text == record.refined_text
+        && saved.segments == record.segments;
+    record.local.text_since = same.then(|| {
+        let since = saved.local.text_since.clone();
+        since.unwrap_or_else(|| version_of(saved))
+    });
 }
 
 impl Local {
@@ -271,6 +348,8 @@ pub(super) fn lock() -> MutexGuard<'static, ()> {
 /// build syncs.
 pub(super) struct Library {
     captures: PathBuf,
+    /// Where deleted recordings wait to be restored (see `trash`).
+    trash: PathBuf,
     sync: Option<PathBuf>,
 }
 
@@ -278,6 +357,7 @@ impl Library {
     pub(super) fn open(app: &tauri::AppHandle) -> Result<Self, String> {
         Ok(Self {
             captures: directory(app)?,
+            trash: trash::directory(app)?,
             sync: super::sync::folder(app),
         })
     }
@@ -287,6 +367,7 @@ impl Library {
     pub(super) fn at(captures: &Path) -> Self {
         Self {
             captures: captures.to_owned(),
+            trash: captures.join("trash"),
             sync: None,
         }
     }
@@ -296,6 +377,9 @@ impl Library {
     /// replaces; while sync is off the version is dropped, and the engine
     /// dates the note by its own times when sync starts.
     fn save_local(&self, capture: &mut Capture) -> Result<(), String> {
+        if let Some(saved) = read_record(&self.captures, &capture.id) {
+            note_text_version(&saved, capture);
+        }
         capture.hlc = self.sync.as_deref().and_then(|sync| {
             super::sync::local_stamp(sync, capture.hlc.as_ref(), super::sync::now_ms())
         });
@@ -458,6 +542,7 @@ impl Library {
         }
         // Written down, chosen or named while it was transcribed.
         if let Some(saved) = read_record(&self.captures, &capture.id) {
+            tags::keep(&saved, capture);
             capture.title = saved.title;
             capture.local.own_notes = saved.local.own_notes;
             capture.local.event = saved.local.event;
@@ -1061,8 +1146,21 @@ fn same_words(saved: &str, edited: &str) -> bool {
     saved.split_whitespace().eq(edited.split_whitespace())
 }
 
+/// Whether the text of `record` is still the one the studio opened as `base`.
+/// Its version alone does not say so: a tag or a summary gives it a new one.
+fn is_text_of(record: &Capture, base: &EditBase) -> bool {
+    if base.hlc == record.hlc {
+        return true;
+    }
+    match (&base.hlc, &record.local.text_since) {
+        (Some(base), Some(since)) => base.order(since).is_ge(),
+        (None, Some(since)) => since.d == NO_DEVICE,
+        (_, None) => false,
+    }
+}
+
 /// Saves a studio edit. With a `base` (the version the studio opened), a
-/// note that sync changed meanwhile is not overwritten unseen: the edit
+/// text that sync changed meanwhile is not overwritten unseen: the edit
 /// becomes the note, as the latest change, and the version the studio never
 /// showed is kept as a conflict copy, as the sync engine keeps the losing
 /// side of two edits.
@@ -1078,12 +1176,8 @@ fn update_record(
     let mut record = read_record(&library.captures, id).ok_or(NOT_IN_LIBRARY)?;
     let now = super::sync::now_ms();
     let conflict_copy = match base {
-        Some(base) if base.hlc != record.hlc => {
-            let loser = record.hlc.clone().unwrap_or_else(|| Hlc {
-                t: record.updated_at_ms.unwrap_or(record.created_at_ms),
-                c: 0,
-                d: "here".into(),
-            });
+        Some(base) if !is_text_of(&record, base) => {
+            let loser = version_of(&record);
             let mut copy = record.clone();
             copy.id = conflict_copy_id(id, &loser);
             copy.conflict_of = Some(id.to_owned());
@@ -1332,13 +1426,72 @@ pub fn update_capture_details(
     Ok(())
 }
 
+/// The text of a dictation as it is written now that the recording was
+/// transcribed again. The one that went out then is kept with the transcript
+/// it was made from, and comes back with it.
+fn write_again(record: &mut Capture, text: String, writing: Option<String>, words: Option<u32>) {
+    let local = &mut record.local;
+    if local.final_text.as_deref() == Some(text.as_str()) && local.final_is_older != Some(true) {
+        return;
+    }
+    let before = Written::of(local);
+    let transcript_is_new = local.final_is_older == Some(true)
+        && local
+            .previous
+            .as_ref()
+            .is_some_and(|previous| previous.written.is_none());
+    if !transcript_is_new && before.text.is_some() {
+        // The same words, written in another way.
+        record.local.previous = Some(Previous::of(record));
+    }
+    let local = &mut record.local;
+    if let Some(previous) = &mut local.previous {
+        previous.written = Some(before);
+    }
+    local.final_text = Some(text);
+    local.final_is_older = None;
+    local.writing = writing;
+    local.words = words;
+}
+
+/// Keeps how a dictation reads after it was transcribed again (see
+/// `write_again`).
+#[tauri::command(async)]
+pub fn save_text_again(
+    app: tauri::AppHandle,
+    id: String,
+    text: String,
+    writing: Option<String>,
+    words: Option<u32>,
+) -> Result<(), String> {
+    valid_id(&id)?;
+    if text.len() > MAX_EDIT_TRANSCRIPT_BYTES {
+        return Err("The edited transcript is too large to save.".into());
+    }
+    let writing = writing.and_then(|writing| one_line(&writing, 40));
+    Library::open(&app)?
+        .change(
+            &id,
+            || None,
+            |record| write_again(record, text, writing, words),
+        )?
+        .map(drop)
+        .ok_or_else(|| NOT_IN_LIBRARY.into())
+}
+
 /// Lets the current text and the one before it change places. When there are
 /// more, each of them comes back in turn. Says whether there was one.
 fn swap_previous(record: &mut Capture) -> bool {
     let Some(mut previous) = record.local.previous.take() else {
         return false;
     };
-    let current = Previous::of(record);
+    let mut current = Previous::of(record);
+    if let Some(written) = previous.written.take() {
+        current.written = Some(Written::of(&record.local));
+        record.local.final_text = written.text;
+        record.local.writing = written.writing;
+        record.local.words = written.words;
+    }
     record.local.previous = Some(match previous.older.take() {
         Some(older) => older.followed_by(current),
         None => current,
@@ -1386,9 +1539,27 @@ impl Library {
         }
         delete_recording(&self.captures, id)
     }
+
+    /// The same for one that would not stay for long anyway. What `stays` says
+    /// of it goes into the trash, and the rest at once: a dictation of which
+    /// nothing is to stay does not stay there either.
+    fn delete_waiting(
+        &self,
+        id: &str,
+        stays: impl Fn(Option<&Capture>) -> Stays,
+        now_ms: u64,
+    ) -> Result<(), String> {
+        match stays(read_record(&self.captures, id).as_ref()) {
+            Stays::Nothing | Stays::Waits => return self.delete_by_user(id),
+            Stays::Text => remove_sound(&self.captures, id)?,
+            Stays::Everything => {}
+        }
+        self.throw_away(id, now_ms)
+    }
 }
 
-/// Deletes a recording at the user's request.
+/// Deletes a recording for good: one that was never to stay, such as what was
+/// asked of the assistant. The library puts what it deletes into the trash.
 #[tauri::command(async)]
 pub fn delete_local_capture(app: tauri::AppHandle, id: String) -> Result<(), String> {
     valid_id(&id)?;
@@ -1397,17 +1568,30 @@ pub fn delete_local_capture(app: tauri::AppHandle, id: String) -> Result<(), Str
     changed_here(&app, &library);
     Ok(())
 }
-/// Deletes several recordings at the user's request. One that cannot be
-/// deleted does not stop the others: their ids are answered.
+/// Puts several recordings into the trash at the user's request, or deletes
+/// them for good with `for_good`. One that cannot be deleted does not stop the
+/// others: their ids are answered.
 #[tauri::command(async)]
 pub fn delete_local_captures(
     app: tauri::AppHandle,
     ids: Vec<String>,
+    for_good: Option<bool>,
 ) -> Result<Vec<String>, String> {
     let library = Library::open(&app)?;
+    let waiting = super::streaming::waiting_to_go(&app);
+    let now_ms = super::sync::now_ms();
+    let delete = |id: &str| {
+        if for_good == Some(true) {
+            library.delete_by_user(id)
+        } else if waiting.iter().any(|one| one == id) {
+            library.delete_waiting(id, super::streaming::stays_of_waiting, now_ms)
+        } else {
+            library.throw_away(id, now_ms)
+        }
+    };
     let failed = ids
         .into_iter()
-        .filter(|id| valid_id(id).is_err() || library.delete_by_user(id).is_err())
+        .filter(|id| valid_id(id).is_err() || delete(id).is_err())
         .collect();
     changed_here(&app, &library);
     Ok(failed)
@@ -1417,7 +1601,8 @@ pub fn delete_local_captures(
 /// and note when `older_than_days` is `None` ("Delete all my data"), otherwise those
 /// recorded more than that many days ago and not pinned (the retention
 /// setting). Returns how many recordings were removed. Neither is a delete
-/// for sync: the other devices keep their copies.
+/// for sync: the other devices keep their copies. What is in the trash goes
+/// by the same limit, and everything in it with all the data.
 #[tauri::command(async)]
 pub fn purge_local_captures(
     app: tauri::AppHandle,
@@ -1427,12 +1612,123 @@ pub fn purge_local_captures(
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis() as u64;
-    let removed = purge(&directory(&app)?, older_than_days, now_ms)?;
-    if older_than_days.is_none() {
-        let _notes = lock_notes();
-        purge_notes(&notes_directory(&app)?)?;
+    let library = Library::open(&app)?;
+    let removed = purge(&library.captures, older_than_days, now_ms)?;
+    match older_than_days {
+        Some(days) => library.limit_trash(days, now_ms)?,
+        None => {
+            library.empty_trash()?;
+            usage::remove(&usage::file(&app)?)?;
+            let _notes = lock_notes();
+            purge_notes(&notes_directory(&app)?)?;
+        }
     }
     Ok(removed)
+}
+
+/// Deletes the sound of recordings made more than so many days ago, and leaves
+/// their text: the setting that lets the sound go first. Favourites keep it.
+/// Returns how many recordings lost their sound.
+#[tauri::command(async)]
+pub fn purge_local_sounds(app: tauri::AppHandle, older_than_days: u32) -> Result<u32, String> {
+    let library = Library::open(&app)?;
+    let live = super::streaming::live_ids();
+    library.purge_sounds(older_than_days, super::sync::now_ms(), &live)
+}
+
+/// Whether nothing would be left of a recording without its sound. A text from
+/// before it was transcribed again is something too: it can be put back.
+fn says_nothing(capture: &Capture) -> bool {
+    let local = &capture.local;
+    is_blank(capture.transcript.as_deref())
+        && is_blank(capture.refined_text.as_deref())
+        && is_blank(local.final_text.as_deref())
+        && is_blank(local.own_notes.as_deref())
+        && is_blank(capture.title.as_deref())
+        && !summary::is_kept(capture)
+        && local.previous.as_ref().is_none_or(Previous::says_nothing)
+}
+
+/// Whether a recording is older than the limit, and no favourite.
+fn is_over(capture: &Capture, cutoff_ms: u64) -> bool {
+    // Pinned notes are kept, as on the phone.
+    capture.pinned != Some(true)
+        && capture.local.added_at_ms.unwrap_or(capture.created_at_ms) < cutoff_ms
+}
+
+fn cutoff(days: u32, now_ms: u64) -> u64 {
+    now_ms.saturating_sub(u64::from(days) * 86_400_000)
+}
+
+impl Library {
+    /// See `purge_local_sounds`. No record is written: whether there is a
+    /// sound is seen from the files. A recording of which only the sound was
+    /// left, because it was never understood, goes with it.
+    fn purge_sounds(&self, days: u32, now_ms: u64, live: &[String]) -> Result<u32, String> {
+        let cutoff_ms = cutoff(days, now_ms);
+        let _records = lock();
+        let over: Vec<(String, bool)> = with_shelf(|shelf| {
+            list_directory(&self.captures, live, shelf).map(|listed| {
+                listed
+                    .into_iter()
+                    .filter(|one| one.has_audio && is_over(&one.capture, cutoff_ms))
+                    .filter(|one| !one.capture.local.is_in_progress())
+                    .map(|one| (one.capture.id.clone(), says_nothing(&one.capture)))
+                    .collect()
+            })
+        })?;
+        let mut silent = 0;
+        for (id, says_nothing) in over {
+            // One that is played or transcribed right now goes the next time.
+            if valid_id(&id).is_err() || super::compact_audio::held(&id) {
+                continue;
+            }
+            let gone = if says_nothing {
+                delete_recording(&self.captures, &id)
+            } else {
+                remove_sound(&self.captures, &id)
+            };
+            silent += u32::from(gone.is_ok());
+        }
+        purge_system_sounds(&self.captures, cutoff_ms);
+        self.limit_trashed_sounds(cutoff_ms)?;
+        Ok(silent)
+    }
+}
+
+/// Removes what a recording was heard in, and leaves its record.
+pub(super) fn remove_sound(directory: &Path, id: &str) -> Result<(), String> {
+    let mut removed = Ok(());
+    for extension in SOUND_FILES {
+        match fs::remove_file(directory.join(format!("{id}.{extension}"))) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                removed = Err(error.to_string());
+            }
+            _ => {}
+        }
+    }
+    removed
+}
+
+/// Recordings of the computer's sound have no record; the file says their age.
+fn is_old_system_sound(path: &Path, name: &str, cutoff_ms: u64) -> bool {
+    name.starts_with("system-")
+        && name.ends_with(".wav")
+        && fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .is_some_and(|time| (time.as_millis() as u64) < cutoff_ms)
+}
+
+fn purge_system_sounds(directory: &Path, cutoff_ms: u64) {
+    for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let name = entry.file_name().into_string().unwrap_or_default();
+        if is_old_system_sound(&path, &name, cutoff_ms) {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 /// Deletes from `directory`. When everything goes, a call that is recorded
@@ -1457,7 +1753,7 @@ fn purge_directory(
     now_ms: u64,
     shelf: &mut Shelf,
 ) -> Result<u32, String> {
-    let cutoff_ms = older_than_days.map(|days| now_ms.saturating_sub(u64::from(days) * 86_400_000));
+    let cutoff_ms = older_than_days.map(|days| cutoff(days, now_ms));
     let mut removed = 0;
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -1474,31 +1770,17 @@ fn purge_directory(
             None => true,
             Some(cutoff_ms) => {
                 if let Some(id) = name.strip_suffix(".json") {
-                    let created = shelf
+                    let over = shelf
                         .read(&name, &entry)
-                        // Pinned notes are kept, as on the phone.
-                        .filter(|capture| capture.pinned != Some(true))
-                        .map(|capture| capture.local.added_at_ms.unwrap_or(capture.created_at_ms));
-                    match created {
-                        Some(created) if created < cutoff_ms => {
-                            for extension in recording_files() {
-                                let _ =
-                                    fs::remove_file(directory.join(format!("{id}.{extension}")));
-                            }
-                            true
+                        .is_some_and(|capture| is_over(capture, cutoff_ms));
+                    if over {
+                        for extension in recording_files() {
+                            let _ = fs::remove_file(directory.join(format!("{id}.{extension}")));
                         }
-                        _ => false,
                     }
-                } else if name.starts_with("system-") && name.ends_with(".wav") {
-                    // System-audio recordings have no record; use the file time.
-                    fs::metadata(&path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                        .map(|t| (t.as_millis() as u64) < cutoff_ms)
-                        .unwrap_or(false)
+                    over
                 } else {
-                    false
+                    is_old_system_sound(&path, &name, cutoff_ms)
                 }
             }
         };
@@ -1586,13 +1868,19 @@ pub async fn retry_local_capture(
 
 /// A note of the scratchpad. Notes have a folder of their own: they are no
 /// recordings, they do not sync, and the retention setting leaves them alone.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
     pub(crate) id: String,
     pub(crate) text: String,
     created_at_ms: u64,
     pub(crate) updated_at_ms: u64,
+    /// The user's own words to find it by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
+    /// What a later version wrote, kept as it is.
+    #[serde(flatten)]
+    later: Map<String, Value>,
 }
 
 static NOTES: Mutex<()> = Mutex::new(());
@@ -1660,14 +1948,27 @@ pub fn list_notes(app: tauri::AppHandle) -> Result<Vec<Note>, String> {
 #[tauri::command(async)]
 pub fn save_note(app: tauri::AppHandle, note: Note) -> Result<(), String> {
     let _notes = lock_notes();
-    write_note(&notes_directory(&app)?, &note)
+    write_note(&notes_directory(&app)?, &note)?;
+    // An undo writes the note again.
+    trash::forget_note(&trash::directory(&app)?, &note.id);
+    Ok(())
 }
 
+/// Puts a note into the trash.
 #[tauri::command(async)]
 pub fn delete_note(app: tauri::AppHandle, id: String) -> Result<(), String> {
     valid_id(&id)?;
     let _notes = lock_notes();
-    match fs::remove_file(notes_directory(&app)?.join(format!("{id}.json"))) {
+    trash::throw_note_away(
+        &notes_directory(&app)?,
+        &trash::directory(&app)?,
+        &id,
+        super::sync::now_ms(),
+    )
+}
+
+fn remove_note(directory: &Path, id: &str) -> Result<(), String> {
+    match fs::remove_file(directory.join(format!("{id}.json"))) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
         _ => Ok(()),
     }
@@ -1782,33 +2083,52 @@ impl Library {
         if expected.is_some_and(|expected| !matches(visible, expected)) {
             return Ok(Applied::Changed);
         }
-        if let Some(saved) = existing {
-            note.error = saved.error;
-            note.local = saved.local;
+        // Deleted here. A version from before that does not bring it back; one
+        // that somebody wrote since does, with the sound it had.
+        let deleted = match existing {
+            None => self.in_trash(&note.id),
+            Some(_) => None,
+        };
+        if let Some(deleted) = &deleted {
+            if !deleted.is_before(&note) {
+                return Ok(Applied::Skipped);
+            }
+        }
+        let came_back = deleted.is_some();
+        if let Some(saved) = existing.or(deleted.map(trash::Trashed::into_capture)) {
+            note.error = saved.error.clone();
+            note.local = saved.local.clone();
             // The other devices have it as the English text it is (see
             // `captureToNote`). What was said in stays known here.
             if note.local.in_english == Some(true) {
                 if note.language.as_deref() == Some("en") {
-                    note.language = saved.language;
+                    note.language = saved.language.clone();
                 } else {
                     note.local.in_english = None;
                 }
             }
+            note_text_version(&saved, &mut note);
             let words = |text: &Option<String>| text.clone().unwrap_or_default();
             if !same_words(&words(&saved.transcript), &words(&note.transcript)) {
                 note.local.transcript_changed();
             }
         }
         store(&self.captures, &note)?;
+        if came_back {
+            self.take_out_of_trash(&note.id)?;
+        }
         Ok(Applied::Written)
     }
 
-    /// Deletes a note deleted on another device, with its audio if this
-    /// device has it, only if the note is still what the engine expects.
+    /// Puts a note deleted on another device into the trash, with its audio if
+    /// this device has it, only if the note is still what the engine expects.
+    /// `deleted_at` is the version of that delete: a note restored here comes
+    /// after it.
     fn delete_synced(
         &self,
         id: &str,
         expected: &Expected,
+        deleted_at: Option<Hlc>,
         live: &[String],
     ) -> Result<Applied, String> {
         valid_id(id)?;
@@ -1825,8 +2145,8 @@ impl Library {
         if !matches(visible, expected) || super::compact_audio::held(id) {
             return Ok(Applied::Changed);
         }
-        if visible.is_some() {
-            delete_recording(&self.captures, id)?;
+        if let Some(record) = visible {
+            self.throw_away_locked(record, deleted_at, false, super::sync::now_ms())?;
         }
         Ok(Applied::Written)
     }
@@ -1862,8 +2182,10 @@ pub fn apply_remote_delete(
     app: tauri::AppHandle,
     id: String,
     expected: Expected,
+    hlc: Option<Hlc>,
 ) -> Result<Applied, String> {
-    Library::open(&app)?.delete_synced(&id, &expected, &super::streaming::live_ids())
+    let live = super::streaming::live_ids();
+    Library::open(&app)?.delete_synced(&id, &expected, hlc, &live)
 }
 
 #[cfg(test)]
@@ -1876,6 +2198,7 @@ mod tests {
     fn library(directory: &Path) -> Library {
         Library {
             captures: directory.into(),
+            trash: directory.join("trash"),
             sync: None,
         }
     }
@@ -2444,38 +2767,40 @@ mod tests {
         saved.hlc = Some(hlc(20, 1, "desk"));
         store(directory, &saved).unwrap();
         assert_eq!(
-            notes.delete_synced("96-1", &expected(true, Some(hlc(20, 0, "desk"))), &[]),
+            notes.delete_synced("96-1", &expected(true, Some(hlc(20, 0, "desk"))), None, &[]),
             Ok(Applied::Changed)
         );
         assert_eq!(
-            notes.delete_synced("96-1", &expected(true, None), &[]),
+            notes.delete_synced("96-1", &expected(true, None), None, &[]),
             Ok(Applied::Changed)
         );
         {
             // Audio still being transcribed stays until that is over.
             let _transcribing = crate::compact_audio::hold("96-1");
             assert_eq!(
-                notes.delete_synced("96-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
+                notes.delete_synced("96-1", &expected(true, Some(hlc(20, 1, "desk"))), None, &[]),
                 Ok(Applied::Changed)
             );
         }
         assert!(directory.join("96-1.json").exists());
         assert_eq!(
-            notes.delete_synced("96-1", &expected(true, Some(hlc(20, 1, "desk"))), &[]),
+            notes.delete_synced("96-1", &expected(true, Some(hlc(20, 1, "desk"))), None, &[]),
             Ok(Applied::Written)
         );
-        assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
+        assert!(files_of(directory, "96-1").is_empty());
+        // Deleted elsewhere, it can still be restored here.
+        assert_eq!(files_of(&directory.join("trash"), "96-1").len(), 2);
         // Nothing left to delete is no change.
         assert_eq!(
-            notes.delete_synced("96-1", &expected(false, None), &[]),
+            notes.delete_synced("96-1", &expected(false, None), None, &[]),
             Ok(Applied::Written)
         );
         assert_eq!(
-            notes.delete_synced("96-1", &expected(true, None), &[]),
+            notes.delete_synced("96-1", &expected(true, None), None, &[]),
             Ok(Applied::Changed)
         );
         assert!(notes
-            .delete_synced("../6-1", &expected(true, None), &[])
+            .delete_synced("../6-1", &expected(true, None), None, &[])
             .is_err());
     }
 
@@ -2490,7 +2815,7 @@ mod tests {
             Ok(Applied::Skipped)
         );
         assert_eq!(
-            notes.delete_synced("NUL", &expected(true, None), &[]),
+            notes.delete_synced("NUL", &expected(true, None), None, &[]),
             Ok(Applied::Skipped)
         );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
@@ -2504,7 +2829,7 @@ mod tests {
         let mine = synced("abc", "This note", hlc(2, 0, "phone"));
         assert_eq!(notes.upsert_synced(mine, None, &[]), Ok(Applied::Skipped));
         assert_eq!(
-            notes.delete_synced("abc", &expected(true, Some(hlc(1, 0, "phone"))), &[]),
+            notes.delete_synced("abc", &expected(true, Some(hlc(1, 0, "phone"))), None, &[]),
             Ok(Applied::Skipped)
         );
         assert_eq!(read_record(directory, "abc"), Some(other));
@@ -2596,6 +2921,7 @@ mod tests {
         fs::create_dir_all(&captures).unwrap();
         Library {
             captures,
+            trash: folder.join("trash"),
             sync: Some(folder.join("sync")),
         }
     }
@@ -2674,6 +3000,61 @@ mod tests {
         // Without a base (an editor that opened no saved version), as before.
         let saved = update_record(&notes, "3-1", "plain".into(), vec![], None).unwrap();
         assert_eq!(saved.conflict_copy, None);
+    }
+
+    #[test]
+    fn a_new_tag_or_summary_is_no_other_text_for_the_studio() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = synced_library(folder.path());
+        sync_on(notes.sync.as_ref().unwrap(), "desk");
+        record(&notes.captures, "3-1", 5);
+        let save = |text: &str, base: Option<Hlc>| {
+            let base = EditBase { hlc: base };
+            update_record(&notes, "3-1", text.into(), vec![], Some(&base)).unwrap()
+        };
+        let version = || read_record(&notes.captures, "3-1").unwrap().hlc;
+        let note = |key: &str, value: &str| {
+            let change = |record: &mut Capture| {
+                record.extra.insert(key.into(), value.into());
+            };
+            notes.change("3-1", || None, change).unwrap().unwrap();
+        };
+        // Opened from before sync gave it a version.
+        note("tags", "Work");
+        let opened = save("one", None);
+        assert_eq!(opened.conflict_copy, None);
+        // A summary, two ticks and a tag, here and on the phone.
+        for tick in ["", "first", "second"] {
+            note("summary", tick);
+        }
+        let mut tagged = read_record(&notes.captures, "3-1").unwrap();
+        let theirs = hlc(u64::from(u32::MAX) * 1_000, 0, "phone");
+        tagged.hlc = Some(theirs.clone());
+        tagged.extra.insert("tags".into(), "Home".into());
+        tagged.local = Local::default();
+        let known = expected(true, version());
+        assert_eq!(
+            notes.upsert_synced(tagged, Some(&known), &[]),
+            Ok(Applied::Written)
+        );
+        let saved = save("two", opened.hlc.clone());
+        assert_eq!(saved.conflict_copy, None);
+        let kept = read_record(&notes.captures, "3-1").unwrap();
+        assert_eq!(kept.extra["summary"], "second");
+        assert_eq!(kept.extra["tags"], "Home");
+        // Another text is one still, also with a tag that came after it.
+        let mut edited = kept;
+        edited.transcript = Some("edited on the phone".into());
+        edited.hlc = Some(hlc(theirs.t + 1_000, 0, "phone"));
+        let known = expected(true, version());
+        assert_eq!(
+            notes.upsert_synced(edited, Some(&known), &[]),
+            Ok(Applied::Written)
+        );
+        note("tags", "Work");
+        let copy = save("three", saved.hlc).conflict_copy.unwrap();
+        let copy = read_record(&notes.captures, &copy).unwrap();
+        assert_eq!(copy.transcript.as_deref(), Some("edited on the phone"));
     }
 
     #[test]
@@ -3401,6 +3782,132 @@ mod tests {
     }
 
     #[test]
+    fn a_dictation_written_again_keeps_both_texts_together() {
+        let mut record = Capture {
+            transcript: Some("um meet ada".into()),
+            local: Local {
+                final_text: Some("Meet Ada.".into()),
+                writing: Some("light".into()),
+                words: Some(2),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        // Transcribed again: other words, then written from them.
+        let before = record.clone();
+        record.transcript = Some("um meet ada at noon".into());
+        keep_replaced_text(&before, &mut record);
+        write_again(
+            &mut record,
+            "Meet Ada at noon.".into(),
+            Some("strong".into()),
+            Some(4),
+        );
+        assert_eq!(record.local.final_is_older, None);
+        assert_eq!(
+            record.local.final_text.as_deref(),
+            Some("Meet Ada at noon.")
+        );
+        let new = record.clone();
+
+        // The one from before comes back whole, and so does the new one.
+        assert!(swap_previous(&mut record));
+        assert_eq!(record.transcript, before.transcript);
+        assert_eq!(record.local.final_text, before.local.final_text);
+        assert_eq!(record.local.writing, before.local.writing);
+        assert_eq!(record.local.words, Some(2));
+        assert!(swap_previous(&mut record));
+        assert_eq!(record, new);
+    }
+
+    #[test]
+    fn the_same_words_written_in_another_way_can_be_taken_back() {
+        let mut record = Capture {
+            transcript: Some("um meet ada".into()),
+            local: Local {
+                final_text: Some("Um meet ada.".into()),
+                writing: Some("rules".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let before = record.clone();
+        write_again(&mut record, "Meet Ada.".into(), Some("medium".into()), None);
+        assert_eq!(record.local.final_text.as_deref(), Some("Meet Ada."));
+        assert!(swap_previous(&mut record));
+        assert_eq!(record.local.final_text, before.local.final_text);
+        assert_eq!(record.transcript, before.transcript);
+        // Written the same way once more, there is nothing to choose from.
+        record.local.previous = None;
+        let before = record.clone();
+        write_again(&mut record, "Um meet ada.".into(), None, None);
+        assert_eq!(record, before);
+    }
+
+    #[test]
+    fn the_sound_can_go_before_the_text() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        let now = 40 * 86_400_000;
+        let old = now - 8 * 86_400_000;
+        for (id, created) in [("98-1", old), ("2-1", now), ("3-1", old), ("4-1", old)] {
+            record(folder.path(), id, created);
+            every_file(folder.path(), id);
+        }
+        let change = |id: &str, change: fn(&mut Capture)| {
+            let mut capture = read_record(folder.path(), id).unwrap();
+            change(&mut capture);
+            store(folder.path(), &capture).unwrap();
+        };
+        change("3-1", |capture| capture.pinned = Some(true));
+        // Never understood: there is nothing but the sound.
+        change("4-1", |capture| capture.transcript = None);
+        let text = fs::read(folder.path().join("98-1.json")).unwrap();
+
+        // An id of its own: what is held is held for every test.
+        let _held = crate::compact_audio::hold("98-1");
+        assert_eq!(notes.purge_sounds(7, now, &[]), Ok(1));
+        assert!(files_of(folder.path(), "4-1").is_empty());
+        drop(_held);
+        assert_eq!(notes.purge_sounds(7, now, &["98-1".into()]), Ok(0));
+        assert_eq!(notes.purge_sounds(7, now, &[]), Ok(1));
+        assert_eq!(
+            files_of(folder.path(), "98-1"),
+            ["98-1.json", "98-1.json.tmp"]
+        );
+        // The record was not written: only the sound went.
+        assert_eq!(fs::read(folder.path().join("98-1.json")).unwrap(), text);
+        for kept in ["2-1", "3-1"] {
+            for sound in ["wav", "you.opus", "others.wav"] {
+                assert!(folder.path().join(format!("{kept}.{sound}")).exists());
+            }
+        }
+        let listed = list_directory(folder.path(), &[], &mut Shelf::default()).unwrap();
+        let sound = |id: &str| {
+            listed
+                .iter()
+                .any(|one| one.capture.id == id && one.has_audio)
+        };
+        assert!(!sound("98-1") && sound("2-1"));
+    }
+
+    #[test]
+    fn what_a_later_version_wrote_stays_in_the_record() {
+        let folder = tempfile::tempdir().unwrap();
+        let later = r#"{"id":"1-1","createdAtMs":1,"durationMs":2,"transcript":"Hi.","error":null,
+            "language":null,"app":"Mail","mood":{"calm":true}}"#;
+        fs::write(folder.path().join("1-1.json"), later).unwrap();
+        library(folder.path())
+            .save_own_notes("1-1", Some("Mine".into()))
+            .unwrap();
+        let saved: Value =
+            serde_json::from_slice(&fs::read(folder.path().join("1-1.json")).unwrap()).unwrap();
+        assert_eq!(saved["mood"]["calm"], true);
+        assert_eq!(saved["app"], "Mail");
+        assert_eq!(saved["ownNotes"], "Mine");
+    }
+
+    #[test]
     fn a_recording_without_a_text_keeps_the_error_of_a_retry() {
         let before = Capture {
             error: Some("Interrupted.".into()),
@@ -3480,6 +3987,7 @@ mod tests {
             text: text.into(),
             created_at_ms: 1,
             updated_at_ms,
+            ..Default::default()
         };
         write_note(directory, &note("a", "first", 1)).unwrap();
         write_note(directory, &note("b", "second", 2)).unwrap();

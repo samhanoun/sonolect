@@ -24,6 +24,7 @@ import {
   Settings2,
   Sparkles,
   Square,
+  Tag,
   Trash2,
   Upload,
   X,
@@ -47,6 +48,7 @@ import {
 } from "../dictationSettings";
 import { askForEntry } from "../entryAsked";
 import { askForImport, type ImportKind } from "../importAsked";
+import { askForLibraryPart } from "../libraryAsked";
 import { openFirstSteps } from "../firstRun";
 import {
   createTextSearch,
@@ -299,6 +301,28 @@ function useCommands(
         words: t("studio.palette.ask.words"),
         Icon: MessageSquareText,
         run: openAssistant,
+      },
+      isTauriRuntime() && {
+        id: "do:trash",
+        kind: "action",
+        title: t("studio.palette.trash"),
+        words: t("studio.palette.trash.words"),
+        Icon: Trash2,
+        run: () => {
+          askForLibraryPart("trash");
+          store().setActiveView("library");
+        },
+      },
+      isTauriRuntime() && {
+        id: "do:tags",
+        kind: "action",
+        title: t("studio.tags.manage"),
+        words: t("studio.palette.tags.words"),
+        Icon: Tag,
+        run: () => {
+          askForLibraryPart("tags");
+          store().setActiveView("library");
+        },
       },
       cancellable() && {
         id: "do:cancel",

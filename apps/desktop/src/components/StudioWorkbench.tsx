@@ -16,7 +16,11 @@ import {
   Upload,
   WandSparkles,
 } from "lucide-react";
-import { subscribeMicLevel, useDesktopStore } from "../store/appStore";
+import {
+  newestText,
+  subscribeMicLevel,
+  useDesktopStore,
+} from "../store/appStore";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { shortcutKeyNames } from "../shortcuts";
 import {
@@ -51,6 +55,14 @@ import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
 import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
+import {
+  heldAt,
+  placeOf,
+  studioText,
+  textIsSaved,
+  useSummaryDesk,
+} from "../summaryDesk";
+import { StudioSummaryTemplates } from "./StudioSummaryTemplates";
 import { StudioTranslation } from "./StudioTranslation";
 import { saveTranslation } from "../saveTranslation";
 import { StudioUpdates, UpdateQuestion } from "./StudioUpdates";
@@ -60,7 +72,9 @@ import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageOptions } from "./StudioLanguages";
 import { LanguageHint } from "./StudioModelHints";
-import { homeOf, sameWords, saveOpenText } from "../studioSave";
+import { savedSummary, summaryOf } from "../savedSummary";
+import { homeOf, sameWords, saveOpenText, useTextSave } from "../studioSave";
+import { summaryAsText } from "../summaries";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
@@ -89,7 +103,7 @@ import { stopSaving } from "../persistence";
 import { deleteAllLocalData } from "../privacyControls";
 import { clearFiles } from "../fileQueue";
 import { StudioFileQueue } from "./StudioFileQueue";
-import { listSavedCaptures } from "./StudioLibrary";
+import { keepFromDeletion, listSavedCaptures } from "./StudioLibrary";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
@@ -337,11 +351,13 @@ export function StudioTranscribe({
   const preferences = useProviderStore((s) => s.preferences);
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false),
+  const isSaving = useTextSave((save) => save.isSaving);
+  const [isWorking, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [proposed, setProposed] = useState(""),
     // Until it is edited, the instruction follows the interface language.
     [customInstruction, setInstruction] = useState<string | null>(null);
+  const busy = isWorking || isSaving;
   const instruction =
     customInstruction ?? t("studio.transcribe.defaultInstruction");
   const allowCloud = () => useDesktopStore.getState().privacyLevel === "cloud";
@@ -455,49 +471,41 @@ export function StudioTranscribe({
   // An edited transcript goes back to the one recording it came from, and a
   // text of several becomes one of its own.
   const libraryCaptureId = isTauriRuntime() ? homeOf(state) : undefined;
-  const libraryTitle = captures.find(
-    ({ id }) => id === libraryCaptureId,
-  )?.title;
+  const inLibrary = captures.find(({ id }) => id === libraryCaptureId);
+  const libraryTitle = inLibrary?.title;
+  // A translation has an entry of its own, and so a summary of its own.
+  const { translated } = state;
+  const summaryId = translated ? translated.savedAs : libraryCaptureId;
+  const summarised = captures.find(({ id }) => id === summaryId);
   const saveToLibrary = async () => {
-    setBusy(true);
+    useTextSave.setState({ isSaving: true });
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
-    const { translated } = state;
+    const newest = newestText();
+    keepFromDeletion(summaryId);
     if (translated) {
       try {
-        // Unless another text was started meanwhile: it is not that one.
-        const isOpen = () =>
-          useDesktopStore.getState().transcriptNumber ===
-          state.transcriptNumber;
-        await saveTranslation(
-          {
-            ...state,
-            setOpenedVersion: (...saved) => {
-              if (isOpen()) state.setOpenedVersion(...saved);
-            },
-            setTranslationSaved: (...saved) => {
-              if (isOpen()) state.setTranslationSaved(...saved);
-            },
-          },
-          translated,
-          before,
-          t,
-        );
+        await saveTranslation(state, translated, before, t);
         setMessage(t("studio.translation.saved"));
         await onSaved();
       } catch (error) {
         setMessage(error instanceof Error ? error.message : String(error));
       } finally {
-        setBusy(false);
+        useTextSave.setState({ isSaving: false });
       }
       return;
     }
     try {
       const saved = await saveOpenText(nativeProviderCall, state);
-      // Unless another text was started meanwhile: it is not the saved one.
-      const { transcriptNumber } = useDesktopStore.getState();
-      if (transcriptNumber === state.transcriptNumber)
-        state.setOpenedVersion(saved.id, saved.hlc, saved.own);
+      // Another text can be open by now: it is not the saved one.
+      const from = { ...state, newest };
+      state.setOpenedVersion(saved.id, saved.hlc, saved.own, from);
+      textIsSaved(
+        studioText(state.textNumber),
+        libraryCaptureId,
+        saved.id,
+        state.transcript,
+      );
       setMessage(
         saved.conflictCopy
           ? t("studio.segments.savedWithCopy")
@@ -521,11 +529,23 @@ export function StudioTranscribe({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
-      setBusy(false);
+      useTextSave.setState({ isSaving: false });
     }
   };
   const download = () => {
+    const desk = useSummaryDesk.getState();
+    const place = placeOf(desk, studioText(state.textNumber), summaryId);
+    const { here } = heldAt(desk, place);
+    const summary = here === undefined ? savedSummary(summarised) : here;
     const file = exportTranscript({
+      ...(summary
+        ? {
+            summary: {
+              heading: t("studio.summary.title"),
+              text: summaryAsText(summaryOf(summary), t, summary.done),
+            },
+          }
+        : {}),
       format: exportFormat,
       transcript: state.transcript,
       segments: state.transcriptSegments,
@@ -759,9 +779,20 @@ export function StudioTranscribe({
               transcriptClipboard(state.transcript, state.transcriptSegments)
                 .text
             }
+            said={state.transcript}
+            text={studioText(state.textNumber)}
+            id={summaryId}
+            capture={summarised}
+            onPlay={
+              inLibrary && inLibrary.hasAudio !== false
+                ? (atMs) => void player.play(inLibrary.id, atMs)
+                : undefined
+            }
             onInsert={(summary) => {
               const { transcript, setTranscript } = useDesktopStore.getState();
-              setTranscript(`${summary}\n\n${transcript}`);
+              const text = `${summary}\n\n${transcript}`;
+              setTranscript(text);
+              return text;
             }}
           />
           <StudioTranslation />
@@ -962,7 +993,11 @@ function PrivacyControls({
         </div>
       </div>
       <div className="studio-privacy-actions">
-        <RetentionChoice onMessage={setMessage} onRemoved={onLibraryChanged} />
+        <RetentionChoice
+          withSound
+          onMessage={setMessage}
+          onRemoved={onLibraryChanged}
+        />
         <label className="studio-storage-format">
           {t("studio.storage.format")}
           <select
@@ -1151,6 +1186,7 @@ export function StudioSettings({
             <>
               <StudioWritingRules />
               <StudioCleanup />
+              <StudioSummaryTemplates />
               <StudioOwnProgram />
             </>
           ),

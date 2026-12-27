@@ -44,7 +44,13 @@ export type SavedCapture = {
   /** Its version for sync, while sync is on. */
   hlc?: CaptureVersion;
   /** What synced notes carry beyond the fields of their format. */
-  extra?: { dictated?: boolean };
+  extra?: {
+    dictated?: boolean;
+    /** The user's own words to find it by (see `tags.ts`). */
+    tags?: unknown;
+    /** Its summary (see `savedSummary.ts`). */
+    summary?: unknown;
+  };
 
   // What only this device knows; none of it syncs.
   /** Absent on recordings from before it was kept, and on synced ones. */
@@ -86,6 +92,9 @@ export type SavedCapture = {
     refinedText?: string;
     segments?: SavedCaptureSegment[];
     language?: string;
+    finalIsOlder?: boolean;
+    /** What went out then, where a new text took its place too. */
+    final?: { text?: string; writing?: string; words?: number };
   };
 };
 
@@ -151,6 +160,53 @@ export function updateCaptureDetails(
   return call<void>("update_capture_details", { id, ...details });
 }
 
+/**
+ * Gives tags to recordings and notes, and takes others from them. Those that
+ * could not be changed are answered.
+ */
+export async function changeTags(
+  call: NativeCall,
+  {
+    recordings = [],
+    notes = [],
+    add = [],
+    remove = [],
+  }: Partial<
+    Record<"recordings" | "notes" | "add" | "remove", readonly string[]>
+  >,
+): Promise<string[]> {
+  return (
+    (await call<string[] | null>("change_tags", {
+      recordings,
+      notes,
+      add,
+      remove,
+    })) ?? []
+  );
+}
+
+/** Renames a tag wherever it is. Without a new name it is removed there. */
+export function renameTag(
+  call: NativeCall,
+  tag: string,
+  to?: string,
+): Promise<number> {
+  return call<number>("rename_tag", { tag, to: to ?? null });
+}
+
+/**
+ * Keeps how a dictation reads after it was transcribed again. The text from
+ * before stays with the words it was made from.
+ */
+export function saveTextAgain(
+  call: NativeCall,
+  id: string,
+  text: string,
+  { writing, words }: { writing: string; words: number },
+): Promise<void> {
+  return call<void>("save_text_again", { id, text, writing, words });
+}
+
 /** Swaps the text with the one from before it was transcribed again. */
 export function restorePreviousText(
   call: NativeCall,
@@ -172,6 +228,8 @@ export type PendingDeletes = {
   remove: (ids: readonly string[]) => void;
   /** Takes the last deletion back. */
   undo: () => void;
+  /** Leaves this one there: it was saved again. */
+  keep: (id: string) => void;
   /** Deletes at once what is still waiting. */
   flush: () => Promise<void>;
 };
@@ -262,6 +320,12 @@ export function createPendingDeletes({
     undo: () => {
       clearTimeout(timer);
       waiting = [];
+      update();
+    },
+    keep: (id) => {
+      if (!waiting.includes(id)) return;
+      waiting = waiting.filter((one) => one !== id);
+      if (!waiting.length) clearTimeout(timer);
       update();
     },
     flush,

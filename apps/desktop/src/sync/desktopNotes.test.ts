@@ -265,6 +265,27 @@ describe("the desktop NoteStore", () => {
     assert.equal(device.note(id), undefined);
   });
 
+  it("says when a note was deleted, for a restore has to be later", async () => {
+    const asked: unknown[] = [];
+    const notes = createDesktopNoteStore((async (command, args) => {
+      asked.push({ command, args });
+      return { applied: true };
+    }) as Parameters<typeof createDesktopNoteStore>[0]);
+    const hlc = { ...HLC, c: 4 };
+    await notes
+      .applyRemote({
+        id: "turn_1",
+        note: null,
+        hlc,
+        expected: { exists: true, hlc: HLC },
+      })
+      .catch(() => undefined);
+    assert.partialDeepStrictEqual(asked[0], {
+      command: "apply_remote_delete",
+      args: { id: "turn_1", hlc },
+    });
+  });
+
   it("saves conflict copies whatever is there", async () => {
     const device = native();
     const notes = createDesktopNoteStore(device.invoke);

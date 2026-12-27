@@ -7,6 +7,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
+  type RefObject,
 } from "react";
 import {
   Download,
@@ -18,9 +20,9 @@ import {
   Play,
   RefreshCw,
   Star,
+  Tag,
   Trash2,
 } from "lucide-react";
-import { create } from "zustand";
 import { notesChangedInLibrary } from "../callStore";
 import { rememberAudioless, rememberInvited } from "../captureAudio";
 import {
@@ -38,7 +40,8 @@ import {
 } from "../captureStorage";
 import { isTauriRuntime } from "../desktopNative";
 import { getT, useT, type LocaleKeys } from "../i18n";
-import { unheard, useLocalModel } from "../localModel";
+import { useLibraryAsked, type LibraryPart } from "../libraryAsked";
+import { afterDeleting, between, listAction } from "../libraryKeys";
 import {
   JOINT_FORMATS,
   LIBRARY_FILTERS,
@@ -53,32 +56,61 @@ import {
   type JointFormat,
   type LibraryDay,
   type LibraryFilter,
+  type LibraryNarrow,
   type LibrarySort,
 } from "../libraryView";
+import {
+  compareTexts,
+  onLibraryChange,
+  reloadLibrary,
+  sayInLibrary,
+  transcribeAgain,
+  useLibraryWork,
+} from "../libraryWork";
 import { timeSpan } from "../lib/format";
 import { localizeNativeMessage } from "../nativeMessages";
 import { useNotesChanged } from "../notesChanged";
 import { applyCaptureRetention } from "../privacyControls";
-import {
-  nativeProviderCall,
-  useProviderStore,
-  usesSpeechService,
-} from "../providerSettings";
+import { copyText } from "../pasteTarget";
+import { nativeProviderCall } from "../providerSettings";
+import { useRetries } from "../retries";
+import { savedSummary, summaryOf } from "../savedSummary";
 import { saveTextFile } from "../saveTextFile";
 import { formatTimestamp, segmentsFromCapture } from "../segmentEditor";
 import { useDesktopStore } from "../store/appStore";
-import { languagesOf } from "../sttLanguages";
+import { summaryAsText } from "../summaries";
+import { libraryIsListed } from "../summaryDesk";
+import {
+  sameTag,
+  tagCounts,
+  tagsOf,
+  withNewName,
+  type TagCount,
+} from "../tags";
 import { getSyncController } from "../sync/useSync";
 import {
   exportTranscript,
   type TranscriptExportFormat,
 } from "../transcriptExport";
-import { Highlighted, StudioCaptureText, type Say } from "./StudioCaptureText";
-import { LanguageOptions } from "./StudioLanguages";
+import { readUsage } from "../usage";
+import { Highlighted, StudioCaptureText } from "./StudioCaptureText";
+import {
+  FilterChips,
+  FiltersButton,
+  FiltersPanel,
+} from "./StudioLibraryFilters";
 import { languageList } from "./StudioModelHints";
+import { CompareTexts, RetryForm, RetryRow, RetryState } from "./StudioRetry";
 import { useCapturePlayer } from "./StudioSegments";
+import {
+  ManageTags,
+  TagField,
+  TagPills,
+  tagRecordings,
+  useAllTags,
+} from "./StudioTags";
 import { useTranscriptImport } from "./StudioTranscriptImport";
-import { useLanguagesInUse } from "./useSpeechModel";
+import { StudioTrash } from "./StudioTrash";
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -86,20 +118,6 @@ const messageOf = (error: unknown) =>
 /** The native side keeps as much. */
 const LONGEST_NOTES = 100_000;
 
-/** Work on the library that goes on when its page is left. */
-const useLibraryWork = create<{
-  /** About to be deleted, so not shown any more. */
-  hidden: ReadonlySet<string>;
-  /** Those of them that can still be brought back. */
-  undoable: readonly string[];
-  /** The recording that is transcribed again. */
-  retrying: string;
-  message: string;
-}>(() => ({ hidden: new Set(), undoable: [], retrying: "", message: "" }));
-
-const sayInLibrary: Say = (message) => useLibraryWork.setState({ message });
-
-let reloadLibrary: () => Promise<void> = async () => undefined;
 let deletes: PendingDeletes | undefined;
 
 /** Made with the first list, which carries out what was left at the last quit. */
@@ -113,7 +131,7 @@ function pendingDeletes(): PendingDeletes {
   const made = createPendingDeletes({
     call: nativeProviderCall,
     changed: show,
-    reload: () => reloadLibrary(),
+    reload: reloadLibrary,
     failed: (message) =>
       sayInLibrary(
         message
@@ -126,6 +144,11 @@ function pendingDeletes(): PendingDeletes {
   queueMicrotask(show);
   return made;
 }
+
+/** A recording that is saved again is not deleted, if it was about to be. */
+export const keepFromDeletion = (id: string | undefined) => {
+  if (id) deletes?.keep(id);
+};
 
 /** Lists the library, and remembers which notes have no audio here. */
 export async function listSavedCaptures(): Promise<SavedCapture[]> {
@@ -164,7 +187,7 @@ export function useSavedCaptures() {
     if (isTauriRuntime()) await show(listSavedCaptures);
   }, [show]);
   useEffect(() => {
-    reloadLibrary = refresh;
+    onLibraryChange(refresh);
     if (isTauriRuntime()) pendingDeletes();
     return () => {
       load.current += 1;
@@ -186,9 +209,12 @@ export function useSavedCaptures() {
       // A recording in progress is skipped by the recorder itself.
       if (settled !== "uploading" && settled !== "capturing")
         void applyCaptureFormat(nativeProviderCall).catch(() => undefined);
-      // Enforce the retention setting whenever the list is refreshed.
+      // Enforce the retention setting whenever the list is refreshed. The
+      // numbers begin with what is there before.
       void show(() =>
-        applyCaptureRetention(nativeProviderCall)
+        readUsage(nativeProviderCall, listSavedCaptures)
+          .catch(() => undefined)
+          .then(() => applyCaptureRetention(nativeProviderCall))
           .catch(() => 0)
           .then(listSavedCaptures),
       );
@@ -198,6 +224,9 @@ export function useSavedCaptures() {
     () => (hidden.size ? listed.filter(({ id }) => !hidden.has(id)) : listed),
     [listed, hidden],
   );
+  useEffect(() => {
+    if (loaded) libraryIsListed(captures);
+  }, [loaded, captures]);
   return { captures, loaded, refresh, error };
 }
 
@@ -211,6 +240,7 @@ const FILTER_NAMES: Record<LibraryFilter, LocaleKeys> = {
   failed: "studio.library.filterFailed",
 };
 const SORT_NAMES: Record<LibrarySort, LocaleKeys> = {
+  best: "studio.library.sortBest",
   newest: "studio.library.sortNewest",
   oldest: "studio.library.sortOldest",
   longest: "studio.library.sortLongest",
@@ -229,234 +259,63 @@ const FORMAT_NAMES: Record<TranscriptExportFormat, LocaleKeys> = {
   json: "studio.export.json",
 };
 const FORMATS = Object.keys(FORMAT_NAMES) as TranscriptExportFormat[];
-const MODEL_NAMES: Record<string, LocaleKeys | undefined> = {
-  "base-q8_0": "studio.settings.whisperPresetBase",
-  "small-q8_0": "studio.settings.whisperPresetSmall",
-  "large-v3-turbo-q5_0": "studio.settings.whisperPresetTurbo",
-  "parakeet-tdt-0.6b-v3-q4_k": "studio.settings.parakeetPreset",
-};
 
-type ModelFile = {
-  id: string;
-  filename: string;
-  path: string;
-  installed: boolean;
-  languages?: readonly string[] | null;
-};
-/** How a recording is transcribed again. */
-type RetryChoice = {
-  modelPath: string | null;
-  language: string;
-  provider?: string;
-  model?: string;
-};
+/**
+ * What is typed on a card and not saved yet. A search or a filter can take the
+ * card away meanwhile: it comes back with its text.
+ */
+const unsaved = new Map<string, { panel: "title" | "notes"; text: string }>();
 
-async function transcribeAgain(
-  capture: SavedCapture,
-  choice: RetryChoice,
-  refresh: () => Promise<void>,
-) {
-  // One at a time, also when the page was left and opened again.
-  if (useLibraryWork.getState().retrying) return;
-  useLibraryWork.setState({ retrying: capture.id, message: "" });
-  const t = getT();
-  try {
-    const result = await nativeProviderCall<{ text?: string } | null>(
-      "retry_local_capture",
-      { id: capture.id, ...choice },
-    );
-    useDesktopStore.getState().forgetFailed([capture.id]);
-    const before = capture.transcript?.trim();
-    sayInLibrary(
-      t(
-        !before
-          ? result?.text?.trim()
-            ? "studio.library.transcribed"
-            : "studio.transcribe.noSpeech"
-          : before === result?.text?.trim()
-            ? "studio.library.transcribedSame"
-            : "studio.library.transcribedAgain",
-      ),
-    );
-  } catch (error) {
-    sayInLibrary(localizeNativeMessage(messageOf(error), t));
-  } finally {
-    await refresh();
-    useLibraryWork.setState({ retrying: "" });
-  }
-}
-
-const ONLINE = "online";
-
-/** Asks which model and language to transcribe a recording again with. */
-function RetryForm({
-  capture,
-  busy,
-  onStart,
-  onClose,
-}: {
-  capture: SavedCapture;
-  busy: boolean;
-  onStart: (choice: RetryChoice) => void;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const usual = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const sttLanguage = useDesktopStore((state) => state.sttLanguage);
-  const cloud = useDesktopStore((state) => state.privacyLevel === "cloud");
-  const online = useProviderStore((state) => state.preferences.stt);
-  const [models, setModels] = useState<ModelFile[]>([]);
-  const [model, setModel] = useState(usual || "");
-  const [language, setLanguage] = useState<string>(sttLanguage);
-  const first = useRef<HTMLSelectElement>(null);
-  useEffect(() => {
-    first.current?.focus();
-    let gone = false;
-    void nativeProviderCall<ModelFile[]>("list_local_models")
-      .then((found) => {
-        if (!gone && Array.isArray(found))
-          setModels(found.filter((one) => one.installed));
-      })
-      .catch(() => undefined);
-    return () => {
-      gone = true;
-    };
-  }, []);
-  const mine = useLanguagesInUse();
-  // The language of this recording says more than those of the user.
-  const known = languagesOf(capture);
-  const spoken = known.length ? known : mine;
-  const inUse = useLocalModel((state) => state.model);
-  const others = models.filter(
-    (one) => one.path !== usual && !unheard(one, spoken).length,
-  );
-  const named = (one: ModelFile) => {
-    const name = MODEL_NAMES[one.id];
-    return name ? t(name) : one.filename;
+/** The text of such a field, which is remembered until `forget`. */
+function useUnsaved(id: string, panel: "title" | "notes", saved = "") {
+  const [text, setText] = useState(() => {
+    const typed = unsaved.get(id);
+    return typed?.panel === panel ? typed.text : saved;
+  });
+  return {
+    text,
+    type: (text: string) => {
+      setText(text);
+      unsaved.set(id, { panel, text });
+    },
+    forget: () => void unsaved.delete(id),
   };
-  const current = models.find(({ path }) => path === usual);
-  const chosen =
-    model === ONLINE
-      ? undefined
-      : (models.find(({ path }) => path === model) ??
-        (model === (usual || "") ? inUse : undefined));
-  // Some models find the language out by themselves. The field only depends on
-  // the model, so that it never goes away under somebody's hands.
-  const asksLanguage = !chosen?.languages;
-  const missed = chosen ? unheard(chosen, spoken) : [];
-  const told = asksLanguage
-    ? language
-    : known.length === 1 && !missed.length
-      ? known[0]!
-      : "auto";
-  // The recording leaves the computer then: only where that is allowed.
-  const mayGoOnline = usesSpeechService(cloud) && Boolean(online.model);
-  return (
-    <form
-      className="studio-library-panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onStart(
-          model === ONLINE && mayGoOnline
-            ? {
-                modelPath: null,
-                language: told,
-                provider: online.provider,
-                model: online.model,
-              }
-            : {
-                modelPath: model && model !== ONLINE ? model : null,
-                language: told,
-              },
-        );
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
-      }}
-    >
-      <label>
-        {t("studio.library.retryModel")}
-        <select
-          ref={first}
-          aria-label={t("studio.library.retryModel")}
-          value={model}
-          onChange={(event) => setModel(event.target.value)}
-        >
-          <option value={usual || ""}>
-            {current
-              ? t("studio.library.retryUsual", { name: named(current) })
-              : t("studio.library.retryUsualModel")}
-          </option>
-          {others.map((one) => (
-            <option key={one.path} value={one.path}>
-              {named(one)}
-            </option>
-          ))}
-          {mayGoOnline && (
-            <option value={ONLINE}>
-              {t("studio.library.retryOnline", { name: online.model })}
-            </option>
-          )}
-        </select>
-      </label>
-      {asksLanguage && (
-        <label>
-          {t("studio.common.language")}
-          <select
-            aria-label={t("studio.common.language")}
-            value={language}
-            onChange={(event) => setLanguage(event.target.value)}
-          >
-            <option value="auto">{t("studio.settings.languageAuto")}</option>
-            <LanguageOptions />
-          </select>
-        </label>
-      )}
-      <div className="studio-library-panel-buttons">
-        <button className="studio-button" disabled={busy}>
-          {t("studio.library.retryStart")}
-        </button>
-        <button type="button" className="studio-button ghost" onClick={onClose}>
-          {t("studio.common.cancel")}
-        </button>
-      </div>
-      <p className="studio-library-panel-note">
-        {t(
-          model === ONLINE && mayGoOnline
-            ? "studio.library.retryOnlineNote"
-            : "studio.library.retryNote",
-        )}
-        {!asksLanguage && ` ${t("studio.library.retryNoLanguage")}`}
-        {missed.length > 0 &&
-          ` ${t("studio.speechModels.unheard", {
-            languages: languageList(missed, t),
-          })}`}
-      </p>
-    </form>
-  );
 }
 
 function TitleForm({
   capture,
+  focus,
   onDone,
 }: {
   capture: SavedCapture;
+  /** Whether the user has just opened it. */
+  focus: boolean;
   /** Without a title when it stays as it is. */
   onDone: (title?: string) => void;
 }) {
   const t = useT();
-  const [title, setTitle] = useState(capture.title ?? "");
+  const {
+    text: title,
+    type,
+    forget,
+  } = useUnsaved(capture.id, "title", capture.title);
+  const done = (title?: string) => {
+    forget();
+    onDone(title);
+  };
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.select(), []);
+  useEffect(() => {
+    if (focus) input.current?.select();
+  }, [focus]);
   return (
     <form
       className="studio-library-panel"
       onSubmit={(event) => {
         event.preventDefault();
-        onDone(title.trim());
+        done(title.trim());
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onDone();
+        if (event.key === "Escape") done();
       }}
     >
       <label>
@@ -465,7 +324,7 @@ function TitleForm({
           ref={input}
           value={title}
           maxLength={200}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => type(event.target.value)}
         />
       </label>
       <div className="studio-library-panel-buttons">
@@ -475,7 +334,7 @@ function TitleForm({
         <button
           type="button"
           className="studio-button ghost"
-          onClick={() => onDone()}
+          onClick={() => done()}
         >
           {t("studio.common.cancel")}
         </button>
@@ -487,25 +346,38 @@ function TitleForm({
 /** What the user wrote down during a call. */
 function NotesForm({
   capture,
+  focus,
   onDone,
 }: {
   capture: SavedCapture;
+  /** Whether the user has just opened it. */
+  focus: boolean;
   /** Without notes when they stay as they are. */
   onDone: (ownNotes?: string) => void;
 }) {
   const t = useT();
-  const [notes, setNotes] = useState(capture.ownNotes ?? "");
+  const {
+    text: notes,
+    type,
+    forget,
+  } = useUnsaved(capture.id, "notes", capture.ownNotes);
+  const done = (ownNotes?: string) => {
+    forget();
+    onDone(ownNotes);
+  };
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    if (focus) field.current?.focus();
+  }, [focus]);
   return (
     <form
       className="studio-library-panel"
       onSubmit={(event) => {
         event.preventDefault();
-        onDone(notes.trim());
+        done(notes.trim());
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onDone();
+        if (event.key === "Escape") done();
       }}
     >
       <label className="studio-library-own-notes-field">
@@ -515,7 +387,7 @@ function NotesForm({
           rows={6}
           value={notes}
           maxLength={LONGEST_NOTES}
-          onChange={(event) => setNotes(event.target.value)}
+          onChange={(event) => type(event.target.value)}
         />
       </label>
       <div className="studio-library-panel-buttons">
@@ -525,7 +397,7 @@ function NotesForm({
         <button
           type="button"
           className="studio-button ghost"
-          onClick={() => onDone()}
+          onClick={() => done()}
         >
           {t("studio.common.cancel")}
         </button>
@@ -562,7 +434,14 @@ function FormatButtons<Format extends TranscriptExportFormat>({
   );
 }
 
+/** The summary of a recording as it is exported, with what is ticked. */
+function summaryText(capture: SavedCapture): string | undefined {
+  const summary = savedSummary(capture);
+  return summary && summaryAsText(summaryOf(summary), getT(), summary.done);
+}
+
 function exportOne(capture: SavedCapture, format: TranscriptExportFormat) {
+  const summary = summaryText(capture);
   const file = exportTranscript({
     format,
     transcript: shownText(capture),
@@ -576,6 +455,9 @@ function exportOne(capture: SavedCapture, format: TranscriptExportFormat) {
           },
         }
       : {}),
+    ...(summary
+      ? { summary: { heading: getT()("studio.summary.title"), text: summary } }
+      : {}),
   });
   saveTextFile(
     captureAudioFilename(capture.createdAtMs, "audio/wav").replace(
@@ -587,18 +469,32 @@ function exportOne(capture: SavedCapture, format: TranscriptExportFormat) {
   );
 }
 
-type Panel = "" | "title" | "notes" | "retry" | "export";
+type Panel = "" | "title" | "notes" | "tags" | "retry" | "export";
 type Playback = { playing: boolean; positionMs: number };
+
+/** So much of a text says which recording it is. */
+const SPOKEN = 120;
+
+/** Opens a recording in the studio, where its text is changed. */
+function openInStudio(capture: SavedCapture) {
+  const { openCapture, setActiveView } = useDesktopStore.getState();
+  openCapture({ ...capture, hlc: capture.hlc ?? null });
+  setActiveView("transcribe");
+}
 
 const CaptureCard = memo(function CaptureCard({
   capture,
   terms,
   dated,
   selected,
-  retrying,
+  active,
+  tags,
   playback,
   originalDate,
   onSelect,
+  onReach,
+  onKey,
+  onTag,
   onPlay,
   onDelete,
   refresh,
@@ -608,28 +504,58 @@ const CaptureCard = memo(function CaptureCard({
   /** Whether the day has to be said: it does not stand above the card. */
   dated: boolean;
   selected: boolean;
-  /** The recording that is transcribed again, if any. */
-  retrying: string;
+  /** Whether Tab and the arrow keys come to this one. */
+  active: boolean;
+  /** Every tag there is, to offer them. */
+  tags: readonly TagCount[];
   playback: Playback | undefined;
   /** For a conflict copy: when the note it was copied from was made. */
   originalDate: string | undefined;
-  onSelect: (id: string, selected: boolean) => void;
+  /** With `range`, all those from the last one on. */
+  onSelect: (id: string, selected: boolean, range: boolean) => void;
+  /** The recording itself has the focus, by a click in it as well. */
+  onReach: (id: string) => void;
+  /** A key while the recording itself has the focus, not something in it. */
+  onKey: (capture: SavedCapture, event: KeyboardEvent<HTMLElement>) => void;
+  /** Shows only what has this tag. */
+  onTag: (tag: string) => void;
   onPlay: (capture: SavedCapture) => void;
   onDelete: (ids: string[]) => void;
   refresh: () => Promise<void>;
 }) {
   const t = useT();
-  const [panel, setPanel] = useState<Panel>("");
+  const [panel, setPanel] = useState<Panel>(
+    () => unsaved.get(capture.id)?.panel ?? "",
+  );
+  /** Whether it was opened here: only then its field takes the focus. */
+  const [opened, setOpened] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const running = useRetries((state) => state.running?.id);
+  const waiting = useRetries((state) => state.waiting.includes(capture.id));
+  const busy = running === capture.id || waiting;
+  const comparing = useLibraryWork(
+    (state) => capture.previous !== undefined && state.comparing === capture.id,
+  );
+  const own = tagsOf(capture);
+  /** Back to the recording itself: what had the focus is gone. */
+  const close = () => {
+    setPanel("");
+    row.current?.focus();
+  };
   const made = new Date(capture.createdAtMs);
   const when = dated
-    ? made.toLocaleString(t.locale)
+    ? made.toLocaleString(t.locale, { dateStyle: "medium", timeStyle: "short" })
     : made.toLocaleTimeString(t.locale, { hour: "2-digit", minute: "2-digit" });
   const audio = capture.hasAudio !== false;
   const imported = capture.addedAtMs !== undefined;
   const text = shownText(capture);
   const opener = (kind: Panel) => ({
     "aria-expanded": panel === kind,
-    onClick: () => setPanel(panel === kind ? "" : kind),
+    onClick: () => {
+      setOpened(true);
+      if (panel === kind) unsaved.delete(capture.id);
+      setPanel(panel === kind ? "" : kind);
+    },
   });
 
   const change = async (details: {
@@ -653,254 +579,327 @@ const CaptureCard = memo(function CaptureCard({
       sayInLibrary(localizeNativeMessage(messageOf(error), t));
     }
   };
-  const openEditor = () => {
-    const { openCapture, setActiveView } = useDesktopStore.getState();
-    openCapture({ ...capture, hlc: capture.hlc ?? null });
-    setActiveView("transcribe");
-  };
+  const kind = imported
+    ? t(
+        capture.composed
+          ? "studio.library.kindComposed"
+          : "studio.library.kindImported",
+      )
+    : (capture.kind || capture.extra?.dictated) &&
+      t(KIND_NAMES[captureKind(capture)]);
 
   return (
-    <article
-      className={`studio-card studio-library-card ${selected ? "selected" : ""}`}
+    <div
+      ref={row}
+      role="row"
+      className="studio-library-row"
+      data-row={capture.id}
+      tabIndex={active ? 0 : -1}
+      aria-selected={selected}
+      // What it is, when it was, and how it begins. The rest is inside.
+      aria-label={[
+        kind,
+        made.toLocaleString(t.locale),
+        capture.title || text.slice(0, SPOKEN),
+      ]
+        .filter(Boolean)
+        .join(", ")}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) onReach(capture.id);
+      }}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget) onKey(capture, event);
+      }}
     >
-      <div className="studio-library-head">
-        <input
-          type="checkbox"
-          checked={selected}
-          aria-label={t("studio.library.select", {
-            date: made.toLocaleString(t.locale),
-          })}
-          onChange={(event) => onSelect(capture.id, event.target.checked)}
-        />
-        <span className="studio-library-meta">
-          {[
-            when,
-            // A text without times does not say how long it took.
-            (capture.durationMs > 0 || !imported) &&
-              timeSpan(capture.durationMs, t.locale),
-            imported
-              ? t(
-                  capture.composed
-                    ? "studio.library.kindComposed"
-                    : "studio.library.kindImported",
+      <div role="gridcell">
+        <article
+          className={`studio-card studio-library-card ${selected ? "selected" : ""}`}
+        >
+          <div className="studio-library-head">
+            <input
+              type="checkbox"
+              checked={selected}
+              aria-label={t("studio.library.select", {
+                date: made.toLocaleString(t.locale),
+              })}
+              onChange={(event) =>
+                onSelect(
+                  capture.id,
+                  event.target.checked,
+                  (event.nativeEvent as MouseEvent).shiftKey === true,
                 )
-              : (capture.kind || capture.extra?.dictated) &&
-                t(KIND_NAMES[captureKind(capture)]),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          {capture.app && (
-            <>
-              {" · "}
-              <Highlighted text={capture.app} terms={terms} />
-            </>
-          )}
-          {capture.languages &&
-            capture.languages.length > 1 &&
-            ` · ${languageList(capture.languages, t)}`}
-          {capture.inEnglish && ` · ${t("studio.library.inEnglish")}`}
-          {capture.tookOver && ` · ${t("studio.library.tookOver")}`}
-        </span>
-        <span
-          className={`studio-tag ${capture.error || capture.conflictOf ? "amber" : "green"}`}
-        >
-          {capture.error
-            ? t("studio.library.retryNeeded")
-            : capture.conflictOf
-              ? t("studio.library.conflictCopy")
-              : cameThroughSync(capture)
-                ? t("studio.library.synced")
-                : t("studio.library.savedOnDevice")}
-        </span>
-        <button
-          type="button"
-          className="studio-library-star"
-          aria-pressed={capture.pinned === true}
-          aria-label={t("studio.library.favourite")}
-          title={t("studio.library.favourite")}
-          onClick={() => void change({ pinned: capture.pinned !== true })}
-        >
-          <Star size={16} aria-hidden="true" />
-        </button>
-      </div>
-      {panel === "title" ? (
-        <TitleForm
-          capture={capture}
-          onDone={(title) => {
-            setPanel("");
-            if (title !== undefined && title !== (capture.title ?? ""))
-              void change({ title });
-          }}
-        />
-      ) : (
-        capture.title && (
-          <h3 className="studio-library-title" dir="auto">
-            <Highlighted text={capture.title} terms={terms} />
-          </h3>
-        )
-      )}
-      <StudioCaptureText
-        capture={capture}
-        terms={terms}
-        busy={retrying === capture.id}
-        say={sayInLibrary}
-        refresh={refresh}
-      />
-      {panel === "notes" ? (
-        <NotesForm
-          capture={capture}
-          onDone={(ownNotes) => {
-            setPanel("");
-            if (ownNotes !== undefined && ownNotes !== (capture.ownNotes ?? ""))
-              void change({ ownNotes });
-          }}
-        />
-      ) : (
-        capture.ownNotes && (
-          <div className="studio-library-own-notes">
-            <h4>{t("studio.call.notes")}</h4>
-            <p dir="auto">
-              <Highlighted text={capture.ownNotes} terms={terms} />
-            </p>
+              }
+            />
+            <span className="studio-library-meta">
+              {[
+                when,
+                // A text without times does not say how long it took.
+                (capture.durationMs > 0 || !imported) &&
+                  timeSpan(capture.durationMs, t.locale),
+                kind,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              {capture.app && (
+                <>
+                  {" · "}
+                  <Highlighted text={capture.app} terms={terms} />
+                </>
+              )}
+              {capture.languages &&
+                capture.languages.length > 1 &&
+                ` · ${languageList(capture.languages, t)}`}
+              {capture.inEnglish && ` · ${t("studio.library.inEnglish")}`}
+              {capture.tookOver && ` · ${t("studio.library.tookOver")}`}
+              {capture.extra?.summary !== undefined &&
+                savedSummary(capture) &&
+                ` · ${t("studio.library.hasSummary")}`}
+            </span>
+            <span
+              className={`studio-tag ${capture.error || capture.conflictOf ? "amber" : "green"}`}
+            >
+              {capture.error
+                ? t("studio.library.retryNeeded")
+                : capture.conflictOf
+                  ? t("studio.library.conflictCopy")
+                  : cameThroughSync(capture)
+                    ? t("studio.library.synced")
+                    : t("studio.library.savedOnDevice")}
+            </span>
+            <button
+              type="button"
+              className="studio-library-star"
+              aria-pressed={capture.pinned === true}
+              aria-label={t("studio.library.favourite")}
+              title={t("studio.library.favourite")}
+              onClick={() => void change({ pinned: capture.pinned !== true })}
+            >
+              <Star size={16} aria-hidden="true" />
+            </button>
           </div>
-        )
-      )}
-      {capture.error && (
-        <p className="studio-muted">
-          {localizeNativeMessage(capture.error, t)}
-        </p>
-      )}
-      {originalDate && (
-        <p className="studio-muted">
-          {t("studio.library.conflictOf", { date: originalDate })}
-        </p>
-      )}
-      {!audio && !imported && (
-        <p className="studio-muted">
-          {cameThroughSync(capture)
-            ? t("studio.library.noAudio")
-            : t("native.audioGone")}
-        </p>
-      )}
-      <div className="studio-card-actions">
-        {audio && (
-          <button
-            type="button"
-            className="studio-link"
-            onClick={() => onPlay(capture)}
-          >
-            {playback?.playing ? (
-              <Pause size={14} aria-hidden="true" />
-            ) : (
-              <Play size={14} aria-hidden="true" />
+          {panel === "title" ? (
+            <TitleForm
+              capture={capture}
+              focus={opened}
+              onDone={(title) => {
+                close();
+                if (title !== undefined && title !== (capture.title ?? ""))
+                  void change({ title });
+              }}
+            />
+          ) : (
+            capture.title && (
+              <h3 className="studio-library-title" dir="auto">
+                <Highlighted text={capture.title} terms={terms} />
+              </h3>
+            )
+          )}
+          {/* Both texts stand beside each other then. */}
+          {!comparing && (
+            <StudioCaptureText
+              capture={capture}
+              terms={terms}
+              busy={busy}
+              say={sayInLibrary}
+              refresh={refresh}
+            />
+          )}
+          <RetryState id={capture.id} />
+          <CompareTexts capture={capture} refresh={refresh} />
+          {panel === "notes" ? (
+            <NotesForm
+              capture={capture}
+              focus={opened}
+              onDone={(ownNotes) => {
+                close();
+                if (
+                  ownNotes !== undefined &&
+                  ownNotes !== (capture.ownNotes ?? "")
+                )
+                  void change({ ownNotes });
+              }}
+            />
+          ) : (
+            capture.ownNotes && (
+              <div className="studio-library-own-notes">
+                <h4>{t("studio.call.notes")}</h4>
+                <p dir="auto">
+                  <Highlighted text={capture.ownNotes} terms={terms} />
+                </p>
+              </div>
+            )
+          )}
+          {panel === "tags" ? (
+            <TagField
+              have={own}
+              all={tags}
+              onAdd={(add) => void tagRecordings([capture], { add }, refresh)}
+              onRemove={(remove) =>
+                void tagRecordings([capture], { remove }, refresh)
+              }
+              onClose={close}
+            />
+          ) : (
+            <TagPills tags={own} onChoose={onTag} />
+          )}
+          {capture.error && (
+            <p className="studio-muted">
+              {localizeNativeMessage(capture.error, t)}
+            </p>
+          )}
+          {originalDate && (
+            <p className="studio-muted">
+              {t("studio.library.conflictOf", { date: originalDate })}
+            </p>
+          )}
+          {!audio && !imported && (
+            <p className="studio-muted">
+              {cameThroughSync(capture)
+                ? t("studio.library.noAudio")
+                : t("native.audioGone")}
+            </p>
+          )}
+          <div className="studio-card-actions">
+            {audio && (
+              <button
+                type="button"
+                className="studio-link"
+                onClick={() => onPlay(capture)}
+              >
+                {playback?.playing ? (
+                  <Pause size={14} aria-hidden="true" />
+                ) : (
+                  <Play size={14} aria-hidden="true" />
+                )}
+                {playback?.playing
+                  ? t("studio.library.pause")
+                  : t("studio.library.listen")}
+                {playback && (
+                  <span className="studio-playhead">
+                    {formatTimestamp(playback.positionMs)}
+                  </span>
+                )}
+              </button>
             )}
-            {playback?.playing
-              ? t("studio.library.pause")
-              : t("studio.library.listen")}
-            {playback && (
-              <span className="studio-playhead">
-                {formatTimestamp(playback.positionMs)}
-              </span>
+            {audio && (
+              <button
+                type="button"
+                className="studio-link"
+                onClick={() => void saveAudio()}
+              >
+                <Download size={14} aria-hidden="true" />
+                {t("studio.library.saveAudio")}
+              </button>
             )}
-          </button>
-        )}
-        {audio && (
-          <button
-            type="button"
-            className="studio-link"
-            onClick={() => void saveAudio()}
-          >
-            <Download size={14} aria-hidden="true" />
-            {t("studio.library.saveAudio")}
-          </button>
-        )}
-        <button
-          type="button"
-          className="studio-link"
-          disabled={!capture.transcript}
-          onClick={openEditor}
-        >
-          {t("studio.library.openEditor")}
-        </button>
-        <button type="button" className="studio-link" {...opener("title")}>
-          <Pencil size={14} aria-hidden="true" />
-          {t(capture.title ? "studio.library.rename" : "studio.library.nameIt")}
-        </button>
-        {(captureKind(capture) === "call" || capture.ownNotes) && (
-          <button type="button" className="studio-link" {...opener("notes")}>
-            <NotebookPen size={14} aria-hidden="true" />
-            {t(
-              capture.ownNotes
-                ? "studio.library.editNotes"
-                : "studio.library.addNotes",
+            <button
+              type="button"
+              className="studio-link"
+              disabled={!capture.transcript}
+              onClick={() => openInStudio(capture)}
+            >
+              {t("studio.library.openEditor")}
+            </button>
+            <button type="button" className="studio-link" {...opener("title")}>
+              <Pencil size={14} aria-hidden="true" />
+              {t(
+                capture.title
+                  ? "studio.library.rename"
+                  : "studio.library.nameIt",
+              )}
+            </button>
+            <button type="button" className="studio-link" {...opener("tags")}>
+              <Tag size={14} aria-hidden="true" />
+              {t("studio.tags.title")}
+            </button>
+            {(captureKind(capture) === "call" || capture.ownNotes) && (
+              <button
+                type="button"
+                className="studio-link"
+                {...opener("notes")}
+              >
+                <NotebookPen size={14} aria-hidden="true" />
+                {t(
+                  capture.ownNotes
+                    ? "studio.library.editNotes"
+                    : "studio.library.addNotes",
+                )}
+              </button>
             )}
-          </button>
-        )}
-        <button
-          type="button"
-          className="studio-link"
-          disabled={!text}
-          {...opener("export")}
-        >
-          <FileDown size={14} aria-hidden="true" />
-          {t("studio.library.export")}
-        </button>
-        {audio && (
-          <button
-            type="button"
-            className="studio-link"
-            disabled={Boolean(retrying)}
-            {...opener("retry")}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            {retrying === capture.id
-              ? t("studio.library.transcribing")
-              : t("studio.library.transcribeAgain")}
-          </button>
-        )}
-        <button
-          type="button"
-          className="studio-link muted"
-          disabled={retrying === capture.id}
-          onClick={() => onDelete([capture.id])}
-        >
-          <Trash2 size={14} aria-hidden="true" />
-          {t("studio.common.delete")}
-        </button>
+            <button
+              type="button"
+              className="studio-link"
+              disabled={!text}
+              {...opener("export")}
+            >
+              <FileDown size={14} aria-hidden="true" />
+              {t("studio.library.export")}
+            </button>
+            {audio && (
+              <button
+                type="button"
+                className="studio-link"
+                disabled={Boolean(running)}
+                {...opener("retry")}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {t("studio.library.transcribeAgain")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="studio-link muted"
+              disabled={busy}
+              onClick={() => onDelete([capture.id])}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              {t("studio.common.delete")}
+            </button>
+          </div>
+          {panel === "retry" && audio && (
+            <RetryForm
+              captures={[capture]}
+              onClose={close}
+              onStart={(choice) => {
+                close();
+                void transcribeAgain([capture], choice);
+              }}
+            />
+          )}
+          {panel === "export" && (
+            <FormatButtons
+              formats={FORMATS}
+              onChoose={(format) => {
+                exportOne(capture, format);
+                close();
+              }}
+            />
+          )}
+        </article>
       </div>
-      {panel === "retry" && audio && (
-        <RetryForm
-          capture={capture}
-          busy={Boolean(retrying)}
-          onClose={() => setPanel("")}
-          onStart={(choice) => {
-            setPanel("");
-            void transcribeAgain(capture, choice, refresh);
-          }}
-        />
-      )}
-      {panel === "export" && (
-        <FormatButtons
-          formats={FORMATS}
-          onChoose={(format) => {
-            exportOne(capture, format);
-            setPanel("");
-          }}
-        />
-      )}
-    </article>
+    </div>
   );
 });
 
 /** The line that brings back what was just deleted. */
-function UndoDelete() {
+function UndoDelete({
+  takesFocus,
+}: {
+  /** Not after a key in the list: the next recording has the focus then. */
+  takesFocus: RefObject<boolean>;
+}) {
   const t = useT();
   const undoable = useLibraryWork((state) => state.undoable);
   const button = useRef<HTMLButtonElement>(null);
-  // The button that was pressed is gone with its recording.
+  const seen = useRef(undoable);
+  // The button that was pressed is gone with its recording. Nothing was
+  // pressed when the page opens while a deletion can still be undone.
   useEffect(() => {
-    if (undoable.length) button.current?.focus({ preventScroll: true });
-  }, [undoable]);
+    if (undoable === seen.current) return;
+    seen.current = undoable;
+    if (undoable.length && takesFocus.current)
+      button.current?.focus({ preventScroll: true });
+    takesFocus.current = true;
+  }, [undoable, takesFocus]);
   // While sync is on (or still starting), a delete goes to every device.
   const sync = getSyncController()?.getView();
   const everywhere = sync?.available === true && sync.phase !== "off";
@@ -944,6 +943,18 @@ function dayName(day: LibraryDay, t: ReturnType<typeof useT>) {
   });
 }
 
+type Tool = "" | "export" | "tags" | "retry";
+
+/** What several recordings have in common, so that it is only written once. */
+const commonTags = (captures: readonly SavedCapture[]): readonly string[] => {
+  const [first, ...others] = captures;
+  return first
+    ? tagsOf(first).filter((tag) =>
+        others.every((one) => tagsOf(one).some((own) => sameTag(own, tag))),
+      )
+    : [];
+};
+
 export function StudioLibrary({
   captures,
   refresh,
@@ -954,36 +965,61 @@ export function StudioLibrary({
   error: string;
 }) {
   const t = useT();
+  const [part, setPart] = useState<LibraryPart | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const [sort, setSort] = useState<LibrarySort>("newest");
+  const [narrow, setNarrow] = useState<LibraryNarrow>({});
+  const [filtering, setFiltering] = useState(false);
+  // What is searched for has an order of its own.
+  const [usualSort, setSort] = useState<LibrarySort>("newest");
+  const [searchSort, setSearchSort] = useState<LibrarySort>("best");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [exporting, setExporting] = useState(false);
+  const [tool, setTool] = useState<Tool>("");
   const [rows, setRows] = useState(ROWS);
   const message = useLibraryWork((state) => state.message);
-  const retrying = useLibraryWork((state) => state.retrying);
+  const waiting = useRetries((state) => state.waiting);
+  const running = useRetries((state) => state.running?.id);
+  const retrying = running !== undefined;
   const sortId = useId();
+  const keysId = useId();
   const player = useCapturePlayer();
   const importing = useTranscriptImport(captures, refresh);
+  const allTags = useAllTags(captures);
+  const tags = useMemo(() => tagCounts(captures), [captures]);
 
   // Typing stays quick: the list follows as fast as it can be drawn.
   const searched = useDeferredValue(query);
   const terms = useMemo(() => searchTerms(searched), [searched]);
+  const sort = terms.length ? searchSort : usualSort;
   const counts = useMemo(() => countByFilter(captures), [captures]);
   const visible = useMemo(
-    () => libraryView(captures, { query: searched, filter, sort }),
-    [captures, searched, filter, sort],
+    () => libraryView(captures, { query: searched, filter, sort, narrow }),
+    [captures, searched, filter, sort, narrow],
   );
   const drawn = useMemo(() => visible.slice(0, rows), [visible, rows]);
-  const days: LibraryDay[] = useMemo(
-    () => (sort === "longest" ? [] : groupByDay(drawn)),
-    [drawn, sort],
+  /** Whether the order is that of the days, which then stand above them. */
+  const byDay = sort === "newest" || sort === "oldest";
+  /** The days above the recordings they begin with. */
+  const days: ReadonlyMap<string, LibraryDay> = useMemo(
+    () =>
+      new Map(
+        byDay
+          ? groupByDay(drawn).map((day) => [day.captures[0]!.id, day] as const)
+          : [],
+      ),
+    [drawn, byDay],
   );
   // What is not shown is not touched, selected or not.
   const chosen = useMemo(
     () => visible.filter(({ id }) => selected.has(id)),
     [visible, selected],
   );
+  const heard = useMemo(
+    () => chosen.filter(({ hasAudio }) => hasAudio !== false),
+    [chosen],
+  );
+  /** Whether it is being transcribed again, or will be. */
+  const isInWork = (id: string) => id === running || waiting.includes(id);
   const made = useMemo(
     () => new Map(captures.map((one) => [one.id, one.createdAtMs])),
     [captures],
@@ -993,9 +1029,27 @@ export function StudioLibrary({
     return at === undefined ? undefined : new Date(at).toLocaleString(t.locale);
   };
 
+  // Another page or the palette asks for a part of this one.
+  const asked = useLibraryAsked((state) => state.part);
+  useEffect(() => {
+    if (!asked) return;
+    setPart(asked);
+    useLibraryAsked.setState({ part: null });
+  }, [asked]);
   // A message is about what was done on this page, not about the last visit.
-  useEffect(() => () => sayInLibrary(""), []);
-  useEffect(() => setRows(ROWS), [searched, filter, sort]);
+  useEffect(
+    () => () => {
+      sayInLibrary("");
+      compareTexts("");
+      unsaved.clear();
+    },
+    [],
+  );
+  // What was deleted is in the trash when somebody looks there: it can be
+  // brought back from it, and "Empty the trash" means it too.
+  useEffect(() => {
+    if (part === "trash") void pendingDeletes().flush();
+  }, [part]);
   const end = useRef<HTMLButtonElement>(null);
   const more = visible.length > drawn.length;
   useEffect(() => {
@@ -1009,22 +1063,75 @@ export function StudioLibrary({
     );
     observer.observe(end.current);
     return () => observer.disconnect();
-  }, [more, rows]);
+  }, [more, rows, part]);
 
-  const select = useCallback(
-    (id: string, on: boolean) =>
-      setSelected((before) => {
-        const next = new Set(before);
-        if (on) next.add(id);
-        else next.delete(id);
-        return next;
-      }),
-    [],
-  );
-  const playerNow = useRef(player);
+  const search = useRef<HTMLInputElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const filtersButton = useRef<HTMLButtonElement>(null);
+  const [activeId, setActive] = useState<string>();
+  const active = drawn.some(({ id }) => id === activeId)
+    ? activeId
+    : drawn[0]?.id;
+  const rowOf = (id: string | undefined) =>
+    [...(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find(
+      (one) => one.dataset.row === id,
+    );
+  const goTo = (id: string | undefined) => {
+    setActive(id);
+    const row = rowOf(id);
+    row?.focus();
+    row?.scrollIntoView({ block: "nearest" });
+  };
+  /** Back to the list: the button that was pressed is gone. */
+  const toList = () =>
+    (rowOf(active) ?? search.current)?.focus({ preventScroll: true });
+
+  /** Where a row of selected recordings began, and what was selected then. */
+  const began = useRef<{ id: string; before: ReadonlySet<string> }>(undefined);
+  // Another list begins at its top: with what answers best, or the newest.
   useEffect(() => {
-    playerNow.current = player;
-  });
+    setRows(ROWS);
+    setActive(undefined);
+    began.current = undefined;
+  }, [searched, filter, sort, narrow]);
+
+  /** Whether something in the bar of the selection has the focus. */
+  const inBar = useRef(false);
+  const anyChosen = chosen.length > 0;
+  useEffect(() => {
+    if (anyChosen) return;
+    began.current = undefined;
+    setTool("");
+    // The bar is gone, and nothing else has taken the focus.
+    if (inBar.current && document.activeElement === document.body) toList();
+    inBar.current = false;
+  }, [anyChosen]);
+  // A form that cannot be used now does not come back by itself later.
+  useEffect(() => {
+    if (retrying || !heard.length)
+      setTool((tool) => (tool === "retry" ? "" : tool));
+  }, [retrying, heard.length]);
+  // The bar covers what is under it: a row that is gone to stops below it,
+  // however many lines the bar has, and whatever is open in it.
+  useEffect(() => {
+    const [root, made] = [page.current, bar.current];
+    if (!root || !made) return;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--selection-height", `${made.offsetHeight}px`);
+      const { activeElement } = document;
+      if (activeElement instanceof HTMLElement && activeElement.dataset.row)
+        activeElement.scrollIntoView({ block: "nearest" });
+    });
+    observer.observe(made);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--selection-height");
+    };
+  }, [anyChosen, part]);
+  const undoFocus = useRef(true);
+  const playerNow = useRef(player);
   const play = useCallback((capture: SavedCapture) => {
     const { captureId, playing, positionMs, pause, play } = playerNow.current;
     const mine = captureId === capture.id;
@@ -1039,9 +1146,117 @@ export function StudioLibrary({
     sayInLibrary("");
     pendingDeletes().remove(ids);
     useDesktopStore.getState().forgetFailed(ids);
+    began.current = undefined;
     setSelected(new Set());
   }, []);
+  const selectAll = () => {
+    began.current = undefined;
+    setSelected(new Set(visible.map(({ id }) => id)));
+  };
 
+  const ids = () => drawn.map(({ id }) => id);
+  /** Selects all from where it began to this one: at `start`, when it does so now. */
+  const extendTo = (id: string, start = active ?? id) => {
+    began.current ??= { id: start, before: selected };
+    const { id: from, before } = began.current;
+    setSelected(new Set([...before, ...between(ids(), from, id)]));
+  };
+  const select = (id: string, on: boolean, range: boolean) => {
+    setActive(id);
+    if (range && on) return extendTo(id);
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    began.current = on ? { id, before: next } : undefined;
+    setSelected(next);
+  };
+  const onKey = (capture: SavedCapture, event: KeyboardEvent<HTMLElement>) => {
+    const index = drawn.findIndex(({ id }) => id === capture.id);
+    const action = listAction(event, index, drawn.length);
+    if (!action) return;
+    // Marked text is copied as everywhere else.
+    if (action.kind === "copy" && String(window.getSelection())) return;
+    event.preventDefault();
+    switch (action.kind) {
+      case "move": {
+        const to = drawn[action.to]!.id;
+        if (action.extend) extendTo(to, capture.id);
+        else began.current = undefined;
+        // The next ones are there before the end is reached.
+        if (more && action.to === drawn.length - 1)
+          setRows((count) => count + ROWS);
+        return goTo(to);
+      }
+      case "leave":
+        return search.current?.focus();
+      case "open":
+        if (capture.transcript) openInStudio(capture);
+        return;
+      case "copy": {
+        const text = shownText(capture);
+        if (text)
+          void copyText(text).then((copied) =>
+            sayInLibrary(
+              t(
+                copied
+                  ? "studio.transcribe.copied"
+                  : "studio.library.copyBlocked",
+              ),
+            ),
+          );
+        return;
+      }
+      case "delete": {
+        // One of those that are selected stands for all of them.
+        const gone = selected.has(capture.id)
+          ? chosen.map(({ id }) => id)
+          : [capture.id];
+        if (gone.some(isInWork)) return;
+        const next = afterDeleting(ids(), capture.id, gone);
+        undoFocus.current = next === undefined;
+        remove(gone);
+        return goTo(next);
+      }
+      case "select":
+        return select(capture.id, !selected.has(capture.id), false);
+      case "selectAll":
+        return selectAll();
+      case "clear":
+        began.current = undefined;
+        return setSelected(new Set());
+      case "undo":
+        if (useLibraryWork.getState().undoable.length) pendingDeletes().undo();
+        return;
+    }
+  };
+  const showTag = (tag: string) =>
+    setNarrow((before) => ({
+      ...before,
+      tags: [...(before.tags ?? []).filter((one) => !sameTag(one, tag)), tag],
+    }));
+
+  // The cards are only drawn again when something of theirs has changed.
+  const now = useRef({ select, onKey, showTag });
+  const [onReach] = useState(() => (id: string) => setActive(id));
+  useEffect(() => {
+    playerNow.current = player;
+    now.current = { select, onKey, showTag };
+  });
+  const [onSelect] = useState(
+    () => (id: string, on: boolean, range: boolean) =>
+      now.current.select(id, on, range),
+  );
+  const [onRowKey] = useState(
+    () => (capture: SavedCapture, event: KeyboardEvent<HTMLElement>) =>
+      now.current.onKey(capture, event),
+  );
+  const [onTag] = useState(() => (tag: string) => now.current.showTag(tag));
+
+  /** Back to the button that opened it. */
+  const closeTool = () => {
+    bar.current?.querySelector<HTMLElement>(`[data-tool="${tool}"]`)?.focus();
+    setTool("");
+  };
   const exportChosen = (format: JointFormat) => {
     saveTextFile(
       `sonolect-recordings.${format}`,
@@ -1056,10 +1271,11 @@ export function StudioLibrary({
             .filter(Boolean)
             .join(" · "),
         t("studio.call.notes"),
+        { heading: t("studio.summary.title"), of: summaryText },
       ),
       format === "json" ? "application/json" : "text/plain;charset=utf-8",
     );
-    setExporting(false);
+    closeTool();
   };
 
   const card = (capture: SavedCapture) => (
@@ -1067,27 +1283,49 @@ export function StudioLibrary({
       key={capture.id}
       capture={capture}
       terms={terms}
-      dated={sort === "longest"}
+      dated={!byDay}
       selected={selected.has(capture.id)}
-      retrying={retrying}
+      active={capture.id === active}
+      tags={allTags}
       playback={
         player.captureId === capture.id
           ? { playing: player.playing, positionMs: player.positionMs }
           : undefined
       }
       originalDate={originalDate(capture.conflictOf)}
-      onSelect={select}
+      onSelect={onSelect}
+      onReach={onReach}
+      onKey={onRowKey}
+      onTag={onTag}
       onPlay={play}
       onDelete={remove}
       refresh={refresh}
     />
   );
-  const narrowed = Boolean(terms.length) || filter !== "all";
+  const filters = Object.entries(narrow).filter(
+    ([key, value]) =>
+      key !== "from" && key !== "to" && (!Array.isArray(value) || value.length),
+  );
+  const narrowed =
+    Boolean(terms.length) || filter !== "all" || filters.length > 0;
   const notice = message || player.error || error;
+  const toolButton = (which: Tool) => ({
+    type: "button" as const,
+    className: "studio-button ghost",
+    "data-tool": which,
+    "aria-expanded": tool === which,
+    onClick: () => setTool(tool === which ? "" : which),
+  });
 
+  if (part === "trash")
+    return (
+      <div className="studio-page">
+        <StudioTrash refresh={refresh} onClose={() => setPart(null)} />
+      </div>
+    );
   return (
-    <div className="studio-page">
-      <div className="studio-page-heading">
+    <div ref={page} className="studio-page">
+      <div className="studio-page-heading studio-library-heading">
         <div>
           <p className="studio-eyebrow">{t("studio.library.eyebrow")}</p>
           <h1>{t("studio.library.title")}</h1>
@@ -1103,16 +1341,32 @@ export function StudioLibrary({
             <RefreshCw size={15} aria-hidden="true" />
             {t("studio.common.refresh")}
           </button>
+          {isTauriRuntime() && (
+            <button
+              type="button"
+              className="studio-button secondary"
+              onClick={() => setPart("trash")}
+            >
+              <Trash2 size={15} aria-hidden="true" />
+              {t("studio.trash.title")}
+            </button>
+          )}
         </div>
       </div>
       {importing.card}
       <input
+        ref={search}
         className="studio-search"
         type="search"
         aria-label={t("studio.library.searchLabel")}
         placeholder={t("studio.library.searchPlaceholder")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" || !active) return;
+          event.preventDefault();
+          goTo(active);
+        }}
       />
       {captures.length > 0 && (
         <div className="studio-library-tools">
@@ -1134,13 +1388,25 @@ export function StudioLibrary({
             ))}
           </div>
           <div className="studio-library-sort">
+            <FiltersButton
+              button={filtersButton}
+              open={filtering}
+              count={filters.length}
+              onToggle={() => setFiltering(!filtering)}
+            />
             <label htmlFor={sortId}>{t("studio.library.sort")}</label>
             <select
               id={sortId}
               value={sort}
-              onChange={(event) => setSort(event.target.value as LibrarySort)}
+              onChange={(event) =>
+                (terms.length ? setSearchSort : setSort)(
+                  event.target.value as LibrarySort,
+                )
+              }
             >
-              {LIBRARY_SORTS.map((one) => (
+              {LIBRARY_SORTS.filter(
+                (one) => one !== "best" || terms.length > 0,
+              ).map((one) => (
                 <option key={one} value={one}>
                   {t(SORT_NAMES[one])}
                 </option>
@@ -1149,41 +1415,94 @@ export function StudioLibrary({
           </div>
         </div>
       )}
-      {notice && (
+      {filtering && captures.length > 0 && (
+        <FiltersPanel
+          captures={captures}
+          tags={tags}
+          narrow={narrow}
+          onChange={setNarrow}
+          onManage={() => {
+            setFiltering(false);
+            setPart("tags");
+          }}
+          onClose={() => {
+            setFiltering(false);
+            filtersButton.current?.focus();
+          }}
+        />
+      )}
+      {part === "tags" && (
+        <ManageTags
+          all={allTags}
+          refresh={refresh}
+          onChanged={(tag, to) =>
+            setNarrow(({ tags = [], ...rest }) => {
+              const left = withNewName(tags, tag, to);
+              return { ...rest, ...(left.length ? { tags: left } : {}) };
+            })
+          }
+          onClose={() => {
+            setPart(null);
+            filtersButton.current?.focus();
+          }}
+        />
+      )}
+      <FilterChips
+        narrow={narrow}
+        onChange={setNarrow}
+        button={filtersButton}
+      />
+      <RetryRow onStop={toList} />
+      {notice && !anyChosen && (
         <p className="studio-notice" role="status">
           {notice}
         </p>
       )}
-      {chosen.length > 0 && (
+      {/* Always there: only then a change in it is read out. */}
+      <p className="studio-library-spoken" role="status">
+        {chosen.length > 0 && t.count("studio.library.selected", chosen.length)}
+      </p>
+      {anyChosen && (
         <div
+          ref={bar}
           className="studio-library-selection"
           role="group"
           aria-label={t("studio.library.selection")}
+          onFocus={() => {
+            inBar.current = true;
+          }}
+          onBlur={() => {
+            inBar.current = false;
+          }}
         >
-          <strong role="status">
-            {t.count("studio.library.selected", chosen.length)}
-          </strong>
+          <strong>{t.count("studio.library.selected", chosen.length)}</strong>
           {chosen.length < visible.length && (
             <button
               type="button"
               className="studio-button ghost"
-              onClick={() => setSelected(new Set(visible.map(({ id }) => id)))}
+              onClick={selectAll}
             >
               {t.count("studio.library.selectAll", visible.length)}
             </button>
           )}
-          <button
-            type="button"
-            className="studio-button ghost"
-            aria-expanded={exporting}
-            onClick={() => setExporting(!exporting)}
-          >
+          <button {...toolButton("tags")}>
+            <Tag size={15} aria-hidden="true" />
+            {t("studio.tags.title")}
+          </button>
+          {heard.length > 0 && (
+            <button {...toolButton("retry")} disabled={retrying}>
+              <RefreshCw size={15} aria-hidden="true" />
+              {t("studio.library.transcribeAgain")}
+            </button>
+          )}
+          <button {...toolButton("export")}>
             <FileDown size={15} aria-hidden="true" />
             {t("studio.library.export")}
           </button>
           <button
             type="button"
             className="studio-button ghost"
+            disabled={chosen.some(({ id }) => isInWork(id))}
             onClick={() => remove(chosen.map(({ id }) => id))}
           >
             <Trash2 size={15} aria-hidden="true" />
@@ -1193,14 +1512,37 @@ export function StudioLibrary({
             type="button"
             className="studio-button ghost"
             onClick={() => {
+              began.current = undefined;
               setSelected(new Set());
-              setExporting(false);
             }}
           >
             {t("studio.library.selectNone")}
           </button>
-          {exporting && (
+          {/* The top of the page can be far away from what was done here. */}
+          {notice && <p role="status">{notice}</p>}
+          {tool === "export" && (
             <FormatButtons formats={JOINT_FORMATS} onChoose={exportChosen} />
+          )}
+          {tool === "tags" && (
+            <TagField
+              have={commonTags(chosen)}
+              all={allTags}
+              onAdd={(add) => void tagRecordings(chosen, { add }, refresh)}
+              onRemove={(remove) =>
+                void tagRecordings(chosen, { remove }, refresh)
+              }
+              onClose={closeTool}
+            />
+          )}
+          {tool === "retry" && !retrying && heard.length > 0 && (
+            <RetryForm
+              captures={heard}
+              onClose={closeTool}
+              onStart={(choice) => {
+                setSelected(new Set());
+                void transcribeAgain(heard, choice);
+              }}
+            />
           )}
         </div>
       )}
@@ -1226,6 +1568,7 @@ export function StudioLibrary({
               onClick={() => {
                 setQuery("");
                 setFilter("all");
+                setNarrow({});
               }}
             >
               {t("studio.library.showAll")}
@@ -1243,15 +1586,42 @@ export function StudioLibrary({
           )}
         </div>
       ) : (
-        <div className="studio-library-list">
-          {days.length
-            ? days.map((day) => (
-                <section key={day.key} className="studio-library-day">
-                  <h2>{dayName(day, t)}</h2>
-                  {day.captures.map(card)}
-                </section>
-              ))
-            : drawn.map(card)}
+        <>
+          <p id={keysId} className="studio-library-spoken">
+            {t("studio.library.keys")}
+          </p>
+          <div
+            ref={list}
+            role="grid"
+            aria-label={t("studio.library.title")}
+            aria-describedby={keysId}
+            aria-multiselectable="true"
+            // The rest is drawn when the end comes near.
+            aria-rowcount={more ? -1 : undefined}
+            className="studio-library-list"
+          >
+            {/* In one row, with the days between them: a card stays the same
+                one when the order changes, with what is typed in it. */}
+            {drawn.flatMap((capture) => {
+              const day = days.get(capture.id);
+              return [
+                ...(day
+                  ? [
+                      <div
+                        key={`day ${day.key}`}
+                        role="row"
+                        className="studio-library-day"
+                      >
+                        <div role="rowheader">
+                          <h2>{dayName(day, t)}</h2>
+                        </div>
+                      </div>,
+                    ]
+                  : []),
+                card(capture),
+              ];
+            })}
+          </div>
           {more && (
             <button
               ref={end}
@@ -1262,9 +1632,9 @@ export function StudioLibrary({
               {t("studio.library.showMore")}
             </button>
           )}
-        </div>
+        </>
       )}
-      <UndoDelete />
+      <UndoDelete takesFocus={undoFocus} />
     </div>
   );
 }

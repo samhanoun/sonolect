@@ -4,11 +4,16 @@ import {
   CAPTURE_RETENTION_KEY,
   applyCaptureRetention,
   beforeDeletingAll,
+  SOUND_RETENTION_SETTING,
   countExpiredCaptures,
+  countExpiredSounds,
   deleteAllLocalData,
   loadCaptureRetentionDays,
+  loadSoundRetentionDays,
   retentionLabel,
   saveCaptureRetentionDays,
+  saveSoundRetentionDays,
+  soundChoices,
   type NativeCall,
 } from "./privacyControls";
 
@@ -241,5 +246,61 @@ describe("delete all my data", () => {
         (provider) => `API key (${provider}): Could not delete the saved key.`,
       ),
     );
+  });
+});
+
+describe("how long the sound stays", () => {
+  it("is as long as the text, unless the user chooses less", () => {
+    assert.equal(loadSoundRetentionDays(0, memoryStorage()), 0);
+    const storage = memoryStorage();
+    saveSoundRetentionDays(7, storage);
+    assert.equal(loadSoundRetentionDays(0, storage), 7);
+    assert.equal(loadSoundRetentionDays(30, storage), 7);
+    // The text goes sooner now, and the sound goes with it.
+    assert.equal(loadSoundRetentionDays(7, storage), 0);
+    assert.equal(
+      loadSoundRetentionDays(
+        0,
+        memoryStorage({ [SOUND_RETENTION_SETTING]: "5" }),
+      ),
+      0,
+    );
+    // The setting of the recordings is another one, and stays as it was.
+    assert.equal(loadCaptureRetentionDays(storage), 0);
+    assert.ok(soundChoices(30).every((days) => days < 30));
+  });
+
+  it("asks for the sound only when it goes sooner", async () => {
+    const both = recordingCalls({ purge_local_captures: 2 });
+    assert.equal(await applyCaptureRetention(both.call, 30, 7), 2);
+    assert.deepEqual(both.calls, [
+      { command: "purge_local_captures", args: { olderThanDays: 30 } },
+      { command: "purge_local_sounds", args: { olderThanDays: 7 } },
+    ]);
+    const forEver = recordingCalls();
+    assert.equal(await applyCaptureRetention(forEver.call, 0, 7), 0);
+    assert.deepEqual(
+      forEver.calls.map(({ command }) => command),
+      ["purge_local_sounds"],
+    );
+    const before = recordingCalls({ purge_local_captures: 1 });
+    await applyCaptureRetention(before.call, 30, 0);
+    assert.deepEqual(
+      before.calls.map(({ command }) => command),
+      ["purge_local_captures"],
+    );
+  });
+
+  it("counts only recordings that have a sound to lose", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const old = { createdAtMs: 0 };
+    const recordings = [
+      old,
+      { ...old, hasAudio: false },
+      { ...old, pinned: true },
+      { createdAtMs: 9 * day },
+    ];
+    assert.equal(countExpiredSounds(recordings, 7, 10 * day), 1);
+    assert.equal(countExpiredSounds(recordings, 0, 10 * day), 0);
   });
 });

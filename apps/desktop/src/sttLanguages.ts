@@ -251,7 +251,7 @@ export function languagesOf({
   languages?: string[] | undefined;
 }): string[] {
   if (languages?.length) return languages;
-  const code = language?.split("-")[0]?.toLowerCase();
+  const code = language?.split(/[-_]/)[0]?.toLowerCase();
   return code && code !== "auto" ? [code] : [];
 }
 

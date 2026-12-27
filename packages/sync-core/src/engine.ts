@@ -21,7 +21,10 @@ import {
   type SyncNote,
   conflictCopyId,
   noteFingerprint,
+  noteMark,
   parseSyncNote,
+  textOfMark,
+  withAdded,
 } from "./payload";
 import {
   type FullResyncReason,
@@ -820,8 +823,10 @@ class Engine implements SyncEngine {
    * - Newer than S, nothing changed here: written locally.
    * - Newer than S, and the note changed here too: the later HLC wins. The
    *   losing side is kept as a conflict copy when its text differs from the
-   *   winner's and from S's (what both sides started from). A delete that
-   *   loses to a newer edit brings the note back.
+   *   winner's and from S's (what both sides started from). Otherwise the
+   *   winner takes over the tags and the summary that only the loser changed
+   *   (`withAdded`), as a new version. A delete that loses to a newer edit
+   *   brings the note back.
    */
   private async applyRecord(
     record: WireRecord,
@@ -876,7 +881,7 @@ class Engine implements SyncEngine {
       return "skipped";
     }
     this.clock.observe(remote.hlc);
-    const remoteFp = remote.note ? noteFingerprint(remote.note) : undefined;
+    const remoteFp = remote.note ? noteMark(remote.note) : undefined;
     const accepted: RecordState = {
       id,
       rev: record.rev,
@@ -911,7 +916,10 @@ class Engine implements SyncEngine {
       (localHlc !== undefined &&
         (!known || compareHlc(localHlc, known.hlc) > 0));
 
-    const write = async (note: SyncNote | null): Promise<boolean> => {
+    const write = async (
+      note: SyncNote | null,
+      hlc: Hlc = toHlc(remote.hlc),
+    ): Promise<boolean> => {
       if (note === null && !current) return true;
       if (note !== null && !current && this.isExpired(note)) {
         report.skippedExpired += 1;
@@ -921,11 +929,11 @@ class Engine implements SyncEngine {
       const ok = await this.options.notes.applyRemote({
         id,
         note,
-        hlc: toHlc(remote.hlc),
+        hlc,
         expected,
       });
       if (!ok) return false;
-      if (note) index.set(id, { id, hlc: toHlc(remote.hlc), createdAtMs: 0 });
+      if (note) index.set(id, { id, hlc, createdAtMs: 0 });
       else index.delete(id);
       report.pulled += 1;
       return true;
@@ -940,10 +948,12 @@ class Engine implements SyncEngine {
     // Both sides changed the note.
     const localNote = pendingDelete ? undefined : current!.note;
     const localVersion = pendingDelete ?? localHlc!;
+    const base = known && !known.deleted && !rewound ? known.fp : undefined;
     const localFp = localNote ? noteFingerprint(localNote) : undefined;
-    const baseFp = known && !known.deleted && !rewound ? known.fp : undefined;
+    const remoteText = textOfMark(remoteFp);
+    const baseText = textOfMark(base);
     const order = compareHlc(remote.hlc, localVersion);
-    if (order === 0 && (localNote ? localFp === remoteFp : remote.deleted)) {
+    if (order === 0 && (localNote ? localFp === remoteText : remote.deleted)) {
       // The same version on both sides.
       if (pendingDelete) delete this.meta.pendingDeletes[id];
       this.setRecord(record.rid, accepted);
@@ -952,27 +962,46 @@ class Engine implements SyncEngine {
     if (order >= 0) {
       // The remote version wins. Keep a local text it would erase, unless a
       // delete wins over a note this device never synced (a stale copy).
+      let winner = remote.note ?? null;
+      let version = toHlc(remote.hlc);
       if (
         localNote &&
-        localFp !== remoteFp &&
-        localFp !== baseFp &&
+        localFp !== remoteText &&
+        localFp !== baseText &&
         (!remote.deleted || known !== undefined)
       )
         await this.saveCopy(id, localNote, localVersion, report, index);
-      if (!(await write(remote.note ?? null))) return "deferred";
+      else if (localNote && winner) {
+        const added = withAdded(winner, localNote, base);
+        if (added.lost)
+          await this.saveCopy(id, localNote, localVersion, report, index);
+        if (noteMark(added.note) !== remoteFp) {
+          winner = added.note;
+          // Later than both: it is uploaded, and the other device takes it.
+          version = this.clock.tick(version);
+        }
+      }
+      if (!(await write(winner, version))) return "deferred";
       if (pendingDelete) delete this.meta.pendingDeletes[id];
       this.setRecord(record.rid, accepted);
       return "applied";
     }
     // The local version wins and is uploaded over this revision. Keep a
     // remote text it replaces, unless this device wrote it.
-    if (
-      remote.note &&
-      remoteFp !== localFp &&
-      remoteFp !== baseFp &&
-      remote.hlc.d !== this.deviceId
-    )
-      await this.saveCopy(id, remote.note, remote.hlc, report, index);
+    if (remote.note && remote.hlc.d !== this.deviceId) {
+      const text = remoteText !== localFp && remoteText !== baseText;
+      if (text) await this.saveCopy(id, remote.note, remote.hlc, report, index);
+      else if (localNote) {
+        const added = withAdded(localNote, remote.note, base);
+        if (added.lost)
+          await this.saveCopy(id, remote.note, remote.hlc, report, index);
+        if (
+          noteMark(added.note) !== noteMark(localNote) &&
+          !(await write(added.note, this.clock.tick(localVersion)))
+        )
+          return "deferred";
+      }
+    }
     this.setRecord(record.rid, accepted);
     return "applied";
   }
@@ -1150,7 +1179,7 @@ class Engine implements SyncEngine {
         deleted: false,
         note,
       };
-      fp = noteFingerprint(note);
+      fp = noteMark(note);
     }
     let ct: Uint8Array;
     try {
