@@ -217,3 +217,21 @@ test("a note to keep is in the list once it is saved, and not before", async () 
   await pad.getState().load();
   assert.equal(pad.getState().notes.length, 2);
 });
+
+test("a tag is saved with the note, and does not make it a newer one", async () => {
+  const { pad, files } = folder([note("a", "Milk"), note("b", "Bread")]);
+  await pad.getState().load();
+  pad.getState().tag("a", ["Shopping"]);
+  await pad.getState().flush();
+  await settled();
+  assert.deepEqual(files.get("a")?.tags, ["Shopping"]);
+  // It stays where it was in the list.
+  assert.equal(files.get("a")?.updatedAtMs, 1);
+  assert.equal(files.get("a")?.text, "Milk");
+  assert.equal(files.get("b")?.tags, undefined);
+  // Writing on keeps them.
+  pad.getState().write("a", "Milk and eggs");
+  await pad.getState().flush();
+  await settled();
+  assert.deepEqual(files.get("a")?.tags, ["Shopping"]);
+});

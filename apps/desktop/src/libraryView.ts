@@ -1,6 +1,8 @@
 /** What the library shows: the filter, the order, the days and the search. */
 import type { CaptureKind, SavedCapture } from "./captureStorage";
+import { bestFirst, rarity } from "./ranking";
 import { transcriptClipboard } from "./richClipboard";
+import { sameTag, tagsOf } from "./tags";
 
 export const LIBRARY_FILTERS = [
   "all",
@@ -13,8 +15,25 @@ export const LIBRARY_FILTERS = [
 ] as const;
 export type LibraryFilter = (typeof LIBRARY_FILTERS)[number];
 
-export const LIBRARY_SORTS = ["newest", "oldest", "longest"] as const;
+/** "best" is for a search: without one there is nothing to answer to. */
+export const LIBRARY_SORTS = ["best", "newest", "oldest", "longest"] as const;
 export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+
+export const LIBRARY_TIMES = ["today", "week", "month", "days"] as const;
+export type LibraryTime = (typeof LIBRARY_TIMES)[number];
+
+/** What narrows the library down, beside its filters and the search. */
+export type LibraryNarrow = {
+  /** A recording has to have all of them. */
+  tags?: readonly string[];
+  app?: string;
+  /** A language without its country: "en". */
+  language?: string;
+  time?: LibraryTime;
+  /** With "days": the first and the last one, "2026-03-01". Either can be open. */
+  from?: string;
+  to?: string;
+};
 
 /**
  * What a recording is, as far as it says so. Those from before that was kept
@@ -33,6 +52,77 @@ const PASSES: Record<LibraryFilter, (capture: SavedCapture) => boolean> = {
   favourites: (capture) => capture.pinned === true,
   failed: (capture) => Boolean(capture.error),
 };
+
+/** The language of a recording without its country, if it is known. */
+export function captureLanguage(capture: SavedCapture): string | undefined {
+  const language = capture.language?.split(/[-_]/)[0]?.toLowerCase();
+  return language && language !== "auto" ? language : undefined;
+}
+
+/** The start of a day such as "2026-03-01", or of one near it. */
+function dayStart(day: string, daysAfter = 0): number | undefined {
+  const [, year, month, date] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(day) ?? [];
+  return year
+    ? new Date(+year, +month! - 1, +date! + daysAfter).getTime()
+    : undefined;
+}
+
+/** From when until when: the second moment is not part of it any more. */
+function timesOf(
+  { time, from, to }: LibraryNarrow,
+  now: Date,
+): { from: number; to: number } {
+  const ago = (days: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime();
+  const first =
+    time === "today"
+      ? ago(0)
+      : time === "week"
+        ? ago(6)
+        : time === "month"
+          ? ago(29)
+          : time === "days" && from
+            ? dayStart(from)
+            : undefined;
+  const last = time === "days" && to ? dayStart(to, 1) : undefined;
+  return { from: first ?? -Infinity, to: last ?? Infinity };
+}
+
+function isWithin(
+  narrow: LibraryNarrow,
+  now: Date,
+): (capture: SavedCapture) => boolean {
+  const { from, to } = timesOf(narrow, now);
+  const { tags = [], app, language } = narrow;
+  return (capture) =>
+    capture.createdAtMs >= from &&
+    capture.createdAtMs < to &&
+    (app === undefined || capture.app === app) &&
+    (language === undefined || captureLanguage(capture) === language) &&
+    (!tags.length ||
+      tags.every((tag) => tagsOf(capture).some((one) => sameTag(one, tag))));
+}
+
+export type Choice = { value: string; count: number };
+
+/** What there is to choose from, the most frequent first. */
+function choices(values: Iterable<string | undefined>): Choice[] {
+  const counts = new Map<string, number>();
+  for (const value of values)
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort(
+      (one, other) =>
+        other.count - one.count || one.value.localeCompare(other.value),
+    );
+}
+
+export const appChoices = (captures: readonly SavedCapture[]) =>
+  choices(captures.map(({ app }) => app));
+
+export const languageChoices = (captures: readonly SavedCapture[]) =>
+  choices(captures.map(captureLanguage));
 
 /** How many recordings each filter shows. */
 export function countByFilter(
@@ -84,10 +174,17 @@ export function captureTexts(
     add("said", said);
   }
   const { previous } = capture;
-  // As it was shown then.
-  if (previous)
-    add("previous", previous.refinedText ?? whatWasSaid(capture, previous));
+  if (previous) add("previous", textBefore(capture, previous));
   return texts;
+}
+
+/** The text from before a recording was transcribed again, as it was shown. */
+export function textBefore(
+  capture: SavedCapture,
+  previous: NonNullable<SavedCapture["previous"]>,
+): string {
+  const final = previous.finalIsOlder ? undefined : previous.final?.text;
+  return final ?? previous.refinedText ?? whatWasSaid(capture, previous);
 }
 
 /** The text of a recording that the library shows, copies and exports. */
@@ -112,31 +209,40 @@ export function searchTerms(query: string): string[] {
   return [...new Set(foldText(query).split(/\s+/).filter(Boolean))];
 }
 
-const folded = new WeakMap<SavedCapture, string>();
+type Searchable = {
+  /** What names it: the title and the tags. */
+  title: string;
+  text: string;
+};
+
+const folded = new WeakMap<SavedCapture, Searchable>();
 
 /** Everything a recording is found by, folded once. */
-function searchable(capture: SavedCapture): string {
-  let text = folded.get(capture);
-  if (text === undefined) {
+function searchable(capture: SavedCapture): Searchable {
+  let found = folded.get(capture);
+  if (found === undefined) {
     const texts = captureTexts(capture).map((one) => one.text);
-    text = foldText(
-      [
-        capture.title,
-        capture.app,
-        capture.ownNotes,
+    const fold = (parts: (string | null | undefined)[]) =>
+      foldText(parts.filter(Boolean).join("\n"));
+    found = {
+      title: fold([capture.title, ...tagsOf(capture)]),
+      text: fold([
         ...texts,
+        capture.ownNotes,
+        capture.app,
         texts.length ? undefined : capture.error,
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    );
-    folded.set(capture, text);
+      ]),
+    };
+    folded.set(capture, found);
   }
-  return text;
+  return found;
 }
 
+const has = ({ title, text }: Searchable, term: string) =>
+  text.includes(term) || title.includes(term);
+
 const ORDER: Record<
-  LibrarySort,
+  Exclude<LibrarySort, "best">,
   (one: SavedCapture, other: SavedCapture) => number
 > = {
   newest: (one, other) => other.createdAtMs - one.createdAtMs,
@@ -145,24 +251,52 @@ const ORDER: Record<
     other.durationMs - one.durationMs || other.createdAtMs - one.createdAtMs,
 };
 
-/** The recordings that pass the filter and have every word of the search. */
+/**
+ * The recordings that pass every filter and have every word of the search.
+ * With "best", those that answer best to it come first, and the newest of
+ * those that do so equally well.
+ */
 export function libraryView(
   captures: readonly SavedCapture[],
   {
     query = "",
     filter = "all",
     sort = "newest",
-  }: { query?: string; filter?: LibraryFilter; sort?: LibrarySort } = {},
+    narrow = {},
+    now = new Date(),
+  }: {
+    query?: string;
+    filter?: LibraryFilter;
+    sort?: LibrarySort;
+    narrow?: LibraryNarrow;
+    now?: Date;
+  } = {},
 ): SavedCapture[] {
   const terms = searchTerms(query);
   const passes = PASSES[filter];
-  return captures
-    .filter(
-      (capture) =>
-        passes(capture) &&
-        terms.every((term) => searchable(capture).includes(term)),
-    )
-    .sort(ORDER[sort]);
+  const within = isWithin(narrow, now);
+  // How rare a word is shows in the whole library, not in a part of it.
+  const found = terms.map(() => 0);
+  const shown = captures.filter((capture) => {
+    let all = true;
+    if (terms.length) {
+      const text = searchable(capture);
+      for (const [index, term] of terms.entries())
+        if (has(text, term)) found[index]! += 1;
+        else all = false;
+    }
+    return all && passes(capture) && within(capture);
+  });
+  if (sort !== "best" || !terms.length)
+    return shown.sort(ORDER[sort === "best" ? "newest" : sort]);
+  return bestFirst(
+    shown.sort(ORDER.newest),
+    terms.map((word, index) => ({
+      word,
+      weight: rarity(found[index]!, captures.length),
+    })),
+    searchable,
+  );
 }
 
 export type LibraryDay = {
@@ -301,19 +435,27 @@ export function excerpt(
   };
 }
 
+/** A summary without the signs of Markdown before its headings. */
+export const plainHeadings = (summary: string) => summary.replace(/^#+ /gm, "");
+
 /** The forms several recordings can be written to one file in. */
 export const JOINT_FORMATS = ["txt", "md", "json"] as const;
 export type JointFormat = (typeof JOINT_FORMATS)[number];
 
 /**
  * Several recordings in one file, each under its own heading. `notesHeading`
- * stands above what the user wrote down during a call.
+ * stands above what the user wrote down during a call, `summary` says what a
+ * recording was summed up as.
  */
 export function joinCaptures(
   captures: readonly SavedCapture[],
   format: JointFormat,
   heading: (capture: SavedCapture) => string,
   notesHeading = "",
+  summary: {
+    heading: string;
+    of: (capture: SavedCapture) => string | undefined;
+  } = { heading: "", of: () => undefined },
 ): string {
   if (format === "json")
     return JSON.stringify(
@@ -324,23 +466,35 @@ export function joinCaptures(
         language: capture.language,
         ...(capture.languages ? { languages: capture.languages } : {}),
         app: capture.app ?? null,
+        ...(tagsOf(capture).length ? { tags: tagsOf(capture) } : {}),
         text: shownText(capture),
         transcript: capture.transcript,
         ...(capture.ownNotes ? { notes: capture.ownNotes } : {}),
+        ...(summary.of(capture) ? { summary: summary.of(capture) } : {}),
       })),
       null,
       2,
     );
   const mark = format === "md" ? "## " : "";
   return `${captures
-    .map((capture) =>
-      [
+    .map((capture) => {
+      const inShort = summary.of(capture);
+      return [
         `${mark}${heading(capture)}`,
+        ...(inShort
+          ? [
+              `${mark && "### "}${summary.heading}`,
+              // Its parts are a level below.
+              mark
+                ? inShort.replace(/^## /gm, "#### ")
+                : plainHeadings(inShort),
+            ]
+          : []),
         shownText(capture),
         ...(capture.ownNotes
           ? [`${mark && "### "}${notesHeading}`, capture.ownNotes]
           : []),
-      ].join("\n\n"),
-    )
+      ].join("\n\n");
+    })
     .join("\n\n")}\n`;
 }

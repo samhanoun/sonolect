@@ -412,6 +412,13 @@
 .assistant-composer:has(> .assistant-warning) {
   flex-wrap: wrap;
 }
+/* So does the text that the next question is about. */
+.assistant-about {
+  flex: 0 0 100%;
+}
+.assistant-composer:has(> .assistant-about) {
+  flex-wrap: wrap;
+}
 .assistant-composer.hearing {
   align-items: center;
   gap: 11px;

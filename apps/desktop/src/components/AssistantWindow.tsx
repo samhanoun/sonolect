@@ -21,6 +21,7 @@ import {
   Settings2,
   Sparkles,
   Square,
+  FileText,
   TextSelect,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ import {
   ASSISTANT_STATE_EVENT,
   type AssistantAction,
   type AssistantNotice,
+  type AboutText,
   type AssistantView,
   type ProposalView,
   type TurnView,
@@ -512,6 +514,7 @@ function Turn({
           {turn.selection.cut && <small>{t("assistant.selection.cut")}</small>}
         </div>
       )}
+      {turn.about && <About about={turn.about} />}
       {turn.notRead && (
         <p className="assistant-small">{t("assistant.selection.notRead")}</p>
       )}
@@ -602,6 +605,23 @@ function Turn({
   );
 }
 
+/** The text of the library that is asked about. */
+function About({ about: { title, text, cut } }: { about: AboutText }) {
+  const t = useT();
+  return (
+    <div className="assistant-selection">
+      <span>
+        <FileText size={14} aria-hidden="true" />
+        {title
+          ? t("assistant.about", { title })
+          : t("assistant.about.untitled")}
+      </span>
+      <q>{text}</q>
+      {cut && <small>{t("assistant.about.cut")}</small>}
+    </div>
+  );
+}
+
 const HEARING: Record<Exclude<AssistantView["hearing"], "no">, LocaleKeys> = {
   starting: "assistant.hearing.starting",
   listening: "assistant.hearing.listening",
@@ -651,12 +671,21 @@ function Composer({ view }: { view: AssistantView }) {
           {view.trouble}
         </p>
       )}
+      {view.about && (
+        <div className="assistant-about">
+          <About about={view.about} />
+        </div>
+      )}
       <QuestionField
         fieldRef={field}
         value={draft}
         label={t("assistant.ask.label")}
         placeholder={t(
-          view.turns.length ? "assistant.ask.further" : "assistant.ask.first",
+          view.about
+            ? "assistant.ask.about"
+            : view.turns.length
+              ? "assistant.ask.further"
+              : "assistant.ask.first",
         )}
         disabled={obstacle !== undefined}
         onChange={setDraft}

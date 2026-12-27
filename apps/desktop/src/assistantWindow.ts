@@ -30,6 +30,15 @@ export type ProposalView = Proposal & {
   instead?: string | undefined;
 };
 
+/** A text of the library that questions are asked about. */
+export type AboutText = {
+  title: string;
+  /** How it begins. */
+  text: string;
+  /** Only the parts of it that fit the question were read. */
+  cut: boolean;
+};
+
 export type TurnView = {
   id: string;
   question: string;
@@ -53,6 +62,8 @@ export type TurnView = {
   begins: boolean;
   /** The selected text it is about, on its first question. */
   selection?: { text: string; app: string; cut: boolean } | undefined;
+  /** The text of the library it is about, on its first question. */
+  about?: AboutText | undefined;
   /** A text may have been selected, and was not read. On its first question. */
   notRead: boolean;
   /**
@@ -88,6 +99,8 @@ export type AssistantView = {
   notice?: AssistantNotice | undefined;
   /** An answer is being inserted or saved: a second click does nothing. */
   works: boolean;
+  /** What the next question is about, when that is a text of the library. */
+  about?: AboutText | undefined;
   /** The shortcut of the assistant, as it is shown. Empty without one. */
   keys: string;
 };
@@ -162,6 +175,16 @@ export function insertOf(turn: AssistantTurn): TurnView["insert"] {
   return partial ? "blocked" : "selection";
 }
 
+const beginning = (text: string) =>
+  text.length > SHOWN_OF_SELECTION
+    ? `${cutAt(text, SHOWN_OF_SELECTION).trimEnd()}…`
+    : text;
+
+export const aboutText = (
+  { title, text }: { title: string; text: string },
+  cut = false,
+): AboutText => ({ title, text: beginning(text.trim()), cut });
+
 export function turnsAsShown(
   turns: readonly AssistantTurn[],
   /** The word that would lose what is heard to this one. */
@@ -172,7 +195,9 @@ export function turnsAsShown(
     const { topic } = turn;
     const first = topic !== turns[index - 1]?.topic;
     sawTexts =
-      (!first && sawTexts) || turn.read.length > 0 || Boolean(topic.selection);
+      (!first && sawTexts) ||
+      turn.read.length > 0 ||
+      Boolean(topic.selection || topic.material);
     return {
       id: turn.id,
       question: turn.question,
@@ -198,13 +223,14 @@ export function turnsAsShown(
       selection:
         first && topic.selection
           ? {
-              text:
-                topic.selection.length > SHOWN_OF_SELECTION
-                  ? `${cutAt(topic.selection, SHOWN_OF_SELECTION).trimEnd()}…`
-                  : topic.selection,
+              text: beginning(topic.selection),
               app: topic.app ?? "",
               cut: turn.selectionCut,
             }
+          : undefined,
+      about:
+        first && topic.material
+          ? aboutText(topic.material, turn.selectionCut)
           : undefined,
       notRead: first && topic.notRead === true,
       insert: insertOf(turn),

@@ -20,6 +20,7 @@ import {
   ASSISTANT_READY_EVENT,
   ASSISTANT_STATE_EVENT,
   ASSISTANT_WINDOW_LABEL,
+  aboutText,
   insertOf,
   lookOf,
   parseAssistantAction,
@@ -189,6 +190,8 @@ let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let taken = false;
 /** An answer is on its way into an app or a note. */
 let works = false;
+/** What the next question is about, when the user has said it beforehand. */
+let about: Topic | undefined;
 /** Draws the window anew. Nothing until the bridge runs. */
 let push: () => void = () => undefined;
 /** The same without waiting for the next frame. */
@@ -236,6 +239,7 @@ function close() {
   emptied = true;
   session += 1;
   taken = false;
+  about = undefined;
   written.clear();
   assistant.close();
   say(undefined);
@@ -301,6 +305,26 @@ export function openAssistant(): void {
 }
 
 /**
+ * Opens the window for a question about one text of the library. Nothing else
+ * of the library is read for it.
+ */
+export function askAboutText(material: { title: string; text: string }): void {
+  if (!isTauriRuntime()) {
+    store().addToast("provider.previewOnly");
+    return;
+  }
+  about = { material };
+  void show();
+}
+
+/** The text the next question is about: said once, it is used once. */
+function takeAbout(): Topic | undefined {
+  const topic = about;
+  about = undefined;
+  return topic;
+}
+
+/**
  * Where a spoken question goes: to the window, about what `topic` finds, or on
  * with the last one.
  */
@@ -311,7 +335,7 @@ const questionTo = (
   atStart: Promise.resolve(undefined),
   ask: (question, partly) => {
     void (async () => {
-      assistant.ask(question, await topic?.(), partly);
+      assistant.ask(question, takeAbout() ?? (await topic?.()), partly);
       say(undefined);
       await show();
     })();
@@ -501,7 +525,7 @@ async function carryOut(action: AssistantAction) {
   switch (action.do) {
     case "ask":
       forgetTrouble();
-      return assistant.ask(action.question);
+      return assistant.ask(action.question, takeAbout());
     case "again":
       forgetTrouble();
       return assistant.again(action.turn, action.question);
@@ -625,6 +649,7 @@ export function viewNow(): AssistantView {
     trouble: troubleNow(),
     notice,
     works,
+    about: about?.material && aboutText(about.material),
     keys: accelerator
       ? displayAccelerator(accelerator, isMacPlatform(), shortcutKeyNames(t))
       : "",

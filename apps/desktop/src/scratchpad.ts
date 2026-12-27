@@ -12,6 +12,8 @@ export type Note = {
   text: string;
   createdAtMs: number;
   updatedAtMs: number;
+  /** The user's own words to find it by. */
+  tags?: string[];
 };
 
 /** How long nothing is typed before a note is saved. */
@@ -36,6 +38,8 @@ export type Scratchpad = {
   keep: (text: string) => Promise<string>;
   select: (id: string) => void;
   write: (id: string, text: string) => void;
+  /** Changes its tags. A note stays as old as its text. */
+  tag: (id: string, tags: string[]) => Promise<void>;
   remove: (id: string) => Promise<void>;
   undoRemove: () => void;
   forgetRemoved: () => void;
@@ -178,6 +182,22 @@ export function createScratchpad(
           ),
         });
         changed(id);
+      },
+
+      tag: async (id, tags) => {
+        if (!find(id)) return;
+        set({
+          notes: get().notes.map((note) => {
+            if (note.id !== id) return note;
+            const { tags: _before, ...rest } = note;
+            return tags.length ? { ...rest, tags } : rest;
+          }),
+        });
+        touched.add(id);
+        // One without a text is not saved before it has one.
+        if (!find(id)?.text.trim()) return;
+        unsaved.add(id);
+        await save(id);
       },
 
       remove: async (id) => {

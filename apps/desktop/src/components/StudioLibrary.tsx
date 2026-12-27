@@ -211,6 +211,7 @@ const FILTER_NAMES: Record<LibraryFilter, LocaleKeys> = {
   failed: "studio.library.filterFailed",
 };
 const SORT_NAMES: Record<LibrarySort, LocaleKeys> = {
+  best: "studio.library.sortBest",
   newest: "studio.library.sortNewest",
   oldest: "studio.library.sortOldest",
   longest: "studio.library.sortLongest",

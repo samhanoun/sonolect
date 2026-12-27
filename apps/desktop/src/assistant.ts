@@ -101,6 +101,8 @@ export type Topic = {
   selection?: string | undefined;
   /** Something may be selected there, and nobody could look. */
   notRead?: boolean | undefined;
+  /** The one text of the library it is about, which the user has chosen. */
+  material?: { title: string; text: string } | undefined;
 };
 
 export type AssistantTurn = TextTurn & {
@@ -113,7 +115,7 @@ export type AssistantTurn = TextTurn & {
   error: string;
   /** The answer got too long. */
   cut: boolean;
-  /** Only the beginning of the selection was read. */
+  /** Only the beginning of the selection was read, or parts of the material. */
   selectionCut: boolean;
   from?: AnswerFrom | undefined;
   /** The notes and recordings the model has seen for it. */
@@ -284,6 +286,7 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
     const prepared = prepare({
       question,
       selection: topic.selection,
+      material: topic.material,
       history,
       may: { reads: reads && here, adds: adds && Boolean(model.chat) },
       today: new Date(now()),
@@ -454,14 +457,24 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
    */
   const lookFor = async (call: LibraryCall): Promise<unknown> => {
     const answer = await world.library(call);
-    if (call.tool !== "search_recordings" || foundIn(answer).length)
-      return answer;
+    if (call.tool !== "search_recordings") return answer;
+    if (foundIn(answer).length) {
+      // Each of them has every word.
+      const words = [...new Set(call.query.split(/\s+/).filter(Boolean))];
+      return {
+        ...(answer as object),
+        recordings: bestOf(
+          words.map(() => answer),
+          words,
+        ),
+      };
+    }
+    const words = wordsToTry(call.query);
     const some = bestOf(
       await Promise.all(
-        wordsToTry(call.query).map((query) =>
-          world.library({ tool: call.tool, query }),
-        ),
+        words.map((query) => world.library({ tool: call.tool, query })),
       ),
+      words,
     );
     if (some.length) return { recordings: some, instead: "words" };
     const newest = await world.library({ tool: "recent_recordings" });
