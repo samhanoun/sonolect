@@ -334,6 +334,8 @@ export async function installMockTauri(
     calendar?: MockCalendar;
     /** The page before this one crashed, maybe with a recording. */
     lostPage?: { recording: boolean };
+    /** The app in front says that a password goes into its field. */
+    passwordField?: boolean;
   } = {},
 ) {
   await page.addInitScript(
@@ -375,6 +377,7 @@ export async function installMockTauri(
       update,
       calendar,
       lostPage,
+      passwordField,
       callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
@@ -865,6 +868,7 @@ export async function installMockTauri(
                   bytes: 0,
                   segments: [],
                   high: args.quality === "high",
+                  secret: args.secret === true,
                 };
                 return live.id;
               // Undone, a dictation goes on as one that ended.
@@ -885,6 +889,8 @@ export async function installMockTauri(
                 const text = finished.segments
                   .map((segment) => segment.text)
                   .join(" ");
+                if (finished.secret)
+                  return { text, segments: finished.segments, notKept: true };
                 library.unshift({
                   id: finished.id,
                   createdAtMs: Date.now(),
@@ -1219,6 +1225,18 @@ export async function installMockTauri(
                     onCard: online ? 0 : 100,
                   })),
                 };
+              case "cursor_text":
+                return passwordField
+                  ? {
+                      before: "",
+                      after: "",
+                      selected: "",
+                      oneLine: false,
+                      password: true,
+                      secret: true,
+                      window: 7,
+                    }
+                  : null;
               case "dictation_target_remember":
                 return selectionFails
                   ? {
@@ -1766,6 +1784,7 @@ export async function installMockTauri(
       update: options.update ?? { state: "newest" as const },
       calendar: options.calendar ?? {},
       lostPage: options.lostPage ?? null,
+      passwordField: options.passwordField ?? false,
       callId: CALL_ID,
     },
   );

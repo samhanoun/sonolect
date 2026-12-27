@@ -112,6 +112,7 @@ import {
 import { practiceField } from "../practice";
 import { questionPlace } from "../questionField";
 import { cursorAt, readCursorText, type DictationPlace } from "../appText";
+import { beganInSecret, isSecret, withoutText } from "../secretField";
 import {
   cancelSpeaking,
   cancelWriting,
@@ -280,6 +281,8 @@ export type DesktopState = {
   queuedCapture?: DictationSource | undefined;
   /** The capture is a question to the assistant, and the one that waits. */
   dictationAsks: boolean;
+  /** It goes into a password field: nothing of it is shown, or kept. */
+  dictationSecret: boolean;
   queuedAsks?: boolean;
   /** The one that waits was stopped: it listens no more. */
   queuedEnded?: boolean;
@@ -545,6 +548,7 @@ function takeOffer() {
 /** Only what is spoken into an app comes back, and not a try of the first steps. */
 const canComeBack = () =>
   isDictation(useDesktopStore.getState().dictationSource) &&
+  !useDesktopStore.getState().dictationSecret &&
   !dictationPlace?.practice;
 
 /**
@@ -671,7 +675,8 @@ const asksNow = (place: DictationPlace | undefined) =>
 
 function askCursor() {
   const { autoPaste, fitCursor } = useDictationSettings.getState();
-  return autoPaste && fitCursor ? readCursorText() : Promise.resolve(undefined);
+  // Whether it is a password field is asked in any case.
+  return readCursorText(autoPaste && fitCursor);
 }
 
 /** When it stops: the user may have moved the cursor, or typed. */
@@ -804,6 +809,7 @@ function noteOf(place: DictationPlace | undefined, where: "start" | "current") {
 async function deliverDictation(
   spoken: SpokenText,
   place: DictationPlace | undefined,
+  secret: boolean,
 ): Promise<DictationOutcome> {
   if (place?.practice) {
     if (!spoken.text.trim()) return { kind: "empty" };
@@ -821,7 +827,7 @@ async function deliverDictation(
   return await pasteDictation(spoken, {
     target: pasteWhere === "start" ? (await place?.target)?.id : undefined,
     autoPaste,
-    keepOnClipboard,
+    keepOnClipboard: keepOnClipboard && !secret,
     rules: appRules,
   });
 }
@@ -867,21 +873,24 @@ export async function completeCapture(
   objectUrl: string,
 ) {
   const completedAt = new Date().toISOString();
-  const capture: VoiceCaptureResult = {
-    ...metadata,
-    objectUrl,
-    completedAt,
-    api,
-  };
   const started = capturesStarted;
   // Before anything is waited for: the next dictation has its own.
   const place = dictationPlace;
   const ready = cleanupReady;
   const { dictationSource } = useDesktopStore.getState();
+  const secret = place ? await isSecret(place, pasteWhereOf(place)) : false;
+  const capture: VoiceCaptureResult | undefined = secret
+    ? undefined
+    : { ...metadata, objectUrl, completedAt, api };
+  // The native side was told too. This is for a recorder that did not know.
+  if (secret && api.captureId) deleteCapture(api.captureId);
   // One that is not to be kept leaves nothing in the Studio either.
   const apart =
     dictationSource !== "app" &&
-    (Boolean(api.captureId) || api.notKept === true || Boolean(place?.ask));
+    (Boolean(api.captureId) ||
+      api.notKept === true ||
+      Boolean(place?.ask) ||
+      secret);
   // Sent to a transcription job: no text yet, only the message saying so.
   const pending = api.status === "submitted";
   useDesktopStore.setState((state) => {
@@ -980,6 +989,7 @@ export async function completeCapture(
     holdSnippets(meant(spoken, { language, rules }), snippets).bodies,
   );
   const copied = wanted ? await clipboardText() : undefined;
+  const cleanup = cleanupFrom(settings, app, cloudAllowed);
   const cleaned = await cleanUpDictation(
     spoken,
     withSpokenNames(
@@ -998,13 +1008,18 @@ export async function completeCapture(
       },
       kindOfApp(app, settings.appStyles.apps) === "code",
     ),
-    { ...cleanupFrom(settings, app, cloudAllowed), ready },
+    // No model and no program gets to see a password.
+    secret
+      ? { ...cleanup, level: "off", translateTo: "" }
+      : { ...cleanup, ready },
   );
-  const { spoken: changed, problem } = place?.practice
-    ? { spoken: cleaned }
-    : await throughOwnProgram(cleaned, { language, app: app?.exe });
-  const outcome = await deliverDictation(changed, place);
-  if (api.captureId) void keepResult(api.captureId, cleaned, outcome, place);
+  const { spoken: changed, problem } =
+    place?.practice || secret
+      ? { spoken: cleaned }
+      : await throughOwnProgram(cleaned, { language, app: app?.exe });
+  const outcome = await deliverDictation(changed, place, secret);
+  if (api.captureId && !secret)
+    void keepResult(api.captureId, cleaned, outcome, place);
   // Without a word, they still say why.
   if (outcome.kind !== "empty") clearNotice("muted", "silent");
   // How the paste went matters more than why the text is as it was said.
@@ -1013,8 +1028,11 @@ export async function completeCapture(
     : wanted && !copied
       ? getT()("bubble.snippet.nothingCopied")
       : cleanupNote(cleaned, settings.translateTo, getT());
-  const shown =
-    note && outcome.kind === "inserted" ? { note, ...outcome } : outcome;
+  const shown = secret
+    ? withoutText(outcome, api.partMissing === true, getT())
+    : note && outcome.kind === "inserted"
+      ? { note, ...outcome }
+      : outcome;
   // Not when the next recording has started meanwhile: that one would show
   // what became of this one.
   if (started === capturesStarted)
@@ -1243,6 +1261,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   recordingState: "idle",
   dictationSource: "app",
   dictationAsks: false,
+  dictationSecret: false,
   dictationOutcome: undefined,
   activeView: "home",
   privacyLevel:
@@ -1470,6 +1489,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     set({
       dictationSource: source,
       dictationAsks: Boolean(dictationPlace?.ask),
+      dictationSecret: false,
       dictationOutcome: undefined,
       queuedCapture: undefined,
       queuedAsks: false,
@@ -1482,7 +1502,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     // Live text that arrives after this recording was cancelled is dropped.
     const generation = captureGeneration;
     const onPartial = (segments: TranscriptSegment[], liveOpen: string) => {
-      if (generation !== captureGeneration) return;
+      if (generation !== captureGeneration || get().dictationSecret) return;
       set({ liveTranscript: joinPieces(segments), liveOpen });
     };
 
@@ -1683,6 +1703,17 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       }
       openingStream = stream;
       const openedAt = early ? queuedAt : Date.now();
+      // Asked when the dictation began: the answer is there by now, or is
+      // given up in a moment.
+      const secret = await beganInSecret(dictationPlace);
+      if (secret) set({ dictationSecret: true });
+      if (secret && !ear) {
+        // The server of the app would keep the sound.
+        letGo();
+        showNotice("noModel");
+        set({ recordingState: "error", voiceError: "notice.noModel" });
+        return;
+      }
       if (ear) {
         // The app's own recorder: no length limit short of four hours, the
         // audio goes to disk as it is spoken, and text arrives at each pause.
@@ -1693,10 +1724,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           {
             language: captureSettings.language,
             modelPath: captureSettings.modelPath,
-            quality,
+            quality: secret ? "speech" : quality,
             tailMs: useDictationSettings.getState().tailMs,
             intoApp: isDictation(source),
             ...(get().dictationAsks ? { forget: true } : {}),
+            ...(secret ? { secret } : {}),
             ...(online
               ? { provider: onlineChoice.provider, model: onlineChoice.model }
               : {}),
@@ -1884,6 +1916,17 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       const online = activeLiveOnline;
       const format = activeLiveFormat;
       const asks = get().dictationAsks;
+      const place = dictationPlace;
+      const secret = isSecret(place, pasteWhereOf(place));
+      void secret.then((yes) => {
+        if (!yes || get().dictationSecret) return;
+        // The user went into such a field while they spoke.
+        if (generation === captureGeneration)
+          set({ dictationSecret: true, liveTranscript: "", liveOpen: "" });
+        void nativeProviderCall("capture_secret", { id: live.captureId }).catch(
+          () => undefined,
+        );
+      });
       // Closing the audio feed comes first, then the microphone itself.
       const finishing = live.finish(() => {
         if (generation === captureGeneration) set({ hearsLastWords: false });
@@ -1923,7 +1966,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             "",
           );
           // Of a question no recording is left to look at: its window says it.
-          if (result.problem && asks) return startQueuedCapture();
+          // Nor of one into a password field: the bubble says it.
+          if (result.problem && (asks || (await secret)))
+            return startQueuedCapture();
           if (result.problem) {
             showNotice("partMissing");
             get().addToast("notice.partMissing");
@@ -1933,7 +1978,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           }
           startQueuedCapture();
         })
-        .catch((error: unknown) => {
+        .catch(async (error: unknown) => {
+          const keepsNothing = asks || (await secret);
           // A recording that could not be transcribed is kept for a retry,
           // unless the dictation was cancelled.
           if (generation !== captureGeneration) {
@@ -1945,14 +1991,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           get().queueCapture(undefined);
           if (isKeyRefusal(message)) showNotice("keyRefused");
           // Of a question nothing is kept: it is asked once more.
-          if (asks) deleteCapture(live.captureId);
+          if (keepsNothing) deleteCapture(live.captureId);
           set({
             recordingState: "error",
             liveTranscript: "",
             // Unless nothing was recorded, the audio is saved and can be
             // transcribed again from the Library.
             voiceError:
-              asks ||
+              keepsNothing ||
               message === localizeNativeMessage("No audio was recorded.")
                 ? message
                 : getT()("capture.keptForRetry", { error: message }),

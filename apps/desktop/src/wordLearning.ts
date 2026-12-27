@@ -133,7 +133,7 @@ export function startWordLearning(watch?: Watch): () => void {
     if (outcome === before.dictationOutcome || outcome?.kind !== "inserted")
       return;
     stop();
-    if (useDictationSettings.getState().learnWords)
+    if (useDictationSettings.getState().learnWords && !outcome.secret)
       learnFrom(outcome.text, watch);
   });
   // Switched off, it reads and learns nothing from that moment on.

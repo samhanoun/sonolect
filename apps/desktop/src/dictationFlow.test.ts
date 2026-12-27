@@ -72,6 +72,7 @@ const tauri = {
     }
     if (command.startsWith("plugin:")) return undefined;
     if (command !== "capture_append") commands.push(command);
+    if (/horse/.test(JSON.stringify(args))) toldTo.push(command);
     if (held.has(command))
       await new Promise<void>((resolve) => held.get(command)!.push(resolve));
     if (failing.has(command)) throw new Error(failWith);
@@ -105,6 +106,17 @@ const tauri = {
     }
     if (command === "dictation_target_remember")
       return { id: front, window: front, app: appInFront };
+    // Without a wish for the text, only a password field is named.
+    if (command === "cursor_text" && (passwordField || args.text === false))
+      return {
+        before: "",
+        after: "",
+        selected: "",
+        oneLine: false,
+        password: true,
+        secret: passwordField,
+        window: front,
+      };
     if (command === "cursor_text" && beforeCursor !== undefined)
       return {
         before: beforeCursor,
@@ -123,6 +135,9 @@ const tauri = {
 };
 
 let begunArgs: Record<string, unknown> = {};
+let passwordField = false;
+/** The commands that got to know the password. */
+const toldTo: string[] = [];
 
 let appInFront: object | null = null;
 
@@ -321,6 +336,133 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(count("dictation_target_remember"), 0);
     assert.equal(count("cursor_text"), 0);
     assert.equal(count("insert_text_into_active_app"), 0);
+  });
+
+  describe("into a password field", () => {
+    const { cleanupLevel, textModel, translateTo, keepOnClipboard } =
+      useDictationSettings.getState();
+    beforeEach(() => {
+      passwordField = true;
+      heard = "Correct horse battery staple.";
+      pastedArgs = {};
+      toldTo.length = 0;
+      useDictationSettings.setState({
+        cleanupLevel: "light",
+        textModel: "writer.gguf",
+        translateTo: "fr",
+        keepOnClipboard: true,
+      });
+    });
+    after(() => {
+      passwordField = false;
+      heard = "Hello there.";
+      finishedWith = {};
+      useDictationSettings.setState({
+        cleanupLevel,
+        textModel,
+        translateTo,
+        keepOnClipboard,
+      });
+    });
+    const leavesNothing = () => {
+      assert.match(String(pastedArgs.text), /^Correct horse battery staple/);
+      // No text model, no program and no library.
+      assert.deepEqual(toldTo, ["insert_text_into_active_app"]);
+      const { transcript, voiceCapture, liveTranscript, dictationOutcome } =
+        state();
+      assert.ok(
+        !/horse/.test(
+          JSON.stringify([
+            transcript,
+            voiceCapture,
+            liveTranscript,
+            dictationOutcome,
+          ]),
+        ),
+      );
+    };
+
+    it("is pasted, and leaves nothing behind", async () => {
+      const last = rememberLast();
+      const before = last.text();
+      const stopLearning = startWordLearning();
+      // As the native side answers for such a recording.
+      finishedWith = { captureId: undefined, notKept: true };
+      start();
+      await recording();
+      assert.equal(state().dictationSecret, true);
+      assert.equal(begunArgs.secret, true);
+      callbacks.get(partialHandler)?.({
+        payload: {
+          captureId: `capture-${captures}`,
+          segments: [{ startMs: 0, endMs: 900, text: "Correct horse" }],
+        },
+      });
+      assert.equal(state().liveTranscript, "", "not shown either");
+      state().stopVoiceCapture();
+      await pasted();
+      leavesNothing();
+      assert.deepEqual(state().dictationOutcome, {
+        kind: "inserted",
+        text: "",
+        secret: true,
+        note: "Nothing of it was kept.",
+      });
+      assert.equal(last.text(), before, "it is not the last dictation");
+      last.stop();
+      stopLearning();
+
+      // The next one is a dictation again.
+      passwordField = false;
+      finishedWith = {};
+      state().resetVoiceCapture();
+      start();
+      await recording();
+      assert.equal(state().dictationSecret, false);
+      assert.equal("secret" in begunArgs, false);
+      state().stopVoiceCapture();
+      await pasted();
+    });
+
+    it("is one too when the user goes there while they speak", async () => {
+      const { pasteWhere } = useDictationSettings.getState();
+      useDictationSettings.setState({ pasteWhere: "current" });
+      passwordField = false;
+      finishedWith = {};
+      hold("capture_finish");
+      start();
+      await recording();
+      assert.equal("secret" in begunArgs, false);
+      passwordField = true;
+      state().stopVoiceCapture();
+      await waitFor("the end", () => count("capture_secret") === 1);
+      assert.equal(state().dictationSecret, true);
+      release("capture_finish");
+      await pasted();
+      leavesNothing();
+      // Should it have been saved in that moment, it goes again.
+      assert.equal(deleted, `capture-${captures}`);
+      useDictationSettings.setState({ pasteWhere });
+    });
+
+    it("is not kept for a retry, or to be brought back", async () => {
+      failing.add("capture_finish");
+      failWith = "The speech engine stopped.";
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the error", () => state().recordingState === "error");
+      assert.equal(state().voiceError, "The speech engine stopped.");
+      failing.clear();
+
+      state().resetVoiceCapture();
+      keepsCancelled = true;
+      start();
+      await recording();
+      await pause(320);
+      state().cancelVoiceCapture();
+      assert.equal(state().cancelled, undefined);
+    });
   });
 
   describe("that was cancelled", () => {

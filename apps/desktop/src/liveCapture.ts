@@ -41,6 +41,8 @@ export type LiveCaptureSettings = {
   intoApp?: boolean;
   /** Nothing of it is kept, whatever the user keeps of a dictation. */
   forget?: boolean;
+  /** It goes into a password field: not even a file of its sound is made. */
+  secret?: boolean;
   /** How long to go on when it ends in the middle of a word. */
   tailMs?: number;
   /** "high" keeps a 48 kHz copy of a live recording; speech when absent. */

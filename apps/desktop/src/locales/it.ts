@@ -1074,6 +1074,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.error": "Dettatura non riuscita",
   "bubble.queued": "Continua pure: la prossima dettatura segue questa.",
   "bubble.ask": "Fai la tua domanda.",
+  "bubble.secret": "Campo password: non viene salvato nulla.",
+  "bubble.secret.done": "Non è stato conservato nulla.",
+  "bubble.secret.partly": "Manca una parte. Non è stato salvato nulla.",
   "bubble.askedNext": "La tua domanda segue subito questa dettatura.",
   "bubble.copiedDetail": "Copiato. Premi {key} per incollare.",
   "bubble.pasteFailed":

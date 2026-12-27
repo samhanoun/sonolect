@@ -70,8 +70,15 @@ export function isBubbleEdge(value: unknown): value is BubbleEdge {
  * is what the bubble says about it when the usual line would not do.
  */
 export type DictationOutcome =
-  | { kind: "inserted"; text: string; note?: string }
-  | { kind: "copied"; text: string; reason: string; note?: string }
+  /** `secret`: it went into a password field, and its text is not told. */
+  | { kind: "inserted"; text: string; note?: string; secret?: true }
+  | {
+      kind: "copied";
+      text: string;
+      reason: string;
+      note?: string;
+      secret?: true;
+    }
   | { kind: "empty" }
   /** It was a question: the window of the assistant has the answer. */
   | { kind: "asked" }

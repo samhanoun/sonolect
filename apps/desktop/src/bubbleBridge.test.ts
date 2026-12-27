@@ -483,6 +483,17 @@ describe("bubble bridge: cancelling", () => {
     }
   });
 
+  it("shows nothing of what goes into a password field, and says so", async () => {
+    capture("hotkey", "recording");
+    useDesktopStore.setState({ dictationSecret: true, liveOpen: "horse" });
+    await settle();
+    const state = lastBubbleState();
+    assert.equal(state.detail, "Password field: nothing is kept.");
+    assert.equal(state.panel, undefined);
+    assert.equal(state.provisional, undefined);
+    useDesktopStore.setState({ dictationSecret: false, liveOpen: "" });
+  });
+
   it("shows as much of the words as the user asked for", async () => {
     const shown = async (bubbleText: BubbleText) => {
       useDictationSettings.setState({ bubbleText });

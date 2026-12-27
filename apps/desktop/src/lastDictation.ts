@@ -46,8 +46,8 @@ export function rememberLast(
 ): LastDictation & { stop: () => void } {
   const note = () => {
     const { dictationOutcome: outcome } = useDesktopStore.getState();
-    if (outcome?.kind === "inserted" || outcome?.kind === "copied")
-      last = outcome.text;
+    if (outcome?.kind !== "inserted" && outcome?.kind !== "copied") return;
+    if (!outcome.secret) last = outcome.text;
   };
   note();
   if (last === undefined)

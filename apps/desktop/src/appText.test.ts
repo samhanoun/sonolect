@@ -1,3 +1,4 @@
+import { isSecret } from "./secretField";
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
@@ -50,6 +51,19 @@ describe("the text around the cursor", () => {
       await cursorAt(place(undefined, start, stop), "start"),
       undefined,
     );
+  });
+
+  it("is a password field only where the app says so", async () => {
+    const named = { ...text(7, "", true), secret: true };
+    const guessed = text(7, "", true);
+    assert.equal(await isSecret(place(7, named, guessed), "start"), true);
+    assert.equal(await isSecret(place(7, guessed, named), "start"), true);
+    assert.equal(await isSecret(place(7, guessed, guessed), "start"), false);
+    assert.equal(await isSecret(undefined, "start"), false);
+    // The user went on into another window, and the text does not.
+    const elsewhere = { ...named, window: 8 };
+    assert.equal(await isSecret(place(7, guessed, elsewhere), "start"), false);
+    assert.equal(await isSecret(place(7, guessed, elsewhere), "current"), true);
   });
 
   it("is not known in a password field", async () => {

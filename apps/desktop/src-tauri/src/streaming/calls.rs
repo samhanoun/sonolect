@@ -103,6 +103,7 @@ impl TwoSides {
             gives_way: dictating,
             silence: SILENCE_RMS,
             stopped: Arc::clone(stopped),
+            in_memory: false,
         };
         let path = |side| directory.join(format!("{}.wav", sides::stem(id, side)));
         let theirs = path(Side::Others);

@@ -340,6 +340,8 @@ pub struct Pace {
     /// Set to go on no longer, with what was understood until then. The two
     /// sides of a call share one.
     stopped: Arc<AtomicBool>,
+    /// The sound never reaches the disk.
+    in_memory: bool,
 }
 
 impl From<usize> for Pace {
@@ -350,6 +352,7 @@ impl From<usize> for Pace {
             gives_way: || false,
             silence: SILENCE_RMS,
             stopped: Arc::default(),
+            in_memory: false,
         }
     }
 }
@@ -540,6 +543,14 @@ pub struct Outcome {
     pub duration_ms: u64,
 }
 
+/// Where the sound of a recording is while it is made.
+enum Sound {
+    /// 16-bit mono PCM after a WAV header.
+    File(File),
+    /// Of a dictation that must not leave a file, not even after a crash.
+    Memory(Arc<Mutex<Vec<i16>>>),
+}
+
 /// A chunk that waits in the recording's file. The worker reads its samples
 /// when it gets to it, so a slow engine never piles audio up in memory.
 struct Job {
@@ -563,18 +574,25 @@ fn next_job(queue: &mpsc::Receiver<Job>, held: &mut Option<Job>, joined: usize) 
     Some(job)
 }
 
-fn read_chunk(file: &mut File, job: &Job) -> std::io::Result<Chunk> {
-    file.seek(SeekFrom::Start(44 + job.start_sample * 2))?;
-    let mut bytes = vec![0u8; job.samples * 2];
-    file.read_exact(&mut bytes)?;
+fn read_chunk(sound: &mut Sound, job: &Job) -> std::io::Result<Chunk> {
+    let samples = match sound {
+        Sound::File(file) => {
+            file.seek(SeekFrom::Start(44 + job.start_sample * 2))?;
+            let mut bytes = vec![0u8; job.samples * 2];
+            file.read_exact(&mut bytes)?;
+            samples_of(&bytes)
+        }
+        Sound::Memory(all) => {
+            let start = job.start_sample as usize;
+            all.lock()
+                .ok()
+                .and_then(|all| all.get(start..start + job.samples).map(<[i16]>::to_vec))
+                .ok_or(std::io::ErrorKind::UnexpectedEof)?
+        }
+    };
     Ok(Chunk {
         start_sample: job.start_sample,
-        samples: bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| i16::from_le_bytes(*pair))
-            .collect(),
+        samples,
         silent: false,
     })
 }
@@ -583,7 +601,7 @@ fn read_chunk(file: &mut File, job: &Job) -> std::io::Result<Chunk> {
 /// transcribes on a worker thread, so appending audio never waits for the
 /// engine.
 pub struct Recorder {
-    file: File,
+    sound: Sound,
     samples: u64,
     synced: u64,
     chunker: Chunker,
@@ -689,11 +707,18 @@ impl Recorder {
             gives_way,
             silence,
             stopped: abandoned,
+            in_memory,
         } = pace.into();
-        let mut file = File::create(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
-        file.write_all(&wav_header(0))
-            .map_err(|e| format!("Cannot save recording: {e}"))?;
-        let mut saved = File::open(wav_path).map_err(|e| format!("Cannot save recording: {e}"))?;
+        let (sound, mut saved) = if in_memory {
+            let all = Arc::<Mutex<Vec<i16>>>::default();
+            (Sound::Memory(Arc::clone(&all)), Sound::Memory(all))
+        } else {
+            let failed = |e: std::io::Error| format!("Cannot save recording: {e}");
+            let mut file = File::create(wav_path).map_err(failed)?;
+            file.write_all(&wav_header(0)).map_err(failed)?;
+            let saved = File::open(wav_path).map_err(failed)?;
+            (Sound::File(file), Sound::File(saved))
+        };
         let (jobs, queue) = mpsc::channel::<Job>();
         let cancelled = Arc::clone(&abandoned);
         let said = Arc::<Mutex<Said>>::default();
@@ -723,7 +748,7 @@ impl Recorder {
             transcript
         });
         Ok(Self {
-            file,
+            sound,
             samples: 0,
             synced: 0,
             chunker: Chunker {
@@ -776,10 +801,17 @@ impl Recorder {
     }
 
     fn write(&mut self, samples: &[i16]) -> Result<(), String> {
-        let pcm: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-        self.file
-            .write_all(&pcm)
-            .map_err(|e| format!("Cannot save recording: {e}"))?;
+        match &mut self.sound {
+            Sound::File(file) => {
+                let pcm: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+                file.write_all(&pcm)
+                    .map_err(|e| format!("Cannot save recording: {e}"))?;
+            }
+            Sound::Memory(all) => all
+                .lock()
+                .map_err(|_| "Speech engine unavailable")?
+                .extend_from_slice(samples),
+        }
         self.samples += samples.len() as u64;
         if self.samples - self.synced >= HEADER_SYNC_SAMPLES {
             self.sync_header()?;
@@ -822,7 +854,9 @@ impl Recorder {
             file.seek(SeekFrom::End(0))?;
             Ok(())
         };
-        write(&mut self.file, self.samples).map_err(|e| format!("Cannot save recording: {e}"))?;
+        if let Sound::File(file) = &mut self.sound {
+            write(file, self.samples).map_err(|e| format!("Cannot save recording: {e}"))?;
+        }
         self.synced = self.samples;
         Ok(())
     }
@@ -834,9 +868,10 @@ impl Recorder {
             self.send(chunk);
         }
         self.sync_header()?;
-        self.file
-            .sync_all()
-            .map_err(|e| format!("Cannot save recording: {e}"))?;
+        if let Sound::File(file) = &self.sound {
+            file.sync_all()
+                .map_err(|e| format!("Cannot save recording: {e}"))?;
+        }
         drop(self.jobs.take());
         let transcript = self
             .worker
@@ -1173,6 +1208,9 @@ enum Keep {
     /// The text, without the sound.
     Text,
     Nothing,
+    /// It goes into a password field: nothing at any time, also when it fails.
+    #[serde(skip)]
+    Secret,
 }
 
 impl Keep {
@@ -1182,6 +1220,7 @@ impl Keep {
             Self::All => None,
             Self::Text => Some(Duration::from_secs(24 * 3600)),
             Self::Nothing => Some(Duration::from_secs(3600)),
+            Self::Secret => Some(Duration::ZERO),
         }
     }
 }
@@ -1856,7 +1895,8 @@ pub(super) fn begun(
 /// it is transcribed beside a recording and gives way to a dictation.
 /// `into_app` says whether what is said goes into another app, and `forget`
 /// that nothing of it is kept, whatever the user keeps of a dictation: a
-/// question to the assistant.
+/// question to the assistant. With `secret` it goes into a password field, and
+/// not even a file of its sound is made meanwhile.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)] // They are the names the page sends.
 pub fn capture_begin(
@@ -1870,10 +1910,19 @@ pub fn capture_begin(
     file: Option<String>,
     into_app: Option<bool>,
     forget: Option<bool>,
+    secret: Option<bool>,
 ) -> Result<String, String> {
-    let quality = Quality::parse(quality.as_deref())?;
+    let secret = secret == Some(true);
+    let quality = if secret {
+        // The better copy would be a file.
+        Quality::Speech
+    } else {
+        Quality::parse(quality.as_deref())?
+    };
     // Only for a dictation: a recording of the Studio is made to be kept.
-    let keep = if forget == Some(true) {
+    let keep = if secret {
+        Keep::Secret
+    } else if forget == Some(true) {
         Keep::Nothing
     } else if into_app == Some(true) {
         options().keep
@@ -1893,6 +1942,7 @@ pub fn capture_begin(
     };
     // Somebody has to see the words, and the engine must be here.
     let shows_words = source != Source::File
+        && !secret
         && !is_online(provider.as_deref())
         && !(into_app == Some(true) && options().hides_words);
     let model_for_words = shows_words
@@ -1946,6 +1996,7 @@ pub fn capture_begin(
                 SILENCE_RMS
             },
             stopped: Arc::default(),
+            in_memory: secret,
         },
     )?;
     if let Some(show) = show {
@@ -1955,7 +2006,7 @@ pub fn capture_begin(
         // Written should it fail. Until then, this removes what a crash
         // would leave.
         forget_after(&app, &id, keep.wait_for_retry());
-    } else {
+    } else if !secret {
         local_history::write_record(&app, &mut record)?;
     }
     let previous = {
@@ -1997,7 +2048,7 @@ pub fn leave_behind(app: &tauri::AppHandle) -> bool {
         .map(|mut live| take_without_page(&mut live))
         .unwrap_or_default();
     let written_down = FINISHING.lock().is_ok_and(|all| !all.is_empty());
-    let any = !left.is_empty();
+    let any = left.iter().any(|one| one.keep != Keep::Secret);
     for one in left {
         if one.source == Source::Device {
             // It comes without the page, and would come for hours.
@@ -2013,7 +2064,7 @@ pub fn leave_behind(app: &tauri::AppHandle) -> bool {
         if let Err(error) = save_for_the_library(app, &mut record, keep) {
             line("problem").error(&error).write();
         }
-        if let Some(wait) = keep.wait_for_retry() {
+        if let Some(wait) = keep.wait_for_retry().filter(|_| keep != Keep::Secret) {
             forget_after(app, &record.id, Some(wait));
         }
     }
@@ -2186,6 +2237,57 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
     conclude(app, record, outcome, source, keep, &took_over)
 }
 
+/// It goes into a password field, as it turned out after it had begun: nothing
+/// of it stays, whatever becomes of it.
+#[tauri::command(async)]
+pub fn capture_secret(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    local_history::valid_id(&id)?;
+    // Should the app crash now, the next start removes it.
+    forget_after(&app, &id, Keep::Secret.wait_for_retry());
+    if !will_be_removed(&id) {
+        remove_all_of(&app, &id)?;
+    }
+    Ok(())
+}
+
+/// Marks a recording that is made or written down as one of which nothing
+/// stays. False when its end was already too far for that.
+fn will_be_removed(id: &str) -> bool {
+    if let Ok(mut live) = LIVE.lock() {
+        if let Some(one) = live.iter_mut().find(|live| live.id == id) {
+            one.keep = Keep::Secret;
+            return true;
+        }
+    }
+    FINISHING.lock().is_ok_and(|mut finishing| {
+        finishing
+            .iter_mut()
+            .find(|finishing| finishing.id == id)
+            .is_some_and(|one| {
+                one.keep = Keep::Secret;
+                one.stage != Stage::Saving
+            })
+    })
+}
+
+/// What is kept of a recording that ends, as it is known by now.
+fn keep_by_now(id: &str, keep: Keep) -> Keep {
+    FINISHING
+        .lock()
+        .ok()
+        .and_then(|finishing| {
+            let one = finishing.iter().find(|finishing| finishing.id == id)?;
+            Some(one.keep)
+        })
+        .unwrap_or(keep)
+}
+
+fn remove_all_of(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
+    local_history::discard(app, id)?;
+    forget_after(app, id, None);
+    Ok(())
+}
+
 /// Saves the record of a recording that ended, unless the user deleted it
 /// meanwhile. Returns whether it was saved.
 fn save_for_the_library(
@@ -2193,6 +2295,10 @@ fn save_for_the_library(
     record: &mut local_history::Capture,
     keep: Keep,
 ) -> Result<bool, String> {
+    if keep == Keep::Secret {
+        remove_all_of(app, &record.id)?;
+        return Ok(false);
+    }
     if keep != Keep::Nothing {
         return local_history::write_record_if_kept(app, record);
     }
@@ -2217,6 +2323,7 @@ fn conclude(
     if !cancelled::can_be_saved(&id) {
         return Err(INTERRUPTED.into());
     }
+    let keep = keep_by_now(&id, keep);
     if outcome.duration_ms == 0 {
         local_history::discard(app, &id)?;
         return Err("No audio was recorded.".into());
@@ -2238,9 +2345,8 @@ fn conclude(
         }
     }
     let complete = result.as_ref().is_ok_and(|done| done.problem.is_none());
-    if keep == Keep::Nothing && complete {
-        local_history::discard(app, &id)?;
-        forget_after(app, &id, None);
+    if keep == Keep::Secret || (keep == Keep::Nothing && complete) {
+        remove_all_of(app, &id)?;
         if let Ok(done) = &mut result {
             done.result.capture_id = None;
             done.not_kept = true;
@@ -2784,6 +2890,7 @@ mod tests {
             gives_way: || DICTATING.load(Ordering::SeqCst),
             silence: SILENCE_RMS,
             stopped: Arc::default(),
+            in_memory: false,
         };
         let folder = tempfile::tempdir().unwrap();
         let mut audio = speech(4.0);
@@ -2806,6 +2913,74 @@ mod tests {
         DICTATING.store(false, Ordering::SeqCst);
         assert!(hears.recv_timeout(Duration::from_secs(5)).is_ok());
         assert_eq!(recorder.finish().unwrap().error, None);
+    }
+
+    #[test]
+    fn a_dictation_into_a_password_field_never_reaches_the_disk() {
+        let folder = tempfile::tempdir().unwrap();
+        let begin = || {
+            let pace = Pace {
+                in_memory: true,
+                ..Pace::from(0)
+            };
+            let sink: PartialSink = Box::new(|_| {});
+            LiveAudio::begin(
+                folder.path(),
+                "13-1",
+                Quality::Speech,
+                fake_engine(),
+                sink,
+                pace,
+            )
+            .unwrap()
+        };
+        let nothing_there = || fs::read_dir(folder.path()).unwrap().next().is_none();
+        let speech_format = PcmFormat::new(16_000, 1).unwrap();
+        // Longer than a header is left alone, and in two pieces.
+        let mut audio = speech(4.0);
+        audio.extend(silence(1.0));
+        audio.extend(speech(8.0));
+        let mut live = begin();
+        for piece in audio.chunks(8_000) {
+            live.append(speech_format, piece).unwrap();
+        }
+        assert!(nothing_there());
+        let outcome = live.finish().unwrap();
+        assert_eq!((outcome.error, outcome.duration_ms), (None, 13_000));
+        assert!(!outcome.text.is_empty());
+        assert!(nothing_there());
+
+        let mut live = begin();
+        live.append(speech_format, &audio).unwrap();
+        live.abandon();
+        assert!(nothing_there());
+    }
+
+    #[test]
+    fn a_password_field_can_be_known_late() {
+        let entry = |id: &str, stage| Finishing {
+            id: id.into(),
+            source: Source::Dictation,
+            keep: Keep::All,
+            abandoned: Arc::default(),
+            stage,
+        };
+        FINISHING.lock().unwrap().extend([
+            entry("test-late", Stage::Transcribing),
+            entry("test-saving", Stage::Saving),
+        ]);
+        assert!(will_be_removed("test-late"));
+        assert_eq!(keep_by_now("test-late", Keep::All), Keep::Secret);
+        // Its record may be written at this moment: it is removed at once.
+        assert!(!will_be_removed("test-saving"));
+        assert!(!will_be_removed("test-gone"));
+        assert_eq!(keep_by_now("test-gone", Keep::Text), Keep::Text);
+        FINISHING
+            .lock()
+            .unwrap()
+            .retain(|one| !["test-late", "test-saving"].contains(&one.id.as_str()));
+        // No setting says so: only the field does.
+        assert!(serde_json::from_str::<DictationOptions>(r#"{"keep":"secret"}"#).is_err());
     }
 
     #[test]

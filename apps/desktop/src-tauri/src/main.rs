@@ -463,6 +463,7 @@ fn main() {
             streaming::capture_left_behind,
             streaming::capture_finish,
             streaming::capture_cancel,
+            streaming::capture_secret,
             streaming::cancelled::capture_cancel_over,
             streaming::cancelled::capture_cancel_undo,
             streaming::calls::call_begin,

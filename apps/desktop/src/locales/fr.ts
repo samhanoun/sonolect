@@ -1096,6 +1096,9 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.phase.error": "Dictée impossible",
   "bubble.queued": "Continuez : la prochaine dictée suit celle-ci.",
   "bubble.ask": "Posez votre question.",
+  "bubble.secret": "Mot de passe : rien n’est conservé.",
+  "bubble.secret.done": "Rien n’en a été conservé.",
+  "bubble.secret.partly": "Il manque une partie. Rien n’est conservé.",
   "bubble.askedNext": "Votre question suit cette dictée.",
   "bubble.copiedDetail": "Copié. Appuyez sur {key} pour coller.",
   "bubble.pasteFailed":

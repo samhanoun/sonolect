@@ -76,6 +76,9 @@ fn set_listed(app: &tauri::AppHandle, id: &str, listed: bool) -> Result<(), Stri
 /// Keeps the dictation `id` for an undo. Not when the list cannot be written:
 /// after a crash nothing would remove it.
 pub(super) fn keep(app: &tauri::AppHandle, id: &str, keep: Keep) -> bool {
+    if keep == Keep::Secret {
+        return false;
+    }
     if set_listed(app, id, true).is_err() {
         return false;
     }

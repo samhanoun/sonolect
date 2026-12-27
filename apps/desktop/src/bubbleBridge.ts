@@ -302,6 +302,7 @@ export function startDictationBubbleBridge(): () => void {
         // Only for a dictation: the bubble is above every other window, and a
         // Studio recording can be a meeting on a shared screen.
         if (!isDictation(st.dictationSource)) return null;
+        if (st.dictationSecret) return t("bubble.secret");
         return (
           bubbleLiveDetail(liveTextOf(st), bubbleText()) ??
           // The same bubble, and still something else: nothing gets pasted.
@@ -375,6 +376,7 @@ export function startDictationBubbleBridge(): () => void {
       const live =
         dictation &&
         !notice &&
+        !st.dictationSecret &&
         (phase === "listening" ||
           (phase === "transcribing" && !st.queuedCapture));
       const panel = live && bubbleText() === "panel";
@@ -465,6 +467,7 @@ export function startDictationBubbleBridge(): () => void {
           st.dictationOutcome === prev.dictationOutcome &&
           st.dictationSource === prev.dictationSource &&
           st.dictationAsks === prev.dictationAsks &&
+          st.dictationSecret === prev.dictationSecret &&
           st.queuedCapture === prev.queuedCapture &&
           st.queuedAsks === prev.queuedAsks &&
           st.queuedEnded === prev.queuedEnded &&

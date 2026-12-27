@@ -370,9 +370,7 @@ fn start_copy() {
             .spawn()
     });
     if let Err(error) = started {
-        line("copy not started")
-            .error(&error.to_string())
-            .write();
+        line("copy not started").error(&error.to_string()).write();
     }
 }
 

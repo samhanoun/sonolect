@@ -1092,6 +1092,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.error": "Diktat nicht möglich",
   "bubble.queued": "Sprechen Sie weiter: Das nächste Diktat folgt auf dieses.",
   "bubble.ask": "Stellen Sie Ihre Frage.",
+  "bubble.secret": "Passwortfeld: Es wird nichts aufbewahrt.",
+  "bubble.secret.done": "Davon wurde nichts aufbewahrt.",
+  "bubble.secret.partly": "Ein Teil fehlt. Es wurde nichts aufbewahrt.",
   "bubble.askedNext": "Ihre Frage folgt gleich auf dieses Diktat.",
   "bubble.copiedDetail": "Kopiert. Mit {key} einfügen.",
   "bubble.pasteFailed":

@@ -77,6 +77,46 @@ test.describe("dictation with the app's recorder", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a dictation into a password field is pasted, and kept nowhere", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { passwordField: true });
+    await page.goto("/");
+    const bubble = async () =>
+      (await nativeCalls(page, "plugin:event|emit_to"))
+        .map(({ args }) => args as { event: string; payload: object })
+        .filter(({ event }) => event === "sonolect://bubble/state")
+        .map(({ payload }) => payload);
+    await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
+    await expect
+      .poll(async () => (await bubble()).at(-1))
+      .toMatchObject({
+        phase: "listening",
+        detail: "Password field: nothing is kept.",
+      });
+    await expect
+      .poll(() => recordedBytes(page), { timeout: 15_000 })
+      .toBeGreaterThan(3 * 32000);
+    await emitNativeEvent(page, BUBBLE_ACTION, "finish");
+    await expect
+      .poll(async () => (await bubble()).at(-1))
+      .toMatchObject({ phase: "inserted", detail: "Nothing of it was kept." });
+    const [pasted] = await nativeCalls(page, "insert_text_into_active_app");
+    expect((pasted!.args as { text: string }).text).toMatch(/^Part 1\. /);
+    expect(await nativeCalls(page, "save_dictation_result")).toEqual([]);
+
+    // Not a word of it in what the bubble showed, on the page, in what the
+    // page keeps, or in what pasting the last dictation would give.
+    expect(JSON.stringify(await bubble())).not.toContain("Part 1");
+    const kept = await page.evaluate(() => JSON.stringify(localStorage));
+    expect(kept).not.toContain("Part 1");
+    await nav(page, "Library").click();
+    await expect(page.getByText("Part 1")).toHaveCount(0);
+    await nav(page, "Transcribe").click();
+    await expect(page.getByLabel("Transcript editor")).toHaveValue("");
+    await expect(page.getByText("Part 1")).toHaveCount(0);
+  });
+
   test("a bubble dictation is pasted into the app in front", async ({
     page,
   }) => {
