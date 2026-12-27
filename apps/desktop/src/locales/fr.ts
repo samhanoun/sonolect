@@ -96,6 +96,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tags.suggested": "Étiquettes existantes",
   "studio.tags.notChanged":
     "Certains enregistrements n’ont pas pu être modifiés. Réessayez.",
+  "studio.tags.notFit.one":
+    "L’étiquette «\u00a0{tag}\u00a0» n’a pas été ajoutée à {count} enregistrement\u00a0: il a déjà {most} étiquettes.",
+  "studio.tags.notFit.other":
+    "L’étiquette «\u00a0{tag}\u00a0» n’a pas été ajoutée à {count} enregistrements\u00a0: ils ont déjà {most} étiquettes.",
   "studio.tags.none":
     "Aucune étiquette pour l’instant. Ajoutez-en une à un enregistrement ou à une note.",
   "studio.tags.all.one": "Voir {count} étiquette",

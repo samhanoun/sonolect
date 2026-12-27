@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ClipboardPaste, Columns2, Copy, RotateCcw } from "lucide-react";
 import { restorePreviousText, type SavedCapture } from "../captureStorage";
 import { isTauriRuntime } from "../desktopNative";
@@ -102,6 +102,7 @@ export function StudioCaptureText({
   const [chosen, setChosen] = useState<CaptureTextView>();
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
+  const block = useRef<HTMLDivElement>(null);
   const texts = useMemo(() => captureTexts(capture), [capture]);
   // What was searched for can be in another text than the first.
   const found = useMemo(
@@ -153,13 +154,15 @@ export function StudioCaptureText({
   const putBack = () =>
     act(async () => {
       await restorePreviousText(nativeProviderCall, capture.id);
+      // Back to the recording: the button is gone with the old text.
+      block.current?.closest<HTMLElement>("[data-row]")?.focus();
       setChosen(undefined);
       await refresh();
       say(t("studio.captureText.putBackDone"));
     });
 
   return (
-    <div className="studio-library-text">
+    <div ref={block} className="studio-library-text">
       {texts.length > 1 && (
         <div
           className="studio-library-views"
@@ -235,7 +238,7 @@ export function StudioCaptureText({
             <button
               type="button"
               className="studio-link"
-              onClick={() => compareTexts(capture.id)}
+              onClick={() => compareTexts(capture.id, true)}
             >
               <Columns2 size={14} aria-hidden="true" />
               {t("studio.compare.open")}

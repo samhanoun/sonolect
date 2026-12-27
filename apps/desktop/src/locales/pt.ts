@@ -95,6 +95,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.tags.suggested": "Etiquetas que você já tem",
   "studio.tags.notChanged":
     "Não foi possível alterar algumas gravações. Tente de novo.",
+  "studio.tags.notFit.one":
+    "A etiqueta “{tag}” não coube em {count} gravação: ela já tem {most} etiquetas.",
+  "studio.tags.notFit.other":
+    "A etiqueta “{tag}” não coube em {count} gravações: elas já têm {most} etiquetas.",
   "studio.tags.none":
     "Ainda não há etiquetas. Adicione uma a uma gravação ou nota.",
   "studio.tags.all.one": "Todas as {count} etiquetas",

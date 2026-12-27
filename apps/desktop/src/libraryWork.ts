@@ -33,15 +33,23 @@ export const useLibraryWork = create<{
   undoable: readonly string[];
   /** Whose new text is compared with the one from before. */
   comparing: string;
+  /** Asked for with a button, which is gone then: the texts get the focus. */
+  comparisonAsked: boolean;
   message: string;
-}>(() => ({ hidden: new Set(), undoable: [], comparing: "", message: "" }));
+}>(() => ({
+  hidden: new Set(),
+  undoable: [],
+  comparing: "",
+  comparisonAsked: false,
+  message: "",
+}));
 
 /** Says something at the top of the library. */
 export const sayInLibrary = (message: string) =>
   useLibraryWork.setState({ message });
 
-export const compareTexts = (id: string) =>
-  useLibraryWork.setState({ comparing: id });
+export const compareTexts = (id: string, asked = false) =>
+  useLibraryWork.setState({ comparing: id, comparisonAsked: asked });
 
 const store = () => useDesktopStore.getState();
 const cloudAllowed = () => store().privacyLevel === "cloud";
@@ -115,7 +123,9 @@ const cleanUp: RetryTools["cleanUp"] = async (
         ...(ready ? { ready: Promise.resolve(wrong) } : {}),
       });
       if (interrupted && !cleaningStopped) continue;
-      cleanupProblem ??= cleanupNote(cleaned, settings.translateTo, getT());
+      // Stopped by the user, the model did not fail.
+      if (!cleaningStopped)
+        cleanupProblem ??= cleanupNote(cleaned, settings.translateTo, getT());
       return {
         text: cleaned.text,
         writing: cleaned.by === "rules" ? "rules" : level,

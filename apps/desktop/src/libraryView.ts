@@ -200,14 +200,37 @@ export function foldText(text: string): string {
     .replaceAll("ς", "σ");
 }
 
-export function searchTerms(query: string): string[] {
-  return [...new Set(foldText(query).split(/\s+/).filter(Boolean))];
+type SearchWord = {
+  word: string;
+  /** Written as the tags are shown: only a tag has it then. */
+  tag: boolean;
+};
+
+/** The words of a search: "#budget" is the tag of that name. */
+function searchWords(query: string): SearchWord[] {
+  const words = foldText(query)
+    .split(/\s+/)
+    .map((typed) => {
+      const word = typed.replace(/^#+/, "");
+      return { word, tag: word !== typed };
+    });
+  // As "budget #budget", the narrower of the two holds.
+  const tags = new Set(words.filter(({ tag }) => tag).map(({ word }) => word));
+  return [...new Set(words.map(({ word }) => word))]
+    .filter(Boolean)
+    .map((word) => ({ word, tag: tags.has(word) }));
 }
+
+/** The words that are looked for, to mark them in a text. */
+export const searchTerms = (query: string): string[] =>
+  searchWords(query).map(({ word }) => word);
 
 type Searchable = {
   /** What names it: the title and the tags. */
   title: string;
   text: string;
+  /** The tags alone, with a space before each. */
+  tags: string;
 };
 
 const folded = new WeakMap<SavedCapture, Searchable>();
@@ -227,14 +250,18 @@ function searchable(capture: SavedCapture): Searchable {
         capture.app,
         texts.length ? undefined : capture.error,
       ]),
+      tags: fold(tagsOf(capture).map((tag) => ` ${tag}`)),
     };
     folded.set(capture, found);
   }
   return found;
 }
 
-const has = ({ title, text }: Searchable, term: string) =>
-  text.includes(term) || title.includes(term);
+const has = ({ title, text, tags }: Searchable, { word, tag }: SearchWord) =>
+  tag
+    ? // As it is typed, "#bud" finds it already.
+      tags.includes(` ${word}`)
+    : text.includes(word) || title.includes(word);
 
 const ORDER: Record<
   Exclude<LibrarySort, "best">,
@@ -267,7 +294,7 @@ export function libraryView(
     now?: Date;
   } = {},
 ): SavedCapture[] {
-  const terms = searchTerms(query);
+  const terms = searchWords(query);
   const passes = PASSES[filter];
   const within = isWithin(narrow, now);
   // How rare a word is shows in the whole library, not in a part of it.
@@ -286,7 +313,7 @@ export function libraryView(
     return shown.sort(ORDER[sort === "best" ? "newest" : sort]);
   return bestFirst(
     shown.sort(ORDER.newest),
-    terms.map((word, index) => ({
+    terms.map(({ word }, index) => ({
       word,
       weight: rarity(found[index]!, captures.length),
     })),

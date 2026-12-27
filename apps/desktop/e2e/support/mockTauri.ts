@@ -113,6 +113,7 @@ export type HeldCommand =
   | "text_engine_run"
   | "update_look"
   | "list_local_captures"
+  | "text_engine_run"
   | "insert_text_into_active_app";
 
 /** A request the page sends to the sync server, answered by the test. */
@@ -507,6 +508,9 @@ export async function installMockTauri(
       ];
       const same = (one: string, other: string) =>
         one.toLowerCase() === other.toLowerCase();
+      /** As usage.rs: a dictation with a text of its own. */
+      const counts = ({ kind, conflictOf, transcript }: MockCapture) =>
+        kind === "dictation" && !conflictOf && Boolean(transcript?.trim());
       // What the native side keeps for sync: the key, the state files. The
       // app's own data survives a reload, so they are kept in the tab's
       // session storage (the page's localStorage is cleared above).
@@ -629,6 +633,8 @@ export async function installMockTauri(
       const SPEAKER_MODEL_BYTES = 28_281_165;
       let speakerModelReady = speakerModel;
       let detectionCancelled = false;
+      /** The jobs of the text model that were given up. */
+      const cancelledRuns = new Set<string>();
       /** Held commands that wait halfway, with what lets each one finish. */
       const waiting = new Map<string, () => void>();
       let selectionRound = 0;
@@ -1356,7 +1362,9 @@ export async function installMockTauri(
                   target: 7,
                 };
               case "text_engine_run":
+                cancelledRuns.delete(args.job as string);
                 await halfway(command);
+                if (cancelledRuns.has(args.job as string)) throw "Cancelled.";
                 return {
                   text:
                     textAnswer.length > 1 ? textAnswer.shift() : textAnswer[0],
@@ -1388,6 +1396,8 @@ export async function installMockTauri(
               }
               case "text_engine_cancel":
                 if (args.job === "assistant") cancelChat();
+                cancelledRuns.add(args.job as string);
+                release("text_engine_run");
                 return null;
               case "assistant_library":
                 return found[args.tool as string] ?? { recordings: [] };
@@ -1586,16 +1596,20 @@ export async function installMockTauri(
                   ),
                   ...add.filter((tag) => !tags.some((one) => same(one, tag))),
                 ];
-                for (const item of library)
-                  if ((args.recordings as string[]).includes(item.id))
-                    item.extra = {
-                      ...item.extra,
-                      tags: change(item.extra?.tags),
-                    };
+                const failed: string[] = [];
+                for (const item of library) {
+                  if (!(args.recordings as string[]).includes(item.id))
+                    continue;
+                  // As tags.rs: twenty at most, and one that does not fit
+                  // is told.
+                  const tags = change(item.extra?.tags);
+                  if (tags.length > 20) failed.push(item.id);
+                  item.extra = { ...item.extra, tags: tags.slice(0, 20) };
+                }
                 for (const note of notes)
                   if ((args.notes as string[]).includes(note.id))
                     note.tags = change(note.tags);
-                return [];
+                return failed;
               }
               case "rename_tag": {
                 const tag = args.tag as string;
@@ -1623,12 +1637,21 @@ export async function installMockTauri(
               }
               case "usage_counts":
                 return structuredClone(usage);
-              case "usage_begin":
-                usage ??= {
+              case "usage_begin": {
+                if (usage) return true;
+                // As usage.rs: not while the library has one that the page
+                // did not see.
+                const seen = args.seen as string[];
+                if (
+                  library.some((one) => counts(one) && !seen.includes(one.id))
+                )
+                  return false;
+                usage = {
                   days: args.days as NonNullable<typeof usage>["days"],
                 };
-                for (const id of args.seen as string[]) countedIds.add(id);
+                for (const id of seen) countedIds.add(id);
                 return true;
+              }
               case "usage_forget":
                 usage = { sinceMs: Date.now(), days: {} };
                 return null;
@@ -1636,6 +1659,7 @@ export async function installMockTauri(
                 const id = args.id as string;
                 const capture = library.find((item) => item.id === id);
                 if (!usage || !capture || countedIds.has(id)) return null;
+                if (!counts(capture)) return null;
                 countedIds.add(id);
                 const { day, hour, words, said, app } = args.ended as {
                   day: string;
@@ -1759,10 +1783,12 @@ export async function installMockTauri(
                 const capture = library.find((item) => item.id === args.id);
                 if (!capture?.previous)
                   throw "There is no earlier text for this recording.";
-                const { transcript, refinedText, final } = capture.previous;
+                const { transcript, refinedText, finalIsOlder, final } =
+                  capture.previous;
                 capture.previous = {
                   transcript: capture.transcript ?? "",
                   refinedText: capture.refinedText,
+                  ...(capture.finalIsOlder ? { finalIsOlder: true } : {}),
                   ...(final
                     ? {
                         final: {
@@ -1775,6 +1801,8 @@ export async function installMockTauri(
                 };
                 capture.transcript = transcript;
                 capture.refinedText = refinedText;
+                delete capture.finalIsOlder;
+                if (finalIsOlder) capture.finalIsOlder = true;
                 if (final) {
                   capture.finalText = final.text;
                   capture.writing = final.writing;

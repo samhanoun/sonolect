@@ -288,6 +288,10 @@ async function* libraryStates(page: Page) {
     .filter({ has: page.locator("svg.lucide-refresh-cw") });
   await again.click();
   yield "several are transcribed again";
+  await card("4000-1").focus();
+  await page.keyboard.press("Control+c");
+  await expect(chosen.getByRole("status")).toBeVisible();
+  yield "what was done, in the bar of the selection";
   await chosen.locator("form .studio-button").first().click();
   await expect(page.locator(".studio-retry-row")).toBeVisible();
   yield "one is transcribed, another one waits";
@@ -309,7 +313,8 @@ async function* libraryStates(page: Page) {
     .locator(".studio-library-heading button")
     .filter({ has: page.locator("svg.lucide-trash-2") })
     .click();
-  await expect(page.locator(".studio-trash-list li")).toHaveCount(3);
+  // The one that was just deleted is among them.
+  await expect(page.locator(".studio-trash-list li")).toHaveCount(4);
   yield "the trash";
   page.once("dialog", (dialog) => void dialog.accept());
   await page.locator(".studio-page-heading > button").click();

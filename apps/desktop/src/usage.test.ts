@@ -150,6 +150,12 @@ test("a dictation is told in counts, on the day of the user", async () => {
   assert.equal(dayKey(new Date(2026, 0, 5)), "2026-01-05");
 });
 
+test("a dictation in which nothing was said is not counted yet", async () => {
+  const { call, asked } = file({ days: {} });
+  await countDictation(call, "9-1", { said: " ", written: "", now: NOW });
+  assert.deepEqual(asked, []);
+});
+
 test("removed numbers go on from nothing", async () => {
   const { call } = file({ days: countDays([dictated()]) });
   await forgetUsage(call);

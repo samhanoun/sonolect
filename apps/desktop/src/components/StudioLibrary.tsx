@@ -79,7 +79,13 @@ import { saveTextFile } from "../saveTextFile";
 import { formatTimestamp, segmentsFromCapture } from "../segmentEditor";
 import { useDesktopStore } from "../store/appStore";
 import { summaryAsText } from "../summaries";
-import { sameTag, tagCounts, tagsOf, type TagCount } from "../tags";
+import {
+  sameTag,
+  tagCounts,
+  tagsOf,
+  withNewName,
+  type TagCount,
+} from "../tags";
 import { getSyncController } from "../sync/useSync";
 import {
   exportTranscript,
@@ -244,27 +250,63 @@ const FORMAT_NAMES: Record<TranscriptExportFormat, LocaleKeys> = {
   json: "studio.export.json",
 };
 const FORMATS = Object.keys(FORMAT_NAMES) as TranscriptExportFormat[];
+
+/**
+ * What is typed on a card and not saved yet. A search or a filter can take the
+ * card away meanwhile: it comes back with its text.
+ */
+const unsaved = new Map<string, { panel: "title" | "notes"; text: string }>();
+
+/** The text of such a field, which is remembered until `forget`. */
+function useUnsaved(id: string, panel: "title" | "notes", saved = "") {
+  const [text, setText] = useState(() => {
+    const typed = unsaved.get(id);
+    return typed?.panel === panel ? typed.text : saved;
+  });
+  return {
+    text,
+    type: (text: string) => {
+      setText(text);
+      unsaved.set(id, { panel, text });
+    },
+    forget: () => void unsaved.delete(id),
+  };
+}
+
 function TitleForm({
   capture,
+  focus,
   onDone,
 }: {
   capture: SavedCapture;
+  /** Whether the user has just opened it. */
+  focus: boolean;
   /** Without a title when it stays as it is. */
   onDone: (title?: string) => void;
 }) {
   const t = useT();
-  const [title, setTitle] = useState(capture.title ?? "");
+  const {
+    text: title,
+    type,
+    forget,
+  } = useUnsaved(capture.id, "title", capture.title);
+  const done = (title?: string) => {
+    forget();
+    onDone(title);
+  };
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.select(), []);
+  useEffect(() => {
+    if (focus) input.current?.select();
+  }, [focus]);
   return (
     <form
       className="studio-library-panel"
       onSubmit={(event) => {
         event.preventDefault();
-        onDone(title.trim());
+        done(title.trim());
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onDone();
+        if (event.key === "Escape") done();
       }}
     >
       <label>
@@ -273,7 +315,7 @@ function TitleForm({
           ref={input}
           value={title}
           maxLength={200}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => type(event.target.value)}
         />
       </label>
       <div className="studio-library-panel-buttons">
@@ -283,7 +325,7 @@ function TitleForm({
         <button
           type="button"
           className="studio-button ghost"
-          onClick={() => onDone()}
+          onClick={() => done()}
         >
           {t("studio.common.cancel")}
         </button>
@@ -295,25 +337,38 @@ function TitleForm({
 /** What the user wrote down during a call. */
 function NotesForm({
   capture,
+  focus,
   onDone,
 }: {
   capture: SavedCapture;
+  /** Whether the user has just opened it. */
+  focus: boolean;
   /** Without notes when they stay as they are. */
   onDone: (ownNotes?: string) => void;
 }) {
   const t = useT();
-  const [notes, setNotes] = useState(capture.ownNotes ?? "");
+  const {
+    text: notes,
+    type,
+    forget,
+  } = useUnsaved(capture.id, "notes", capture.ownNotes);
+  const done = (ownNotes?: string) => {
+    forget();
+    onDone(ownNotes);
+  };
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    if (focus) field.current?.focus();
+  }, [focus]);
   return (
     <form
       className="studio-library-panel"
       onSubmit={(event) => {
         event.preventDefault();
-        onDone(notes.trim());
+        done(notes.trim());
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onDone();
+        if (event.key === "Escape") done();
       }}
     >
       <label className="studio-library-own-notes-field">
@@ -323,7 +378,7 @@ function NotesForm({
           rows={6}
           value={notes}
           maxLength={LONGEST_NOTES}
-          onChange={(event) => setNotes(event.target.value)}
+          onChange={(event) => type(event.target.value)}
         />
       </label>
       <div className="studio-library-panel-buttons">
@@ -333,7 +388,7 @@ function NotesForm({
         <button
           type="button"
           className="studio-button ghost"
-          onClick={() => onDone()}
+          onClick={() => done()}
         >
           {t("studio.common.cancel")}
         </button>
@@ -428,6 +483,7 @@ const CaptureCard = memo(function CaptureCard({
   playback,
   originalDate,
   onSelect,
+  onReach,
   onKey,
   onTag,
   onPlay,
@@ -448,6 +504,8 @@ const CaptureCard = memo(function CaptureCard({
   originalDate: string | undefined;
   /** With `range`, all those from the last one on. */
   onSelect: (id: string, selected: boolean, range: boolean) => void;
+  /** The recording itself has the focus, by a click in it as well. */
+  onReach: (id: string) => void;
   /** A key while the recording itself has the focus, not something in it. */
   onKey: (capture: SavedCapture, event: KeyboardEvent<HTMLElement>) => void;
   /** Shows only what has this tag. */
@@ -457,7 +515,11 @@ const CaptureCard = memo(function CaptureCard({
   refresh: () => Promise<void>;
 }) {
   const t = useT();
-  const [panel, setPanel] = useState<Panel>("");
+  const [panel, setPanel] = useState<Panel>(
+    () => unsaved.get(capture.id)?.panel ?? "",
+  );
+  /** Whether it was opened here: only then its field takes the focus. */
+  const [opened, setOpened] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const running = useRetries((state) => state.running?.id);
   const waiting = useRetries((state) => state.waiting.includes(capture.id));
@@ -480,7 +542,11 @@ const CaptureCard = memo(function CaptureCard({
   const text = shownText(capture);
   const opener = (kind: Panel) => ({
     "aria-expanded": panel === kind,
-    onClick: () => setPanel(panel === kind ? "" : kind),
+    onClick: () => {
+      setOpened(true);
+      if (panel === kind) unsaved.delete(capture.id);
+      setPanel(panel === kind ? "" : kind);
+    },
   });
 
   const change = async (details: {
@@ -529,6 +595,9 @@ const CaptureCard = memo(function CaptureCard({
       ]
         .filter(Boolean)
         .join(", ")}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) onReach(capture.id);
+      }}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget) onKey(capture, event);
       }}
@@ -602,6 +671,7 @@ const CaptureCard = memo(function CaptureCard({
           {panel === "title" ? (
             <TitleForm
               capture={capture}
+              focus={opened}
               onDone={(title) => {
                 close();
                 if (title !== undefined && title !== (capture.title ?? ""))
@@ -630,6 +700,7 @@ const CaptureCard = memo(function CaptureCard({
           {panel === "notes" ? (
             <NotesForm
               capture={capture}
+              focus={opened}
               onDone={(ownNotes) => {
                 close();
                 if (
@@ -653,11 +724,9 @@ const CaptureCard = memo(function CaptureCard({
             <TagField
               have={own}
               all={tags}
-              onAdd={(add) =>
-                void tagRecordings([capture.id], { add }, refresh)
-              }
+              onAdd={(add) => void tagRecordings([capture], { add }, refresh)}
               onRemove={(remove) =>
-                void tagRecordings([capture.id], { remove }, refresh)
+                void tagRecordings([capture], { remove }, refresh)
               }
               onClose={close}
             />
@@ -812,8 +881,12 @@ function UndoDelete({
   const t = useT();
   const undoable = useLibraryWork((state) => state.undoable);
   const button = useRef<HTMLButtonElement>(null);
-  // The button that was pressed is gone with its recording.
+  const seen = useRef(undoable);
+  // The button that was pressed is gone with its recording. Nothing was
+  // pressed when the page opens while a deletion can still be undone.
   useEffect(() => {
+    if (undoable === seen.current) return;
+    seen.current = undoable;
     if (undoable.length && takesFocus.current)
       button.current?.focus({ preventScroll: true });
     takesFocus.current = true;
@@ -895,7 +968,9 @@ export function StudioLibrary({
   const [tool, setTool] = useState<Tool>("");
   const [rows, setRows] = useState(ROWS);
   const message = useLibraryWork((state) => state.message);
-  const retrying = useRetries((state) => state.running !== undefined);
+  const waiting = useRetries((state) => state.waiting);
+  const running = useRetries((state) => state.running?.id);
+  const retrying = running !== undefined;
   const sortId = useId();
   const keysId = useId();
   const player = useCapturePlayer();
@@ -915,8 +990,14 @@ export function StudioLibrary({
   const drawn = useMemo(() => visible.slice(0, rows), [visible, rows]);
   /** Whether the order is that of the days, which then stand above them. */
   const byDay = sort === "newest" || sort === "oldest";
-  const days: LibraryDay[] = useMemo(
-    () => (byDay ? groupByDay(drawn) : []),
+  /** The days above the recordings they begin with. */
+  const days: ReadonlyMap<string, LibraryDay> = useMemo(
+    () =>
+      new Map(
+        byDay
+          ? groupByDay(drawn).map((day) => [day.captures[0]!.id, day] as const)
+          : [],
+      ),
     [drawn, byDay],
   );
   // What is not shown is not touched, selected or not.
@@ -928,6 +1009,8 @@ export function StudioLibrary({
     () => chosen.filter(({ hasAudio }) => hasAudio !== false),
     [chosen],
   );
+  /** Whether it is being transcribed again, or will be. */
+  const isInWork = (id: string) => id === running || waiting.includes(id);
   const made = useMemo(
     () => new Map(captures.map((one) => [one.id, one.createdAtMs])),
     [captures],
@@ -949,10 +1032,15 @@ export function StudioLibrary({
     () => () => {
       sayInLibrary("");
       compareTexts("");
+      unsaved.clear();
     },
     [],
   );
-  useEffect(() => setRows(ROWS), [searched, filter, sort, narrow]);
+  // What was deleted is in the trash when somebody looks there: it can be
+  // brought back from it, and "Empty the trash" means it too.
+  useEffect(() => {
+    if (part === "trash") void pendingDeletes().flush();
+  }, [part]);
   const end = useRef<HTMLButtonElement>(null);
   const more = visible.length > drawn.length;
   useEffect(() => {
@@ -969,23 +1057,70 @@ export function StudioLibrary({
   }, [more, rows, part]);
 
   const search = useRef<HTMLInputElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
   const [activeId, setActive] = useState<string>();
   const active = drawn.some(({ id }) => id === activeId)
     ? activeId
     : drawn[0]?.id;
+  const rowOf = (id: string | undefined) =>
+    [...(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find(
+      (one) => one.dataset.row === id,
+    );
   const goTo = (id: string | undefined) => {
     setActive(id);
-    const row = [
-      ...(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []),
-    ].find((one) => one.dataset.row === id);
+    const row = rowOf(id);
     row?.focus();
     row?.scrollIntoView({ block: "nearest" });
   };
+  /** Back to the list: the button that was pressed is gone. */
+  const toList = () =>
+    (rowOf(active) ?? search.current)?.focus({ preventScroll: true });
 
   /** Where a row of selected recordings began, and what was selected then. */
   const began = useRef<{ id: string; before: ReadonlySet<string> }>(undefined);
+  // Another list begins at its top: with what answers best, or the newest.
+  useEffect(() => {
+    setRows(ROWS);
+    setActive(undefined);
+    began.current = undefined;
+  }, [searched, filter, sort, narrow]);
+
+  /** Whether something in the bar of the selection has the focus. */
+  const inBar = useRef(false);
+  const anyChosen = chosen.length > 0;
+  useEffect(() => {
+    if (anyChosen) return;
+    began.current = undefined;
+    setTool("");
+    // The bar is gone, and nothing else has taken the focus.
+    if (inBar.current && document.activeElement === document.body) toList();
+    inBar.current = false;
+  }, [anyChosen]);
+  // A form that cannot be used now does not come back by itself later.
+  useEffect(() => {
+    if (retrying || !heard.length)
+      setTool((tool) => (tool === "retry" ? "" : tool));
+  }, [retrying, heard.length]);
+  // The bar covers what is under it: a row that is gone to stops below it,
+  // however many lines the bar has, and whatever is open in it.
+  useEffect(() => {
+    const [root, made] = [page.current, bar.current];
+    if (!root || !made) return;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--selection-height", `${made.offsetHeight}px`);
+      const { activeElement } = document;
+      if (activeElement instanceof HTMLElement && activeElement.dataset.row)
+        activeElement.scrollIntoView({ block: "nearest" });
+    });
+    observer.observe(made);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--selection-height");
+    };
+  }, [anyChosen, part]);
   const undoFocus = useRef(true);
   const playerNow = useRef(player);
   const play = useCallback((capture: SavedCapture) => {
@@ -1002,14 +1137,18 @@ export function StudioLibrary({
     sayInLibrary("");
     pendingDeletes().remove(ids);
     useDesktopStore.getState().forgetFailed(ids);
+    began.current = undefined;
     setSelected(new Set());
-    setTool("");
   }, []);
+  const selectAll = () => {
+    began.current = undefined;
+    setSelected(new Set(visible.map(({ id }) => id)));
+  };
 
   const ids = () => drawn.map(({ id }) => id);
-  /** Selects all from where it began to this one. */
-  const extendTo = (id: string) => {
-    began.current ??= { id: active ?? id, before: selected };
+  /** Selects all from where it began to this one: at `start`, when it does so now. */
+  const extendTo = (id: string, start = active ?? id) => {
+    began.current ??= { id: start, before: selected };
     const { id: from, before } = began.current;
     setSelected(new Set([...before, ...between(ids(), from, id)]));
   };
@@ -1032,7 +1171,7 @@ export function StudioLibrary({
     switch (action.kind) {
       case "move": {
         const to = drawn[action.to]!.id;
-        if (action.extend) extendTo(to);
+        if (action.extend) extendTo(to, capture.id);
         else began.current = undefined;
         // The next ones are there before the end is reached.
         if (more && action.to === drawn.length - 1)
@@ -1063,9 +1202,7 @@ export function StudioLibrary({
         const gone = selected.has(capture.id)
           ? chosen.map(({ id }) => id)
           : [capture.id];
-        const { running, waiting } = useRetries.getState();
-        if (gone.some((id) => id === running?.id || waiting.includes(id)))
-          return;
+        if (gone.some(isInWork)) return;
         const next = afterDeleting(ids(), capture.id, gone);
         undoFocus.current = next === undefined;
         remove(gone);
@@ -1074,7 +1211,7 @@ export function StudioLibrary({
       case "select":
         return select(capture.id, !selected.has(capture.id), false);
       case "selectAll":
-        return setSelected(new Set(visible.map(({ id }) => id)));
+        return selectAll();
       case "clear":
         began.current = undefined;
         return setSelected(new Set());
@@ -1091,6 +1228,7 @@ export function StudioLibrary({
 
   // The cards are only drawn again when something of theirs has changed.
   const now = useRef({ select, onKey, showTag });
+  const [onReach] = useState(() => (id: string) => setActive(id));
   useEffect(() => {
     playerNow.current = player;
     now.current = { select, onKey, showTag };
@@ -1105,6 +1243,11 @@ export function StudioLibrary({
   );
   const [onTag] = useState(() => (tag: string) => now.current.showTag(tag));
 
+  /** Back to the button that opened it. */
+  const closeTool = () => {
+    bar.current?.querySelector<HTMLElement>(`[data-tool="${tool}"]`)?.focus();
+    setTool("");
+  };
   const exportChosen = (format: JointFormat) => {
     saveTextFile(
       `sonolect-recordings.${format}`,
@@ -1123,7 +1266,7 @@ export function StudioLibrary({
       ),
       format === "json" ? "application/json" : "text/plain;charset=utf-8",
     );
-    setTool("");
+    closeTool();
   };
 
   const card = (capture: SavedCapture) => (
@@ -1142,6 +1285,7 @@ export function StudioLibrary({
       }
       originalDate={originalDate(capture.conflictOf)}
       onSelect={onSelect}
+      onReach={onReach}
       onKey={onRowKey}
       onTag={onTag}
       onPlay={play}
@@ -1159,6 +1303,7 @@ export function StudioLibrary({
   const toolButton = (which: Tool) => ({
     type: "button" as const,
     className: "studio-button ghost",
+    "data-tool": which,
     "aria-expanded": tool === which,
     onClick: () => setTool(tool === which ? "" : which),
   });
@@ -1167,11 +1312,10 @@ export function StudioLibrary({
     return (
       <div className="studio-page">
         <StudioTrash refresh={refresh} onClose={() => setPart(null)} />
-        <UndoDelete takesFocus={undoFocus} />
       </div>
     );
   return (
-    <div className="studio-page">
+    <div ref={page} className="studio-page">
       <div className="studio-page-heading studio-library-heading">
         <div>
           <p className="studio-eyebrow">{t("studio.library.eyebrow")}</p>
@@ -1284,9 +1428,7 @@ export function StudioLibrary({
           refresh={refresh}
           onChanged={(tag, to) =>
             setNarrow(({ tags = [], ...rest }) => {
-              const left = tags.flatMap((one) =>
-                !sameTag(one, tag) ? [one] : to ? [to] : [],
-              );
+              const left = withNewName(tags, tag, to);
               return { ...rest, ...(left.length ? { tags: left } : {}) };
             })
           }
@@ -1296,9 +1438,13 @@ export function StudioLibrary({
           }}
         />
       )}
-      <FilterChips narrow={narrow} onChange={setNarrow} />
-      <RetryRow />
-      {notice && (
+      <FilterChips
+        narrow={narrow}
+        onChange={setNarrow}
+        button={filtersButton}
+      />
+      <RetryRow onStop={toList} />
+      {notice && !anyChosen && (
         <p className="studio-notice" role="status">
           {notice}
         </p>
@@ -1307,18 +1453,25 @@ export function StudioLibrary({
       <p className="studio-library-spoken" role="status">
         {chosen.length > 0 && t.count("studio.library.selected", chosen.length)}
       </p>
-      {chosen.length > 0 && (
+      {anyChosen && (
         <div
+          ref={bar}
           className="studio-library-selection"
           role="group"
           aria-label={t("studio.library.selection")}
+          onFocus={() => {
+            inBar.current = true;
+          }}
+          onBlur={() => {
+            inBar.current = false;
+          }}
         >
           <strong>{t.count("studio.library.selected", chosen.length)}</strong>
           {chosen.length < visible.length && (
             <button
               type="button"
               className="studio-button ghost"
-              onClick={() => setSelected(new Set(visible.map(({ id }) => id)))}
+              onClick={selectAll}
             >
               {t.count("studio.library.selectAll", visible.length)}
             </button>
@@ -1340,6 +1493,7 @@ export function StudioLibrary({
           <button
             type="button"
             className="studio-button ghost"
+            disabled={chosen.some(({ id }) => isInWork(id))}
             onClick={() => remove(chosen.map(({ id }) => id))}
           >
             <Trash2 size={15} aria-hidden="true" />
@@ -1349,12 +1503,14 @@ export function StudioLibrary({
             type="button"
             className="studio-button ghost"
             onClick={() => {
+              began.current = undefined;
               setSelected(new Set());
-              setTool("");
             }}
           >
             {t("studio.library.selectNone")}
           </button>
+          {/* The top of the page can be far away from what was done here. */}
+          {notice && <p role="status">{notice}</p>}
           {tool === "export" && (
             <FormatButtons formats={JOINT_FORMATS} onChoose={exportChosen} />
           )}
@@ -1362,30 +1518,18 @@ export function StudioLibrary({
             <TagField
               have={commonTags(chosen)}
               all={allTags}
-              onAdd={(add) =>
-                void tagRecordings(
-                  chosen.map(({ id }) => id),
-                  { add },
-                  refresh,
-                )
-              }
+              onAdd={(add) => void tagRecordings(chosen, { add }, refresh)}
               onRemove={(remove) =>
-                void tagRecordings(
-                  chosen.map(({ id }) => id),
-                  { remove },
-                  refresh,
-                )
+                void tagRecordings(chosen, { remove }, refresh)
               }
-              onClose={() => setTool("")}
+              onClose={closeTool}
             />
           )}
           {tool === "retry" && !retrying && heard.length > 0 && (
             <RetryForm
-              key={heard.length > 1 ? "several" : heard[0]!.id}
               captures={heard}
-              onClose={() => setTool("")}
+              onClose={closeTool}
               onStart={(choice) => {
-                setTool("");
                 setSelected(new Set());
                 void transcribeAgain(heard, choice);
               }}
@@ -1447,22 +1591,27 @@ export function StudioLibrary({
             aria-rowcount={more ? -1 : undefined}
             className="studio-library-list"
           >
-            {days.length
-              ? days.map((day) => (
-                  <section
-                    key={day.key}
-                    role="rowgroup"
-                    className="studio-library-day"
-                  >
-                    <div role="row">
-                      <div role="rowheader">
-                        <h2>{dayName(day, t)}</h2>
-                      </div>
-                    </div>
-                    {day.captures.map(card)}
-                  </section>
-                ))
-              : drawn.map(card)}
+            {/* In one row, with the days between them: a card stays the same
+                one when the order changes, with what is typed in it. */}
+            {drawn.flatMap((capture) => {
+              const day = days.get(capture.id);
+              return [
+                ...(day
+                  ? [
+                      <div
+                        key={`day ${day.key}`}
+                        role="row"
+                        className="studio-library-day"
+                      >
+                        <div role="rowheader">
+                          <h2>{dayName(day, t)}</h2>
+                        </div>
+                      </div>,
+                    ]
+                  : []),
+                card(capture),
+              ];
+            })}
           </div>
           {more && (
             <button

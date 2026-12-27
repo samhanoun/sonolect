@@ -49,8 +49,8 @@ export function StudioTrash({
   const list = useRef<HTMLUListElement>(null);
   /** The place of the line that gets the focus. */
   const next = useRef<number>(undefined);
-  // What is deleted now comes here once it cannot be undone any more, and a
-  // delete on another device as soon as it arrives.
+  // What the library deletes is on its way here for a moment, and a delete on
+  // another device comes as soon as it arrives.
   const hidden = useLibraryWork((state) => state.hidden);
   const changed = useNotesChanged((state) => state.version);
   const load = useCallback(async () => {
@@ -158,7 +158,8 @@ export function StudioTrash({
           <button
             type="button"
             className="studio-button secondary"
-            disabled={busy}
+            // Not before everything is here that the question counts.
+            disabled={busy || hidden.size > 0}
             onClick={empty}
           >
             <Trash2 size={15} aria-hidden="true" />

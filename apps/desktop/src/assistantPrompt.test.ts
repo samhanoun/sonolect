@@ -459,6 +459,68 @@ describe("what the library gives", () => {
     );
   });
 
+  it("is not led away by the words of every question", () => {
+    // Texts as people say them: "the" is in nearly all, "leave" in a few.
+    const everyday = {
+      the: 0.95,
+      what: 0.45,
+      time: 0.35,
+      does: 0.3,
+      start: 0.3,
+      leave: 0.22,
+    };
+    const texts = (count: number, rare: string, times: number) => {
+      let seed = count * 7919;
+      const random = () =>
+        (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) /
+        0x7fffffff;
+      return Array.from({ length: count }, (_, index) => {
+        const words = Object.entries(everyday).flatMap(([word, often]) =>
+          random() < often
+            ? Array<string>(1 + Math.floor(random() * 3)).fill(word)
+            : [],
+        );
+        const others = Array.from({ length: 14 }, () => "garden");
+        const said = [...words, ...others]
+          .map((word) => ({ word, at: random() }))
+          .sort((one, other) => one.at - other.at)
+          .map(({ word }) => word);
+        if (index < times) said.splice(3, 0, rare);
+        return { id: index, excerpt: said.join(" ") };
+      });
+    };
+    const last = (
+      question: string,
+      rare: string,
+      times: number,
+      count: number,
+    ) => {
+      const library = texts(count, rare, times);
+      const words = wordsToTry(question);
+      const best = bestOf(
+        words.map((word) => {
+          const recordings = library.filter(({ excerpt }) =>
+            excerpt.includes(word),
+          );
+          return { found: recordings.length, recordings };
+        }),
+        words,
+      );
+      return (
+        1 +
+        Math.max(
+          ...best.flatMap(({ id }, at) => (Number(id) < times ? [at] : [])),
+        )
+      );
+    };
+    for (const count of [18, 36, 60, 90, 400]) {
+      const exam = last("What time does the exam start?", "exam", 1, count);
+      assert.equal(exam, 1, `of ${count}`);
+      const train = last("What time does the train leave?", "train", 2, count);
+      assert.ok(train <= 3, `${train} of ${count}`);
+    }
+  });
+
   it("is searched with the words of any question", () => {
     const query = (question: string) => {
       const what = searchFor(question);

@@ -4,11 +4,16 @@
  * it, and so does the clean-up here.
  */
 import { create } from "zustand";
-import { saveTextAgain, type SavedCapture } from "./captureStorage";
+import {
+  restorePreviousText,
+  saveTextAgain,
+  type SavedCapture,
+} from "./captureStorage";
 import type { CleanupLevel } from "./cleanup";
 import { countWords } from "./insights";
 import { captureKind } from "./libraryView";
 import type { NativeCall } from "./privacyControls";
+import { sameWords } from "./studioSave";
 import { languagesOf } from "./sttLanguages";
 
 /** Each recording in its own language, as far as that is known. */
@@ -68,11 +73,12 @@ export type RetryTools = {
 
 let stopped = false;
 
+/** Without an end when it was stopped: the text is as it was before then. */
 async function retryOne(
   capture: SavedCapture,
   { cleanup, language, ...choice }: RetryChoice,
   { call, cleanUp, heard }: RetryTools,
-): Promise<RetryEnd> {
+): Promise<RetryEnd | undefined> {
   // One with several languages is heard piece by piece.
   const own = languagesOf(capture);
   const told =
@@ -88,29 +94,55 @@ async function retryOne(
   const text = result?.text?.trim() ?? "";
   const before = capture.transcript?.trim();
   const dictated = captureKind(capture) === "dictation";
+  const shown = capture.finalIsOlder ? undefined : capture.finalText?.trim();
+  /** Whether another text took the place of the one from before. */
+  let replaced = Boolean(before && text && !sameWords(before, text));
   let written: string | undefined;
   if (text && dictated && cleanup && !stopped) {
     useRetries.setState(({ running }) => ({
       running: running && { ...running, cleaning: true, waits: false },
     }));
     const spoken = result?.language ?? (told === "auto" ? undefined : told);
-    const cleaned = await cleanUp(capture, { text, language: spoken }, cleanup);
+    const cleaned = await cleanUp(
+      capture,
+      { text, language: spoken },
+      cleanup,
+    ).catch((error: unknown) => {
+      if (!stopped) throw error;
+      return { text: "", writing: "" };
+    });
     written = cleaned.text.trim();
-    if (written)
+    // Stopped meanwhile, only a first text is kept, as the rules write it.
+    if (written && !(stopped && before)) {
       await saveTextAgain(call, capture.id, written, {
         writing: cleaned.writing,
         words: countWords(written),
       });
+      replaced ||= Boolean(before) && written !== shown;
+    }
+  }
+  if (stopped && before) {
+    // The new text took its place before the clean-up began.
+    if (replaced)
+      await restorePreviousText(call, capture.id).catch((error: unknown) => {
+        throw new NotPutBack(messageOf(error));
+      });
+    return undefined;
   }
   if (!before) {
     if (text) heard(capture, text, written);
     return text ? "first" : "silent";
   }
-  const shown = capture.finalIsOlder ? undefined : capture.finalText?.trim();
   return before === text && (written === undefined || written === shown)
     ? "same"
     : "new";
 }
+
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+/** It was stopped, and the new text is there all the same. */
+class NotPutBack extends Error {}
 
 /**
  * Transcribes recordings again, one after the other. Nothing happens while
@@ -142,12 +174,18 @@ export async function startRetries(
     });
     try {
       const end = await retryOne(capture, choice, tools);
-      ends.push({ id, end });
-      useRetries.setState((state) => ({ ends: { ...state.ends, [id]: end } }));
+      ends.push(end ? { id, end } : { id });
+      if (end)
+        useRetries.setState((state) => ({
+          ends: { ...state.ends, [id]: end },
+        }));
     } catch (error) {
-      const problem = error instanceof Error ? error.message : String(error);
       // The user knows that it was stopped.
-      ends.push(stopped ? { id } : { id, problem });
+      ends.push(
+        stopped && !(error instanceof NotPutBack)
+          ? { id }
+          : { id, problem: messageOf(error) },
+      );
     }
     // The new text is there before the next one begins.
     await tools.refresh().catch(() => undefined);

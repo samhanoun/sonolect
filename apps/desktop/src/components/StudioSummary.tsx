@@ -78,7 +78,8 @@ const templateFor = (
 /**
  * Sums up one transcript. Give it the number of the transcript as `key`:
  * another one starts anew. With `capture`, the summary is kept with that
- * recording and shown again. `onInsert` puts it in the transcript.
+ * recording and shown again. `onInsert` puts it in the transcript, and answers
+ * the text that this makes.
  */
 export function StudioSummary({
   title,
@@ -98,7 +99,7 @@ export function StudioSummary({
   capture?: SavedCapture | undefined;
   /** Plays the recording from a moment on. */
   onPlay?: ((atMs: number) => void) | undefined;
-  onInsert?: (text: string) => void;
+  onInsert?: (text: string) => string;
   /** More to choose before it starts. */
   children?: ReactNode;
 }) {
@@ -108,6 +109,8 @@ export function StudioSummary({
   /** What was just made or changed, until the library has it. */
   const [here, setHere] = useState<SavedSummary | null>();
   const shown = here === undefined ? kept : (here ?? undefined);
+  /** Those of now: a task can be ticked while a new one is made. */
+  const latest = useRef(shown);
   const [choice, setChoice] = useState<string>();
   const template = choice ?? choiceOf(kept, summaryTemplates);
   const [language, setLanguage] = useState<string>();
@@ -115,6 +118,8 @@ export function StudioSummary({
   const [progress, setProgress] = useState<{ done: number; all: number }>();
   const [message, setMessage] = useState("");
   const [inserted, setInserted] = useState(false);
+  /** Stands for the text with the summary in it: that is no other text. */
+  const [withIt, setWithIt] = useState<string>();
   /** Counts the runs: only the last one may show its result. */
   const run = useRef(0);
   const make = useRef<HTMLButtonElement>(null);
@@ -148,11 +153,27 @@ export function StudioSummary({
       setHere((now) => (now === summary ? undefined : now));
     });
   };
+  useEffect(() => {
+    latest.current = shown;
+  });
+  // The text was not in the library when its summary was made. Now it is.
+  useEffect(() => {
+    if (id && here) save(here);
+  }, [id]);
+  const isOf = shown?.of;
+  const saved = capture?.transcript;
+  // Kept with the summary in it, the text of the library is the one it is of.
+  useEffect(() => {
+    if (!withIt || !shown || !saved || textMark(saved) !== withIt) return;
+    setWithIt(undefined);
+    if (isOf !== withIt) save({ ...shown, of: withIt });
+  }, [saved, withIt, isOf]);
 
   const start = async () => {
     const own = ++run.current;
     const chosen = templateFor(template, summaryTemplates);
     setInserted(false);
+    setWithIt(undefined);
     setMessage("");
     setProgress({ done: 0, all: 1 });
     try {
@@ -183,7 +204,7 @@ export function StudioSummary({
             language: spoken,
             model,
             text: said,
-            before: shown,
+            before: latest.current,
           }),
         );
     } catch (error) {
@@ -206,6 +227,7 @@ export function StudioSummary({
   };
   const asText = () =>
     shown ? summaryAsText(summaryOf(shown), t, shown.done) : "";
+  const mark = textMark(said);
 
   return (
     <section className="studio-card" aria-labelledby="summary-panel">
@@ -216,7 +238,7 @@ export function StudioSummary({
           <Kept
             summary={shown}
             capture={capture}
-            isOlder={shown.of !== textMark(said)}
+            isOlder={shown.of !== mark && withIt !== mark}
             onPlay={onPlay}
             onTick={(task) => save(ticked(shown, task))}
           />
@@ -245,7 +267,8 @@ export function StudioSummary({
                 className="studio-button ghost"
                 disabled={inserted}
                 onClick={() => {
-                  onInsert(asText());
+                  const text = textMark(onInsert(asText()));
+                  if (shown.of === mark) setWithIt(text);
                   setInserted(true);
                   setMessage(t("studio.summary.inserted"));
                 }}

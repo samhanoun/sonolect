@@ -779,7 +779,9 @@ export function StudioTranscribe({
             }
             onInsert={(summary) => {
               const { transcript, setTranscript } = useDesktopStore.getState();
-              setTranscript(`${summary}\n\n${transcript}`);
+              const text = `${summary}\n\n${transcript}`;
+              setTranscript(text);
+              return text;
             }}
           />
           <StudioTranslation />

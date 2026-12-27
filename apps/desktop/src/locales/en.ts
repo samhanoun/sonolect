@@ -94,6 +94,10 @@ export const en = {
   "studio.tags.suggested": "Tags you have",
   "studio.tags.notChanged":
     "Some recordings could not be changed. Please try again.",
+  "studio.tags.notFit.one":
+    "“{tag}” did not fit on {count} recording: it has {most} tags already.",
+  "studio.tags.notFit.other":
+    "“{tag}” did not fit on {count} recordings: they have {most} tags already.",
   "studio.tags.none": "No tags yet. Add one to a recording or a note.",
   "studio.tags.all.one": "All {count} tags",
   "studio.tags.all.other": "All {count} tags",

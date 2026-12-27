@@ -60,6 +60,14 @@
 }
 .studio-compare {
   margin-top: 16px;
+  border-radius: 10px;
+}
+.studio-compare:focus {
+  outline: none;
+}
+.studio-compare:focus-visible {
+  outline: 2px solid var(--n-accent);
+  outline-offset: 6px;
 }
 .studio-shell .studio-compare-count {
   margin: 0 0 10px;

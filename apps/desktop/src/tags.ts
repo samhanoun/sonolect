@@ -34,6 +34,21 @@ export function tidyTag(text: string): string {
     .join("");
 }
 
+/** `tags` after one of them got another name, or was taken away everywhere. */
+export function withNewName(
+  tags: readonly string[],
+  tag: string,
+  to?: string,
+): string[] {
+  const left = tags.flatMap((one) =>
+    !sameTag(one, tag) ? [one] : to ? [to] : [],
+  );
+  // The new name can be there already: then the two are one now.
+  return left.filter(
+    (one, index) => left.findIndex((other) => sameTag(other, one)) === index,
+  );
+}
+
 export type TagCount = { tag: string; count: number };
 
 /** Every tag there is, the most frequent first. */

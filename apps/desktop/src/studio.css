@@ -937,7 +937,7 @@ body {
 }
 .studio-library-list {
   display: grid;
-  gap: 17px;
+  gap: 14px;
 }
 .studio-form-grid {
   display: grid;

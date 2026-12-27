@@ -5,9 +5,10 @@ import {
   appChoices,
   languageChoices,
   libraryView,
+  searchTerms,
   type LibraryNarrow,
 } from "./libraryView";
-import { suggestTags, tagCounts, tagsOf, tidyTag } from "./tags";
+import { suggestTags, tagCounts, tagsOf, tidyTag, withNewName } from "./tags";
 
 test("a tag is read from a recording and from a note", () => {
   assert.deepEqual(tagsOf({ extra: { tags: ["Work", 3, "Ada"] } }), [
@@ -101,6 +102,38 @@ test("every filter narrows what the others leave", () => {
   );
   // A tag is found by the search too.
   assert.equal(found({}, "work"), "ab");
+});
+
+test("written as it is shown, only the tag is looked for", () => {
+  const captures = [
+    { ...CAPTURES[0]!, id: "a", transcript: "We work.", extra: {} },
+    { ...CAPTURES[0]!, id: "b", extra: { tags: ["Work", "Summer 2027"] } },
+    { ...CAPTURES[0]!, id: "c", extra: { tags: ["Homework"] } },
+  ];
+  const ids = (query: string) =>
+    libraryView(captures, { query })
+      .map(({ id }) => id)
+      .join("");
+  assert.equal(ids("work"), "abc");
+  assert.equal(ids("#Work"), "b");
+  // While it is typed, too, and with the rest of its name.
+  assert.equal(ids("#"), "abc");
+  assert.equal(ids("#wo"), "b");
+  assert.equal(ids("#summer 2027"), "b");
+  assert.equal(ids("#2027"), "b");
+  assert.equal(ids("work #work"), "b");
+  assert.deepEqual(searchTerms("C# #Work work #"), ["c#", "work"]);
+});
+
+test("a filter goes on with the new name of a tag, once", () => {
+  assert.deepEqual(withNewName(["Work", "Ada"], "work", "Job"), ["Job", "Ada"]);
+  assert.deepEqual(withNewName(["Work", "Ada"], "Work"), ["Ada"]);
+  // Both of the two that are one now were in it.
+  assert.deepEqual(withNewName(["Work", "Job"], "Work", "Job"), ["Job"]);
+  assert.deepEqual(withNewName(["Job", "Ada", "Work"], "Work", "job"), [
+    "Job",
+    "Ada",
+  ]);
 });
 
 test("a time is whole days of the user's own", () => {

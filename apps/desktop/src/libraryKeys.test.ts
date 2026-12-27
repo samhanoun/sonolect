@@ -37,6 +37,9 @@ test("each key does one thing, and the others stay what they are", () => {
   assert.equal(kind("Enter"), "open");
   assert.equal(kind(" "), "select");
   assert.equal(kind("Delete"), "delete");
+  // Held down, it does not go on with the next one. The arrows do.
+  assert.equal(kind("Delete", { repeat: true }), undefined);
+  assert.equal(kind("ArrowDown", { repeat: true }), "move");
   assert.equal(kind("Escape"), "clear");
   assert.equal(kind("c", { ctrlKey: true }), "copy");
   assert.equal(kind("A", { ctrlKey: true }), "selectAll");

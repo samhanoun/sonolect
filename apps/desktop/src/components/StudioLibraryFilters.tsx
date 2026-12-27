@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import type { SavedCapture } from "../captureStorage";
 import { languageName, useT, type LocaleKeys, type Translator } from "../i18n";
@@ -115,26 +115,45 @@ export function FiltersButton({
 export function FilterChips({
   narrow,
   onChange,
+  button,
 }: {
   narrow: LibraryNarrow;
   onChange: (narrow: LibraryNarrow) => void;
+  /** The button of the filters: it has the focus after the last chip. */
+  button: RefObject<HTMLButtonElement | null>;
 }) {
   const t = useT();
   const chips = active(narrow, t);
+  const list = useRef<HTMLDivElement>(null);
+  /** The place of the chip that was just taken away. */
+  const gone = useRef<number>(undefined);
+  // With it went the focus: the one that took its place has it now.
+  useEffect(() => {
+    const at = gone.current;
+    if (at === undefined) return;
+    gone.current = undefined;
+    const left = list.current?.querySelectorAll<HTMLElement>("[data-chip]");
+    (left?.[Math.min(at, left.length - 1)] ?? button.current)?.focus();
+  });
   if (!chips.length) return null;
   return (
     <div
+      ref={list}
       className="studio-filter-chips"
       role="group"
       aria-label={t("studio.filters.active")}
     >
-      {chips.map(({ key, name, without }) => (
+      {chips.map(({ key, name, without }, index) => (
         <button
           key={key}
           type="button"
+          data-chip={key}
           aria-label={t("studio.filters.remove", { name })}
           title={t("studio.filters.remove", { name })}
-          onClick={() => onChange(without)}
+          onClick={() => {
+            gone.current = index;
+            onChange(without);
+          }}
         >
           <span dir="auto">{name}</span>
           <X size={12} aria-hidden="true" />
@@ -144,7 +163,10 @@ export function FilterChips({
         <button
           type="button"
           className="studio-link muted"
-          onClick={() => onChange({})}
+          onClick={() => {
+            gone.current = 0;
+            onChange({});
+          }}
         >
           {t("studio.filters.clear")}
         </button>

@@ -66,6 +66,8 @@ export function countDictation(
     now?: Date;
   },
 ): Promise<void> {
+  // Nothing was said: there is nothing to count until it has a text.
+  if (!said.trim()) return Promise.resolve();
   return call<void>("count_dictation", {
     id,
     ended: {

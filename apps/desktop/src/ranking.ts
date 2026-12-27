@@ -24,6 +24,15 @@ export function rarity(found: number, all: number): number {
   return Math.log(1 + Math.max(all, found, 1) / Math.max(1, found));
 }
 
+/**
+ * The same for texts that have only some of the words. It falls much faster:
+ * four words of every day must not say more than the one word that hardly any
+ * other text has.
+ */
+export function rarityAmongSome(found: number): number {
+  return Math.max(1, found) ** -1.5;
+}
+
 const IN_TITLE = 3;
 /** A word that begins inside another one: "art" in "party". */
 const INSIDE = 0.5;

@@ -97,6 +97,10 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.tags.suggested": "Etichette che hai già",
   "studio.tags.notChanged":
     "Non è stato possibile modificare alcune registrazioni. Riprova.",
+  "studio.tags.notFit.one":
+    "L’etichetta «{tag}» non è stata aggiunta a {count} registrazione: ha già {most} etichette.",
+  "studio.tags.notFit.other":
+    "L’etichetta «{tag}» non è stata aggiunta a {count} registrazioni: hanno già {most} etichette.",
   "studio.tags.none":
     "Ancora nessuna etichetta. Aggiungine una a una registrazione o a una nota.",
   "studio.tags.all.one": "Tutte e {count} le etichette",

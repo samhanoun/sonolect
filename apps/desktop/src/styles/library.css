@@ -92,6 +92,12 @@
   margin-right: auto;
   font-weight: 500;
 }
+.studio-shell .studio-library-selection > p {
+  flex: 1 0 100%;
+  margin: 4px 0;
+  color: var(--n-text);
+  font-size: 13px;
+}
 
 /* Only for a screen reader. */
 .studio-shell .studio-library-spoken {
@@ -104,14 +110,10 @@
   white-space: nowrap;
 }
 
-.studio-library-day {
-  display: grid;
-  gap: 14px;
-}
 .studio-library-row {
   border-radius: 12px;
-  /* Not under the bar with what is selected. */
-  scroll-margin: 84px 0 24px;
+  /* Not under the bar with what is selected, which measures itself. */
+  scroll-margin: calc(var(--selection-height, 0px) + 24px) 0 24px;
 }
 .studio-library-row:focus {
   outline: none;
@@ -122,6 +124,9 @@
 }
 .studio-library-list + .studio-button {
   margin-top: 16px;
+}
+.studio-library-row + .studio-library-day {
+  margin-top: 3px;
 }
 .studio-shell .studio-library-day h2 {
   margin: 8px 0 0;

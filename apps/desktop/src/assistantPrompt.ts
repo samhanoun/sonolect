@@ -5,7 +5,7 @@
  * stranger had written it.
  */
 import type { TextTurn } from "./assistant";
-import { bestFirst, rarity } from "./ranking";
+import { bestFirst, rarityAmongSome } from "./ranking";
 import { tokensOf, type ChatMessage, type ToolCall } from "./textEngine";
 import { cutAt } from "./wholeSigns";
 
@@ -562,12 +562,14 @@ export function bestOf(
     }
     return { word, found: Number(found) || entries.length };
   });
-  const most = Math.max(...searched.map(({ found }) => found));
   const lower = (value: unknown) =>
     typeof value === "string" ? value.toLowerCase() : "";
   return bestFirst(
     [...all.values()],
-    searched.map(({ word, found }) => ({ word, weight: rarity(found, most) })),
+    searched.map(({ word, found }) => ({
+      word,
+      weight: rarityAmongSome(found),
+    })),
     ({ entry, has }) => ({
       title: lower(entry.title),
       text: lower(entry.excerpt),
@@ -688,10 +690,7 @@ export function partsFor(
   const lower = parts.map((part) => part.toLowerCase());
   const words = wordsToTry(question).map((word) => ({
     word,
-    weight: rarity(
-      lower.filter((part) => part.includes(word)).length,
-      parts.length,
-    ),
+    weight: rarityAmongSome(lower.filter((part) => part.includes(word)).length),
   }));
   // Without a word that helps, it is the beginning.
   const order = words.length

@@ -13,6 +13,7 @@ import {
   releaseNative,
   type MockCapture,
 } from "./support/mockTauri";
+import { textMark } from "../src/savedSummary";
 
 const nav = (page: Page, name: string) =>
   page.locator("nav").getByRole("button", { name, exact: true });
@@ -25,6 +26,29 @@ const row = (page: Page, id: string) => page.locator(`[data-row="${id}"]`);
 const search = (page: Page) => page.getByLabel("Search saved recordings");
 const args = async (page: Page, command: string) =>
   (await nativeCalls(page, command)).map((call) => call.args);
+const box = (page: Page, id: string) =>
+  row(page, id).getByRole("checkbox").first();
+const selection = (page: Page) => page.locator(".studio-library-selection");
+
+/** The one at this place of `twenty`, counted from one. */
+const at = (place: number) => `${100 - place}-1`;
+const twenty = (): MockCapture[] =>
+  Array.from({ length: 20 }, (_, index) => ({
+    id: at(index + 1),
+    kind: "recording",
+    createdAtMs: noon() - index * 60_000,
+    durationMs: 9_000,
+    transcript: `This is number ${index + 1}.`,
+    error: null,
+    language: "en",
+  }));
+/** The places of those that are selected. */
+const selectedPlaces = (page: Page) =>
+  page
+    .locator('[data-row][aria-selected="true"]')
+    .evaluateAll((all) =>
+      all.map((one) => 100 - parseInt((one as HTMLElement).dataset.row!)),
+    );
 
 type Options = NonNullable<Parameters<typeof installMockTauri>[2]>;
 
@@ -219,6 +243,96 @@ test.describe("tags and filters", () => {
     await expect(page.locator(".studio-page")).toContainText("Budget");
   });
 
+  test("two active tags that become one stand there once", async ({ page }) => {
+    await open(page);
+    const card = row(page, "4000-1");
+    await card.getByRole("button", { name: "Budget" }).click();
+    await card.getByRole("button", { name: "Workshop" }).click();
+    const chips = page.getByRole("group", { name: "Active filters" });
+    await expect(chips.getByRole("button")).toHaveText([
+      "#Budget",
+      "#Workshop",
+      "Clear all",
+    ]);
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    await page.getByRole("button", { name: "Manage tags" }).click();
+    const panel = page.getByRole("group", { name: "Manage tags" });
+    await panel.getByRole("button", { name: "Rename “Workshop”" }).click();
+    await panel.getByLabel("New name for “Workshop”").fill("Budget");
+    await panel.getByRole("button", { name: "Join" }).click();
+    await expect(chips.getByRole("button")).toHaveText(["#Budget"]);
+    await expect
+      .poll(() => shownIds(page))
+      .toEqual(["5000-1", "4000-1", "3000-1"]);
+  });
+
+  test("a filter that is taken away gives the focus to the next one", async ({
+    page,
+  }) => {
+    await open(page);
+    const card = row(page, "4000-1");
+    const chips = page.getByRole("group", { name: "Active filters" });
+    const chip = (name: string) =>
+      chips.getByRole("button", { name: `Remove the filter “${name}”` });
+    const button = page.getByRole("button", { name: /^Filters/ });
+    await card.getByRole("button", { name: "Budget" }).click();
+    await card.getByRole("button", { name: "Workshop" }).click();
+    await chip("#Budget").focus();
+    await page.keyboard.press("Enter");
+    await expect(chip("#Workshop")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(chips).toHaveCount(0);
+    await expect(button).toBeFocused();
+
+    await card.getByRole("button", { name: "Budget" }).click();
+    await card.getByRole("button", { name: "Workshop" }).click();
+    await chips.getByRole("button", { name: "Clear all" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(chips).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+
+  test("a tag is found as it is written", async ({ page }) => {
+    await open(page);
+    await search(page).fill("#budget");
+    await expect.poll(() => shownIds(page)).toEqual(["5000-1", "4000-1"]);
+    // The word is in the text of this one, and it has no such tag.
+    await search(page).fill("printer");
+    await expect.poll(() => shownIds(page)).toContain("4000-1");
+    await search(page).fill("#printer");
+    await expect.poll(() => shownIds(page)).toEqual(["5000-1"]);
+  });
+
+  test("a tag that does not fit on a recording is told", async ({ page }) => {
+    const [first, ...others] = libraryRecordings();
+    const full = Array.from({ length: 20 }, (_, index) => `Tag ${index + 1}`);
+    await open(
+      page,
+      {},
+      {
+        recordings: [
+          { ...first!, extra: { dictated: true, tags: full } },
+          ...others,
+        ],
+      },
+    );
+    for (const id of ["5000-1", "4000-1"]) await box(page, id).check();
+    const tools = selection(page);
+    await tools.getByRole("button", { name: "Tags", exact: true }).click();
+    const field = tools.getByLabel("New tag");
+    await field.fill("Invoice");
+    await field.press("Enter");
+    // Where the user looks: the top of the page can be far away.
+    await expect(
+      tools.getByText(
+        "“Invoice” did not fit on 1 recording: it has 20 tags already.",
+      ),
+    ).toBeVisible();
+    await expect(
+      row(page, "4000-1").getByRole("button", { name: "Invoice" }),
+    ).toBeVisible();
+  });
+
   test("a note has tags, and the list shows only those with one", async ({
     page,
   }) => {
@@ -310,6 +424,44 @@ test.describe("the trash", () => {
     await expect(page.getByRole("list", { name: "Trash" })).toContainText(
       "Die Werkstatt braucht bis Montag",
     );
+  });
+
+  test("what was deleted a moment ago is there, and goes with the rest", async ({
+    page,
+  }) => {
+    await open(page, { trash: libraryTrash() });
+    await row(page, "3000-1").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
+    await page.getByRole("button", { name: "Trash" }).click();
+    const list = page.getByRole("list", { name: "Trash" });
+    await expect(list).toContainText("Die Werkstatt braucht bis Montag");
+    await expect(
+      page.getByRole("button", { name: "Back to the library" }),
+    ).toBeFocused();
+    // It is brought back from here now.
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+    page.once("dialog", (dialog) => {
+      expect(dialog.message()).toContain("Delete 4 items for good?");
+      void dialog.accept();
+    });
+    await page.getByRole("button", { name: "Empty the trash" }).click();
+    await expect(page.getByText("The trash is empty now.")).toBeVisible();
+    await expect(list).toHaveCount(0);
+    expect(await args(page, "delete_local_captures")).toMatchObject([
+      { ids: ["3000-1"] },
+    ]);
+  });
+
+  test("the way back from another page is not taken over by “Undo”", async ({
+    page,
+  }) => {
+    await open(page);
+    await row(page, "3000-1").getByRole("button", { name: "Delete" }).click();
+    await nav(page, "Notes").click();
+    await nav(page, "Library").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect(nav(page, "Library")).toBeFocused();
   });
 
   test("it is emptied after a question", async ({ page }) => {
@@ -422,6 +574,155 @@ test.describe("keys in the list", () => {
     await expect(box("5000-1")).not.toBeChecked();
   });
 
+  test("Shift and an arrow begin where the focus is", async ({ page }) => {
+    await open(page, {}, { recordings: twenty() });
+    const text = row(page, at(10)).locator(".studio-transcript-preview");
+    await text.click();
+    await expect(row(page, at(10))).toBeFocused();
+    await page.keyboard.press("Shift+ArrowUp");
+    await expect.poll(() => selectedPlaces(page)).toEqual([9, 10]);
+    await page.keyboard.press("Escape");
+    await text.click();
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect.poll(() => selectedPlaces(page)).toEqual([10, 11]);
+    await page.keyboard.press("Delete");
+    await expect(
+      page.getByText("2 recordings moved to the trash."),
+    ).toBeVisible();
+    await expect(rows(page)).toHaveCount(18);
+  });
+
+  test("a key that is held deletes one recording", async ({ page }) => {
+    await open(page, {}, { recordings: twenty() });
+    await row(page, at(3)).focus();
+    // As the keyboard sends it: the second and third are repeated.
+    for (let time = 0; time < 3; time += 1) await page.keyboard.down("Delete");
+    await page.keyboard.up("Delete");
+    await expect(rows(page)).toHaveCount(19);
+    await expect(row(page, at(4))).toBeFocused();
+    await page.keyboard.press("Delete");
+    await expect(rows(page)).toHaveCount(18);
+  });
+
+  test("what was selected before does not come back with Shift", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    const range = { modifiers: ["Shift" as const] };
+    await box(page, at(2)).check();
+    await box(page, at(5)).check();
+    await box(page, at(8)).click(range);
+    await expect.poll(() => selectedPlaces(page)).toEqual([2, 5, 6, 7, 8]);
+    await selection(page)
+      .getByRole("button", { name: "Clear selection" })
+      .click();
+    await expect(selection(page)).toHaveCount(0);
+    await box(page, at(12)).click(range);
+    await expect.poll(() => selectedPlaces(page)).toEqual([8, 9, 10, 11, 12]);
+  });
+
+  test("the bar of the selection leaves the focus in the list", async ({
+    page,
+  }) => {
+    await open(page);
+    for (const [name, field] of [
+      ["Tags", "New tag"],
+      ["Transcribe again", "Language"],
+    ] as const) {
+      await row(page, "5000-1").focus();
+      await page.keyboard.press("Space");
+      await selection(page).getByRole("button", { name, exact: true }).click();
+      await expect(selection(page).getByLabel(field)).toBeVisible();
+      await row(page, "4000-1").focus();
+      // One more, and one less, with the form open.
+      for (let time = 0; time < 2; time += 1) {
+        await page.keyboard.press("Space");
+        await expect(row(page, "4000-1")).toBeFocused();
+      }
+      await expect(selection(page).getByLabel(field)).toBeVisible();
+      // With nothing selected it is over: the next one begins without it.
+      await page.keyboard.press("Escape");
+      await expect(selection(page)).toHaveCount(0);
+      await page.keyboard.press("Space");
+      await expect(selection(page)).toBeVisible();
+      await expect(selection(page).getByLabel(field)).toHaveCount(0);
+      await expect(row(page, "4000-1")).toBeFocused();
+      await page.keyboard.press("Escape");
+    }
+  });
+
+  test("what is closed gives the focus back", async ({ page }) => {
+    await open(page);
+    await row(page, "4000-1").focus();
+    await page.keyboard.press("Space");
+    const tools = selection(page);
+    for (const [name, field] of [
+      ["Tags", "New tag"],
+      ["Transcribe again", "Language"],
+    ] as const) {
+      const button = tools.getByRole("button", { name, exact: true });
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(tools.getByLabel(field)).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(tools.getByLabel(field)).toHaveCount(0);
+      await expect(button).toBeFocused();
+    }
+    await tools.getByRole("button", { name: "Clear selection" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(tools).toHaveCount(0);
+    await expect(row(page, "4000-1")).toBeFocused();
+  });
+
+  test("lead from the search to the best match", async ({ page }) => {
+    await open(page);
+    await search(page).focus();
+    for (let time = 0; time < 3; time += 1)
+      await page.keyboard.press("ArrowDown");
+    await expect(row(page, "3000-1")).toBeFocused();
+    await search(page).fill("workshop");
+    await expect.poll(() => shownIds(page)).toHaveLength(3);
+    const [best] = await shownIds(page);
+    expect(best).not.toBe("3000-1");
+    await page.keyboard.press("ArrowDown");
+    await expect(row(page, best!)).toBeFocused();
+  });
+
+  test("the bar of the selection never covers the row with the focus", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await open(page, {}, { recordings: twenty() });
+    await row(page, at(12)).focus();
+    await page.keyboard.press("Space");
+    const tools = selection(page);
+    const isFree = async (place: number) => {
+      await expect(row(page, at(place))).toBeFocused();
+      await expect
+        .poll(async () => {
+          const [bar, one] = [
+            (await tools.boundingBox())!,
+            (await row(page, at(place)).boundingBox())!,
+          ];
+          return one.y - (bar.y + bar.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+    };
+    for (let place = 11; place > 4; place -= 1) {
+      await page.keyboard.press("ArrowUp");
+      await isFree(place);
+    }
+    // It grows with what is open in it.
+    const before = (await tools.boundingBox())!.height;
+    await tools.getByRole("button", { name: "Tags", exact: true }).click();
+    await expect
+      .poll(async () => (await tools.boundingBox())!.height)
+      .toBeGreaterThan(before);
+    await row(page, at(4)).focus();
+    await page.keyboard.press("ArrowUp");
+    await isFree(3);
+  });
+
   test("stand in the list of all shortcuts", async ({ page }) => {
     await open(page);
     await nav(page, "Settings").click();
@@ -474,6 +775,39 @@ test("the best match comes first, unless the user wants another order", async ({
   await order.selectOption("oldest");
   await search(page).fill("boat");
   await expect(order).toHaveValue("newest");
+});
+
+test("what is typed on a recording stays while somebody searches", async ({
+  page,
+}) => {
+  await open(page);
+  const card = row(page, "4000-1");
+  const notes = card.getByLabel("My notes");
+  await card.getByRole("button", { name: "Add notes" }).click();
+  await expect(notes).toBeFocused();
+  await notes.fill("Ask for the invoice");
+  // The order is another one, and the days are gone.
+  await search(page).fill("printer");
+  await expect(page.locator(".studio-library-day")).toHaveCount(0);
+  await expect(notes).toHaveValue("Ask for the invoice");
+  // Not found for a while, it comes back as it was.
+  await search(page).fill("montagne");
+  await expect(card).toHaveCount(0);
+  await search(page).fill("");
+  await expect(notes).toHaveValue("Ask for the invoice");
+  await expect(search(page)).toBeFocused();
+  await card.getByRole("button", { name: "Save the notes" }).click();
+  await expect(notes).toHaveCount(0);
+  await expect(card).toContainText("Ask for the invoice");
+  // Given up, it does not come back.
+  await card.getByRole("button", { name: "Edit the notes" }).click();
+  await notes.fill("Nothing");
+  await notes.press("Escape");
+  await search(page).fill("montagne");
+  await expect(card).toHaveCount(0);
+  await search(page).fill("");
+  await expect(card).toContainText("Ask for the invoice");
+  await expect(notes).toHaveCount(0);
 });
 
 test.describe("a summary", () => {
@@ -540,6 +874,89 @@ test.describe("a summary", () => {
       .fill("Let us start with the workshop.");
     await expect(older).toBeVisible();
     await expect(panel).toContainText("The workshop moves to March.");
+  });
+
+  test("keeps a tick that is made while it is made again", async ({ page }) => {
+    await open(page, {
+      hold: ["text_engine_run"],
+      textAnswer:
+        "# Summary\nThe printer costs more.\n# Tasks\n- Grace will ask for a second offer until Friday.\n- Ada books the room.",
+    });
+    const panel = await editor(page, "4000-1");
+    await panel.getByRole("button", { name: "Sum up again" }).click();
+    await panel.getByLabel(/Grace will ask/).check();
+    await releaseNative(page, "text_engine_run");
+    await expect(panel).toContainText("The printer costs more.");
+    await expect(panel.getByLabel(/Grace will ask/)).toBeChecked();
+    await expect(panel.getByLabel("Ada books the room.")).toBeChecked();
+    await expect
+      .poll(async () => (await args(page, "save_summary")).at(-1))
+      .toMatchObject({
+        summary: {
+          parts: [{ lines: ["The printer costs more."] }, { key: "tasks" }],
+          done: expect.arrayContaining([
+            "Grace will ask for a second offer until Friday.",
+            "Ada books the room.",
+          ]),
+        },
+      });
+  });
+
+  test("goes to the library with a text that was not there", async ({
+    page,
+  }) => {
+    await open(page, {
+      textAnswer:
+        "# Summary\nThe workshop moves.\n# Tasks\n- Ada books the room.",
+    });
+    await nav(page, "Transcribe").click();
+    await page
+      .getByLabel("Transcript editor")
+      .fill(
+        "The workshop moves to March. Ada books the room. It was a long talk, and everybody agreed to it in the end.",
+      );
+    const panel = page.getByRole("region", { name: "Summary" });
+    await panel.getByRole("button", { name: "Sum up", exact: true }).click();
+    await panel.getByLabel("Ada books the room.").check();
+    const hint = panel.getByText("Save the text to your library to keep");
+    await expect(hint).toBeVisible();
+    expect(await nativeCalls(page, "save_summary")).toHaveLength(0);
+    await page.getByRole("button", { name: "Save to library" }).click();
+    await expect(hint).toHaveCount(0);
+    await expect(panel.getByLabel("Ada books the room.")).toBeChecked();
+    expect(await args(page, "save_summary")).toMatchObject([
+      {
+        id: expect.stringMatching(/^1700000000002-/),
+        summary: { done: ["Ada books the room."] },
+      },
+    ]);
+    await nav(page, "Library").click();
+    await expect(
+      rows(page).filter({ hasText: "The workshop moves to March. Ada" }),
+    ).toContainText("with a summary");
+  });
+
+  test("put into the text, it is not older than the text", async ({ page }) => {
+    await open(page);
+    const panel = await editor(page, "4000-1");
+    const text = page.getByLabel("Transcript editor");
+    const older = panel.getByText("The text has changed since.");
+    await panel.getByRole("button", { name: "Add to the transcript" }).click();
+    await expect(text).toHaveValue(/^## /);
+    await expect(older).toHaveCount(0);
+    await page.getByRole("button", { name: "Save to library" }).click();
+    await expect
+      .poll(async () => (await args(page, "save_summary")).at(-1))
+      .toMatchObject({
+        id: "4000-1",
+        summary: { of: textMark(await text.inputValue()) },
+      });
+    await nav(page, "Library").click();
+    await editor(page, "4000-1");
+    await expect(text).toHaveValue(/^## /);
+    await expect(older).toHaveCount(0);
+    await text.fill("Let us start with the workshop.");
+    await expect(older).toBeVisible();
   });
 
   test("can be removed, and is made again with a template of one's own", async ({
@@ -747,6 +1164,53 @@ test.describe("transcribing again", () => {
     await expect(card.getByRole("progressbar")).toHaveCount(0);
   });
 
+  test("stopped during the clean-up, the old text is there again", async ({
+    page,
+  }) => {
+    await open(page, {
+      heardAgain: HEARD,
+      hold: ["text_engine_run"],
+      textAnswer: "Can you send me the budget for the painter?",
+    });
+    const { card, form } = await retry(page, "5000-1");
+    await form.getByLabel("Clean-up of dictations").selectOption("medium");
+    await form.getByRole("button", { name: "Transcribe" }).click();
+    await expect(card).toContainText("Cleaning up…");
+    await card.getByRole("button", { name: "Cancel" }).click();
+    await expect(
+      page.getByText("This was stopped. The text stays as it was."),
+    ).toBeVisible();
+    await expect(page.getByText(/Not cleaned up/)).toHaveCount(0);
+    await expect(card.locator(".studio-transcript-preview")).toHaveText(
+      "Can you send me the budget for the printer until Friday?",
+    );
+    await expect(card).not.toContainText("This text is new.");
+    await expect(
+      card.getByRole("group", { name: "Old and new text" }),
+    ).toHaveCount(0);
+    expect(await args(page, "restore_previous_text")).toEqual([
+      { id: "5000-1" },
+    ]);
+  });
+
+  test("a recording that is worked on is not deleted with others", async ({
+    page,
+  }) => {
+    await open(page, { heardAgain: HEARD, hold: ["retry_local_capture"] });
+    const { card, form } = await retry(page, "4000-1");
+    await form.getByRole("button", { name: "Transcribe" }).click();
+    await expect(card.getByRole("progressbar")).toBeVisible();
+    await box(page, "3000-1").check();
+    const remove = selection(page).getByRole("button", {
+      name: "Delete selected",
+    });
+    await expect(remove).toBeEnabled();
+    await box(page, "4000-1").check();
+    await expect(remove).toBeDisabled();
+    await card.getByRole("button", { name: "Cancel" }).click();
+    await expect(remove).toBeEnabled();
+  });
+
   test("a dictation is cleaned up as chosen, and both texts are compared", async ({
     page,
   }) => {
@@ -771,15 +1235,18 @@ test.describe("transcribing again", () => {
     ]);
     await both.getByRole("button", { name: "Keep the old text" }).click();
     await expect(both).toHaveCount(0);
+    // The button is gone: the keys go on with the recording.
+    await expect(card).toBeFocused();
     await expect(card.locator(".studio-transcript-preview")).toHaveText(
       "Can you send me the budget for the printer until Friday?",
     );
     // The new one is not gone: it is the one from before now.
     await card.getByRole("button", { name: "Before" }).click();
     await card.getByRole("button", { name: "Compare" }).click();
-    await expect(both).toBeVisible();
+    await expect(both).toBeFocused();
     await both.getByRole("button", { name: "Keep the new text" }).click();
     await expect(both).toHaveCount(0);
+    await expect(card).toBeFocused();
   });
 
   test("several come one after the other, each in its own language", async ({
@@ -837,6 +1304,32 @@ test.describe("numbers that stay", () => {
       apps: { Outlook: { dictations: 1 } },
     });
     expect(JSON.stringify(begun)).not.toMatch(/budget|Werkstatt|planning/i);
+  });
+
+  test("begin beside dictations that do not count", async ({ page }) => {
+    const [first, ...others] = libraryRecordings();
+    const none = { ...first!, finalText: undefined, words: undefined };
+    await open(
+      page,
+      {},
+      {
+        recordings: [
+          first!,
+          { ...none, id: "4900-1", transcript: "", error: null },
+          { ...none, id: "4800-1", transcript: "", error: "It failed." },
+          { ...first!, id: "4700-1", conflictOf: "5000-1" },
+          ...others,
+        ],
+      },
+    );
+    await nav(page, "Insights").click();
+    await expect(
+      page.getByText("These numbers stay when you delete"),
+    ).toBeVisible();
+    await expect(words(page)).toContainText("in 2 dictations");
+    expect((await args(page, "usage_begin")).at(-1)).toMatchObject({
+      seen: ["5000-1", "3000-1"],
+    });
   });
 
   test("stay when a recording goes, and are removed by their own button", async ({

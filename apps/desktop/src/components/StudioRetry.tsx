@@ -80,13 +80,17 @@ export function RetryForm({
     ],
     [captures],
   );
-  const [language, setLanguage] = useState<string>(
-    several
-      ? OWN_LANGUAGE
-      : known.length > 1
-        ? "auto"
-        : (known[0] ?? sttLanguage),
-  );
+  // The form stays while more recordings are selected: until the user has
+  // chosen a language, it is the one that fits those of now. A recording with
+  // several is heard piece by piece.
+  const [picked, setLanguage] = useState<string>();
+  const usualLanguage = several
+    ? OWN_LANGUAGE
+    : known.length > 1
+      ? "auto"
+      : (known[0] ?? sttLanguage);
+  const language =
+    picked && (several || picked !== OWN_LANGUAGE) ? picked : usualLanguage;
   const dictated = captures.some((one) => captureKind(one) === "dictation");
   const [cleanup, setCleanup] = useState<CleanupLevel>(
     textModel ? cleanupLevel : "off",
@@ -297,7 +301,12 @@ export function RetryState({ id }: { id: string }) {
 }
 
 /** Several recordings, one after the other: which one it is at. */
-export function RetryRow() {
+export function RetryRow({
+  onStop,
+}: {
+  /** The button is gone once it has stopped. */
+  onStop: () => void;
+}) {
   const t = useT();
   const { running, done, all } = useRetries();
   if (!running || all < 2) return null;
@@ -317,7 +326,10 @@ export function RetryRow() {
       <button
         type="button"
         className="studio-button ghost"
-        onClick={stopTranscribing}
+        onClick={() => {
+          onStop();
+          stopTranscribing();
+        }}
       >
         {t("studio.retry.stopAll")}
       </button>
@@ -364,6 +376,10 @@ export function CompareTexts({
 }) {
   const t = useT();
   const comparing = useLibraryWork((state) => state.comparing === capture.id);
+  const asked = useLibraryWork(
+    (state) => state.comparing === capture.id && state.comparisonAsked,
+  );
+  const texts = useRef<HTMLDivElement>(null);
   const end = useRetries((state) => state.ends[capture.id]);
   const [busy, setBusy] = useState(false);
   const { previous } = capture;
@@ -374,8 +390,16 @@ export function CompareTexts({
       comparing && before !== undefined ? diffTexts(before, after) : undefined,
     [comparing, before, after],
   );
+  const open = diff !== undefined;
+  useEffect(() => {
+    if (!open || !asked) return;
+    useLibraryWork.setState({ comparisonAsked: false });
+    texts.current?.focus();
+  }, [open, asked]);
   if (before === undefined) return null;
   const close = () => {
+    // Back to the recording: the buttons are gone with the comparison.
+    texts.current?.closest<HTMLElement>("[data-row]")?.focus();
     compareTexts("");
     retrySeen(capture.id);
   };
@@ -404,7 +428,7 @@ export function CompareTexts({
         <button
           type="button"
           className="studio-link"
-          onClick={() => compareTexts(capture.id)}
+          onClick={() => compareTexts(capture.id, true)}
         >
           <Columns2 size={14} aria-hidden="true" />
           {t("studio.compare.open")}
@@ -413,6 +437,8 @@ export function CompareTexts({
     ) : null;
   return (
     <div
+      ref={texts}
+      tabIndex={-1}
       className="studio-compare"
       role="group"
       aria-label={t("studio.compare.title")}

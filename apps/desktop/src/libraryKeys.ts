@@ -10,6 +10,8 @@ export type ListKey = {
   metaKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
+  /** It is only still held down. */
+  repeat?: boolean;
 };
 
 export type ListAction =
@@ -24,7 +26,7 @@ const PAGE = 8;
 
 /** What a key does on the recording at `index` of `count`, if anything. */
 export function listAction(
-  { key, ctrlKey, metaKey, shiftKey, altKey }: ListKey,
+  { key, ctrlKey, metaKey, shiftKey, altKey, repeat }: ListKey,
   index: number,
   count: number,
 ): ListAction | undefined {
@@ -65,7 +67,8 @@ export function listAction(
     case " ":
       return { kind: "select" };
     case "Delete":
-      return { kind: "delete" };
+      // Held a moment too long, it would take one after the other.
+      return repeat ? undefined : { kind: "delete" };
     case "Escape":
       return { kind: "clear" };
     default:

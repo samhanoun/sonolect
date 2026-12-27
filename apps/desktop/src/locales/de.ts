@@ -98,6 +98,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.tags.suggested": "Vorhandene Schlagwörter",
   "studio.tags.notChanged":
     "Einige Aufnahmen konnten nicht geändert werden. Versuchen Sie es noch einmal.",
+  "studio.tags.notFit.one":
+    "„{tag}“ passte bei {count} Aufnahme nicht mehr: Sie hat schon {most} Schlagwörter.",
+  "studio.tags.notFit.other":
+    "„{tag}“ passte bei {count} Aufnahmen nicht mehr: Sie haben schon {most} Schlagwörter.",
   "studio.tags.none":
     "Noch keine Schlagwörter. Fügen Sie einer Aufnahme oder Notiz eines hinzu.",
   "studio.tags.all.one": "Alle {count} Schlagwörter",

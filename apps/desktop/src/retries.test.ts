@@ -169,6 +169,64 @@ test("stopping leaves the text as it was, also of those that wait", async () => 
   assert.deepEqual(useRetries.getState().ends, {});
 });
 
+test("stopped while it is cleaned up, the old text comes back", async () => {
+  const stopping = (change: Partial<RetryTools> = {}) =>
+    tools(() => ({ text: "new words" }), {
+      cleanUp: async (_, { text }) => {
+        assert.equal(useRetries.getState().running?.cleaning, true);
+        stopRetries(tools(() => undefined).made);
+        return { text: `${text}.`, writing: "rules" };
+      },
+      ...change,
+    });
+  const dictation = (id: string, change: Partial<SavedCapture> = {}) =>
+    capture(id, { kind: "dictation", ...change });
+  const choice = { ...CHOICE, cleanup: "light" as const };
+  const commands = (asked: Asked[]) => asked.map(({ command }) => command);
+
+  const one = stopping();
+  await startRetries([dictation("a"), dictation("b")], choice, one.made);
+  assert.deepEqual(commands(one.asked), [
+    "retry_local_capture",
+    "restore_previous_text",
+  ]);
+  assert.deepEqual(one.told, [{ id: "a" }]);
+  assert.deepEqual(useRetries.getState().ends, {});
+
+  // The same words: nothing took the place of anything.
+  const same = stopping();
+  await startRetries(
+    [dictation("a", { transcript: "new  words" })],
+    choice,
+    same.made,
+  );
+  assert.deepEqual(commands(same.asked), ["retry_local_capture"]);
+  assert.deepEqual(same.told, [{ id: "a" }]);
+
+  // A first text is worth more than none.
+  const first = stopping();
+  await startRetries(
+    [dictation("a", { transcript: null })],
+    choice,
+    first.made,
+  );
+  assert.deepEqual(commands(first.asked), [
+    "retry_local_capture",
+    "save_text_again",
+  ]);
+  assert.deepEqual(first.told, [{ id: "a", end: "first" }]);
+
+  // What could not be put back is said.
+  const broken = stopping({
+    call: (async (command: string) => {
+      if (command === "restore_previous_text") throw new Error("Disk full.");
+      return { text: "new words" };
+    }) as NativeCall,
+  });
+  await startRetries([dictation("a")], choice, broken.made);
+  assert.deepEqual(broken.told, [{ id: "a", problem: "Disk full." }]);
+});
+
 test("one that fails does not keep the next from its turn", async () => {
   const { made, told } = tools((id) => {
     if (id === "a") throw new Error("Broken.");

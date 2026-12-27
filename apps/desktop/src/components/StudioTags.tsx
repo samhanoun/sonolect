@@ -13,6 +13,7 @@ import {
   sameTag,
   suggestTags,
   tagCounts,
+  tagsOf,
   tidyTag,
   type TagCount,
 } from "../tags";
@@ -180,17 +181,27 @@ export function TagField({
 
 /** Gives recordings a tag, or takes one from them. */
 export async function tagRecordings(
-  ids: readonly string[],
-  change: { add?: string; remove?: string },
+  captures: readonly SavedCapture[],
+  { add, remove }: { add?: string; remove?: string },
   refresh: () => Promise<void>,
 ) {
+  const t = getT();
+  // What was said about the last tag is not about this one.
+  sayInLibrary("");
   try {
     const failed = await changeTags(nativeProviderCall, {
-      recordings: [...ids],
-      add: change.add ? [change.add] : [],
-      remove: change.remove ? [change.remove] : [],
+      recordings: captures.map(({ id }) => id),
+      add: add ? [add] : [],
+      remove: remove ? [remove] : [],
     });
-    if (failed.length) sayInLibrary(getT()("studio.tags.notChanged"));
+    const full = captures.filter(
+      (one) => failed.includes(one.id) && tagsOf(one).length >= MOST_TAGS,
+    ).length;
+    if (add && full && full === failed.length)
+      sayInLibrary(
+        t.count("studio.tags.notFit", full, { tag: add, most: MOST_TAGS }),
+      );
+    else if (failed.length) sayInLibrary(t("studio.tags.notChanged"));
   } catch (error) {
     sayInLibrary(localizeNativeMessage(messageOf(error), getT()));
   }
