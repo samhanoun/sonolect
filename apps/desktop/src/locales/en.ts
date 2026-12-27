@@ -199,6 +199,7 @@ export const en = {
   "studio.captureText.said": "As said",
   "studio.captureText.previous": "Before",
   "studio.captureText.cleanedUp": "Cleaned up by a language model",
+  "studio.captureText.byProgram": "Changed by your own program",
   "studio.captureText.more": "Show all",
   "studio.captureText.less": "Show less",
   "studio.captureText.pasteAgain": "Paste again",
@@ -303,6 +304,38 @@ export const en = {
   "studio.notes.problem": "Your notes could not be saved or read: {detail}",
   "studio.notes.emptyTitle": "No notes yet.",
   "studio.notes.emptyBody": "A note is yours alone: it stays on this computer.",
+  "studio.notes.folder": "Add a folder",
+  "studio.notes.folder.effect":
+    "Copies the Markdown files of a folder and its subfolders into your notes, as from Obsidian.",
+  "studio.notes.folder.looking": "Looking through the folder…",
+  "studio.notes.folder.card": "Notes from a folder",
+  "studio.notes.folder.title": "Notes in “{name}”",
+  "studio.notes.folder.found.one": "{count} note found",
+  "studio.notes.folder.found.other": "{count} notes found",
+  "studio.notes.folder.there.one": "{count} already here",
+  "studio.notes.folder.there.other": "{count} already here",
+  "studio.notes.folder.others.one": "{count} other file",
+  "studio.notes.folder.others.other": "{count} other files",
+  "studio.notes.folder.hint":
+    "They are copied. The folder stays as it is, and later changes in it do not come here.",
+  "studio.notes.folder.none": "There are no Markdown files in this folder.",
+  "studio.notes.folder.all": "All of them are here already.",
+  "studio.notes.folder.add.one": "Add {count} note",
+  "studio.notes.folder.add.other": "Add {count} notes",
+  "studio.notes.folder.adding": "{done} of {count}",
+  "studio.notes.folder.added.one": "{count} note added",
+  "studio.notes.folder.added.other": "{count} notes added",
+  "studio.notes.folder.left.one": "{count} not looked at",
+  "studio.notes.folder.left.other": "{count} not looked at",
+  "studio.notes.folder.leftOut.one": "{count} left out",
+  "studio.notes.folder.leftOut.other": "{count} left out",
+  "studio.notes.folder.why.link": "is a link. Links are not followed.",
+  "studio.notes.folder.why.hidden": "is a hidden folder.",
+  "studio.notes.folder.why.long": "is too long for a note.",
+  "studio.notes.folder.why.many":
+    "is one too many. 5,000 notes come at a time.",
+  "studio.notes.folder.why.failed": "could not be read or saved.",
+  "studio.notes.folder.more": "and {count} more",
   "native.noEarlierText": "There is no earlier text for this recording.",
   "native.update.connection":
     "The update could not be fetched. Check the internet connection and try again.",
@@ -457,6 +490,10 @@ export const en = {
   "studio.transcribe.defaultInstruction":
     "Make this clear and concise without changing its meaning.",
   "studio.transcribe.previewEdit": "Preview online edit",
+  "studio.transcribe.editParts":
+    "This text is long: it is sent in {count} parts, one after the other, and each is rewritten by itself. An instruction about the whole text, such as a summary, does not work then.",
+  "studio.transcribe.editOlder":
+    "Your text has changed since, so this edit no longer fits it.",
   "studio.transcribe.chooseModel": "Choose editing model →",
   "studio.transcribe.reviewTitle": "Review the suggested edit",
   "studio.transcribe.apply": "Apply edit",
@@ -895,6 +932,14 @@ export const en = {
     "To try the graphics card again, quit Sonolect from its icon near the clock, then open it.",
   "studio.settings.modelMissing":
     "Install a model once, then dictate without an internet connection.",
+  "studio.modelNow.title": "In memory now",
+  "studio.modelNow.none": "No speech model. The next dictation loads it.",
+  "studio.modelNow.loading": "{model} is being loaded.",
+  "studio.modelNow.preparing":
+    "The graphics card is being prepared for {model}. This can take half a minute, and is needed only once.",
+  "studio.modelNow.onCard": "{model}, on the graphics card",
+  "studio.modelNow.onProcessor": "{model}, on the processor",
+  "studio.modelNow.free": "Free the memory",
   "studio.settings.downloading": "Downloading {progress}%",
   "studio.settings.install": "Install local model",
   "studio.settings.modelDownloaded":
@@ -1466,6 +1511,9 @@ export const en = {
     "Sonolect started again, and your call is no longer being recorded. What came before is in the library.",
   "bubble.message.pageLoadedFiles":
     "Sonolect started again before all your files were transcribed. Add the unfinished ones again.",
+  "bubble.message.quietVoice":
+    "Nothing was understood: that was very soft. Quiet voice hears a whisper too.",
+  "bubble.message.useQuietVoice": "Turn it on",
   "bubble.callNoticed": "{app} uses the microphone.",
   "bubble.callRecord": "Record it",
   "bubble.callSideSilent": "{name}: nothing is heard",
@@ -1572,8 +1620,6 @@ export const en = {
   "native.ttsLength": "Enter between 1 and 12,000 characters to synthesize.",
   "native.ttsLengthVoice":
     "Enter between 1 and 12,000 characters and a valid voice.",
-  "native.rewriteLength":
-    "Enter up to 12,000 characters and a short editing instruction.",
   "native.installModel": "Install the local speech model in Settings first.",
   "native.invalidPcm": "Invalid 16-bit mono PCM audio or sample rate.",
   "native.invalidWav": "Invalid WAV audio: {reason}",
@@ -1616,7 +1662,6 @@ export const en = {
   "native.saveKeyFirst":
     "Save this provider's API key in Models & voices first.",
   "native.speechInterrupted": "Speech generation was interrupted.",
-  "native.editInterrupted": "Text editing was interrupted.",
   "native.noEditableText": "The model returned no editable text.",
   "native.connectionFailed": "The provider connection failed or timed out.",
   "native.responseTooLarge": "The provider response exceeded the size limit.",
@@ -1677,6 +1722,7 @@ export const en = {
     "Saved to your library. The cleaned-up text is kept there under “Before”.",
   "studio.segments.learned.one": "{words} is in your dictionary now.",
   "studio.segments.learned.other": "In your dictionary now: {words}.",
+  "studio.segments.remember": "Put {words} in your dictionary?",
   "studio.segments.savedWithCopy":
     "Saved. This recording had changed on another device meanwhile: that version is kept as a conflict copy in your library.",
   "studio.library.listen": "Listen",
@@ -1861,6 +1907,8 @@ export const en = {
   "studio.vocab.star.effect":
     "The speech engine is told of starred words first.",
   "studio.vocab.star.order": "Starred words are at the top of the list.",
+  "studio.vocab.learned": "Learned from a correction",
+  "studio.vocab.onlyLearned": "Learned: {count}",
   "studio.vocab.more": "Show more ({count} left)",
   "studio.vocab.deleted.one": "{count} entry deleted.",
   "studio.vocab.deleted.other": "{count} entries deleted.",
@@ -2033,6 +2081,15 @@ export const en = {
   "studio.shortcuts.tap.tap": "Keep listening until the next press",
   "studio.shortcuts.tap.doubleTap": "Keep listening after two taps",
   "studio.shortcuts.tap.off": "Do nothing more",
+  "studio.shortcuts.holdTime": "Tap or hold",
+  "studio.shortcuts.holdTime.from":
+    "A press of {seconds} s or more counts as holding",
+  "studio.shortcuts.holdTime.effect":
+    "Longer if your taps end the dictation, shorter if short words keep it going.",
+  "studio.shortcuts.holdTime.try": "Try it: press here, or use your keys",
+  "studio.shortcuts.holdTime.tap": "{seconds} s: a tap.",
+  "studio.shortcuts.holdTime.hold":
+    "{seconds} s: held. Letting go ends the dictation.",
   "studio.shortcuts.seeAll": "See all shortcuts",
   "studio.shortcuts.sheetTitle": "Keyboard shortcuts",
   "studio.shortcuts.sheetClose": "Close",
@@ -2159,28 +2216,49 @@ export const en = {
   "native.fileCancelled": "The transcription was cancelled.",
   "native.fileTwice": "This file is being transcribed already.",
   "bubble.phase.learned": "Word learned",
+  "bubble.phase.newWord": "New word?",
+  "bubble.remember": "Remember",
   "studio.dictationSettings.fitCursor": "Go on from the text at the cursor",
   "studio.dictationSettings.fitCursor.effect":
     "In the middle of a sentence, a dictation starts with a small letter and sets one space. The text around the cursor is read on this device and never saved. Code editors and terminals are not asked.",
-  "studio.dictationSettings.learnWords": "Learn the words you correct",
+  "studio.dictationSettings.learnWords": "Words you correct",
+  "studio.dictationSettings.learnWords.learn": "Learn them",
+  "studio.dictationSettings.learnWords.ask": "Ask me first",
+  "studio.dictationSettings.learnWords.off": "Do nothing",
   "studio.dictationSettings.learnWords.effect":
-    "Correct a name within half a minute of a dictation, or in a transcript that you save to your library, and it goes in your dictionary. You see it when it happens, and can undo it. Only the word is saved.",
-  "studio.ownProgram.title": "Your own program",
+    "When you correct a name within half a minute of a dictation, or in a transcript that you save to your library, it can go in your dictionary. Only the word is saved, and you can always take it out again.",
+  "studio.dictationSettings.learnWords.transcripts":
+    "When you correct a name in a transcript and save it to your library, it can go in your dictionary. Only the word is saved, and you can always take it out again.",
+  "studio.commands.title": "Terminals and code editors",
+  "studio.commands.terminals": "Write commands in terminals",
+  "studio.commands.terminals.effect":
+    "One sentence gets no capital, no full stop and no space after it: “git status”. Several sentences stay as they are, so that a message to Claude Code or Codex is easy to read.",
+  "studio.commands.editors": "Do the same in code editors",
+  "studio.commands.editors.effect":
+    "For the terminal inside VS Code or Cursor. Comments and documents are then written that way too.",
+  "studio.ownProgram.title": "Your own programs",
   "studio.ownProgram.hint":
     "For people who write scripts: each dictation goes through a program of yours before it is pasted. It runs on this computer with your rights, so choose only one you trust.",
+  "studio.ownProgram.hint.windows":
+    "For people who write scripts: a program of yours can change each dictation before it is pasted. From the menu of the bubble, it can also change a text you have selected. It runs on this computer with your rights, so choose only one you trust.",
   "studio.ownProgram.gone":
-    "This program is no longer there. Dictations are pasted as they are.",
+    "This program is no longer there, so it changes nothing.",
+  "studio.ownProgram.changed":
+    "This file is no longer the one you chose, so it does not run.",
+  "studio.ownProgram.accept": "Run it as it is now",
+  "studio.ownProgram.each": "Each dictation goes through it",
   "studio.ownProgram.kind": "Programs and scripts",
   "studio.ownProgram.choose": "Choose a program",
-  "studio.ownProgram.another": "Choose another one",
+  "studio.ownProgram.another": "Add another one",
   "studio.ownProgram.remove": "Use it no longer",
   "studio.ownProgram.try": "Try it with this text",
+  "studio.ownProgram.which": "Program",
   "studio.ownProgram.sample": "Please send me the report ASAP.",
   "studio.ownProgram.run": "Try",
   "studio.ownProgram.answer": "The answer:",
   "studio.ownProgram.how": "How to write one",
   "studio.ownProgram.how.windows":
-    "A PowerShell script (.ps1) or a program (.exe). It gets the text as its input, and what it writes is pasted. This script replaces a word:",
+    "A PowerShell script (.ps1) or a program (.exe). It gets the text as its input, and what it writes takes its place. This script replaces a word:",
   "studio.ownProgram.how.others":
     "A script or program that may be run. It gets the text as its input, and what it writes is pasted. This script replaces a word:",
   "studio.ownProgram.how.more":
@@ -2191,10 +2269,15 @@ export const en = {
   "bubble.ownProgram.slow":
     "Not changed: your program took longer than 5 seconds.",
   "bubble.ownProgram.unusable": "Not changed: your program wrote no text.",
+  "bubble.ownProgram.changed":
+    "Not changed: your program is no longer the file you chose. Look at it in the settings.",
+  "bubble.ownProgram.nothing":
+    "Select a text first, then choose the program again.",
   "studio.words.ownProgram":
     "script, PowerShell, hook, automate, command, replace",
   "native.ownProgramKind":
     "Choose a program (.exe) or a PowerShell script (.ps1).",
+  "native.ownProgramMost": "Remove one of your programs first.",
   "studio.aiTools.title": "AI tools",
   "studio.aiTools.hint":
     "An AI tool on this computer, such as a coding assistant, can look things up in your Sonolect library. It starts Sonolect’s reader itself: no port is opened, and it can only read.",
@@ -2213,6 +2296,8 @@ export const en = {
   "studio.assistant.hint":
     "Ask a question or give a small task by voice, and read the answer in a small window. Your text model answers. Nothing is kept unless you save it.",
   "studio.assistant.noModel": "The assistant needs a text model.",
+  "studio.assistant.usual":
+    "{model} usually takes about {time} for an answer, as measured on this computer.",
   "studio.assistant.shortcut": "Shortcut to ask",
   "studio.assistant.reads": "Let it read my library",
   "studio.assistant.reads.effect":
@@ -2225,6 +2310,9 @@ export const en = {
   "assistant.close": "Close",
   "assistant.empty": "Ask a question or give a small task.",
   "assistant.empty.kept": "When you close this window, what is in it is gone.",
+  "assistant.usual":
+    "The chosen model usually takes about {time} for an answer.",
+  "assistant.usual.short": "Usually about {time}",
   "assistant.ask.label": "Your question",
   "assistant.ask.first": "Ask something",
   "assistant.ask.further": "Ask further",
@@ -2307,6 +2395,11 @@ export const en = {
   "assistant.add.declined": "Not added.",
   "assistant.added.note": "Note added.",
   "assistant.added.word": "Added to the dictionary.",
+  "assistant.undo": "Undo",
+  "assistant.undo.done": "Taken back.",
+  "assistant.undo.kept":
+    "It was changed or deleted since then, so nothing was taken back.",
+  "assistant.undo.failed": "This could not be taken back.",
   "assistant.ready": "The answer is there.",
   "assistant.ready.asks": "The assistant wants to add something.",
   "studio.tray.listening": "Sonolect: listening",
@@ -2325,11 +2418,16 @@ export const en = {
   "studio.tray.ask": "Ask the assistant",
   "studio.tray.pasteLast": "Paste last dictation",
   "studio.tray.copyLast": "Copy last dictation",
+  "studio.tray.ownProgram": "Run {name} on the selection",
+  "studio.tray.ownPrograms": "Run on the selection",
   "studio.tray.copied": "The last dictation was copied, not pasted.",
   "studio.tray.notCopied": "The last dictation could not be copied.",
   "studio.tray.microphone": "Microphone",
   "studio.tray.language": "Spoken language",
   "studio.tray.cleanup": "Clean-up",
+  "studio.tray.quiet": "Quiet voice",
+  "studio.tray.more": "More",
+  "studio.tray.freeModel": "Take the speech model out of memory",
   "studio.tray.hideBubble": "Hide the bubble for an hour",
   "studio.tray.open": "Open Sonolect",
   "studio.tray.settings": "Settings",
@@ -2360,7 +2458,8 @@ export const en = {
   "studio.look.size": "Size of the texts",
   "studio.look.size.100": "Normal",
   "studio.look.size.110": "Large",
-  "studio.look.size.125": "Largest",
+  "studio.look.size.125": "Larger",
+  "studio.look.size.150": "Largest",
   "studio.bubble.place": "Where the bubble sits",
   "studio.bubble.place.bottom": "At the bottom of the screen",
   "studio.bubble.place.top": "At the top of the screen",
@@ -2369,6 +2468,9 @@ export const en = {
   "studio.bubble.place.own": "Where you dragged it",
   "studio.bubble.place.hint":
     "You can also drag the bubble. It goes to the nearest edge and keeps its place on that screen.",
+  "studio.bubble.screen": "On which screen",
+  "studio.bubble.screen.window": "The one with the active window",
+  "studio.bubble.screen.mouse": "The one with the mouse pointer",
   "studio.bubble.hidden": "The bubble is hidden until {time}.",
   "studio.bubble.showAgain": "Show it again",
   "native.bubblePlaceNotSaved": "Cannot save the place of the bubble: {reason}",
@@ -2388,10 +2490,20 @@ export const en = {
   "studio.updates.ready.hint":
     "It is installed when you quit Sonolect, or now with a short restart.",
   "studio.updates.ready.busy":
-    "Sonolect can restart once your recording, your files or your audiobook are done.",
+    "Sonolect can restart once what it is working on is done: a recording, a transcription, a summary or an audiobook.",
   "studio.updates.notes": "What is new",
   "studio.updates.restart": "Restart and update",
   "studio.updates.waits": "Update to {version}",
+  "studio.updates.now": "Update now",
+  "studio.updates.now.hint":
+    "Sonolect closes, updates and opens again by itself.",
+  "studio.updates.later": "Later",
+  "studio.updates.restarting":
+    "Updating. Sonolect closes and opens again by itself.",
+  "studio.updates.failed": "Sonolect {version} was not installed",
+  "studio.updates.failed.hint":
+    "The last try did not work, and nothing was lost. Try again, or download it from github.com/samhanoun/sonolect/releases.",
+  "studio.updates.failed.again": "Try again",
   "studio.updates.ask": "May Sonolect look for updates every day?",
   "studio.updates.ask.yes": "Yes, every day",
   "studio.updates.ask.no": "No, I look myself",
@@ -2409,8 +2521,27 @@ export const en = {
   "studio.report.save": "Save as a file",
   "studio.report.delete": "Delete the log",
   "studio.report.deleted": "The log is deleted.",
+  "studio.report.folder": "Open the log folder",
+  "studio.happened.title": "What happened last",
+  "studio.happened.dictation": "Your last dictation, {time}",
+  "studio.happened.none": "Nothing was dictated since Sonolect started.",
+  "studio.happened.seconds": "{seconds} s",
+  "studio.happened.waited": "You waited, from your last word to the end",
+  "studio.happened.step.microphone": "The microphone opened",
+  "studio.happened.step.speaking": "You spoke",
+  "studio.happened.step.lastWord": "Sonolect waited for your last word",
+  "studio.happened.step.speechModel": "The speech model wrote the rest",
+  "studio.happened.step.rules": "Your rules and your dictionary were applied",
+  "studio.happened.step.textModel": "The text model worked on it",
+  "studio.happened.step.program": "Your own program worked on it",
+  "studio.happened.step.paste": "The text was put in its place",
+  "studio.happened.notices": "What the bubble said last",
+  "studio.happened.notices.none": "Nothing that you should know.",
+  "studio.happened.kept":
+    "Sonolect forgets this when it closes. The report has the times and the kind of each notice.",
   "studio.privacy.problemLog": "Problem report: {reason}",
   "native.noLog": "There is no log on this computer.",
+  "native.logFolder": "The folder of the log could not be opened.",
   "native.logNotDeleted": "The log could not be deleted: {reason}",
   "studio.startup.title": "Sonolect in Windows",
   "studio.startup.withWindows": "Start with Windows",
@@ -2427,7 +2558,27 @@ export const en = {
   "studio.startup.word.stop": "stops it and writes the text",
   "studio.startup.word.cancel": "throws it away",
   "studio.startup.word.pasteLast": "pastes the last dictation again",
+  "studio.startup.word.copyLast": "copies the last dictation",
+  "studio.startup.word.transform":
+    "rewrites the selected text; the name of a transform of yours works too",
+  "studio.startup.word.language":
+    "the language of the next dictations; “next” takes the one after it",
+  "studio.startup.word.microphone":
+    "the microphone, by its name or a part of it",
+  "studio.startup.word.notes": "opens the notes",
   "studio.startup.word.show": "shows this window",
+  "studio.startup.word.listModels": "lists the speech models on this computer",
+  "studio.startup.word.listMicrophones": "lists the microphones",
+  "studio.startup.codes":
+    "It ends with 0 when it is done, 1 when it did not work, 2 for a word or name it does not know, 3 when Sonolect is not running or does not answer, 4 when there is no dictation or nothing to list.",
+  "studio.startup.example.powerShell":
+    "Only with | Out-Null does PowerShell wait and know the number.",
+  "studio.startup.example.autoHotkey":
+    "Ctrl+Alt+D starts or stops a dictation, Ctrl+Alt+F listens to French.",
+  "studio.startup.example.streamDeck":
+    "Choose the action System, Open and paste this line into App / File.",
+  "studio.startup.example.copy": "Copy the example for {name}",
+  "studio.startup.example.copied": "The example for {name} is copied.",
   "native.startupNotChanged":
     "Windows did not let Sonolect change what starts with it.",
   "native.startupOnlyWindows":
@@ -2803,6 +2954,7 @@ export const en = {
   "bubble.phase.cancelled": "Cancelled",
   "bubble.bringBack": "Undo",
   "bubble.last.none": "There is no dictation to paste yet.",
+  "bubble.preparingCard": "Preparing the graphics card, only once",
   "bubble.last.here":
     "Put the cursor in the app where the text belongs, then press the shortcut again.",
   "bubble.tryAgain": "Try again",
@@ -2811,7 +2963,7 @@ export const en = {
   "bubble.snippet.nothingCopied": "Nothing copied that the snippet could use.",
   "studio.setup.title": "Your setup",
   "studio.setup.hint":
-    "Save your words, snippets, writing rules, transforms, shortcuts and settings in one file, and load it on another computer. Recordings, API keys, your name and the address of your text model are not in it.",
+    "Save your words, snippets, writing rules, transforms, shortcuts, settings and the look of Sonolect in one file, and load it on another computer. Recordings, API keys, your name and the address of your text model are not in it.",
   "studio.setup.save": "Save my setup",
   "studio.setup.load": "Load a setup",
   "studio.setup.changes": "What {name} changes here",
@@ -2827,6 +2979,8 @@ export const en = {
   "studio.setup.shortcuts.effect":
     "Takes the place of the shortcuts on this computer.",
   "studio.setup.switches": "Dictation, pasting and sounds",
+  "studio.setup.look.theme": "Theme: {name}",
+  "studio.setup.look.size": "Size of the texts: {name}",
   "studio.setup.switches.effect":
     "How a dictation starts, where it goes, app rules, sounds and languages.",
   "studio.setup.warnEnter":
@@ -2883,13 +3037,19 @@ export const en = {
   "studio.words.translate":
     "translation, foreign language, into English, speech model",
   "studio.words.silence": "automatic stop, pause, timeout",
+  "studio.words.script":
+    "command line, terminal, PowerShell, AutoHotkey, Stream Deck, exit code",
   "studio.words.paste": "insert, type, clipboard, copy, text field",
   "studio.words.appRules": "exceptions, terminal, editor, per app",
   "studio.words.bubble": "overlay, floating window, pill, indicator",
   "studio.words.sounds": "beep, noise, volume, mute, tone",
   "studio.words.microphone": "mic, input, headset, recording device, level",
+  "studio.words.quiet": "whisper, soft, low voice, quietly",
+  "studio.words.memory": "RAM, VRAM, unload, free the memory, graphics memory",
   "studio.words.shortcuts":
     "hotkey, keys, keyboard, mouse button, push to talk",
+  "studio.words.holdTime":
+    "delay, duration, milliseconds, sensitivity, long press",
   "studio.words.model":
     "speech recognition, transcription, accuracy, speed, download, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics": "graphics card, GPU, processor, CPU, speed",
@@ -2903,7 +3063,8 @@ export const en = {
   "studio.words.setup": "backup, export, import, transfer, other computer",
   "studio.words.look": "appearance, dark, light, night, day, font, zoom, size",
   "studio.words.updates": "version, new, upgrade, release",
-  "studio.words.report": "log, error, crash, bug, support, diagnostics",
+  "studio.words.report":
+    "log, error, crash, bug, support, diagnostics, slow, notices",
   "studio.words.interface": "translation, French, English, display language",
   "studio.firstRun.card": "First steps",
   "studio.firstRun.card.hint":
@@ -2918,6 +3079,11 @@ export const en = {
   "studio.palette.choice": "{name}: {value}",
   "studio.palette.changed": "{name}: {value}",
   "studio.palette.now": "In use",
+  "studio.palette.quiet.on": "On",
+  "studio.palette.quiet.off": "Off",
+  "studio.palette.moreModels": "More models",
+  "studio.palette.export": "Export the open text",
+  "studio.palette.export.words": "save as a file, download, transcript",
   "studio.palette.back": "Back",
   "studio.palette.move": "choose",
   "studio.palette.run": "open",
@@ -2936,8 +3102,9 @@ export const en = {
   "studio.palette.import.words": "Import words",
   "studio.palette.import.snippets": "Import snippets",
   "studio.palette.import.transcripts": "Import transcripts",
+  "studio.palette.import.notes": "Add a folder of notes",
   "studio.palette.import.words.also":
-    "file open csv json srt vtt txt list Wispr Flow OpenWhispr OpenFlow Otter",
+    "file open csv json srt vtt txt list Wispr Flow OpenWhispr OpenFlow Otter Obsidian Markdown md",
   "studio.palette.cleanupNeedsModel":
     "The clean-up needs a text model. You can choose one here.",
   "studio.palette.setting": "Setting",

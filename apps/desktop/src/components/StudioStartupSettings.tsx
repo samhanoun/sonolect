@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
+import { Copy } from "lucide-react";
+import { examplesFor } from "../commandLine";
 import { isTauriRuntime, isWindowsPlatform } from "../desktopNative";
 import { useDictationSettings } from "../dictationSettings";
 import { useT, type LocaleKeys } from "../i18n";
+import { copyText } from "../pasteTarget";
 import { nativeProviderCall } from "../providerSettings";
 import "../styles/shell.css";
 import { hideBubbleFromSharing } from "../trayBridge";
 import { StudioOption } from "./StudioOption";
 
-type WithWindows = { supported: boolean; on: boolean };
+type WithWindows = { supported: boolean; on: boolean; program?: string };
 
 /** What the running Sonolect does when it is started again with a word. */
 const WORDS = [
@@ -16,8 +19,21 @@ const WORDS = [
   ["--stop", "studio.startup.word.stop"],
   ["--cancel", "studio.startup.word.cancel"],
   ["--paste-last", "studio.startup.word.pasteLast"],
+  ["--copy-last", "studio.startup.word.copyLast"],
+  ["--transform polish", "studio.startup.word.transform"],
+  ["--language French", "studio.startup.word.language"],
+  ["--microphone Headset", "studio.startup.word.microphone"],
+  ["--notes", "studio.startup.word.notes"],
   ["--show", "studio.startup.word.show"],
+  ["--list-models", "studio.startup.word.listModels"],
+  ["--list-microphones", "studio.startup.word.listMicrophones"],
 ] as const satisfies readonly (readonly [string, LocaleKeys])[];
+
+const TOOLS = [
+  ["powerShell", "PowerShell", "studio.startup.example.powerShell"],
+  ["autoHotkey", "AutoHotkey", "studio.startup.example.autoHotkey"],
+  ["streamDeck", "Stream Deck", "studio.startup.example.streamDeck"],
+] as const satisfies readonly (readonly [string, string, LocaleKeys])[];
 
 /**
  * Whether Sonolect starts with Windows: for the settings and for the first
@@ -82,6 +98,71 @@ export function StartsWithWindows() {
   );
 }
 
+/** The words for scripts and key pads, and examples to copy. */
+function Words() {
+  const t = useT();
+  const [program, setProgram] = useState("sonolect_desktop.exe");
+  const [said, setSaid] = useState("");
+  const examples = examplesFor(program);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void nativeProviderCall<WithWindows>("starts_with_windows")
+      .then(({ program }) => program && setProgram(program))
+      .catch(() => undefined);
+  }, []);
+  return (
+    <details className="studio-shell-words">
+      <summary>{t("studio.startup.words")}</summary>
+      <p className="studio-muted">{t("studio.startup.words.hint")}</p>
+      <dl>
+        {WORDS.map(([word, effect]) => (
+          <div key={word}>
+            <dt>
+              <code>{word}</code>
+            </dt>
+            <dd>{t(effect)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="studio-muted">{t("studio.startup.codes")}</p>
+      {TOOLS.map(([id, name, hint]) => (
+        <section key={id} aria-labelledby={`startup-${id}`}>
+          <h4 id={`startup-${id}`}>{name}</h4>
+          <p className="studio-muted">{t(hint)}</p>
+          <pre className="studio-code" tabIndex={0}>
+            {examples[id]}
+          </pre>
+          <button
+            type="button"
+            className="studio-button secondary"
+            aria-label={t("studio.startup.example.copy", { name })}
+            onClick={() =>
+              void copyText(examples[id]).then((copied) =>
+                setSaid(
+                  t(
+                    copied
+                      ? "studio.startup.example.copied"
+                      : "studio.transcribe.copyBlocked",
+                    { name },
+                  ),
+                ),
+              )
+            }
+          >
+            <Copy size={15} />
+            {t("studio.common.copy")}
+          </button>
+        </section>
+      ))}
+      {said && (
+        <p role="status" className="studio-notice">
+          {said}
+        </p>
+      )}
+    </details>
+  );
+}
+
 /** How Sonolect sits in Windows. Elsewhere there is nothing to set yet. */
 export function StudioStartupSettings() {
   const t = useT();
@@ -119,17 +200,7 @@ export function StudioStartupSettings() {
           {error}
         </p>
       )}
-      <details className="studio-shell-words">
-        <summary>{t("studio.startup.words")}</summary>
-        <p className="studio-muted">{t("studio.startup.words.hint")}</p>
-        <ul>
-          {WORDS.map(([word, effect]) => (
-            <li key={word}>
-              <code>sonolect_desktop.exe {word}</code> <span>{t(effect)}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
+      <Words />
     </section>
   );
 }

@@ -103,6 +103,8 @@ export type AssistantView = {
   about?: AboutText | undefined;
   /** The shortcut of the assistant, as it is shown. Empty without one. */
   keys: string;
+  /** What an answer of the chosen model usually takes, once it is known. */
+  usualMs?: number | undefined;
 };
 
 export type AssistantAction =
@@ -110,7 +112,7 @@ export type AssistantAction =
   | { do: "again"; turn: string; question: string }
   /** To look into the library for it, which the model did not. */
   | { do: "copy" | "insert" | "save" | "look"; turn: string }
-  | { do: "yes" | "no"; turn: string; proposal: string }
+  | { do: "yes" | "no" | "undo"; turn: string; proposal: string }
   /** The cursor is in a field of the window, or no longer. */
   | { do: "writing"; on: boolean }
   | { do: "speak" | "stop" | "close" | "settings" };
@@ -144,6 +146,7 @@ export function parseAssistantAction(
       return text(turn) ? { do: what, turn } : undefined;
     case "yes":
     case "no":
+    case "undo":
       return text(turn) && text(proposal)
         ? { do: what, turn, proposal }
         : undefined;
@@ -214,7 +217,8 @@ export function turnsAsShown(
       partly: turn.partly,
       proposals: turn.proposals.map((proposal) => {
         const { state } = proposal;
-        if (proposal.kind !== "word" || state === "added") return proposal;
+        const open = ["asked", "adding", "failed"].includes(state);
+        if (proposal.kind !== "word" || !open) return proposal;
         const { word, heardAs } = proposal;
         return { ...proposal, instead: taken(heardAs || word, word) };
       }),

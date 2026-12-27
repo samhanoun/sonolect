@@ -1,9 +1,11 @@
 //! Starts the process of the speech engine, asks it, and sees to it that no
 //! failure of it is more than a failed question: see `speech_worker.rs`.
 use super::{
+    card_programs::{self, KEPT_IN},
     diagnostics::line,
-    graphics_card::Card,
-    local_engine::{Heard, Here},
+    graphics_card::{self, Card},
+    local_engine::{self, Heard, Here},
+    model_now,
     speech_worker::{
         frame, read_frame, Answer, Failure, Question, SpeechEngine, Stop, ARGUMENT, NOISE,
         WITH_CARDS,
@@ -12,9 +14,12 @@ use super::{
 };
 use std::{
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, RecvTimeoutError},
+    sync::{
+        mpsc::{self, RecvTimeoutError},
+        Arc, Mutex, MutexGuard, PoisonError,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -24,7 +29,8 @@ use std::{
 const START: Duration = Duration::from_secs(20);
 /// Asking a driver for its cards starts it.
 const ASK_DRIVER: Duration = Duration::from_secs(60);
-/// A driver prepares its programs the first time, which took up to 14 s.
+/// A driver prepares its programs with the first work on a model, which took
+/// up to 33 s on a computer that is not slow (see `card_programs.rs`).
 const LOAD: Duration = Duration::from_secs(180);
 /// How often to look whether the result is still wanted.
 const LOOK: Duration = Duration::from_millis(5);
@@ -36,6 +42,8 @@ fn stops_within(on_card: bool) -> Duration {
 }
 /// How long it may take to end once it is no longer needed.
 const ENDS_WITHIN: Duration = Duration::from_secs(2);
+/// Reading what a process has said before it ended takes no time.
+const LAST_WORDS: Duration = Duration::from_millis(200);
 
 /// How long the engine may take for this much sound. Many times what it needs:
 /// it is only to tell a long wait from an endless one.
@@ -56,10 +64,14 @@ pub fn open(may_see_cards: bool) -> Box<dyn SpeechEngine> {
         return Box::new(Here::new(may_see_cards));
     };
     program.arg(ARGUMENT);
+    let programs = graphics_card::programs_file().filter(|_| may_see_cards);
     if may_see_cards {
         program.arg(WITH_CARDS);
+        if let Some(file) = &programs {
+            program.env(KEPT_IN, file);
+        }
     }
-    match Worker::start(program, may_see_cards) {
+    match Worker::start(program, may_see_cards, programs) {
         Ok(worker) => Box::new(worker),
         Err(error) => {
             line("speech engine works in the app, its process did not start")
@@ -92,6 +104,38 @@ fn program() -> Option<Command> {
 /// What the thread that reads the answers has found.
 type Found = Result<(u32, Answer), String>;
 
+/// What is known of the process, by whoever asks it and by the thread that
+/// reads its answers. That one is the first to see that it ended, and the only
+/// one when nobody was asking.
+#[derive(Default)]
+struct Life {
+    /// The size of the model in its memory. Nothing once it is known that the
+    /// process has ended, or is to end.
+    model: Option<u64>,
+    /// It does something ahead that nobody has asked for.
+    ahead: bool,
+    /// Where it keeps what the driver of the card has made.
+    programs: Option<PathBuf>,
+}
+
+impl Life {
+    /// The process has ended, and not because the app was done with it. No
+    /// model is in memory any more. What was done ahead is not tried again.
+    fn is_over(&mut self) {
+        let Some(model) = self.model.take() else {
+            return;
+        };
+        if let Some(file) = self.programs.as_ref().filter(|_| self.ahead) {
+            card_programs::leave(file, model);
+        }
+        model_now::none();
+    }
+}
+
+fn lock(life: &Mutex<Life>) -> MutexGuard<'_, Life> {
+    life.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 struct Worker {
     process: Child,
     /// To the thread that writes, so that a process that no longer reads
@@ -101,11 +145,18 @@ struct Worker {
     asked: u32,
     sees_cards: bool,
     on_card: bool,
+    /// Its model has not heard anything yet.
+    fresh: bool,
     alive: bool,
+    life: Arc<Mutex<Life>>,
 }
 
 impl Worker {
-    fn start(mut program: Command, sees_cards: bool) -> Result<Self, String> {
+    fn start(
+        mut program: Command,
+        sees_cards: bool,
+        programs: Option<PathBuf>,
+    ) -> Result<Self, String> {
         program.stdin(Stdio::piped()).stdout(Stdio::piped());
         #[cfg(windows)]
         std::os::windows::process::CommandExt::creation_flags(
@@ -130,10 +181,19 @@ impl Worker {
             }
         });
         let (found, answers) = mpsc::channel();
+        let life = Arc::new(Mutex::new(Life {
+            programs,
+            ..Default::default()
+        }));
+        let its_life = Arc::clone(&life);
         thread::spawn(move || {
             if let Some(stdout) = stdout {
-                read_answers(stdout, &found);
+                read_answers(stdout, &found, &its_life);
             }
+            // Before whoever waits for an answer hears of it, and loads the
+            // model somewhere else.
+            lock(&its_life).is_over();
+            drop(found);
         });
         let mut worker = Self {
             process,
@@ -142,12 +202,23 @@ impl Worker {
             asked: 0,
             sees_cards,
             on_card: false,
+            fresh: false,
             alive: true,
+            life,
         };
         match worker.wait_for(0, START, &|| false) {
             Ok(Answer::Ready) => Ok(worker),
             Ok(_) => Err(worker.senseless().into_text()),
             Err(failure) => Err(failure.into_text()),
+        }
+    }
+
+    fn time_for(&self, samples: usize) -> Duration {
+        let usual = time_for(samples, self.on_card);
+        if self.fresh {
+            usual.max(LOAD)
+        } else {
+            usual
         }
     }
 
@@ -201,8 +272,12 @@ impl Worker {
                 Ok(Err(error)) => return Err(self.died(&error)),
                 Err(RecvTimeoutError::Disconnected) => return Err(self.died("it ended")),
                 Err(RecvTimeoutError::Timeout) if left.is_zero() => {
+                    if stopping {
+                        // Nobody waits for that result: no failure of the
+                        // engine, nor of what it did ahead.
+                        lock(&self.life).ahead = false;
+                    }
                     let failure = self.died("it did not answer in time");
-                    // Nobody waits for that result: no failure of the engine.
                     return Err(if stopping { Failure::Stopped } else { failure });
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -223,7 +298,14 @@ impl Worker {
             .process
             .wait()
             .map_or_else(|error| error.to_string(), |status| status.to_string());
-        Failure::Died(format!("The speech engine stopped: {how} ({status})."))
+        let mut life = lock(&self.life);
+        life.is_over();
+        let error = format!("The speech engine stopped: {how} ({status}).");
+        if life.ahead {
+            Failure::DiedAhead(error)
+        } else {
+            Failure::Died(error)
+        }
     }
 
     /// An answer to something else.
@@ -232,7 +314,7 @@ impl Worker {
     }
 }
 
-fn read_answers(mut from: impl Read, found: &mpsc::Sender<Found>) {
+fn read_answers(mut from: impl Read, found: &mpsc::Sender<Found>, life: &Mutex<Life>) {
     let mut noise = NOISE;
     loop {
         let answer = match read_frame(&mut from, noise) {
@@ -246,6 +328,10 @@ fn read_answers(mut from: impl Read, found: &mpsc::Sender<Found>) {
             Err(_) => return,
         };
         noise = 0;
+        if let Ok((0, Answer::Ahead(going))) = answer {
+            lock(life).ahead = going;
+            continue;
+        }
         let last = answer.is_err();
         if found.send(answer).is_err() || last {
             return;
@@ -256,7 +342,7 @@ fn read_answers(mut from: impl Read, found: &mpsc::Sender<Found>) {
 impl Failure {
     pub fn into_text(self) -> String {
         match self {
-            Self::Refused(error) | Self::Died(error) => error,
+            Self::Refused(error) | Self::Died(error) | Self::DiedAhead(error) => error,
             Self::Stopped => super::streaming::INTERRUPTED.to_owned(),
         }
     }
@@ -290,9 +376,12 @@ impl SpeechEngine for Worker {
             model: model.to_owned(),
             card,
         };
+        lock(&self.life).model = None;
         match self.ask(&question, &[], LOAD, &|| false)? {
             Answer::Loaded => {
                 self.on_card = card.is_some();
+                self.fresh = true;
+                lock(&self.life).model = Some(local_engine::size_of(model));
                 Ok(())
             }
             other => self.unexpected(other),
@@ -305,9 +394,12 @@ impl SpeechEngine for Worker {
         heard: &Heard,
         stop: Stop<'_>,
     ) -> Result<WhisperResult, Failure> {
-        let within = time_for(samples.len(), self.on_card);
+        let within = self.time_for(samples.len());
         match self.ask(&Question::Transcribe(heard.clone()), samples, within, stop)? {
-            Answer::Heard(result) => Ok(result),
+            Answer::Heard(result) => {
+                self.fresh = false;
+                Ok(result)
+            }
             other => self.unexpected(other),
         }
     }
@@ -319,6 +411,18 @@ impl Drop for Worker {
         if !self.alive {
             return;
         }
+        let ended = !self.is_alive();
+        if ended {
+            // What it said last comes first.
+            while self.answers.recv_timeout(LAST_WORDS).is_ok() {}
+        }
+        let mut life = lock(&self.life);
+        if ended {
+            life.is_over();
+        }
+        // The other thread sees it end from now on, as it is meant to.
+        life.model = None;
+        drop(life);
         // The process ends when the pipe closes.
         self.questions = None;
         let until = Instant::now() + ENDS_WITHIN;
@@ -367,8 +471,11 @@ fn ends_with_app(_: &Child) {}
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::speech_worker::{tests::Fake, work};
-    use std::{env, io, sync::atomic::AtomicU32};
+    use crate::{
+        model_now::{speech_model_now, State},
+        speech_worker::{tests::Fake, work},
+    };
+    use std::{env, fs, io, sync::atomic::AtomicU32};
 
     /// The process that was started last.
     pub static STARTED: AtomicU32 = AtomicU32::new(0);
@@ -379,13 +486,17 @@ pub mod tests {
     /// This test program in the part of a worker that behaves like `part`. It
     /// prints a few lines before the first frame, which are skipped.
     fn worker(part: &str) -> Result<Worker, String> {
+        worker_that_keeps(part, None)
+    }
+
+    fn worker_that_keeps(part: &str, programs: Option<PathBuf>) -> Result<Worker, String> {
         let mut program = Command::new(env::current_exe().unwrap());
         program
             .args(["--exact", "speech_supervisor::tests::plays_a_worker"])
             .args(["--ignored", "--nocapture"])
             .env(PLAY, part)
             .stderr(Stdio::null());
-        Worker::start(program, true)
+        Worker::start(program, true, programs)
     }
 
     #[test]
@@ -406,6 +517,17 @@ pub mod tests {
         if part != "ends at once" {
             say(0, &Answer::Ready);
             let _ = read_frame(&mut io::stdin(), 0);
+        }
+        if part.starts_with("loads") {
+            say(1, &Answer::Loaded);
+            say(0, &Answer::Ahead(part != "loads and dies"));
+            if part == "loads, looks ahead and dies when asked" {
+                let _ = read_frame(&mut io::stdin(), 0);
+            }
+            if part == "loads, looks ahead and dies later" {
+                say(0, &Answer::Ahead(false));
+                let _ = read_frame(&mut io::stdin(), 0);
+            }
         }
         match part.as_str() {
             "hangs" => thread::sleep(Duration::from_secs(60)),
@@ -435,6 +557,11 @@ pub mod tests {
         let refused = worker.load(Path::new("model.bin"), Some(1));
         assert_eq!(refused, Err(Failure::Refused("no such card".into())));
         assert_eq!(worker.load(Path::new("model.bin"), None), Ok(()));
+        // On a card, the driver makes its programs with the first work.
+        worker.on_card = true;
+        assert_eq!(worker.time_for(16_000), LOAD);
+        assert_eq!(transcribe(&mut worker, 1), Ok("16000".into()));
+        assert!(worker.time_for(16_000) < LOAD);
         // It works until it is stopped, and is there for the next question.
         let endless = Heard {
             quiet: true,
@@ -500,6 +627,85 @@ pub mod tests {
         let asked = Instant::now();
         assert!(matches!(transcribe(&mut worker, 25), Err(Failure::Died(_))));
         assert!(asked.elapsed() < Duration::from_secs(5));
+    }
+
+    const MODEL: &str = "model.bin";
+    /// Of a file that is not there.
+    const ITS_SIZE: u64 = 0;
+
+    fn with_model(part: &str, programs: Option<PathBuf>) -> Worker {
+        let mut worker = worker_that_keeps(part, programs).unwrap();
+        model_now::set(Path::new(MODEL), Some(State::OnCard));
+        worker.load(Path::new(MODEL), Some(1)).unwrap();
+        worker
+    }
+
+    #[test]
+    fn what_was_done_ahead_is_to_blame_when_the_process_ends_meanwhile() {
+        let _alone = model_now::tests::ALONE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let folder = tempfile::tempdir().unwrap();
+        let kept = || Some(card_programs::tests::begun_for(folder.path(), ITS_SIZE));
+        let still_made = || card_programs::tests::is_still_made(folder.path(), ITS_SIZE);
+
+        let mut asked = with_model("loads, looks ahead and dies when asked", kept());
+        let failure = transcribe(&mut asked, 1).unwrap_err();
+        assert!(matches!(failure, Failure::DiedAhead(_)), "{failure:?}");
+        assert!(!still_made(), "not again");
+
+        // It was over: the question is to blame, and the rest is made again.
+        fs::remove_file(folder.path().join(card_programs::FILE)).unwrap();
+        let mut later = with_model("loads, looks ahead and dies later", kept());
+        let failure = transcribe(&mut later, 1).unwrap_err();
+        assert!(matches!(failure, Failure::Died(_)), "{failure:?}");
+        assert!(still_made());
+
+        // Nobody asks: the app learns of it all the same, or when it lets the
+        // engine go.
+        for waits in [true, false] {
+            fs::remove_file(folder.path().join(card_programs::FILE)).unwrap();
+            let mut at_rest = with_model("loads, looks ahead and dies at rest", kept());
+            if waits {
+                until(|| lock(&at_rest.life).model.is_none());
+            } else {
+                until(|| !at_rest.is_alive());
+            }
+            drop(at_rest);
+            assert!(!still_made(), "waits: {waits}");
+        }
+        model_now::none();
+    }
+
+    fn until(done: impl FnMut() -> bool) {
+        let mut done = done;
+        let started = Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(20), "it never came");
+            thread::sleep(LOOK);
+        }
+    }
+
+    #[test]
+    fn no_model_is_said_to_be_in_memory_once_the_process_has_ended() {
+        let _alone = model_now::tests::ALONE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // By itself, or from outside, and nobody was asking.
+        let ended = with_model("loads and dies", None);
+        until(|| speech_model_now().is_none());
+        // What comes after it is not lost when the old one goes.
+        model_now::set(Path::new(MODEL), Some(State::Loading));
+        drop(ended);
+        assert!(speech_model_now().is_some());
+
+        // One that the app is done with says nothing: whoever ended it does.
+        let mut worker = worker("good").unwrap();
+        worker.load(Path::new(MODEL), None).unwrap();
+        drop(worker);
+        thread::sleep(SOON);
+        assert!(speech_model_now().is_some());
+        model_now::none();
     }
 
     #[test]

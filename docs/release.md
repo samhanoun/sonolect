@@ -11,6 +11,7 @@ Only the native installers ship. The browser preview of the desktop Studio (`pnp
   - `apps/desktop/package.json` `version`
   - `apps/desktop/src-tauri/tauri.conf.json` `version`
   - `apps/desktop/src-tauri/Cargo.toml` `version`
+  - `apps/desktop/src-tauri/Cargo.lock`, the `version` of `sonolect_desktop`
 - Validate alignment locally with:
 
 ```bash
@@ -42,7 +43,9 @@ To publish permanent downloadable installers (instead of the 7-day CI artifacts)
 - `prerelease`: whether to mark the GitHub Release as a prerelease (defaults to `true` for manual runs; inferred from `-` suffix for tag pushes).
 - `platforms`: `all`, `windows`, `macos`, or `linux`.
 
-The workflow builds unsigned native installers (`.exe`/`.msi` on Windows, `.dmg` on macOS, `.deb` on Linux), verifies outputs, generates `SHA256SUMS.txt`, and creates or updates the GitHub Release. It reads `vars.SONOLECT_SYNC_URL` if configured.
+A manual run from a branch can only make a prerelease. For a full release push its tag, or choose the tag under **Use workflow from**, clear the box `prerelease` and build all platforms: only a `v*` tag may use the key for updates.
+
+The workflow builds unsigned native installers (`.exe`/`.msi` on Windows, `.dmg` on macOS, `.deb` on Linux), verifies outputs, generates `SHA256SUMS.txt`, and creates or updates the GitHub Release. A release that is no prerelease stays a draft until it is published by hand ([For each release](#for-each-release)). A second run takes the place of a draft or of a prerelease, and never of a published release. It reads `vars.SONOLECT_SYNC_URL` if configured.
 
 ## The speech engine
 
@@ -130,7 +133,9 @@ Before the first release with speaker detection, confirm that the model's licenc
 
 ## Updates of installed copies
 
-On Windows, Sonolect finds a new version by itself once the user allows it (Settings, Updates). It reads `latest.json` from the newest release that is no prerelease, fetches the installer named there, and installs it when Sonolect is quit or when the user presses **Restart and update**. An installer without the right signature is thrown away.
+On Windows, Sonolect finds a new version by itself once the user allows it (Settings, Updates). It reads `latest.json` from the newest release that is no prerelease, and fetches the installer named there. A notice above every page then offers it: one click on **Update now** closes Sonolect, installs the new version and opens it. With **Later**, it is installed when Sonolect is quit. An installer without the right signature is thrown away.
+
+`apps/desktop/src-tauri/nsis/hooks.nsh` is what the installer does beside the one of Tauri. It moves the old program aside before it writes the new one, because an antivirus can keep a program open, and Tauri's installer gives up then. By hand it does so only when Sonolect is not running. If the update breaks off, the old program is put back and started again once the window of the installer is closed, and Sonolect says that the new version was not installed. The new one always opens its window, also when the old one was started hidden with Windows. A copy from the `.msi` has none of this from its installer: it finds and installs updates too, but when one breaks off it stays closed until the user opens it.
 
 The signature is made by the `sign` job of the release workflow, in the GitHub environment `release`. It is the only job that sees the private key. The build does not: it runs code of many packages. `scripts/update-manifest.mjs` then checks each signature as the app does, with the public key in `tauri.conf.json` and for exactly this `version`, and writes `latest.json` with the `version`, the `pub_date`, the notes, and the address and `signature` of each package. If one of them does not fit, nothing is published.
 
@@ -145,14 +150,16 @@ The signature is made by the `sign` job of the release workflow, in the GitHub e
 2. Put the content of `sonolect.key.pub` into `plugins.updater.pubkey` in `apps/desktop/src-tauri/tauri.conf.json`. Copies that are already installed only trust the key they were built with.
 3. Create the environment `release` in the settings of the repository, allow only `v*` tags in it, and save two secrets there: `TAURI_SIGNING_PRIVATE_KEY` with the content of the private file, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it has a password. Never in a pull request job, a log or the repository.
 
-Without the key the workflow still publishes the installers, with a warning: installed copies then do not find the release.
+Without the key the workflow still makes the draft, with a warning and without `latest.json`. Publish such a draft only with `--latest=false`: as the latest release it would hide the one before it from installed copies.
 
 ### For each release
 
 1. Raise the version in the files under [Versioning](#versioning). The tag must be `v` and that version, or `latest.json` is refused.
 2. If there is something to tell the users, write it as plain text in `docs/release-notes/<tag>.md`. Sonolect shows it under **What is new**.
-3. Publish a prerelease first and go through the installer checklist below. Installed copies ignore prereleases.
-4. Push the tag. After the release is out, let an older installed copy look for updates.
+3. Push the tag. The workflow makes a draft, which nobody else sees and no installed copy finds. Download its files (`gh release download <tag>`), check them against `SHA256SUMS.txt`, and look at `latest.json`: the version, the notes and the addresses.
+4. Go through the [installer checklist](#manual-installer-qa-checklist) with these files. A copy installed from them has the final version number already. If a fault is found and the draft is built again, it is not offered the new build: install that by hand.
+5. Publish it: `gh release edit <tag> --draft=false --latest`.
+6. Let an older installed copy look for updates, and click **Update now**: the new version opens by itself, and the recordings, settings and models are still there.
 
 To take a release back, publish a higher version. Installed copies never go back to a lower one.
 
@@ -174,6 +181,6 @@ Before publishing a release:
 8. Sync: in a build with `SONOLECT_SYNC_URL`, Settings shows **Sync between devices**; turn sync on, pair a second device with the code and confirm that a note, an edit and a delete reach it ([sync-setup.md](sync-setup.md#10-pair-two-devices)). In a build without it, Settings shows no sync section.
 9. Confirm app version shown by the installer/artifact matches the release tag.
 10. For signed releases, verify platform signature/notarization status before publication.
-11. Install the version before this one, let it look for updates, and restart: the new version opens, and the recordings, settings and models are still there.
+11. Windows, the update before it is offered to anyone: install the version before this one, use it, and quit it. Then start the new setup as Sonolect does, with `/P /UPDATE /R`: the new version opens by itself, and the recordings, settings and models are still there.
 12. Speaker detection, on Windows, macOS and Linux: open a saved recording of an hour or so with several voices, choose **Segments**, then **Detect speakers**. Confirm the download question gives the size, that the status line shows progress, that **Cancel** stops it and changes no names, even when pressed at 99%, and note the time taken and the app's peak memory. For comparison, `sonolect_desktop --detect-speakers` took about 41 s and 141 MB of memory for 59 minutes of audio on 4 Linux cores. Rename a speaker in the legend, save, and check that an export carries the names.
 13. The Mac package: the first dictation makes macOS ask for the microphone, with the reason from `Info.plist`. The last of the first steps asks for the right to paste; the button opens Privacy & Security, Accessibility, and once Sonolect is switched on there, a dictation is pasted. A signed package also needs `Entitlements.plist` (`bundle.macOS.entitlements`) for the microphone and for the program that presses the keys: check it with `codesign -d --entitlements - Sonolect.app`.

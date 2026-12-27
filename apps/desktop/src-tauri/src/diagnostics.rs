@@ -628,6 +628,64 @@ pub fn diagnostics_note(place: String, error: String) {
     }
 }
 
+/// No dictation has more steps than this.
+const MOST_STEPS: usize = 12;
+
+/// How long each step of a dictation took, by the names the page has for them.
+fn steps_line(ended: &str, steps: &[(String, u64)]) -> Option<Line> {
+    if !is_plain(ended) || steps.len() > MOST_STEPS {
+        return None;
+    }
+    let mut dictation = line("dictation").fact("ended", ended);
+    for (step, ms) in steps {
+        if !is_plain(step) {
+            return None;
+        }
+        dictation = dictation.fact(&format!("{step}_ms"), &ms.to_string());
+    }
+    Some(dictation)
+}
+
+#[tauri::command(async)]
+pub fn diagnostics_steps(ended: String, steps: Vec<(String, u64)>) {
+    if let Some(line) = steps_line(&ended, &steps) {
+        line.write();
+    }
+}
+
+/// The kind of a notice the user saw: a word of the code, and not its text.
+#[tauri::command(async)]
+pub fn diagnostics_notice(kind: String) {
+    if is_plain(&kind) {
+        line("notice").fact("kind", &kind).write();
+    }
+}
+
+/// What opens a folder or a page of the system for the user.
+pub fn opened_by_system(what: &std::ffi::OsStr) -> std::process::Command {
+    #[cfg(target_os = "windows")]
+    let program =
+        PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()))
+            .join("explorer.exe");
+    #[cfg(target_os = "macos")]
+    let program = "/usr/bin/open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let program = "xdg-open";
+    let mut command = std::process::Command::new(program);
+    command.arg(what);
+    command
+}
+
+/// Shows the folder of the log. The page cannot choose another one.
+#[tauri::command(async)]
+pub fn diagnostics_open_folder() -> Result<(), String> {
+    let folder = FOLDER.get().ok_or("There is no log on this computer.")?;
+    opened_by_system(folder.as_os_str())
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "The folder of the log could not be opened.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,6 +694,32 @@ mod tests {
 
     fn at(seconds: u64) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn the_steps_of_a_dictation_are_words_of_the_code_and_numbers() {
+        let steps = |list: &[(&str, u64)]| -> Vec<(String, u64)> {
+            list.iter()
+                .map(|(step, ms)| ((*step).to_owned(), *ms))
+                .collect()
+        };
+        assert_eq!(
+            steps_line("inserted", &steps(&[("speechModel", 420), ("paste", 35)]))
+                .unwrap()
+                .0,
+            "dictation  ended=inserted  speechModel_ms=420  paste_ms=35"
+        );
+        // A text does not get in by this way either.
+        assert!(steps_line(SAID, &[]).is_none());
+        assert!(steps_line("inserted", &steps(&[(SAID, 1)])).is_none());
+        assert!(steps_line("inserted", &steps(&[("paste", 1); 13])).is_none());
+    }
+
+    #[test]
+    fn the_system_gets_the_folder_as_it_is() {
+        let folder = std::ffi::OsStr::new("logs of Ada & /select,x");
+        let command = opened_by_system(folder);
+        assert_eq!(command.get_args().collect::<Vec<_>>(), [folder]);
     }
 
     #[test]

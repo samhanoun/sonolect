@@ -26,7 +26,7 @@ use std::{
 use tauri::{Manager, RunEvent};
 
 use super::{
-    local_engine, speech_supervisor,
+    card_programs, local_engine, model_now, speech_supervisor,
     speech_worker::{Failure, SpeechEngine},
 };
 
@@ -115,6 +115,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("sonolect-graphics-card")
         .setup(|app, _api| {
             let _ = FOLDER.set(app.path().app_local_data_dir()?);
+            model_now::init(app);
             Ok(())
         })
         .on_event(|_, event| {
@@ -126,6 +127,15 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             }
         })
         .build()
+}
+
+/// Where the engine keeps what the driver made for it. As with the card, a
+/// variable names it where there is no app.
+pub fn programs_file() -> Option<PathBuf> {
+    match FOLDER.get() {
+        Some(folder) => Some(folder.join(card_programs::FILE)),
+        None => std::env::var_os(card_programs::KEPT_IN).map(PathBuf::from),
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -169,7 +179,7 @@ fn place_for(model_bytes: u64, engine: &mut dyn SpeechEngine) -> Place {
     let asking_the_driver = begin_loading();
     let free = match engine.free_bytes(card.index) {
         Ok(free) => free,
-        Err(failure) => return asking_the_driver.failed(failure),
+        Err(failure) => return asking_the_driver.place_after(failure),
     };
     asking_the_driver.ended();
     // Next to the weights, the engine needs room for its own work. That
@@ -200,7 +210,7 @@ fn cards(engine: &mut dyn SpeechEngine) -> Result<Vec<Card>, Place> {
             *lock(&CARDS) = Some(cards.clone());
             Ok(cards)
         }
-        Err(failure) => Err(asking_the_driver.failed(failure)),
+        Err(failure) => Err(asking_the_driver.place_after(failure)),
     }
 }
 
@@ -335,6 +345,9 @@ impl Use {
             .error(error)
             .write();
         *lock(&IN_USE) = None;
+        if let Some(folder) = &self.folder {
+            card_programs::forget(folder);
+        }
         if self.folder.is_some() && self.before + 1 >= MOST_UNFINISHED {
             *lock(&STOPPED) = Some(true);
             return false;
@@ -346,14 +359,36 @@ impl Use {
         true
     }
 
+    /// The engine ended while it did something ahead, beside this use. The
+    /// card is not to blame for what nobody has asked for, and that is not done
+    /// again: see `card_programs::leave`.
+    pub fn died_ahead(self, error: &str) {
+        line("speech engine ended while it prepared the graphics card")
+            .error(error)
+            .write();
+        self.says_nothing();
+    }
+
+    /// The card has failed at what works without it. Tells whether it gets
+    /// another chance before the app is started again.
+    pub fn failed(self, failure: Failure) -> bool {
+        match failure {
+            Failure::Died(error) => self.crashed(&error),
+            Failure::DiedAhead(error) => {
+                self.died_ahead(&error);
+                true
+            }
+            failure => {
+                self.ended();
+                give_up(&failure.into_text());
+                false
+            }
+        }
+    }
+
     /// Where to load the model then.
-    fn failed(self, failure: Failure) -> Place {
-        let Failure::Died(error) = failure else {
-            self.ended();
-            give_up(&failure.into_text());
-            return Place::Processor;
-        };
-        if self.crashed(&error) {
+    fn place_after(self, failure: Failure) -> Place {
+        if self.failed(failure) {
             Place::Later
         } else {
             Place::Processor
@@ -478,6 +513,8 @@ pub fn engine_free_bytes(card: i32) -> u64 {
     engine::free_bytes(card)
 }
 
+pub use engine::{give_programs, size_of_programs, take_programs};
+
 #[cfg(not(all(feature = "vulkan", target_os = "windows")))]
 mod engine {
     pub fn cards() -> Vec<super::Card> {
@@ -486,6 +523,16 @@ mod engine {
 
     pub fn free_bytes(_: i32) -> u64 {
         0
+    }
+
+    pub fn give_programs(_: &[u8]) {}
+
+    pub fn size_of_programs(_: i32) -> usize {
+        0
+    }
+
+    pub fn take_programs(_: i32) -> Vec<u8> {
+        vec![]
     }
 }
 
@@ -541,6 +588,35 @@ mod engine {
             unsafe { sys::ggml_backend_dev_memory(device, &mut free, &mut total) };
         }
         free as u64
+    }
+
+    /// For the cards that start after this: see `card_programs.rs`.
+    pub fn give_programs(programs: &[u8]) {
+        // SAFETY: the engine copies as many bytes as there are.
+        unsafe {
+            sys::ggml_backend_vk_set_pipeline_cache(programs.as_ptr().cast(), programs.len())
+        };
+    }
+
+    pub fn size_of_programs(card: i32) -> usize {
+        // SAFETY: without a place to write to, it only tells the size.
+        unsafe { sys::ggml_backend_vk_get_pipeline_cache(card as usize, ptr::null_mut(), 0) }
+    }
+
+    /// What the driver has made for this card, or nothing if it has not been
+    /// used here.
+    pub fn take_programs(card: i32) -> Vec<u8> {
+        let mut programs = vec![0; size_of_programs(card)];
+        // SAFETY: it writes no more bytes than there is room for.
+        let written = unsafe {
+            sys::ggml_backend_vk_get_pipeline_cache(
+                card as usize,
+                programs.as_mut_ptr().cast(),
+                programs.len(),
+            )
+        };
+        programs.truncate(written);
+        programs
     }
 
     // The app would not even start on a computer without the library of a
@@ -667,6 +743,21 @@ mod tests {
         assert_eq!(unfinished(folder), 1, "neither good nor bad");
         phrase(folder).ended();
         assert_eq!(unfinished(folder), 0);
+    }
+
+    #[test]
+    fn an_engine_that_ends_over_what_nobody_asked_for_says_nothing_about_the_card() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let file = card_programs::tests::begun_for(folder, 7);
+        let kept = fs::read(&file).unwrap();
+        // More often than the card may fail.
+        for _ in 0..=MOST_CRASHES {
+            let ended = Failure::DiedAhead("a test".into());
+            assert!(phrase(folder).failed(ended), "the card is still used");
+            assert_eq!(unfinished(folder), 0);
+        }
+        assert_eq!(fs::read(&file).unwrap(), kept, "its programs are too");
     }
 
     /// A driver that ends the engine at the first question.

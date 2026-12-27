@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, FileText, Trash2 } from "lucide-react";
+import { Copy, Download, FileText, FolderOpen, Trash2 } from "lucide-react";
 import type { DiagnosticsReport } from "../diagnostics";
 import { useT } from "../i18n";
 import { copyText } from "../pasteTarget";
 import { nativeProviderCall } from "../providerSettings";
 import { saveTextFile } from "../saveTextFile";
 import "../styles/diagnostics.css";
+import { Happened } from "./StudioHappened";
 
 /** The log of this computer: to read, and to give to somebody. */
 export function StudioDiagnostics() {
@@ -58,6 +59,19 @@ export function StudioDiagnostics() {
         >
           <FileText size={14} aria-hidden="true" />
           {t(report ? "studio.report.hide" : "studio.report.show")}
+        </button>
+        <button
+          type="button"
+          className="studio-button secondary"
+          disabled={busy}
+          onClick={() =>
+            void work(async () => {
+              await nativeProviderCall<null>("diagnostics_open_folder");
+            })
+          }
+        >
+          <FolderOpen size={14} aria-hidden="true" />
+          {t("studio.report.folder")}
         </button>
         {report && (
           <>
@@ -128,6 +142,7 @@ export function StudioDiagnostics() {
           {problem}
         </p>
       )}
+      <Happened />
     </section>
   );
 }

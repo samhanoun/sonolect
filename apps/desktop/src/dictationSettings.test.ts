@@ -31,4 +31,22 @@ describe("the dictation settings", () => {
     assert.equal(longest('{"longestCall":9999}'), 120);
     assert.equal(DEFAULT_DICTATION_SETTINGS.callReminder, false);
   });
+
+  it("keep the time of a tap within what a hand can do", () => {
+    const time = (raw: string) => parseDictationSettings(raw).holdMs;
+    assert.equal(time("{}"), 300);
+    assert.equal(time('{"holdMs":450}'), 450);
+    assert.equal(time('{"holdMs":5}'), 150);
+    assert.equal(time('{"holdMs":99999}'), 800);
+    assert.equal(time('{"holdMs":"450"}'), 300);
+  });
+
+  it("know what an earlier version meant by learning words", () => {
+    const learns = (raw: string) => parseDictationSettings(raw).learnWords;
+    assert.equal(learns('{"learnWords":true}'), "learn");
+    assert.equal(learns('{"learnWords":false}'), "off");
+    assert.equal(learns('{"learnWords":"ask"}'), "ask");
+    assert.equal(learns('{"learnWords":"never"}'), "learn");
+    assert.equal(learns("{}"), "learn");
+  });
 });

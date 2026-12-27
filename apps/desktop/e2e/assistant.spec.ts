@@ -6,6 +6,7 @@ import {
   CHANGES_A_WORD,
   DICTIONARY,
   FOOLED,
+  MODEL,
   TRAP,
   askByVoice,
   assistantStates,
@@ -292,6 +293,33 @@ test.describe("The assistant", () => {
       .getByRole("button", { name: "Dictionary", exact: true })
       .click();
     await expect(page.locator(".studio-main")).toContainText("Lovelace");
+
+    // One step takes each of them back.
+    await word.getByRole("button", { name: "Undo" }).click();
+    await expect(word.getByRole("status")).toHaveText("Taken back.");
+    await expect(word.getByRole("status")).toBeFocused();
+    await expect(page.locator(".studio-main")).not.toContainText("Lovelace");
+    await note.getByRole("button", { name: "Undo" }).click();
+    await expect(note.getByRole("status")).toHaveText("Taken back.");
+    const { id } = saved!.args.note as { id: string };
+    expect(await nativeCalls(page, "delete_note")).toMatchObject([
+      { args: { id } },
+    ]);
+  });
+
+  test("says beforehand how long an answer usually takes", async ({ page }) => {
+    const answerPace = JSON.stringify({
+      [`ollama ${MODEL}`]: [31_000, 34_000, 90_000],
+    });
+    const answers = await openAssistant(
+      page,
+      { chat: [{ text: "Four." }] },
+      { saved: { answerPace } },
+    );
+    await openToType(page);
+    await expect(answers.locator(".assistant-empty")).toContainText(
+      "The chosen model usually takes about 35 seconds for an answer.",
+    );
   });
 
   test("looks into the library when the user asks for it", async ({ page }) => {
@@ -539,7 +567,7 @@ test.describe("The assistant", () => {
       test.setTimeout(120_000);
       for await (const { state, answers } of assistantStates(context, {
         locale,
-        textSize: "125",
+        textSize: "150",
       })) {
         await answers.setViewportSize({ width: 340, height: 300 });
         await expect(answers.locator("html")).toHaveAttribute("lang", locale);

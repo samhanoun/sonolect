@@ -22,18 +22,22 @@ import {
   speakerLabel,
   speakerLabelsEverywhere,
 } from "./speakerDetection";
-import {
-  cancelSpeakerDetection,
-  detectSpeakerTurns,
-  downloadSpeakerModel,
-  speakerModelStatus,
-} from "./speakersNative";
+import { getSpeakerModel, lookForSpeakerModel } from "./speakerModel";
+import { cancelSpeakerDetection, detectSpeakerTurns } from "./speakersNative";
 import { useDesktopStore } from "./store/appStore";
 
 export type VoicesStep =
   | { step: "none" }
-  /** The model is not here: what its download weighs. */
-  | { step: "offer"; sizeBytes: number; problem?: string }
+  /**
+   * The model is not here: what its download weighs, and what a stopped one
+   * has left.
+   */
+  | {
+      step: "offer";
+      sizeBytes: number;
+      partialBytes?: number;
+      problem?: string;
+    }
   | { step: "downloading"; percent: number }
   | { step: "listening"; percent: number }
   /**
@@ -137,14 +141,27 @@ export async function voicesOfCall(captureId: string): Promise<void> {
   // One sentence has one voice.
   if (others.length < 2) return;
   try {
-    const { ready, sizeBytes } = await speakerModelStatus();
+    const offer = await modelOffer();
     if (!shown(captureId)) return;
-    if (!ready) return show(captureId, { step: "offer", sizeBytes });
+    if (offer) return show(captureId, offer);
   } catch {
     // Not offered on this system.
     return;
   }
   await listen(captureId);
+}
+
+/** What to ask before the download, unless the model is here. */
+async function modelOffer(): Promise<
+  Extract<VoicesStep, { step: "offer" }> | undefined
+> {
+  const { ready, sizeBytes, partialBytes } = await lookForSpeakerModel();
+  if (ready) return undefined;
+  return {
+    step: "offer",
+    sizeBytes,
+    ...(partialBytes ? { partialBytes } : {}),
+  };
 }
 
 /** Gets the model after the user agreed to, and goes on. */
@@ -153,12 +170,18 @@ export async function getVoicesModel(): Promise<void> {
   const { captureId } = useCall.getState();
   if (current.step !== "offer") return;
   show(captureId, { step: "downloading", percent: 0 });
+  let here = false;
+  let problem: { problem?: string } = {};
   try {
-    await downloadSpeakerModel((percent) =>
+    here = await getSpeakerModel((percent) =>
       show(captureId, { step: "downloading", percent }),
     );
   } catch (error) {
-    return show(captureId, { ...current, problem: inWords(error) });
+    problem = { problem: inWords(error) };
+  }
+  if (!here) {
+    const offer = (await modelOffer().catch(() => undefined)) ?? current;
+    return show(captureId, { ...offer, ...problem });
   }
   if (shown(captureId)) await listen(captureId);
 }

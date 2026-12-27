@@ -107,6 +107,24 @@ describe("the ways a word is heard", () => {
     assert.equal(takenFrom(after, "berry", "Bari"), "Barri");
   });
 
+  it("keep the mark of a correction until the user changes the word", () => {
+    const learned = { ...word("1", "Sonolect", "sono lect"), learned: true };
+    const marks = (list: readonly DictionaryEntry[]) =>
+      list.map((entry) => entry.learned === true);
+    assert.deepEqual(marks(withWord([], learned)), [true]);
+    // More of it is learned, or a file has it too.
+    const more = withWord([learned], word("2", "Sonolect", "sonnet lect"));
+    assert.deepEqual(marks(more), [true]);
+    // A word of the user's own stays one.
+    const own = withWord([word("1", "Sonolect")], { ...learned, id: "2" });
+    assert.deepEqual(marks(own), [false]);
+    assert.deepEqual(formsOf(own[0]!), ["Sonolect", "sono lect"]);
+    assert.deepEqual(marks(withWord([learned], word("1", "Sonolekt"))), [
+      false,
+    ]);
+    assert.equal(normalizeDictionaryEntry(learned)?.learned, true);
+  });
+
   it("can be unlearned, and leave what was there before", () => {
     const list = [word("1", "Sonolect", "sono lect"), word("2", "Ada")];
     const learned = [

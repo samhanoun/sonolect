@@ -275,7 +275,7 @@ export async function deleteAllLocalData(
     // The places of the bubble name the screens of this computer.
     [
       "studio.privacy.problemSettings",
-      () => call("bubble_put", { edge: "bottom" }),
+      () => call("bubble_put", { edge: "bottom", follows: "window" }),
     ],
     ["studio.privacy.problemSettings", () => call("assistant_forget")],
   ];

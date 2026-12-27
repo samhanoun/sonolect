@@ -1,31 +1,29 @@
 import { Download, RefreshCw, RotateCcw } from "lucide-react";
-import { callIsBusy, useCall } from "../callStore";
-import { dictationIsBusy } from "../dictationBusy";
-import { useFileQueue } from "../fileQueue";
+import { useSyncExternalStore } from "react";
 import { useT } from "../i18n";
-import { useReaderStore } from "../reader/readerStore";
-import { useDesktopStore } from "../store/appStore";
 import {
   THIS_VERSION,
   asksAboutUpdates,
-  canRestart,
   lookEveryDay,
   lookForUpdate,
+  mayRestartNow,
   openUpdates,
   restartForUpdate,
+  updateLater,
   updatesHere,
   useUpdates,
+  whenRestartChanges,
 } from "../updates";
 import "../styles/updates.css";
 import { StudioOption } from "./StudioOption";
 
+/** Whether a restart would interrupt nothing, as it changes. */
+const useFree = () => useSyncExternalStore(whenRestartChanges, mayRestartNow);
+
 function NewVersion({ version, notes }: { version: string; notes: string }) {
   const t = useT();
-  const dictating = useDesktopStore(dictationIsBusy);
-  const files = useFileQueue((state) => state.files);
-  const savingAudio = useReaderStore(({ exporting }) => exporting !== null);
-  const inCall = useCall(callIsBusy);
-  const free = canRestart(dictating || inCall, files, savingAudio);
+  const free = useFree();
+  const restarting = useUpdates(({ step }) => step === "restarting");
   return (
     <div className="studio-update-ready">
       <strong>{t("studio.updates.ready", { version })}</strong>
@@ -41,7 +39,7 @@ function NewVersion({ version, notes }: { version: string; notes: string }) {
       <button
         type="button"
         className="studio-button"
-        disabled={!free}
+        disabled={!free || restarting}
         onClick={() => void restartForUpdate()}
       >
         <RotateCcw size={15} aria-hidden="true" />
@@ -56,19 +54,22 @@ export function StudioUpdates() {
   const t = useT();
   const { daily, answeredAt, step, percent, ready, problem } = useUpdates();
   if (!updatesHere()) return null;
-  const busy = step === "looking" || step === "fetching";
+  const busy =
+    step === "looking" || step === "fetching" || step === "restarting";
   const said =
     step === "looking"
       ? t("studio.updates.looking")
       : step === "fetching"
         ? t("studio.updates.fetching")
-        : ready
-          ? ""
-          : step === "newest"
-            ? t("studio.updates.newest")
-            : step === "unknown"
-              ? t("studio.updates.unknown")
-              : "";
+        : step === "restarting"
+          ? t("studio.updates.restarting")
+          : ready
+            ? ""
+            : step === "newest"
+              ? t("studio.updates.newest")
+              : step === "unknown"
+                ? t("studio.updates.unknown")
+                : "";
   return (
     <section className="studio-card" aria-labelledby="update-settings">
       <h3 id="update-settings">{t("studio.updates.title")}</h3>
@@ -153,6 +154,92 @@ export function UpdateQuestion({ recordings }: { recordings: number }) {
   );
 }
 
+/** Above every page: the new version, and the one click that brings it. */
+export function UpdateNotice() {
+  const t = useT();
+  const { ready, failed, later, step } = useUpdates();
+  const free = useFree();
+  if (!updatesHere()) return null;
+  const restarting = step === "restarting";
+  const version = ready?.version ?? failed;
+  const shown = version !== undefined && (version !== later || restarting);
+  const title = t(ready ? "studio.updates.ready" : "studio.updates.failed", {
+    version: version ?? "",
+  });
+  const hint = restarting
+    ? "studio.updates.restarting"
+    : ready && !free
+      ? "studio.updates.ready.busy"
+      : failed === version
+        ? "studio.updates.failed.hint"
+        : "studio.updates.now.hint";
+  return (
+    <>
+      {/* Always there, so that a screen reader says what appears in it. */}
+      <p role="status" className="studio-update-heard">
+        {restarting ? t(hint) : shown ? title : ""}
+      </p>
+      {shown && (
+        <section
+          className="studio-update-notice"
+          aria-labelledby="update-notice"
+        >
+          <Download size={18} aria-hidden="true" />
+          <div>
+            <h2 id="update-notice">{title}</h2>
+            <p>{t(hint)}</p>
+            {ready?.notes && (
+              <details>
+                <summary>{t("studio.updates.notes")}</summary>
+                <p>{ready.notes}</p>
+              </details>
+            )}
+          </div>
+          <div className="studio-form-buttons">
+            {ready ? (
+              <button
+                type="button"
+                className="studio-button"
+                disabled={!free || restarting}
+                onClick={() => void restartForUpdate()}
+              >
+                {t("studio.updates.now")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="studio-button"
+                // The card shows how far it is, and what is in its way.
+                onClick={() => {
+                  openUpdates();
+                  void lookForUpdate();
+                }}
+              >
+                {t("studio.updates.failed.again")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="studio-button secondary"
+              disabled={restarting}
+              onClick={() => {
+                updateLater();
+                // The button that goes had the focus. This one brings the
+                // new version too, when there is one.
+                document
+                  .querySelector<HTMLElement>(".studio-update-waits")
+                  ?.focus();
+              }}
+            >
+              {t("studio.updates.later")}
+            </button>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
 /** At the foot of the sidebar: the version, or the one that waits. */
 export function SidebarVersion() {
   const t = useT();
@@ -163,7 +250,10 @@ export function SidebarVersion() {
         <button
           type="button"
           className="studio-update-waits"
-          onClick={openUpdates}
+          // While something is going on, the card says what it waits for.
+          onClick={() =>
+            mayRestartNow() ? void restartForUpdate() : openUpdates()
+          }
         >
           <Download size={14} aria-hidden="true" />
           {t("studio.updates.waits", { version: waiting })}

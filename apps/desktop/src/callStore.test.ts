@@ -797,9 +797,35 @@ test("a download that goes on says nothing about the next call", async () => {
   assert.equal(voices().step, "downloading");
   await startCall();
   assert.deepEqual(voices(), { step: "none" });
-  ends(null);
+  ends({ ready: true, sizeBytes: 1 });
   await downloading;
   assert.deepEqual(voices(), { step: "none" });
+  assert.ok(!native.includes("detect_speakers"));
+});
+
+test("a paused download of the voices is offered again", async () => {
+  answers.speaker_model_status = {
+    ready: false,
+    sizeBytes: 28,
+    partialBytes: 0,
+  };
+  answers.download_speaker_model = null;
+  result = { ...result, segments: threeOfThem };
+  await startCall();
+  await stopCall();
+  await settle();
+  assert.deepEqual(voices(), { step: "offer", sizeBytes: 28 });
+  answers.speaker_model_status = {
+    ready: false,
+    sizeBytes: 28,
+    partialBytes: 11,
+  };
+  await getVoicesModel();
+  assert.deepEqual(voices(), {
+    step: "offer",
+    sizeBytes: 28,
+    partialBytes: 11,
+  });
   assert.ok(!native.includes("detect_speakers"));
 });
 

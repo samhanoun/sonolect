@@ -9,6 +9,8 @@ export type CursorText = {
   selected: string;
   /** The field takes one line only, as a search box does. */
   oneLine: boolean;
+  /** Only words that would touch are kept apart. Nothing else is fitted. */
+  spaceOnly?: boolean;
 };
 
 export type FitOptions = {
@@ -34,7 +36,11 @@ const UNDER_WAY = new RegExp(
 const OWN_CAPITAL =
   /^(?:I(?![\p{L}\p{M}])|\p{Lu}{2}|\p{Lu}[\p{Ll}\p{M}]*\p{Lu}|\p{Lu}\p{N})/u;
 
-function keepsCapital(text: string, { language, names = [] }: FitOptions) {
+/** Whether the first letter of `text` is a capital wherever it stands. */
+export function keepsCapital(
+  text: string,
+  { language, names = [] }: FitOptions,
+) {
   // German nouns have one, and no list here knows a noun from a verb.
   if (language?.toLowerCase().split("-")[0] === "de")
     return !isEveryday(/^[\p{L}\p{M}]+/u.exec(text)?.[0] ?? "");
@@ -60,14 +66,14 @@ export function fitToCursor(
   options: FitOptions = {},
 ): string {
   if (!text.trim() || /^\n|\n$/.test(text)) return text;
-  const { before, after, selected, oneLine } = around;
+  const { before, after, selected, oneLine, spaceOnly } = around;
   const line = /[^\n]*$/.exec(before)![0];
   const rest = /^[^\n]*/.exec(after)![0];
   let fitted = text;
 
   // One word that takes the place of another looks like the one it replaces.
   const replaced = selected.trim();
-  const middle = UNDER_WAY.test(line);
+  const middle = !spaceOnly && UNDER_WAY.test(line);
   if (middle && !keepsCapital(fitted, options))
     fitted = fitted.charAt(0).toLowerCase() + fitted.slice(1);
   if (replaced && !/\s/.test(fitted.trim()) && /^\p{Lu}/u.test(replaced))

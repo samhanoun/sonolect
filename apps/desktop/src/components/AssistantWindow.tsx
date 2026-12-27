@@ -23,8 +23,10 @@ import {
   Square,
   FileText,
   TextSelect,
+  Undo2,
   X,
 } from "lucide-react";
+import { roughly } from "../answerPace";
 import { isAnswering, type Obstacle } from "../assistant";
 import {
   ASSISTANT_ACTION_EVENT,
@@ -49,6 +51,7 @@ import {
 } from "../i18n";
 import { AnswerText } from "./AnswerText";
 import "../styles/assistant.css";
+import "../styles/readable.css";
 
 /** Shown once it takes this long: a quick answer needs no clock. */
 const CLOCK_AFTER_MS = 2500;
@@ -120,7 +123,13 @@ function fromText(turn: TurnView, t: Translator): string {
   }
 }
 
-function Working({ turn }: { turn: TurnView }) {
+function Working({
+  turn,
+  usualMs,
+}: {
+  turn: TurnView;
+  usualMs: number | undefined;
+}) {
   const t = useT();
   const waits = turn.phase === "waiting";
   const elapsed = useElapsed(turn.since, !waits);
@@ -131,6 +140,11 @@ function Working({ turn }: { turn: TurnView }) {
         {doingText(turn, t)}
         {!waits && elapsed >= CLOCK_AFTER_MS && (
           <time>{formatElapsed(elapsed)}</time>
+        )}
+        {!waits && elapsed >= CLOCK_AFTER_MS && usualMs !== undefined && (
+          <small>
+            {t("assistant.usual.short", { time: roughly(usualMs, t.locale) })}
+          </small>
         )}
         {!waits && turn.from?.place === "here" && elapsed >= SLOW_AFTER_MS && (
           <small>{t("assistant.slow")}</small>
@@ -194,14 +208,15 @@ function ProposalCard({
   proposal: ProposalView;
 }) {
   const t = useT();
-  const { kind, state } = proposal;
-  const decide = (answer: "yes" | "no") =>
+  const { kind, state, undo } = proposal;
+  const decide = (answer: "yes" | "no" | "undo") =>
     void send({ do: answer, turn, proposal: proposal.id });
   const open = state === "asked" || state === "adding" || state === "failed";
+  const added = state === "added" || state === "undoing";
   const done = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!open && isLost()) done.current?.focus();
-  }, [open]);
+  }, [open, state]);
   return (
     <section
       className="assistant-card"
@@ -262,14 +277,36 @@ function ProposalCard({
           </div>
         </>
       ) : (
-        <p ref={done} className="assistant-done" role="status" tabIndex={-1}>
-          {state === "added" && <Check size={14} />}
-          {t(
-            state === "added"
-              ? `assistant.added.${kind}`
-              : "assistant.add.declined",
+        <div className="assistant-added">
+          <p ref={done} className="assistant-done" role="status" tabIndex={-1}>
+            {added && <Check size={14} />}
+            {t(
+              added
+                ? `assistant.added.${kind}`
+                : state === "declined"
+                  ? "assistant.add.declined"
+                  : state === "kept"
+                    ? "assistant.undo.kept"
+                    : "assistant.undo.done",
+            )}
+          </p>
+          {added && undo && (
+            <button
+              type="button"
+              className="studio-button ghost"
+              disabled={state === "undoing"}
+              onClick={() => decide("undo")}
+            >
+              <Undo2 size={14} />
+              {t("assistant.undo")}
+            </button>
           )}
-        </p>
+          {state === "added" && undo === "failed" && (
+            <p className="assistant-warning" role="alert">
+              {t("assistant.undo.failed")}
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
@@ -471,6 +508,7 @@ function Turn({
   busy,
   editing,
   last,
+  usualMs,
   onEdit,
 }: {
   turn: TurnView;
@@ -479,6 +517,7 @@ function Turn({
   editing: boolean;
   /** Asked again, it takes no later ones with it. */
   last: boolean;
+  usualMs: number | undefined;
   onEdit: (on: boolean) => void;
 }) {
   const t = useT();
@@ -520,7 +559,7 @@ function Turn({
       )}
       <Question turn={turn} editing={editing} onEdit={onEdit} />
       {turn.answer && <AnswerText text={turn.answer} />}
-      {works && <Working turn={turn} />}
+      {works && <Working turn={turn} usualMs={usualMs} />}
       {!works && turn.answer && (
         <Actions turn={turn} notice={notice} works={busy} />
       )}
@@ -872,6 +911,7 @@ export default function AssistantWindow() {
             busy={shown.works}
             editing={editing === turn.id}
             last={turn.id === last?.id}
+            usualMs={shown.usualMs}
             onEdit={(on) => setEditing(on ? turn.id : undefined)}
           />
         ))}
@@ -880,6 +920,13 @@ export default function AssistantWindow() {
             <Sparkles size={22} />
             <p>{t("assistant.empty")}</p>
             <small>{t("assistant.empty.kept")}</small>
+            {shown.usualMs !== undefined && (
+              <small>
+                {t("assistant.usual", {
+                  time: roughly(shown.usualMs, t.locale),
+                })}
+              </small>
+            )}
           </div>
         )}
         {shown.obstacle && !last?.fault && (

@@ -146,10 +146,24 @@ pub fn nearest(screen: &Screen, let_go: Spot) -> Place {
     }
 }
 
+/// The screen the bubble comes up on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Follows {
+    /// The one with the window in front: the text goes in there.
+    #[default]
+    Window,
+    /// The one with the pointer.
+    Mouse,
+}
+
 /// Where the bubble was put, by the name of the screen.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Places {
+    /// Files from before this choice have none. The places in them are those
+    /// of each screen, so they hold on whichever the bubble comes up.
+    pub follows: Follows,
     /// The edge on every screen where it was not moved.
     pub edge: Edge,
     pub screens: BTreeMap<String, Place>,
@@ -161,6 +175,20 @@ impl Places {
         let mut places: Self = serde_json::from_str(saved).unwrap_or_default();
         places.screens.retain(|_, place| place.along.is_finite());
         places
+    }
+
+    /// The middle of `edge` on every screen, and `follows`. What is not given
+    /// stays.
+    pub fn with(self, edge: Option<Edge>, follows: Option<Follows>) -> Self {
+        Self {
+            follows: follows.unwrap_or(self.follows),
+            edge: edge.unwrap_or(self.edge),
+            screens: if edge.is_some() {
+                BTreeMap::new()
+            } else {
+                self.screens
+            },
+        }
     }
 
     pub fn on(&self, screen: &str) -> Place {
@@ -356,6 +384,26 @@ mod tests {
         assert_eq!(read.on("one"), mine);
         assert_eq!(read.on("two"), Place::middle_of(Edge::Top));
         assert_eq!(Places::read("{ nonsense"), Places::default());
+        // A file from before the choice of the screen: its places hold.
+        let old = r#"{"edge":"top","screens":{"DISPLAY2":{"edge":"left","along":0.2}}}"#;
+        let old = Places::read(old);
+        assert_eq!(old.follows, Follows::Window);
+        assert_eq!((old.edge, old.on("DISPLAY2").edge), (Edge::Top, Edge::Left));
+    }
+
+    #[test]
+    fn the_screen_and_the_edge_are_chosen_apart() {
+        let moved = Places {
+            edge: Edge::Top,
+            screens: [("DISPLAY1".to_owned(), BOTTOM)].into(),
+            ..Places::default()
+        };
+        let mouse = moved.clone().with(None, Some(Follows::Mouse));
+        assert_eq!(mouse.follows, Follows::Mouse);
+        assert_eq!((mouse.edge, &mouse.screens), (Edge::Top, &moved.screens));
+        let left = mouse.with(Some(Edge::Left), None);
+        assert_eq!(left.follows, Follows::Mouse);
+        assert_eq!((left.edge, left.screens.len()), (Edge::Left, 0));
     }
 
     #[test]

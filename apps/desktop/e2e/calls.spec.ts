@@ -812,6 +812,40 @@ test.describe("Calls", () => {
     );
   });
 
+  test("the keyboard stays with the download of the voices", async ({
+    page,
+  }) => {
+    await openCalls(page, {
+      speakerModel: false,
+      hold: ["download_speaker_model"],
+      speakerTurns: {
+        [CALL_ID]: [
+          { startMs: 0, endMs: 3_000, speaker: 1 },
+          { startMs: 6_000, endMs: 9_000, speaker: 2 },
+        ],
+      },
+    });
+    await begin(page);
+    await aConversation(page);
+    await stop(page).click();
+    const button = (name: string) =>
+      page.locator(".studio-call-voices").getByRole("button", { name });
+    // Each press takes the button away that was pressed.
+    await button("Download").press("Enter");
+    await expect(button("Pause")).toBeFocused();
+    await button("Pause").press("Enter");
+    await expect(button("Continue")).toBeFocused();
+    await button("Continue").press("Enter");
+    await expect(button("Pause")).toBeFocused();
+    await button("Cancel").press("Enter");
+    await expect(button("Download")).toBeFocused();
+    await button("Download").press("Enter");
+    await expect(button("Pause")).toBeFocused();
+    // The rest comes by itself.
+    await releaseNative(page, "download_speaker_model");
+    await expect(page.getByText(/^2 voices were heard/)).toBeFocused();
+  });
+
   test("the names of the voices go into the note that is open", async ({
     page,
   }) => {
@@ -937,12 +971,14 @@ test.describe("The calendar", () => {
     await expect(eventOf(page)).toContainText("In your calendar at this time");
     await eventOf(page).getByRole("button", { name: "Use it" }).click();
     await expect(eventOf(page)).toContainText("From your calendar: Plan");
-    expect(
-      (await nativeCalls(page, "call_event")).map(
-        ({ args }) =>
-          (args as { event: { title: string } | null }).event?.title,
-      ),
-    ).toEqual(["Plan", undefined, "Plan"]);
+    await expect
+      .poll(async () =>
+        (await nativeCalls(page, "call_event")).map(
+          ({ args }) =>
+            (args as { event: { title: string } | null }).event?.title,
+        ),
+      )
+      .toEqual(["Plan", undefined, "Plan"]);
   });
 
   test("nothing is shown when no event fits", async ({ page }) => {
@@ -1134,6 +1170,8 @@ for (const theme of ["dark", "light"])
 for (const [width, textSize] of [
   [900, "100"],
   [900, "125"],
+  [900, "150"],
+  [1200, "150"],
 ] as const)
   test(`a call fits ${width} px at ${textSize} %`, async ({ page }) => {
     await page.setViewportSize({ width, height: 760 });

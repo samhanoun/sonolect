@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { noteAnswer, useAnswerPace } from "./answerPace";
 import {
   askAboutText,
   askByVoice,
@@ -609,6 +610,58 @@ describe("the assistant and its window", () => {
     assert.equal(turn!.proposals[1]!.state, "asked");
   });
 
+  it("takes back a word and what it took, but nothing the user changed", async () => {
+    useDictationSettings.setState({ assistantAdds: true });
+    const before = [
+      { id: "1", spoken: "ada", replacement: "Ada", heard: ["aida"] },
+    ];
+    const list = () => useDesktopStore.getState().dictionaryEntries;
+    useDesktopStore.setState({ dictionaryEntries: before });
+    answer = () => ({
+      ...said(""),
+      calls: ["Aida", "Lovelace"].map((correct, id) => ({
+        id: String(id),
+        name: "add_word",
+        arguments: JSON.stringify({ correct, wrong: correct.toLowerCase() }),
+      })),
+    });
+    openAssistant();
+    await press({ do: "ask", question: "Learn these." });
+    const [turn] = (await shown()).turns;
+    const [aida, lovelace] = turn!.proposals;
+    const act = (what: "yes" | "undo", proposal: string) =>
+      press({ do: what, turn: turn!.id, proposal });
+    await act("yes", aida!.id);
+    assert.equal(list()[0]!.heard, undefined);
+    await act("undo", aida!.id);
+    assert.deepEqual(list(), before);
+    await act("yes", lovelace!.id);
+    const mine = list().map((one) =>
+      one.replacement === "Lovelace" ? { ...one, starred: true } : one,
+    );
+    useDesktopStore.setState({ dictionaryEntries: mine });
+    await act("undo", lovelace!.id);
+    assert.deepEqual(list(), mine);
+    assert.deepEqual(
+      (await shown()).turns[0]!.proposals.map(({ state }) => state),
+      ["undone", "kept"],
+    );
+  });
+
+  it("tells how long the chosen model usually takes", async () => {
+    useAnswerPace.setState({}, true);
+    answer = () => said("Four.");
+    openAssistant();
+    assert.equal((await shown()).usualMs, undefined);
+    const { textSource, textModel } = useDictationSettings.getState();
+    for (const ms of [9000, 12_000, 14_000])
+      noteAnswer({ source: textSource, model: textModel }, ms);
+    assert.equal((await shown()).usualMs, 12_000);
+    await press({ do: "ask", question: "Two and two?" });
+    const times = Object.values(useAnswerPace.getState())[0]!;
+    assert.equal(times.length, 4, "this answer counts too");
+  });
+
   it("tells its window again what did not arrive", async () => {
     openAssistant();
     await shown();
@@ -621,6 +674,29 @@ describe("the assistant and its window", () => {
     // Nothing it shows has changed.
     capture("idle");
     assert.equal((await shown()).turns[0]!.answer, "Four.");
+  });
+
+  it("leaves a note it added once the user gave it a tag", async () => {
+    useDictationSettings.setState({ assistantAdds: true });
+    const text = "Buy oat milk";
+    answer = () => ({
+      ...said(""),
+      calls: [
+        { id: "1", name: "add_note", arguments: JSON.stringify({ text }) },
+      ],
+    });
+    openAssistant();
+    await press({ do: "ask", question: "Remind me to buy oat milk." });
+    const { turns } = await shown();
+    const it = { turn: turns[0]!.id, proposal: turns[0]!.proposals[0]!.id };
+    await press({ ...it, do: "yes" });
+    const { notes, tag } = useScratchpad.getState();
+    await tag(notes.find((note) => note.text === text)!.id, ["home"]);
+    await press({ ...it, do: "undo" });
+    assert.equal((await shown()).turns[0]!.proposals[0]!.state, "kept");
+    assert.ok(
+      useScratchpad.getState().notes.some((note) => note.text === text),
+    );
   });
 
   it("adds a note only after a Yes, and leaves the open one open", async () => {
@@ -651,6 +727,22 @@ describe("the assistant and its window", () => {
     await press(yes);
     assert.equal(texts().filter((text) => text === "Buy bread").length, 1);
     assert.equal(useScratchpad.getState().open, open);
+    // Taken back while its file cannot be deleted, then for good.
+    const undo = { ...yes, do: "undo" };
+    const state = async () => (await shown()).turns[0]!.proposals[0]!;
+    failing.add("delete_note");
+    await press(undo);
+    assert.deepEqual(
+      [(await state()).state, (await state()).undo],
+      ["added", "failed"],
+    );
+    assert.ok(texts().includes("Buy bread"));
+    failing.clear();
+    await press(undo);
+    assert.equal((await state()).state, "undone");
+    assert.ok(!texts().includes("Buy bread"));
+    assert.equal(useScratchpad.getState().open, open);
+    assert.equal(useScratchpad.getState().deleted, undefined);
   });
 
   it("is asked about one text of the library, which is said once", async () => {

@@ -14,7 +14,6 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  WandSparkles,
 } from "lucide-react";
 import {
   newestText,
@@ -27,7 +26,6 @@ import {
   nativeProviderCall,
   setProviderMode,
   useProviderStore,
-  rewriteUsingProvider,
   transcribeUsingProvider,
 } from "../providerSettings";
 import { KeepAndFree, MyLanguages, StartAndEnd } from "./StudioCaptureSettings";
@@ -38,6 +36,11 @@ import { MicrophoneSettings } from "./StudioMicrophone";
 import { StudioSync } from "./StudioSync";
 import { StudioAiTools } from "./StudioAiTools";
 import { StudioAssistant } from "./StudioAssistant";
+import {
+  StudioEditReview,
+  StudioOnlineEdit,
+  type SuggestedEdit,
+} from "./StudioOnlineEdit";
 import { StudioOwnProgram } from "./StudioOwnProgram";
 import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioPasteSettings } from "./StudioPasteSettings";
@@ -55,13 +58,7 @@ import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
 import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
-import {
-  heldAt,
-  placeOf,
-  studioText,
-  textIsSaved,
-  useSummaryDesk,
-} from "../summaryDesk";
+import { studioText, textIsSaved } from "../summaryDesk";
 import { StudioSummaryTemplates } from "./StudioSummaryTemplates";
 import { StudioTranslation } from "./StudioTranslation";
 import { saveTranslation } from "../saveTranslation";
@@ -72,9 +69,7 @@ import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageOptions } from "./StudioLanguages";
 import { LanguageHint } from "./StudioModelHints";
-import { savedSummary, summaryOf } from "../savedSummary";
 import { homeOf, sameWords, saveOpenText, useTextSave } from "../studioSave";
-import { summaryAsText } from "../summaries";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
@@ -94,11 +89,8 @@ import {
   displayAccelerator,
   type BubbleVisibility,
 } from "../dictationBubble";
-import {
-  exportTranscript,
-  type TranscriptExportFormat,
-} from "../transcriptExport";
-import { saveTextFile } from "../saveTextFile";
+import type { TranscriptExportFormat } from "../transcriptExport";
+import { EXPORT_FORMATS, exportOpenText } from "../openTextExport";
 import { stopSaving } from "../persistence";
 import { deleteAllLocalData } from "../privacyControls";
 import { clearFiles } from "../fileQueue";
@@ -106,21 +98,7 @@ import { StudioFileQueue } from "./StudioFileQueue";
 import { keepFromDeletion, listSavedCaptures } from "./StudioLibrary";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
-import {
-  LAUNCH_LOCALES,
-  LOCALE_NAMES,
-  useT,
-  type LaunchLocale,
-  type LocaleKeys,
-} from "../i18n";
-
-const EXPORT_FORMATS: { id: TranscriptExportFormat; label: LocaleKeys }[] = [
-  { id: "txt", label: "studio.export.txt" },
-  { id: "md", label: "studio.export.md" },
-  { id: "srt", label: "studio.export.srt" },
-  { id: "vtt", label: "studio.export.vtt" },
-  { id: "json", label: "studio.export.json" },
-];
+import { LAUNCH_LOCALES, LOCALE_NAMES, useT, type LaunchLocale } from "../i18n";
 
 const countWords = (text: string) =>
   text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -354,12 +332,8 @@ export function StudioTranscribe({
   const isSaving = useTextSave((save) => save.isSaving);
   const [isWorking, setBusy] = useState(false),
     [message, setMessage] = useState(""),
-    [proposed, setProposed] = useState(""),
-    // Until it is edited, the instruction follows the interface language.
-    [customInstruction, setInstruction] = useState<string | null>(null);
+    [suggested, setSuggested] = useState<SuggestedEdit>();
   const busy = isWorking || isSaving;
-  const instruction =
-    customInstruction ?? t("studio.transcribe.defaultInstruction");
   const allowCloud = () => useDesktopStore.getState().privacyLevel === "cloud";
   const capturing = isCapturing(state.recordingState);
   /** The browser preview takes one short file; the app has its own list. */
@@ -436,24 +410,6 @@ export function StudioTranscribe({
       if (input.current) input.current.value = "";
     }
   };
-  const refine = async () => {
-    setBusy(true);
-    setMessage("");
-    try {
-      setProposed(
-        await rewriteUsingProvider(
-          state.transcript,
-          instruction,
-          preferences.text,
-          allowCloud,
-        ),
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
-  };
   const [exportFormat, setExportFormat] =
     useState<TranscriptExportFormat>("txt");
   const [view, setView] = useState<"text" | "segments">("text");
@@ -462,6 +418,9 @@ export function StudioTranscribe({
   const [learned, setLearned] =
     useState<ReturnType<typeof learnFromTranscript>>();
   useEffect(() => setLearned(undefined), [state.transcriptNumber]);
+  const learnedWords = (learned?.words ?? [])
+    .map((form) => t("studio.dictionary.form", { form }))
+    .join(", ");
   const editor = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     // What was just recorded is at the end.
@@ -542,27 +501,6 @@ export function StudioTranscribe({
       useTextSave.setState({ isSaving: false });
       void onSaved();
     }
-  };
-  const download = () => {
-    const desk = useSummaryDesk.getState();
-    const place = placeOf(desk, studioText(state.textNumber), summaryId);
-    const { here } = heldAt(desk, place);
-    const summary = here === undefined ? savedSummary(summarised) : here;
-    const file = exportTranscript({
-      ...(summary
-        ? {
-            summary: {
-              heading: t("studio.summary.title"),
-              text: summaryAsText(summaryOf(summary), t, summary.done),
-            },
-          }
-        : {}),
-      format: exportFormat,
-      transcript: state.transcript,
-      segments: state.transcriptSegments,
-      title: libraryTitle || t("studio.transcribe.exportTitle"),
-    });
-    saveTextFile(`sonolect-${file.filename}`, file.content, file.mimeType);
   };
   return (
     <div className="studio-page">
@@ -722,7 +660,7 @@ export function StudioTranscribe({
               aria-label={t("studio.transcribe.export")}
               title={t("studio.transcribe.export")}
               disabled={!state.transcript}
-              onClick={download}
+              onClick={() => exportOpenText(exportFormat, captures)}
             >
               <Download size={17} />
             </button>
@@ -763,20 +701,21 @@ export function StudioTranscribe({
           )}
           {learned && (
             <p role="status" className="studio-notice studio-undoable">
-              {t.count("studio.segments.learned", learned.words.length, {
-                words: learned.words
-                  .map((form) => t("studio.dictionary.form", { form }))
-                  .join(", "),
-              })}
+              {learned.remember
+                ? t("studio.segments.remember", { words: learnedWords })
+                : t.count("studio.segments.learned", learned.words.length, {
+                    words: learnedWords,
+                  })}
               <button
                 type="button"
                 className="studio-button secondary"
                 onClick={() => {
+                  if (learned.remember) return setLearned(learned.remember());
                   learned.undo();
                   setLearned(undefined);
                 }}
               >
-                {t("studio.common.undo")}
+                {t(learned.remember ? "bubble.remember" : "studio.common.undo")}
               </button>
             </p>
           )}
@@ -840,55 +779,15 @@ export function StudioTranscribe({
             >
               {t("studio.transcribe.cleanLocal")}
             </button>
-            <details className="studio-details">
-              <summary>{t("studio.transcribe.refineOnline")}</summary>
-              <label>
-                {t("studio.transcribe.instruction")}
-                <input
-                  value={instruction}
-                  onChange={(event) => setInstruction(event.target.value)}
-                />
-              </label>
-              <button
-                className="studio-button full"
-                disabled={busy || !state.transcript}
-                onClick={() => void refine()}
-              >
-                <WandSparkles size={15} />
-                {busy
-                  ? t("studio.common.working")
-                  : t("studio.transcribe.previewEdit")}
-              </button>
-              <button
-                className="studio-link"
-                onClick={() => state.setActiveView("models")}
-              >
-                {t("studio.transcribe.chooseModel")}
-              </button>
-            </details>
+            <StudioOnlineEdit busy={busy} onSuggested={setSuggested} />
           </section>
         </aside>
       </div>
-      {proposed && (
-        <section className="studio-card">
-          <h3>{t("studio.transcribe.reviewTitle")}</h3>
-          <p className="studio-transcript-preview">{proposed}</p>
-          <button
-            className="studio-button"
-            onClick={() => {
-              state.setTranscript(proposed);
-              setProposed("");
-            }}
-          >
-            {t("studio.transcribe.apply")}
-          </button>
-          <button
-            className="studio-button ghost"
-            onClick={() => setProposed("")}
-          >
-            {t("studio.transcribe.keep")}
-          </button>
-        </section>
+      {suggested && (
+        <StudioEditReview
+          edit={suggested}
+          onDone={() => setSuggested(undefined)}
+        />
       )}
     </div>
   );

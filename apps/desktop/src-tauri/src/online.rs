@@ -721,32 +721,6 @@ pub(crate) fn complete(
     let text = answer_text(&response).ok_or("The model returned no editable text.")?;
     Ok((text, !cut_short(&response)))
 }
-#[tauri::command]
-pub async fn provider_rewrite(
-    provider: String,
-    model: String,
-    text: String,
-    instruction: String,
-) -> Result<String, String> {
-    provider_ok(&provider)?;
-    model_ok(&model)?;
-    guard_cloud(CLOUD_ENABLED.load(Ordering::SeqCst))?;
-    if text.trim().is_empty() || text.chars().count() > 12000 || instruction.chars().count() > 1000
-    {
-        return Err("Enter up to 12,000 characters and a short editing instruction.".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        let prompt = format!("Edit the following text according to this request: {instruction}\nPreserve facts and names. Return only the resulting text.\n\nText:\n{text}");
-        let url = text_endpoint(&provider, &model)?;
-        let body = if url.ends_with("/responses") { json!({"model":model,"input":prompt}) }
-            else if url.ends_with("/messages") { json!({"model":model,"max_tokens":4096,"messages":[{"role":"user","content":prompt}]}) }
-            else if url.ends_with(":generateContent") { json!({"contents":[{"role":"user","parts":[{"text":prompt}]}]}) }
-            else { json!({"model":model,"messages":[{"role":"user","content":prompt}]}) };
-        let bytes = response_bytes(post_json(&provider, &url, &body)?)?;
-        let response: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid text response.")?;
-        answer_text(&response).ok_or("The model returned no editable text.".into())
-    }).await.map_err(|_| "Text editing was interrupted.".to_string())?
-}
 
 #[cfg(test)]
 mod tests {

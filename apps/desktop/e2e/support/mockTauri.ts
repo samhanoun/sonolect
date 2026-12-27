@@ -39,6 +39,8 @@ export type MockCapture = {
   app?: string;
   outcome?: "pasted" | "copied";
   writing?: string;
+  byProgram?: boolean;
+  asCommand?: boolean;
   words?: number;
   tookOver?: boolean;
   refinedText?: string;
@@ -111,12 +113,14 @@ export type HeldCommand =
   | "reader_download_voice"
   | "reader_export"
   | "text_engine_run"
+  | "update_failed"
   | "update_look"
   | "list_local_captures"
   | "save_summary"
   | "add_local_transcripts"
   | "update_local_capture"
-  | "insert_text_into_active_app";
+  | "insert_text_into_active_app"
+  | "notes_folder_read";
 
 /** A request the page sends to the sync server, answered by the test. */
 export type MockSyncRequest = {
@@ -349,6 +353,8 @@ export async function installMockTauri(
     textModels?: MockTextModel[];
     /** What the text model answers. Of several, as for `selection`. */
     textAnswer?: string | string[];
+    /** Its answers are too long, and end before they are over. */
+    textCut?: boolean;
     chat?: MockChatAnswer[];
     library?: Record<string, unknown>;
     /**
@@ -378,18 +384,24 @@ export async function installMockTauri(
     speechServices?: MockSpeechServices;
     /** false: windows cannot be placed here, as on Wayland. */
     placesWindows?: boolean;
+    /** The speech model in memory at the start. */
+    modelNow?: { path: string; state: string } | null;
     /** The speech models that are installed. The small one by default. */
     models?: string[];
     /** true: a reload of the page keeps the settings. */
     keepSettings?: boolean;
     /** What a search for updates finds, or why it fails. */
     update?: MockUpdate;
+    /** The version that the restart before this one did not bring. */
+    updateFailed?: string;
     /** The calendar that gives calls their titles. None by default. */
     calendar?: MockCalendar;
     /** The page before this one crashed, maybe with a recording. */
     lostPage?: { recording: boolean; call?: boolean; files?: boolean };
     /** The app in front says that a password goes into its field. */
     passwordField?: boolean;
+    /** The Markdown files of the folder the user picks, by their place in it. */
+    notesFolder?: Record<string, string>;
     /** On a Mac: what the user allowed so far. Opening its settings allows it. */
     macAccess?: "missing" | "allowed";
   } = {},
@@ -419,6 +431,7 @@ export async function installMockTauri(
       reader,
       textModels,
       textAnswer,
+      textCut,
       chat,
       library: found,
       emitHook,
@@ -436,13 +449,16 @@ export async function installMockTauri(
       copied,
       speechServices,
       placesWindows,
+      modelNow,
       models,
       keepSettings,
       update,
+      updateFailed,
       calendar,
       lostPage,
       passwordField,
       macAccess,
+      notesFolder,
       callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
@@ -625,11 +641,27 @@ export async function installMockTauri(
       let systemFeed: ReturnType<typeof setInterval> | undefined;
       let withWindows = false;
       let aiTools = { enabled: false, dictations: false };
-      let ownProgram: { path: string; found: boolean } | null = null;
+      type Program = {
+        id: string;
+        path: string;
+        each: boolean;
+        found: boolean;
+        changed: boolean;
+      };
+      let ownPrograms: Program[] = [];
+      /** The dialog names another file each time. */
+      const scripts = ["my words.ps1", "to list.exe"];
+      Object.assign(window, {
+        // What happens to the files outside of Sonolect.
+        __sonolectE2ePrograms: (change: Partial<Program>) => {
+          ownPrograms = ownPrograms.map((one) => ({ ...one, ...change }));
+        },
+      });
       let chatRound = 0;
       let cancelChat: () => void = () => undefined;
       /** The bubble's edge on every screen, or null once it was dragged. */
       let bubbleEdge: string | null = "bottom";
+      let bubbleFollows = "window";
       let log = [
         "Sonolect 0.1.0, Windows 11 build 26100.4061, x86_64",
         "Report made 2026-11-20 09:31 UTC. All times are in UTC.",
@@ -643,6 +675,9 @@ export async function installMockTauri(
       // What the speaker model download weighs.
       const SPEAKER_MODEL_BYTES = 28_281_165;
       let speakerModelReady = speakerModel;
+      /** What a stopped download has left, in bytes. */
+      let speakerModelPart = 0;
+      let speakerModelStopped = false;
       let detectionCancelled = false;
       /** The jobs of the text model that were given up. */
       const cancelledRuns = new Set<string>();
@@ -1284,7 +1319,14 @@ export async function installMockTauri(
                 withWindows = Boolean(args.on);
               // The state, as it is now.
               case "starts_with_windows":
-                return { supported: true, on: withWindows };
+                return {
+                  supported: true,
+                  on: withWindows,
+                  program:
+                    "C:\\Users\\Ada\\AppData\\Local\\Sonolect\\sonolect_desktop.exe",
+                };
+              case "update_failed":
+                return updateFailed;
               case "update_look":
                 if ("fails" in update) throw update.fails;
                 if (update.state === "ready") {
@@ -1318,31 +1360,74 @@ export async function installMockTauri(
                 return lost;
               }
               case "bubble_put":
-                bubbleEdge = args.edge as string;
-                return { movable: placesWindows, edge: bubbleEdge };
+                if (args.edge) bubbleEdge = args.edge as string;
+                if (args.follows) bubbleFollows = args.follows as string;
+                return {
+                  movable: placesWindows,
+                  edge: bubbleEdge,
+                  follows: bubbleFollows,
+                };
               case "bubble_drop":
                 bubbleEdge = null;
                 return "right";
               case "bubble_show":
                 return bubbleEdge ?? "right";
               case "bubble_place":
-                return { movable: placesWindows, edge: bubbleEdge };
+                return {
+                  movable: placesWindows,
+                  edge: bubbleEdge,
+                  follows: bubbleFollows,
+                };
+              case "speech_model_now":
+                return modelNow;
+              case "free_local_model":
+                modelNow = null;
+                emit("speech-model-now", null);
+                return null;
               case "diagnostics_report":
                 return { text: log, day: "2026-11-20" };
               case "diagnostics_clear":
                 log = "Sonolect 0.1.0\n";
                 return null;
               case "own_program_state":
-                return ownProgram;
-              case "own_program_choose":
-                ownProgram = { path: "C:\\Scripts\\my words.ps1", found: true };
-                return ownProgram;
+                return ownPrograms;
+              case "own_program_choose": {
+                const name = scripts[ownPrograms.length] ?? "more.ps1";
+                ownPrograms = [
+                  ...ownPrograms,
+                  {
+                    id: name,
+                    path: `C:\\Scripts\\${name}`,
+                    each: !ownPrograms.length,
+                    found: true,
+                    changed: false,
+                  },
+                ];
+                return ownPrograms;
+              }
+              case "own_program_accept":
+                ownPrograms = ownPrograms.map((one) =>
+                  one.id === args.id ? { ...one, changed: false } : one,
+                );
+                return ownPrograms;
+              case "own_program_each":
+                ownPrograms = ownPrograms.map((one) => ({
+                  ...one,
+                  each: one.id === args.id,
+                }));
+                return ownPrograms;
               case "own_program_forget":
-                ownProgram = null;
-                return null;
+                ownPrograms = args.id
+                  ? ownPrograms.filter(({ id }) => id !== args.id)
+                  : [];
+                return ownPrograms;
               case "own_program_run": {
                 const text = args.text as string;
-                if (!ownProgram) return null;
+                const program = ownPrograms.find((one) =>
+                  args.id ? one.id === args.id : one.each,
+                );
+                if (!program) return null;
+                if (program.changed) return { how: "changed" };
                 return text.includes("fail")
                   ? { how: "failed", what: "No such word." }
                   : { how: "text", what: text.toUpperCase() };
@@ -1400,7 +1485,7 @@ export async function installMockTauri(
                 return {
                   text:
                     textAnswer.length > 1 ? textAnswer.shift() : textAnswer[0],
-                  complete: true,
+                  complete: !textCut,
                   ms: 40,
                 };
               case "text_engine_chat": {
@@ -1824,6 +1909,7 @@ export async function installMockTauri(
                   capture.previous.final = {
                     text: capture.finalText,
                     ...(capture.writing ? { writing: capture.writing } : {}),
+                    ...(capture.byProgram ? { byProgram: true } : {}),
                     ...(capture.words ? { words: capture.words } : {}),
                   };
                 }
@@ -1831,6 +1917,7 @@ export async function installMockTauri(
                 capture.writing = args.writing as string;
                 capture.words = args.words as number;
                 delete capture.finalIsOlder;
+                delete capture.byProgram;
                 return null;
               }
               case "restore_previous_text": {
@@ -1848,6 +1935,7 @@ export async function installMockTauri(
                         final: {
                           text: capture.finalText,
                           writing: capture.writing,
+                          ...(capture.byProgram ? { byProgram: true } : {}),
                           words: capture.words,
                         },
                       }
@@ -1861,6 +1949,8 @@ export async function installMockTauri(
                   capture.finalText = final.text;
                   capture.writing = final.writing;
                   capture.words = final.words;
+                  delete capture.byProgram;
+                  if (final.byProgram) capture.byProgram = true;
                 }
                 return null;
               }
@@ -1874,15 +1964,56 @@ export async function installMockTauri(
                 const deleted = trash.findIndex(
                   (item) => item.note?.id === note.id,
                 );
-                if (deleted !== -1) trash.splice(deleted, 1);
+                const was = trash[deleted]?.note;
+                // As trash.rs: what the user wrote stays when a file is
+                // copied in again.
+                if (
+                  was &&
+                  args.copied &&
+                  (was.text !== note.text || was.tags?.length)
+                )
+                  trash[deleted]!.note = { ...was, id: `${was.id}-before` };
+                else if (was) trash.splice(deleted, 1);
                 return null;
               }
               case "delete_note": {
                 const index = notes.findIndex((item) => item.id === args.id);
                 if (index === -1) return null;
+                if (args.asItCame !== undefined) {
+                  // As local_history.rs: only one that nobody wrote in.
+                  const { text, tags } = notes[index]!;
+                  if (text === args.asItCame && !tags?.length)
+                    notes.splice(index, 1);
+                  return null;
+                }
                 const [note] = notes.splice(index, 1);
                 trash.unshift({ deletedAtMs: Date.now(), note: note! });
                 return null;
+              }
+              case "notes_folder_pick":
+                return (
+                  notesFolder && {
+                    name: "Vault",
+                    files: Object.keys(notesFolder).map((path) => ({
+                      id: `folder-${path}`,
+                      name: path.replace(/^.*\/|\.md$/g, ""),
+                      path,
+                      createdAtMs: Date.UTC(2026, 2, 1),
+                      changedAtMs: Date.UTC(2026, 2, 5),
+                    })),
+                    leftOut: [
+                      { path: ".obsidian", why: "hidden" },
+                      { path: "Work/Shared", why: "link" },
+                      { path: "Archive/Everything.md", why: "tooLong" },
+                    ],
+                    leftOutCount: 3,
+                    others: 12,
+                  }
+                );
+              case "notes_folder_read": {
+                await halfway("notes_folder_read");
+                const path = String(args.id).replace("folder-", "");
+                return new TextEncoder().encode(notesFolder?.[path]).buffer;
               }
               case "compress_local_captures": {
                 // A WAV is 32 bytes a millisecond; Opus is about a tenth.
@@ -2020,14 +2151,36 @@ export async function installMockTauri(
                 return {
                   ready: speakerModelReady,
                   sizeBytes: SPEAKER_MODEL_BYTES,
+                  partialBytes: speakerModelPart,
                 };
-              case "download_speaker_model":
-                emit("speaker-model-progress", 0);
-                emit("speaker-model-progress", 50);
+              case "download_speaker_model": {
+                const tell = (doneBytes: number) =>
+                  emit("speaker-model-progress", {
+                    doneBytes,
+                    totalBytes: SPEAKER_MODEL_BYTES,
+                  });
+                speakerModelStopped = false;
+                tell(speakerModelPart);
+                speakerModelPart = SPEAKER_MODEL_BYTES / 2;
+                tell(speakerModelPart);
                 await halfway(command);
-                emit("speaker-model-progress", 100);
+                if (speakerModelStopped) return null;
+                tell(SPEAKER_MODEL_BYTES);
+                speakerModelPart = 0;
                 speakerModelReady = true;
-                return { ready: true, sizeBytes: SPEAKER_MODEL_BYTES };
+                return {
+                  ready: true,
+                  sizeBytes: SPEAKER_MODEL_BYTES,
+                  partialBytes: 0,
+                };
+              }
+              case "stop_speaker_model_download":
+                speakerModelStopped = true;
+                release("download_speaker_model");
+                return null;
+              case "discard_speaker_model_download":
+                speakerModelPart = 0;
+                return null;
               case "detect_speakers": {
                 if (!speakerModelReady)
                   throw "Download the speaker model first.";
@@ -2225,6 +2378,7 @@ export async function installMockTauri(
       },
       textModels: options.textModels ?? [],
       textAnswer: [options.textAnswer ?? ""].flat(),
+      textCut: options.textCut ?? false,
       chat: options.chat ?? [],
       library: options.library ?? {},
       emitHook: EMIT_HOOK,
@@ -2242,13 +2396,16 @@ export async function installMockTauri(
       copied: options.copied ?? null,
       speechServices: options.speechServices ?? {},
       placesWindows: options.placesWindows ?? true,
+      modelNow: options.modelNow ?? null,
       models: options.models ?? ["base-q8_0"],
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
+      updateFailed: options.updateFailed ?? null,
       calendar: options.calendar ?? {},
       lostPage: options.lostPage ?? null,
       passwordField: options.passwordField ?? false,
       macAccess: options.macAccess ?? "allowed",
+      notesFolder: options.notesFolder ?? null,
       callId: CALL_ID,
     },
   );

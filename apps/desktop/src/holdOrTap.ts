@@ -7,8 +7,11 @@ import type { ShortcutPress } from "./desktopNative";
  */
 export type TapToLock = "tap" | "doubleTap" | "off";
 
-/** A press shorter than this is a tap. */
+/** A press shorter than this is a tap, unless the user chose another time. */
 export const HOLD_MS = 300;
+export const SHORTEST_HOLD_MS = 150;
+/** Short enough for one word that is said while the key is held. */
+export const LONGEST_HOLD_MS = 800;
 /** The second tap of two follows the first within this time. */
 export const DOUBLE_TAP_MS = 500;
 /** After this long, another key no longer makes the press something else. */
@@ -26,6 +29,8 @@ export type HoldActions = {
   /** Ends as if the key had not been pressed for `heldMs`. */
   discard: (heldMs: number) => void;
   tapToLock: () => TapToLock;
+  /** From here on, a press is no longer a tap. */
+  holdMs: () => number;
   now: () => number;
   /** Calls `job` later, unless the function returned is called before. */
   later: (job: () => void, ms: number) => () => void;
@@ -65,7 +70,7 @@ export function createHoldOrTap(actions: HoldActions) {
     // It may have ended by itself, or with another key.
     if (!actions.running()) return;
     const lock = actions.tapToLock();
-    if (!talks || heldMs >= HOLD_MS || lock === "off") actions.stop();
+    if (!talks || heldMs >= actions.holdMs() || lock === "off") actions.stop();
     else if (lock === "doubleTap" && !second) {
       dropFirstTap = actions.later(() => {
         dropFirstTap = undefined;
@@ -93,6 +98,38 @@ export function createHoldOrTap(actions: HoldActions) {
       const { talks } = press;
       press = undefined;
       if (talks && actions.running()) actions.discard(0);
+    },
+  };
+}
+
+/**
+ * Tells how long keys are held, for who tries out what counts as a tap. A
+ * combination counts from its last key to the first one that is let go, as the
+ * shortcut does.
+ */
+export function createPressTimer(
+  now: () => number,
+  onPress: (press: "down" | number) => void,
+) {
+  const held = new Set<string>();
+  let since: number | undefined;
+  return {
+    down(key: string): void {
+      if (held.has(key)) return;
+      held.add(key);
+      since = now();
+      onPress("down");
+    },
+    up(key: string): void {
+      if (!held.delete(key) || since === undefined) return;
+      const heldMs = now() - since;
+      since = undefined;
+      onPress(heldMs);
+    },
+    /** What is let go elsewhere is not seen here. */
+    clear(): void {
+      held.clear();
+      since = undefined;
     },
   };
 }

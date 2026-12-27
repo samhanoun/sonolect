@@ -4,10 +4,10 @@
 //! A second start finds the first copy through a named mutex and hands its
 //! words to a window of the first one that never shows. This happens before
 //! Tauri is there: the second start is over in milliseconds, takes the focus
-//! from nobody and can tell a script how it went. Its exit codes: 0 done,
-//! 2 unknown option, 3 no Sonolect that could do it.
+//! from nobody and can tell a script how it went. Its exit codes are those of
+//! `command_line::Answer`.
 
-use crate::command_line::{self, Asked, Word};
+use crate::command_line::{self, Asked, Wish};
 use serde::Serialize;
 use std::ffi::OsStr;
 use tauri::plugin::TauriPlugin;
@@ -34,7 +34,7 @@ fn leave(code: i32, message: &str) -> Leave {
 /// How the copy that runs is to start.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Start {
-    word: Option<Word>,
+    wish: Option<Wish>,
     hidden: bool,
     /// Runs beside another copy, and leaves what they share alone.
     beside: bool,
@@ -43,25 +43,29 @@ pub struct Start {
 /// The app was opened again, or started for the first time by a word: what
 /// to show.
 fn start_for(asked: Asked, beside: bool) -> Result<Start, Leave> {
-    if asked.word.is_some_and(|word| !word.starts_the_app()) {
+    if asked
+        .wish
+        .as_ref()
+        .is_some_and(|wish| !wish.starts_the_app())
+    {
         return Err(leave(3, NOT_RUNNING));
     }
     Ok(Start {
         // A script that starts a dictation does not want a window.
-        hidden: match asked.word {
-            Some(Word::Show) => false,
-            Some(_) => true,
+        hidden: match &asked.wish {
+            Some(wish) => !wish.shows_the_window(),
             None => asked.hidden,
         },
-        word: asked.word.filter(|word| *word != Word::Show),
+        wish: asked.wish.filter(|wish| *wish != Wish::SHOW),
         beside,
     })
 }
 
 /// What the copy that runs already is told by this start.
-fn message_for(asked: &Asked) -> Option<Word> {
+fn message_for(asked: &Asked) -> Option<Wish> {
     // Started with Windows although it runs: nothing to show.
-    asked.word.or((!asked.hidden).then_some(Word::Show))
+    let show = (!asked.hidden).then_some(Wish::SHOW);
+    asked.wish.clone().or(show)
 }
 
 fn second_copy_allowed(setting: Option<&OsStr>) -> bool {
@@ -90,7 +94,7 @@ pub fn begin(args: &[String]) -> Result<Start, Leave> {
 /// tray. The main window is declared hidden and is shown here.
 pub fn init(start: Start) -> TauriPlugin<Wry> {
     let Start {
-        word,
+        wish,
         hidden,
         beside,
     } = start;
@@ -104,8 +108,8 @@ pub fn init(start: Start) -> TauriPlugin<Wry> {
                 crate::streaming::calls::after_crash(app);
                 crate::local_history::trash::look_after(app);
             }
-            if let Some(word) = word {
-                command_line::obey(app, word);
+            if let Some(wish) = &wish {
+                command_line::obey(app, wish);
             }
             Ok(())
         })
@@ -133,12 +137,17 @@ fn shows_window(hidden: bool, tray_available: bool) -> bool {
 pub struct StartsWithWindows {
     supported: bool,
     on: bool,
+    /// To be started again with a word, for the examples in the settings.
+    program: Option<String>,
 }
 
 fn status() -> StartsWithWindows {
     StartsWithWindows {
         supported: cfg!(target_os = "windows"),
         on: with_windows::is_on(),
+        program: std::env::current_exe()
+            .ok()
+            .map(|path| path.to_string_lossy().into_owned()),
     }
 }
 
@@ -157,7 +166,8 @@ pub fn start_with_windows(on: bool) -> Result<StartsWithWindows, String> {
 
 #[cfg(target_os = "windows")]
 mod one_copy {
-    use super::{command_line, leave, AppHandle, Leave, Word};
+    use super::command_line::{self, Answer, Wish, LONGEST_WISH};
+    use super::{leave, AppHandle, Leave};
     use std::ptr::{null, null_mut};
     use std::sync::{Mutex, OnceLock};
     use std::time::{Duration, Instant};
@@ -181,10 +191,10 @@ mod one_copy {
     const CLASS: *const u16 = w!("com.sonolect.local.words");
     /// Marks the messages of a second start.
     const FROM_SONOLECT: usize = 0x534F_4E4F;
-    const LONGEST_WORD: u32 = 32;
     /// How long a start waits for a copy that is just starting, or ending.
     const PATIENCE: Duration = Duration::from_secs(4);
-    const ANSWER_MS: u32 = 3000;
+    /// Longer than the page of that copy has for its answer.
+    const ANSWER_MS: u32 = 4000;
 
     static APP: OnceLock<AppHandle> = OnceLock::new();
     /// The mutex and the window of this copy, as numbers: a handle is a
@@ -193,7 +203,7 @@ mod one_copy {
     static WINDOW: Mutex<Option<usize>> = Mutex::new(None);
 
     enum Sent {
-        Done,
+        Answered(Answer),
         /// No window yet, or no app behind it: worth another try.
         NotYet,
         /// It may still do it, so it is not asked twice.
@@ -210,28 +220,34 @@ mod one_copy {
         unsafe { RegisterWindowMessageW(w!("com.sonolect.local.show")) }
     }
 
-    pub fn claim(word: Option<Word>) -> Result<(), Leave> {
+    pub fn claim(wish: Option<Wish>) -> Result<(), Leave> {
         let until = Instant::now() + PATIENCE;
         loop {
             if hold(MUTEX) {
                 std::thread::spawn(|| listen(CLASS, receive));
                 return Ok(());
             }
-            let done = Leave {
-                code: 0,
-                message: None,
+            let Some(wish) = &wish else {
+                return Err(ended(Answer::Done, &Wish::SHOW));
             };
-            let silent = || leave(3, "Sonolect is running but does not answer.");
-            match word.map(|word| send(CLASS, word)) {
-                None | Some(Sent::Done) => return Err(done),
-                Some(Sent::NoAnswer) => return Err(silent()),
-                Some(Sent::Refused) => {
+            let silent = || ended(Answer::Silent, wish);
+            match send(CLASS, wish) {
+                Sent::Answered(answer) => return Err(ended(answer, wish)),
+                Sent::NoAnswer => return Err(silent()),
+                Sent::Refused => {
                     let why = "Sonolect runs with more rights than this command.";
                     return Err(leave(3, why));
                 }
-                Some(Sent::NotYet) if Instant::now() >= until => return Err(silent()),
-                Some(Sent::NotYet) => std::thread::sleep(Duration::from_millis(50)),
+                Sent::NotYet if Instant::now() >= until => return Err(silent()),
+                Sent::NotYet => std::thread::sleep(Duration::from_millis(50)),
             }
+        }
+    }
+
+    fn ended(answer: Answer, wish: &Wish) -> Leave {
+        Leave {
+            code: answer as i32,
+            message: answer.message(wish).map(str::to_owned),
         }
     }
 
@@ -275,19 +291,23 @@ mod one_copy {
         true
     }
 
-    /// A word from a second start. True when it is taken care of.
-    fn receive(text: &str) -> bool {
-        match (Word::parse(text), APP.get()) {
-            (Some(word), Some(app)) => command_line::obey(app, word),
-            _ => false,
-        }
+    /// A wish from a second start: what became of it, if there is an app yet.
+    fn receive(text: &str) -> Option<Answer> {
+        command_line::answer(APP.get()?, &Wish::read(text)?)
     }
 
-    static RECEIVER: OnceLock<fn(&str) -> bool> = OnceLock::new();
+    type Receiver = fn(&str) -> Option<Answer>;
+    static RECEIVER: OnceLock<Receiver> = OnceLock::new();
+
+    /// What this copy says to a second start: 0 for "not yet", as Windows does
+    /// for a message nobody knows, else one more than the exit code.
+    fn result_of(answer: Option<Answer>) -> LRESULT {
+        answer.map_or(0, |answer| answer as LRESULT + 1)
+    }
 
     /// Waits for words in a window that is only there for messages, until it
     /// is closed.
-    fn listen(class: *const u16, receiver: fn(&str) -> bool) {
+    fn listen(class: *const u16, receiver: Receiver) {
         let _ = RECEIVER.set(receiver);
         // SAFETY: the class and the window belong to this thread, which also
         // runs their messages; every pointer lives as long as its call.
@@ -336,14 +356,14 @@ mod one_copy {
         lparam: LPARAM,
     ) -> LRESULT {
         match message {
-            WM_COPYDATA => LRESULT::from(heard(lparam as *const COPYDATASTRUCT)),
+            WM_COPYDATA => result_of(heard(lparam as *const COPYDATASTRUCT)),
             WM_DESTROY => {
                 PostQuitMessage(0);
                 0
             }
             _ if message != 0 && message == show_message() => {
-                let shown = RECEIVER.get().is_some_and(|hear| hear(Word::Show.name()));
-                LRESULT::from(shown)
+                let show = Wish::SHOW.text();
+                result_of(RECEIVER.get().and_then(|hear| hear(&show)))
             }
             _ => DefWindowProcW(window, message, wparam, lparam),
         }
@@ -351,25 +371,20 @@ mod one_copy {
 
     /// # Safety
     /// `data` is what Windows passes with WM_COPYDATA.
-    unsafe fn heard(data: *const COPYDATASTRUCT) -> bool {
-        let Some(data) = data.as_ref() else {
-            return false;
-        };
+    unsafe fn heard(data: *const COPYDATASTRUCT) -> Option<Answer> {
+        let data = data.as_ref()?;
         if data.dwData != FROM_SONOLECT
             || data.lpData.is_null()
-            || !(1..=LONGEST_WORD).contains(&data.cbData)
+            || !(1..=LONGEST_WISH).contains(&(data.cbData as usize))
         {
-            return false;
+            return None;
         }
         let bytes = std::slice::from_raw_parts(data.lpData.cast::<u8>(), data.cbData as usize);
-        match (std::str::from_utf8(bytes), RECEIVER.get()) {
-            (Ok(text), Some(receiver)) => receiver(text),
-            _ => false,
-        }
+        RECEIVER.get()?(std::str::from_utf8(bytes).ok()?)
     }
 
-    fn send(class: *const u16, word: Word) -> Sent {
-        let text = word.name();
+    fn send(class: *const u16, wish: &Wish) -> Sent {
+        let text = wish.text();
         let data = COPYDATASTRUCT {
             dwData: FROM_SONOLECT,
             cbData: text.len() as u32,
@@ -382,7 +397,7 @@ mod one_copy {
             if window.is_null() {
                 return Sent::NotYet;
             }
-            if word == Word::Show {
+            if wish.shows_the_window() {
                 // The user started this copy, so it may let the other one
                 // come to the front.
                 let mut process = 0;
@@ -391,7 +406,7 @@ mod one_copy {
             }
             let words = std::ptr::from_ref(&data) as LPARAM;
             match ask(window, WM_COPYDATA, words) {
-                Sent::Refused if word == Word::Show => ask(window, show_message(), 0),
+                Sent::Refused if *wish == Wish::SHOW => ask(window, show_message(), 0),
                 sent => sent,
             }
         }
@@ -409,7 +424,7 @@ mod one_copy {
             (0, _) if GetLastError() == ERROR_ACCESS_DENIED => Sent::Refused,
             (0, _) => Sent::NoAnswer,
             (_, 0) => Sent::NotYet,
-            _ => Sent::Done,
+            (_, code) => Answer::from_code(code as i32 - 1).map_or(Sent::NoAnswer, Sent::Answered),
         }
     }
 
@@ -421,30 +436,39 @@ mod one_copy {
         #[test]
         fn a_word_reaches_the_window_of_the_first_copy() {
             static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
-            fn note(text: &str) -> bool {
+            fn note(text: &str) -> Option<Answer> {
                 let mut heard = HEARD.lock().unwrap();
                 heard.push(text.to_owned());
                 // Not ready at the first try.
-                heard.len() > 1
+                (heard.len() > 1).then_some(match text {
+                    "language:xx" => Answer::NotKnown,
+                    _ => Answer::Done,
+                })
             }
+            let wish = |text: &str| Wish::read(text).unwrap();
+            let done = |sent| matches!(sent, Sent::Answered(Answer::Done));
             let class = w!("com.sonolect.test.words");
             let name = w!("Local\\com.sonolect.test.copy");
-            assert!(matches!(send(class, Word::Stop), Sent::NotYet));
+            assert!(matches!(send(class, &wish("stop")), Sent::NotYet));
 
             assert!(hold(name));
             let listener = std::thread::spawn(|| listen(w!("com.sonolect.test.words"), note));
             while WINDOW.lock().unwrap().is_none() {
                 std::thread::sleep(Duration::from_millis(5));
             }
-            assert!(matches!(send(class, Word::PasteLast), Sent::NotYet));
-            assert!(matches!(send(class, Word::PasteLast), Sent::Done));
+            let last = wish("paste-last");
+            assert!(matches!(send(class, &last), Sent::NotYet));
+            assert!(done(send(class, &last)));
             assert_eq!(*HEARD.lock().unwrap(), ["paste-last", "paste-last"]);
+            // The exit code is what the first copy says.
+            let answer = send(class, &wish("language:xx"));
+            assert!(matches!(answer, Sent::Answered(Answer::NotKnown)));
 
             // What a program with fewer rights can send says "show", only that.
             let window = WINDOW.lock().unwrap().unwrap() as HWND;
             // SAFETY: the message needs nothing.
             let asked = unsafe { ask(window, show_message(), 0) };
-            assert!(matches!(asked, Sent::Done));
+            assert!(done(asked));
             assert_eq!(HEARD.lock().unwrap().last().unwrap(), "show");
 
             // Taken as long as the first copy runs, and free after it.
@@ -453,7 +477,7 @@ mod one_copy {
             *HELD.lock().unwrap() = first;
             release();
             listener.join().unwrap();
-            assert!(matches!(send(class, Word::Stop), Sent::NotYet));
+            assert!(matches!(send(class, &wish("stop")), Sent::NotYet));
             assert!(hold(name));
             release();
         }
@@ -462,12 +486,13 @@ mod one_copy {
 
 #[cfg(not(target_os = "windows"))]
 mod one_copy {
-    use super::{leave, AppHandle, Leave, Word};
+    use super::{leave, AppHandle, Leave, Wish};
 
     /// Only Windows keeps to one copy and hands words to it.
-    pub fn claim(word: Option<Word>) -> Result<(), Leave> {
-        match word {
-            None | Some(Word::Show) => Ok(()),
+    pub fn claim(wish: Option<Wish>) -> Result<(), Leave> {
+        match wish {
+            None => Ok(()),
+            Some(wish) if wish == Wish::SHOW => Ok(()),
             Some(_) => Err(leave(
                 3,
                 "Only Sonolect for Windows can be controlled this way.",
@@ -649,29 +674,34 @@ mod with_windows {
 mod tests {
     use super::*;
 
-    fn asked(word: Option<Word>, hidden: bool) -> Asked {
-        Asked { word, hidden }
+    fn asked(wish: Option<&str>, hidden: bool) -> Asked {
+        let wish = wish.map(|text| Wish::read(text).unwrap());
+        Asked { wish, hidden }
     }
 
     #[test]
     fn shows_its_window_unless_it_starts_hidden() {
         assert!(!start_for(asked(None, false), false).unwrap().hidden);
         assert!(start_for(asked(None, true), false).unwrap().hidden);
-        let show = start_for(asked(Some(Word::Show), true), false).unwrap();
+        let show = start_for(asked(Some("show"), true), false).unwrap();
         assert!(!show.hidden);
-        assert_eq!(show.word, None);
+        assert_eq!(show.wish, None);
+        // The page still has to go to the notes.
+        let notes = start_for(asked(Some("notes"), false), false).unwrap();
+        assert!(!notes.hidden);
+        assert_eq!(notes.wish, Wish::read("notes"));
     }
 
     #[test]
     fn a_word_starts_it_hidden_and_is_kept_for_later() {
-        let start = start_for(asked(Some(Word::Toggle), false), false).unwrap();
+        let start = start_for(asked(Some("toggle"), false), false).unwrap();
         assert!(start.hidden);
-        assert_eq!(start.word, Some(Word::Toggle));
+        assert_eq!(start.wish, Wish::read("toggle"));
     }
 
     #[test]
     fn there_is_nothing_to_stop_when_it_does_not_run() {
-        for word in [Word::Stop, Word::Cancel] {
+        for word in ["stop", "cancel", "copy-last", "language:fr"] {
             assert_eq!(
                 start_for(asked(Some(word), false), false),
                 Err(leave(3, NOT_RUNNING))
@@ -681,12 +711,9 @@ mod tests {
 
     #[test]
     fn opening_it_again_shows_the_first_copy() {
-        assert_eq!(message_for(&asked(None, false)), Some(Word::Show));
+        assert_eq!(message_for(&asked(None, false)), Some(Wish::SHOW));
         assert_eq!(message_for(&asked(None, true)), None);
-        assert_eq!(
-            message_for(&asked(Some(Word::Stop), true)),
-            Some(Word::Stop)
-        );
+        assert_eq!(message_for(&asked(Some("stop"), true)), Wish::read("stop"));
     }
 
     #[test]

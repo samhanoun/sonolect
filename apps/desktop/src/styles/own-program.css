@@ -1,18 +1,49 @@
 .studio-shell .studio-own-program {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--n-line);
+  border-radius: 12px;
+}
+.studio-own-program > div:first-child {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin: 14px 0;
+  gap: 11px;
   color: var(--n-text-2);
 }
 .studio-own-program svg {
   flex: none;
 }
-.studio-own-program code {
+.studio-own-program span {
+  flex: 1;
   min-width: 0;
-  color: var(--n-text);
-  font: 12px/1.6 var(--n-mono);
+}
+.studio-own-program strong,
+.studio-own-program code {
+  display: block;
   overflow-wrap: anywhere;
+}
+.studio-own-program strong {
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-own-program code {
+  color: var(--n-text-2);
+  font: 12px/1.6 var(--n-mono);
+}
+.studio-shell .studio-own-program .studio-option {
+  margin: 12px 0 0;
+}
+.studio-own-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.studio-shell .studio-own-changed p {
+  flex: 1 1 16em;
+  margin: 0;
 }
 .studio-own-try {
   display: flex;
@@ -23,6 +54,9 @@
 .studio-own-try label {
   flex: 1;
   min-width: 0;
+}
+.studio-own-try .studio-own-which {
+  flex: 0 1 200px;
 }
 .studio-own-answer {
   font-weight: 500;

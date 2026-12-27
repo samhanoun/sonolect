@@ -15,6 +15,7 @@ mod bubble;
 mod bubble_place;
 mod calendar;
 mod call_watch;
+mod card_programs;
 #[cfg(any(unix, test))]
 mod clipboard_unix;
 #[cfg(target_os = "windows")]
@@ -36,9 +37,14 @@ mod local_history;
 mod local_tts;
 mod look;
 mod media;
+// Its owner takes out the one function that has no caller any more. Then this
+// line says so and goes too.
+#[expect(dead_code, reason = "download_verified has no caller any more")]
 mod model_download;
 mod model_file;
+mod model_now;
 mod natural_voice;
+mod notes_folder;
 mod online;
 mod own_program;
 mod page_watch;
@@ -363,6 +369,13 @@ fn main() {
         }
         return;
     }
+    if let Some(mode) = args
+        .get(1)
+        .filter(|mode| command_line::LISTS.contains(&mode.as_str()))
+    {
+        attach_console();
+        std::process::exit(command_line::print(mode));
+    }
     let start = match startup::begin(args.get(1..).unwrap_or_default()) {
         Ok(start) => start,
         Err(leave) => {
@@ -411,12 +424,17 @@ fn main() {
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_clear,
             diagnostics::diagnostics_note,
+            diagnostics::diagnostics_steps,
+            diagnostics::diagnostics_notice,
+            diagnostics::diagnostics_open_folder,
             media::media_quiet,
             media::media_restore,
             page_watch::page_was_lost,
             page_watch::page_asks,
+            command_line::command_answer,
             startup::starts_with_windows,
             startup::start_with_windows,
+            updates::update_failed,
             updates::update_look,
             updates::update_restart,
             transcribe_audio,
@@ -427,7 +445,6 @@ fn main() {
             online::set_online_enabled,
             online::provider_transcribe,
             online::provider_speak,
-            online::provider_rewrite,
             speech_services::set_speech_service_options,
             speech_services::test_speech_service,
             speech_services::speech_server_status,
@@ -452,6 +469,7 @@ fn main() {
             local_engine::warm_local_model,
             local_engine::set_expected_words,
             local_engine::free_local_model,
+            model_now::speech_model_now,
             streaming::set_dictation_options,
             streaming::open_microphone_settings,
             graphics_card::graphics_cards,
@@ -461,6 +479,8 @@ fn main() {
             local_tts::local_tts_synthesize,
             speakers::speaker_model_status,
             speakers::download_speaker_model,
+            speakers::stop_speaker_model_download,
+            speakers::discard_speaker_model_download,
             speakers::detect_speakers,
             speakers::cancel_speaker_detection,
             local_history::list_local_captures,
@@ -485,8 +505,13 @@ fn main() {
             ai_tools::set_ai_tools,
             ai_tools::forget_ai_tools,
             ai_tools::assistant_library,
+            notes_folder::notes_folder_pick,
+            notes_folder::notes_folder_close,
+            notes_folder::notes_folder_read,
             own_program::own_program_state,
             own_program::own_program_choose,
+            own_program::own_program_accept,
+            own_program::own_program_each,
             own_program::own_program_forget,
             own_program::own_program_run,
             local_history::read_local_capture_audio,

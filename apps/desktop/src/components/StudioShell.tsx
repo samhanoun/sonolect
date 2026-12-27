@@ -69,7 +69,7 @@ import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
 import { StudioScratchpad } from "./StudioScratchpad";
 import { StudioSpeech } from "./StudioSpeech";
 import { StudioTransforms } from "./StudioTransforms";
-import { SidebarVersion } from "./StudioUpdates";
+import { SidebarVersion, UpdateNotice } from "./StudioUpdates";
 import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
 import { MiniPlayer } from "./reader/MiniPlayer";
@@ -83,6 +83,7 @@ import "../styles/paste.css";
 import "../styles/library.css";
 import "../styles/textai.css";
 import "../styles/reader.css";
+import "../styles/readable.css";
 
 type NavigationGroup = "workspace" | "personalize";
 const navigation: {
@@ -521,49 +522,52 @@ export default function StudioShell() {
           <SidebarVersion />
         </div>
       </aside>
-      <main ref={main} className="studio-main">
-        <header className="studio-topbar">
-          <div>
-            {t("studio.group.workspace")} <span>/</span>
-            <strong>
-              {t(
-                navigation.find((item) => item.id === activeView)?.label ??
-                  "studio.nav.settings",
-              )}
-            </strong>
-          </div>
-          <div className="studio-topbar-actions">
-            <label className="studio-mode-control">
-              <ShieldCheck size={16} />
-              <select
-                aria-label={t("studio.mode.label")}
-                value={privacyLevel}
-                onChange={(event) =>
-                  setPrivacyLevel(event.target.value as "local" | "cloud")
-                }
-              >
-                <option value="local">{t("studio.mode.local")}</option>
-                <option value="cloud">{t("studio.mode.cloud")}</option>
-              </select>
-            </label>
-            <button
-              className="studio-search-button"
-              onClick={() => setCommandOpen(true)}
-              aria-label={t("studio.topbar.search")}
-            >
-              <Search size={17} />
-              <kbd>
-                {compactAccelerator(
-                  shortcuts.commandPalette,
-                  isMacPlatform(),
-                  shortcutKeyNames(t),
+      <div className="studio-column">
+        <UpdateNotice />
+        <main ref={main} className="studio-main">
+          <header className="studio-topbar">
+            <div>
+              <small>{t("studio.group.workspace")}</small> <span>/</span>
+              <strong>
+                {t(
+                  navigation.find((item) => item.id === activeView)?.label ??
+                    "studio.nav.settings",
                 )}
-              </kbd>
-            </button>
-          </div>
-        </header>
-        {pages[activeView] || pages.home}
-      </main>
+              </strong>
+            </div>
+            <div className="studio-topbar-actions">
+              <label className="studio-mode-control">
+                <ShieldCheck size={16} />
+                <select
+                  aria-label={t("studio.mode.label")}
+                  value={privacyLevel}
+                  onChange={(event) =>
+                    setPrivacyLevel(event.target.value as "local" | "cloud")
+                  }
+                >
+                  <option value="local">{t("studio.mode.local")}</option>
+                  <option value="cloud">{t("studio.mode.cloud")}</option>
+                </select>
+              </label>
+              <button
+                className="studio-search-button"
+                onClick={() => setCommandOpen(true)}
+                aria-label={t("studio.topbar.search")}
+              >
+                <Search size={17} />
+                <kbd>
+                  {compactAccelerator(
+                    shortcuts.commandPalette,
+                    isMacPlatform(),
+                    shortcutKeyNames(t),
+                  )}
+                </kbd>
+              </button>
+            </div>
+          </header>
+          {pages[activeView] || pages.home}
+        </main>
+      </div>
       <RecordingDock />
       <MiniPlayer />
       <FileDropCover />

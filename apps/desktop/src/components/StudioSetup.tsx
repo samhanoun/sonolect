@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Download, Undo2, Upload } from "lucide-react";
+import { changeAppearance, useAppearance } from "../appearance";
 import {
   changeDictationSettings,
   useDictationSettings,
@@ -42,6 +43,7 @@ const NAMES: Record<SetupPart, LocaleKeys> = {
   transforms: "studio.setup.transforms",
   shortcuts: "studio.setup.shortcuts",
   switches: "studio.setup.switches",
+  look: "studio.look.title",
 };
 const EFFECTS: Partial<Record<SetupPart, LocaleKeys>> = {
   writing: "studio.setup.writing.effect",
@@ -60,6 +62,7 @@ function setupNow(): Setup {
     shortcuts,
     sttLanguage,
     locale,
+    look: useAppearance.getState(),
   };
 }
 
@@ -114,6 +117,10 @@ function load(changes: SetupChanges, chosen: ReadonlySet<SetupPart>) {
       store.setLocale(locale);
       undo.push(() => store.setLocale(before.locale));
     }
+  }
+  if (chosen.has("look") && changes.look) {
+    changeAppearance(changes.look);
+    undo.push(() => changeAppearance(before.look));
   }
   return () => undo.forEach((step) => step());
 }
@@ -207,6 +214,19 @@ export function StudioSetup() {
       return counts(changes.snippets);
     if (part === "transforms" && changes.transformsLeft)
       return t.count("studio.vocab.file.left", changes.transformsLeft);
+    if (part === "look") {
+      const { theme, textSize } = changes.look ?? {};
+      return [
+        theme &&
+          t("studio.setup.look.theme", { name: t(`studio.look.${theme}`) }),
+        textSize &&
+          t("studio.setup.look.size", {
+            name: t(`studio.look.size.${textSize}`),
+          }),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
     const effect = EFFECTS[part];
     return effect ? t(effect) : "";
   };
@@ -353,8 +373,12 @@ export function StudioSetup() {
           {prompts.length > 0 && (
             <SetupList
               title={t.count("studio.setup.prompts", prompts.length)}
-              rows={prompts.map(({ name = "", kind, text }) => ({
-                name: kind ? t(KIND_NAMES[kind][0]) : name,
+              rows={prompts.map(({ name = "", kind, edit, text }) => ({
+                name: edit
+                  ? t("studio.transcribe.refineOnline")
+                  : kind
+                    ? t(KIND_NAMES[kind][0])
+                    : name,
                 text,
               }))}
             />

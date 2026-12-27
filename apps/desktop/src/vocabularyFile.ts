@@ -305,6 +305,7 @@ function wordOf(item: unknown): WordRow | undefined {
     replacement: written || spoken,
     ...(alike.length ? { heard: alike } : {}),
     ...(entry.starred === true ? { starred: true } : {}),
+    ...(entry.learned === true ? { learned: true } : {}),
   };
 }
 

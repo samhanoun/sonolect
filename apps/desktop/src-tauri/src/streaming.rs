@@ -1482,16 +1482,11 @@ pub fn set_dictation_options(
 #[tauri::command(async)]
 pub fn open_microphone_settings() -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let opening = std::process::Command::new(
-        PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()))
-            .join("explorer.exe"),
-    )
-    .arg("ms-settings:privacy-microphone")
-    .spawn();
+    let page = "ms-settings:privacy-microphone";
     #[cfg(target_os = "macos")]
-    let opening = std::process::Command::new("/usr/bin/open")
-        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
-        .spawn();
+    let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let opening = super::diagnostics::opened_by_system(page.as_ref()).spawn();
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let opening: std::io::Result<()> = Err(std::io::ErrorKind::Unsupported.into());
     opening
@@ -4783,8 +4778,11 @@ mod tests {
     /// of 16 kHz WAV files with a `list.json` ([{name, lang}]), `LAB_MODEL` a
     /// model, and `LAB_ONLY` a part of the names. `LAB_LANGUAGES` are those the
     /// user speaks, with commas; with `LAB_JOINED`, the pieces are joined as
-    /// for a saved recording. `SONOLECT_GRAPHICS_CARD` names the card, and `SONOLECT_SPEECH_PROGRAM` the program whose
-    /// `--speech-worker` is measured instead of the engine in this process.
+    /// for a saved recording. `SONOLECT_GRAPHICS_CARD` names the card, and
+    /// `SONOLECT_SPEECH_PROGRAM` the program whose `--speech-worker` is measured
+    /// instead of the engine in this process. `SONOLECT_CARD_PROGRAMS` is where
+    /// it keeps what the driver made (see `card_programs.rs`); with
+    /// `LAB_AT_ONCE` the dictation does not wait for the rest of it.
     #[test]
     #[ignore = "needs a model and recordings"]
     fn dictation_lab() {
@@ -4794,6 +4792,15 @@ mod tests {
         let started = Instant::now();
         super::super::local_engine::load_now(&model).unwrap();
         println!("LOADED {} ms", started.elapsed().as_millis());
+        // As after the start: with `LAB_AT_ONCE`, the dictation begins at once.
+        if var("LAB_AT_ONCE").is_empty() {
+            while super::super::local_engine::rest() {
+                thread::sleep(Duration::from_millis(100));
+            }
+            println!("RESTED {} ms", started.elapsed().as_millis());
+        } else {
+            super::super::local_engine::rest();
+        }
         *OPTIONS.lock().unwrap() = Some(DictationOptions {
             languages: known_languages(
                 &var("LAB_LANGUAGES")
@@ -4843,6 +4850,7 @@ mod tests {
                 let samples = samples.iter().map(|sample| Ok(*sample));
                 transcribe_samples(samples, Pieces::new(SILENCE_RMS), timed, sink).unwrap()
             };
+            super::super::local_engine::rest();
             assert_eq!(outcome.error, None);
             let pieces: Vec<_> = pieces
                 .lock()

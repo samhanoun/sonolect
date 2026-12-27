@@ -441,11 +441,12 @@ function finish(
   snippets: NonNullable<PolishOptions["snippets"]>,
   translated: string | undefined,
 ): string {
-  const { values, rules, dictionary, cursor } = options;
+  const { values, rules, dictionary, cursor, command = false } = options;
   const language = translated || options.language;
   const text = polishDictation(answer, {
     ...(translated || !dictionary ? {} : { dictionary }),
     language,
+    command,
     ...(rules
       ? {
           // The model did these. Capitals and the last full stop are taste.

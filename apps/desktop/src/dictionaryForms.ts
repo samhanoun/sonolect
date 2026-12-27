@@ -97,7 +97,7 @@ export function openDictionary(
     }
     const known = twin === undefined ? undefined : entries[twin]!;
     const present = place === undefined ? undefined : entries[place]!;
-    const { starred: _starred, ...plain } = row;
+    const { starred: _starred, learned: _learned, ...plain } = row;
     const all = twin === edited ? forms : [...formsOf(known ?? row), ...forms];
     const next: DictionaryEntry = {
       ...withForms(plain, all)!,
@@ -105,12 +105,18 @@ export function openDictionary(
       ...(row.starred || known?.starred || present?.starred
         ? { starred: true }
         : {}),
+      // What the user wrote or changed is their own, whatever is learned of it
+      // later. One from a correction stays that until they change it.
+      ...((edited === undefined && known ? known : row).learned
+        ? { learned: true }
+        : {}),
     };
     if (
       present === known &&
       known &&
       !holders.length &&
       known.starred === next.starred &&
+      known.learned === next.learned &&
       formsOf(known).join("\n") === formsOf(next).join("\n")
     )
       return "same";

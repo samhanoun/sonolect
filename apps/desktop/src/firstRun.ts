@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { TOLD_TRAY_KEY, mayKnowTray } from "./bubbleMessages";
+import { OFFERED_QUIET_AT, TOLD_TRAY_KEY, mayKnowTray } from "./bubbleMessages";
 import { isTauriRuntime } from "./desktopNative";
 import {
   LARGEST,
@@ -155,7 +155,11 @@ const BEGIN: FirstRun = {
 };
 
 /** Sonolect notes these by itself, also when nobody has opened it yet. */
-const OWN_NOTES: readonly string[] = [TOLD_TRAY_KEY, SHORTCUTS_TAKEN_KEY];
+const OWN_NOTES: readonly string[] = [
+  TOLD_TRAY_KEY,
+  SHORTCUTS_TAKEN_KEY,
+  OFFERED_QUIET_AT,
+];
 
 /** Whether somebody has set or done something in Sonolect here before. */
 export const showsUse = (keys: readonly string[]): boolean =>

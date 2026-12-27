@@ -45,6 +45,21 @@ export const useLanguageChange = create<{ chosen: string | undefined }>(() => ({
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+function show(chosen: string) {
+  useLanguageChange.setState({ chosen });
+  clearTimeout(timer);
+  timer = setTimeout(
+    () => useLanguageChange.setState({ chosen: undefined }),
+    SHOWN_MS,
+  );
+}
+
+/** Chooses one from outside, where nothing else shows which one it is now. */
+export function chooseLanguage(code: string): void {
+  useDesktopStore.getState().setSttLanguage(code);
+  show(code);
+}
+
 /** Chooses it for the next dictation, and returns it. */
 export function chooseNextLanguage(): string {
   const { sttLanguage, setSttLanguage } = useDesktopStore.getState();
@@ -54,11 +69,6 @@ export function chooseNextLanguage(): string {
   const next = languageAfter(sttLanguage, mine);
   if (next) setSttLanguage(next);
   const chosen = mine.length ? (next ?? sttLanguage) : "";
-  useLanguageChange.setState({ chosen });
-  clearTimeout(timer);
-  timer = setTimeout(
-    () => useLanguageChange.setState({ chosen: undefined }),
-    SHOWN_MS,
-  );
+  show(chosen);
   return chosen;
 }

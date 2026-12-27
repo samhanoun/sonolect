@@ -74,6 +74,9 @@
 :root[data-text-size="125"] {
   --n-zoom: 1.25;
 }
+:root[data-text-size="150"] {
+  --n-zoom: 1.5;
+}
 
 body,
 .studio-shell {

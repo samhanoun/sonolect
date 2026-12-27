@@ -4,6 +4,7 @@
  * long as Sonolect runs; after a restart it is asked of the Library, which has
  * it unless the user wants nothing of a dictation to stay.
  */
+import type { Answer } from "./commandLine";
 import type { DictationOutcome } from "./dictationBubble";
 import { useDictationSettings } from "./dictationSettings";
 import { getT } from "./i18n";
@@ -76,38 +77,52 @@ export function rememberLast(
   };
 }
 
+/** What a script is told: it asked for a paste, and a copy is none. */
+export const answerOf = ({ kind }: { kind: string }): Answer =>
+  kind === "inserted" ? "done" : "failed";
+
 /**
  * A shortcut asks for the last dictation, in whatever app is in front. The
- * bubble says what became of it, as after a dictation.
+ * bubble says what became of it, as after a dictation. Also from a script,
+ * which is told as well.
  */
 export async function repeatLast(
   what: "paste" | "copy",
   from: LastDictation = lastForShortcuts(),
-): Promise<void> {
-  if (dictationRuns()) return;
+): Promise<Answer> {
+  if (dictationRuns()) return "failed";
   const t = getT();
   const say = (outcome: DictationOutcome) =>
     useSelectionRewrite.setState({
       rewrite: { state: "over", outcome, again: true },
     });
-  const fail = (message: string) => say({ kind: "error", message });
+  const fail = (message: string): Answer => {
+    say({ kind: "error", message });
+    return "failed";
+  };
   await asked;
   const text = from.text();
-  if (!text) return fail(t("bubble.last.none"));
-  if (what === "copy")
-    return (await from.copy())
-      ? say({ kind: "copied", text, reason: "" })
-      : fail(t("studio.tray.notCopied"));
+  if (!text) {
+    fail(t("bubble.last.none"));
+    return "nothing";
+  }
+  if (what === "copy") {
+    if (!(await from.copy())) return fail(t("studio.tray.notCopied"));
+    say({ kind: "copied", text, reason: "" });
+    return "done";
+  }
   // Sonolect never pastes into its own windows, but into a note it writes.
   const note = noteForDictation();
   if (note) {
     note.insert(text);
-    return say({ kind: "inserted", text });
+    say({ kind: "inserted", text });
+    return "done";
   }
   if (document.hasFocus()) return fail(t("bubble.last.here"));
   const outcome = await from.paste();
   // A dictation that began meanwhile has the bubble now.
   if (!dictationRuns()) say(outcome);
+  return answerOf(outcome);
 }
 
 const sayFailure = (message: string) =>

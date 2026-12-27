@@ -407,6 +407,46 @@ fn a_note_goes_there_too_and_comes_back() {
 }
 
 #[test]
+fn a_note_that_is_copied_in_again_leaves_the_one_the_user_changed_in_the_trash() {
+    let folder = tempfile::tempdir().unwrap();
+    let (notes, trash) = (folder.path().join("notes"), folder.path().join("trash"));
+    fs::create_dir(&notes).unwrap();
+    let file = format!("folder-{}", "a".repeat(32));
+    let note = |text: &str, tags: &[&str]| Note {
+        id: file.clone(),
+        text: text.into(),
+        tags: tags.iter().map(ToString::to_string).collect(),
+        ..Default::default()
+    };
+    let copied_in_after = |deleted: &Note| {
+        write_note(&notes, deleted).unwrap();
+        throw_note_away(&notes, &trash, &file, NOW).unwrap();
+        keep_beside(&trash, &note("Plan", &[])).unwrap();
+        write_note(&notes, &note("Plan", &[])).unwrap();
+        forget_note(&trash, &file);
+        list(&trash)
+    };
+    let kept = copied_in_after(&note("Plan, and an hour of work", &["work"]));
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].text, "Plan, and an hour of work");
+    assert_eq!(kept[0].deleted_at_ms, NOW);
+
+    // Both can be there, and what is the user's is as it was.
+    restore_note(&notes, &trash, &kept[0].id).unwrap();
+    assert!(list(&trash).is_empty());
+    let mut both = read_notes(&notes).unwrap();
+    both.sort_by_key(|note| note.text.len());
+    assert_eq!(both[0], note("Plan", &[]));
+    assert_eq!(both[1].text, "Plan, and an hour of work");
+    assert_eq!(both[1].tags, ["work"]);
+
+    // A tag is the user's as well. A copy as it came is not kept twice.
+    let tagged = copied_in_after(&note("Plan", &["work"]));
+    assert_eq!(tagged.len(), 1);
+    assert_eq!(copied_in_after(&note("Plan", &[])), tagged);
+}
+
+#[test]
 fn what_is_shown_is_only_the_beginning() {
     let folder = tempfile::tempdir().unwrap();
     let library = Library::at(folder.path());

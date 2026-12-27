@@ -102,6 +102,7 @@ const cleanUp: RetryTools["cleanUp"] = async (
       // The rules of one language are wrong in another.
       ...(language ? { language: languages?.length ? "auto" : language } : {}),
       rules: settings.rules,
+      command: capture.asCommand === true,
       // Its snippets say the day it was dictated on.
       values: snippetValues(language, new Date(capture.createdAtMs)),
     },

@@ -21,7 +21,7 @@ import {
   takeCursor,
   type SnippetValues,
 } from "./snippetVariables";
-import { fitToCursor, type CursorText } from "./cursorFit";
+import { fitToCursor, keepsCapital, type CursorText } from "./cursorFit";
 import { mistakenForms, withForms } from "./dictionaryForms";
 
 export type DictionaryEntry = {
@@ -33,6 +33,8 @@ export type DictionaryEntry = {
   heard?: string[];
   /** The speech engine is told of these first. */
   starred?: boolean;
+  /** Sonolect put it there after a correction, and nobody changed it since. */
+  learned?: boolean;
 };
 
 export type Snippet = {
@@ -139,6 +141,7 @@ export function normalizeDictionaryEntry(
       spoken,
       replacement,
       ...(entry.starred === true ? { starred: true } : {}),
+      ...(entry.learned === true ? { learned: true } : {}),
     },
     [spoken, ...heard],
   );
@@ -311,6 +314,11 @@ export type PolishOptions = {
   rules?: TextRules;
   /** What stands around the cursor where it goes, when that is known. */
   cursor?: CursorText | undefined;
+  /**
+   * One sentence is written like a command: no capital, no full stop and no
+   * space after it.
+   */
+  command?: boolean;
 };
 
 /** What was said, without what was not meant to be written. */
@@ -332,7 +340,7 @@ export function polishDictation(
   options: PolishOptions = {},
 ): string {
   // Nothing is pasted, so there is no cursor to place.
-  return takeCursor(tidy(meant(raw, options), options)).text;
+  return takeCursor(tidy(meant(raw, options), options).text).text;
 }
 
 /**
@@ -352,9 +360,10 @@ export function composeDictation(
   const [, start = "", said = "", end = ""] =
     /^((?:[ \t]*\n)*)([^]*?)((?:\n[ \t]*)*)$/.exec(text) ?? [];
   const breaks = (space: string) => space.replace(/[ \t]+/g, "");
-  const body = tidy(said, options);
+  const { text: body, sentences } = tidy(said, options);
   const spaced =
     options.spaceAfter &&
+    !(options.command && sentences === 1) &&
     !pressEnter &&
     !end &&
     takesSpaceAfter(said, body, options.snippets);
@@ -394,14 +403,17 @@ function takesSpaceAfter(
   );
 }
 
-function tidy(text: string, options: PolishOptions): string {
+function tidy(
+  text: string,
+  options: PolishOptions,
+): { text: string; sentences: number } {
   const cleaned = text
     .replace(/[\t ]+/g, " ")
     // French puts a space before ? ! : and ;. A name such as ".env" keeps
     // the one before its dot.
     .replace(/ +([,.])(?![\p{L}\p{N}])/gu, "$1")
     .trim();
-  if (!cleaned) return "";
+  if (!cleaned) return { text: "", sentences: 0 };
 
   const dictionary = options.dictionary ?? [];
   const small = smallWords(dictionary);
@@ -435,9 +447,17 @@ function tidy(text: string, options: PolishOptions): string {
     })
     .join("");
   const alone = rules.finalStop === "never" || count === 1;
-  const { values } = options;
-  return releaseSnippets(
-    rules.finalStop === "always" ? polished : withoutLastStop(polished, alone),
+  const { values, language, command } = options;
+  const names = dictionary.map(({ replacement }) => replacement);
+  const written =
+    command && count === 1 && !keepsCapital(polished, { language, names })
+      ? polished.charAt(0).toLowerCase() + polished.slice(1)
+      : polished;
+  const tidied = releaseSnippets(
+    rules.finalStop === "always" && !(command && count === 1)
+      ? written
+      : withoutLastStop(written, alone),
     values ? bodies.map((body) => fillSnippet(body, values)) : bodies,
   );
+  return { text: tidied, sentences: count };
 }

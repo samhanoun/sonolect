@@ -184,6 +184,9 @@ export function StudioCaptureText({
             capture.writing !== "rules" && (
               <span>{t("studio.captureText.cleanedUp")}</span>
             )}
+          {shown.view === "final" && capture.byProgram && (
+            <span>{t("studio.captureText.byProgram")}</span>
+          )}
         </div>
       )}
       <p className="studio-transcript-preview" dir="auto">

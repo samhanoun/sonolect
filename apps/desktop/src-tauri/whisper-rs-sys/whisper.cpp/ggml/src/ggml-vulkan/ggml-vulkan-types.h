@@ -693,6 +693,9 @@ struct vk_device_struct {
     std::mutex compile_mutex;
     std::condition_variable compile_cv;
 
+    // what the driver has made of the shaders, also in earlier runs
+    vk::PipelineCache pipeline_cache {};
+
     uint32_t debug_cmdbuf_idx {};
 
     vk::PhysicalDevice physical_device;

@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { create } from "zustand";
 
-export type ImportKind = "words" | "snippets" | "transcripts";
+export type ImportKind = "words" | "snippets" | "transcripts" | "notes";
 
 /** What the command palette was asked to take in: its page picks the files. */
 const useImportAsked = create<{ kind: ImportKind | null }>(() => ({
@@ -14,7 +14,7 @@ export const askForImport = (kind: ImportKind): void =>
 /** Opens the file dialog of a page as soon as it is there, when asked. */
 export function useImportDialog(
   kind: ImportKind,
-  input: RefObject<HTMLInputElement | null>,
+  input: RefObject<HTMLElement | null>,
 ) {
   const asked = useImportAsked((state) => state.kind);
   useEffect(() => {

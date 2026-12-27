@@ -117,7 +117,7 @@ for (const locale of LAUNCH_LOCALES) {
   const text = (key: string) => TEXTS[locale][key]!;
 
   test.describe(LOCALE_NAMES[locale], () => {
-    for (const textSize of ["100", "125"])
+    for (const textSize of ["100", "125", "150"])
       test(`every page fits a small window at ${textSize} %`, async ({
         page,
       }) => {

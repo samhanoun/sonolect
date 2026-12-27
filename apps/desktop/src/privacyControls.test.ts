@@ -118,7 +118,7 @@ describe("delete all my data", () => {
       { command: "own_program_forget" },
       { command: "calendar_forget" },
       { command: "diagnostics_clear" },
-      { command: "bubble_put", args: { edge: "bottom" } },
+      { command: "bubble_put", args: { edge: "bottom", follows: "window" } },
       { command: "assistant_forget" },
     ]);
   });

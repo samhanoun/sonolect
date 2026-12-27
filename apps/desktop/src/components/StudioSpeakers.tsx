@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Download, UsersRound } from "lucide-react";
+import { UsersRound } from "lucide-react";
 import { useT } from "../i18n";
 import { isTauriRuntime } from "../desktopNative";
 import { hasPlayableAudio, useAudiolessCaptures } from "../captureAudio";
-import { formatSize } from "../captureStorage";
 import {
   fromSeveralRecordings,
   singleCaptureId,
@@ -11,16 +10,19 @@ import {
 } from "../segmentEditor";
 import { useSpeakerDetection } from "../speakerDetection";
 import {
-  SPEAKER_COUNTS,
-  downloadSpeakerModel,
-  speakerModelStatus,
-  type SpeakerModelStatus,
-} from "../speakersNative";
-
-/** "28 MB": a model download, to the nearest megabyte. */
-export function modelSize(bytes: number, locale: string) {
-  return formatSize(Math.round(bytes / 1_000_000) * 1_000_000, locale);
-}
+  discardSpeakerModelPart,
+  getSpeakerModel,
+  lookForSpeakerModel,
+  stopSpeakerModel,
+  useSpeakerModel,
+} from "../speakerModel";
+import { SPEAKER_COUNTS } from "../speakersNative";
+import {
+  DownloadControls,
+  paceTexts,
+  pausedText,
+  sizeOf,
+} from "./StudioDownload";
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -76,6 +78,16 @@ export function SpeakerTools({ segments }: { segments: TranscriptSegment[] }) {
   );
 }
 
+/** How fast the speaker model comes, after "Downloading… 40%". */
+export function SpeakerModelPace() {
+  const t = useT();
+  const download = useSpeakerModel();
+  const texts = paceTexts(t, download);
+  if (!texts.length) return null;
+  // It changes all the time: whoever hears the page asks for it.
+  return <span aria-live="off"> · {texts.join(" · ")}</span>;
+}
+
 /**
  * What speaker detection asks or reports, for the editor's status line.
  * Nothing while it is idle, unless the last attempt was about this
@@ -86,23 +98,28 @@ export function useSpeakerStatus(
   selecting: boolean,
 ): ReactNode {
   const t = useT();
-  const { current, outcome, download, choose, cancel } = useSpeakerDetection();
+  const { current, outcome, download, pause, choose, cancel } =
+    useSpeakerDetection();
   switch (current.step) {
     case "consent":
       return (
         <>
           {outcome && <span>{outcome.message}</span>}
           <span>
-            {t("studio.speakers.consent", {
-              size: modelSize(current.sizeBytes, t.locale),
-            })}
+            {current.partialBytes
+              ? pausedText(t, current.partialBytes, current.sizeBytes)
+              : t("studio.speakers.consent", {
+                  size: sizeOf(current.sizeBytes, t.locale),
+                })}
           </span>
           <button
             className="studio-link"
             autoFocus
             onClick={() => void download()}
           >
-            {t("studio.speakers.download")}
+            {current.partialBytes
+              ? t("studio.modelDownload.continue")
+              : t("studio.speakers.download")}
           </button>
           <button className="studio-link muted" onClick={() => void cancel()}>
             {t("studio.speakers.notNow")}
@@ -114,6 +131,7 @@ export function useSpeakerStatus(
         <>
           <span>
             {t("studio.speakers.downloading", { progress: current.progress })}
+            <SpeakerModelPace />
           </span>
           <progress
             className="studio-progress"
@@ -121,6 +139,12 @@ export function useSpeakerStatus(
             value={current.progress}
             aria-hidden="true"
           />
+          <button className="studio-link" onClick={() => void pause()}>
+            {t("studio.modelDownload.pause")}
+          </button>
+          <button className="studio-link muted" onClick={() => void cancel()}>
+            {t("studio.speakers.cancel")}
+          </button>
         </>
       );
     case "choose":
@@ -176,39 +200,17 @@ export function useSpeakerStatus(
 export function SpeakerModelSettings() {
   const t = useT();
   const native = isTauriRuntime();
-  const [status, setStatus] = useState<SpeakerModelStatus>();
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const { status, running, ...download } = useSpeakerModel();
   const [message, setMessage] = useState("");
   useEffect(() => {
     if (!native) return;
-    let cancelled = false;
-    speakerModelStatus().then(
-      (result) => {
-        if (!cancelled) setStatus(result);
-      },
-      (error) => {
-        if (!cancelled) setMessage(messageOf(error));
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
+    lookForSpeakerModel().catch((error) => setMessage(messageOf(error)));
   }, [native]);
-  const install = async () => {
-    setBusy(true);
-    setProgress(0);
+  const say = async (what: () => Promise<unknown>) => {
     setMessage("");
-    try {
-      setStatus(await downloadSpeakerModel(setProgress));
-      setMessage(t("studio.settings.speakerModelDownloaded"));
-    } catch (error) {
-      setMessage(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
+    await what().catch((error) => setMessage(messageOf(error)));
   };
-  const size = status ? ` · ${modelSize(status.sizeBytes, t.locale)}` : "";
+  const size = status ? ` · ${sizeOf(status.sizeBytes, t.locale)}` : "";
   return (
     <div className="studio-model-row">
       <h4>{t("studio.settings.speakerModelTitle")}</h4>
@@ -221,21 +223,36 @@ export function SpeakerModelSettings() {
           ? t("studio.settings.speakerModelReady")
           : t("studio.settings.speakerModelMissing")}
       </p>
-      <button
-        className="studio-button secondary"
-        disabled={!native || busy}
-        onClick={() => void install()}
-      >
-        <Download size={15} />
-        {busy
-          ? t("studio.settings.downloading", { progress })
-          : status?.ready
+      <DownloadControls
+        download={
+          running
+            ? download
+            : {
+                doneBytes: status?.partialBytes ?? 0,
+                totalBytes: status?.sizeBytes ?? 0,
+                pace: null,
+                stalled: false,
+              }
+        }
+        running={running}
+        label={t("studio.modelDownload.label", {
+          model: t("studio.settings.speakerModelTitle"),
+        })}
+        start={
+          status?.ready
             ? t("studio.settings.speakerModelReinstall")
-            : t("studio.settings.speakerModelInstall")}
-      </button>
-      {busy && (
-        <progress max={100} value={progress} className="studio-progress" />
-      )}
+            : t("studio.settings.speakerModelInstall")
+        }
+        secondary
+        onStart={() =>
+          void say(async () => {
+            if (await getSpeakerModel())
+              setMessage(t("studio.settings.speakerModelDownloaded"));
+          })
+        }
+        onStop={(keep) => void say(() => stopSpeakerModel(keep))}
+        onDiscard={() => void say(discardSpeakerModelPart)}
+      />
       {message && (
         <p role="status" className="studio-muted">
           {message}

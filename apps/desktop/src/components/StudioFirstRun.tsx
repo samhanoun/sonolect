@@ -57,12 +57,8 @@ import {
   useRecordedKeys,
   useShortcutName,
 } from "./StudioShortcuts";
-import {
-  ModelDownload,
-  ModelLimits,
-  OwnModelFile,
-  sizeOf,
-} from "./StudioSpeechModels";
+import { sizeOf } from "./StudioDownload";
+import { ModelDownload, ModelLimits, OwnModelFile } from "./StudioSpeechModels";
 import { MediaChoice, SoundsOption } from "./StudioSoundSettings";
 import { StartsWithWindows } from "./StudioStartupSettings";
 import { RetentionChoice } from "./StudioRetention";

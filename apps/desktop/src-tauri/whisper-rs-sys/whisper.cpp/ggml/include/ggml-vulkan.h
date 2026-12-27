@@ -18,6 +18,13 @@ GGML_BACKEND_API int  ggml_backend_vk_get_device_count(void);
 GGML_BACKEND_API void ggml_backend_vk_get_device_description(int device, char * description, size_t description_size);
 GGML_BACKEND_API void ggml_backend_vk_get_device_memory(int device, size_t * free, size_t * total);
 
+// What the driver has made of the shaders, to give to a later run: it takes them
+// from there then, whatever the name of the program. `set` counts for the cards
+// that are used for the first time after it. `get` writes nothing without `data`
+// and tells the size, or 0 when there is nothing.
+GGML_BACKEND_API void   ggml_backend_vk_set_pipeline_cache(const void * data, size_t size);
+GGML_BACKEND_API size_t ggml_backend_vk_get_pipeline_cache(size_t dev_num, void * data, size_t size);
+
 GGML_BACKEND_API ggml_backend_buffer_type_t ggml_backend_vk_buffer_type(size_t dev_num);
 // pinned host buffer for use with the CPU backend for faster copies between CPU and GPU
 GGML_BACKEND_API ggml_backend_buffer_type_t ggml_backend_vk_host_buffer_type(void);

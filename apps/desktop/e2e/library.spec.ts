@@ -33,6 +33,7 @@ const LIBRARY: MockCapture[] = [
     app: "Editor",
     outcome: "pasted",
     writing: "rules",
+    byProgram: true,
     words: 4,
     pinned: true,
   }),
@@ -92,7 +93,11 @@ test.describe("library", () => {
     await nav(page, "Library").click();
     const card = cards(page).first();
     await expect(card).toContainText("The budget is late.");
+    // This one was cleaned up by rules, and by a script after that.
+    const byProgram = card.getByText("Changed by your own program");
+    await expect(byProgram).toBeVisible();
     await card.getByRole("button", { name: "As said" }).click();
+    await expect(byProgram).toHaveCount(0);
     await expect(card).toContainText("the budget is late um");
 
     await card.getByRole("button", { name: "Transcribe again" }).click();
@@ -108,6 +113,8 @@ test.describe("library", () => {
     await expect(
       page.getByText("The text from before is under “Before”."),
     ).toBeVisible();
+    // The new text is of Sonolect alone.
+    await expect(byProgram).toHaveCount(0);
     // Once more, with the same text: the one from before is not lost.
     await card.getByRole("button", { name: "Transcribe again" }).click();
     await card.getByRole("button", { name: "Transcribe", exact: true }).click();
@@ -118,8 +125,38 @@ test.describe("library", () => {
     await expect(shown).toHaveText("The budget is late.");
     await card.getByRole("button", { name: "Use this text again" }).click();
     await expect(shown).toHaveText("The budget is late.");
+    await expect(byProgram).toBeVisible();
     await card.getByRole("button", { name: "As said" }).click();
     await expect(shown).toHaveText("the budget is late um");
+  });
+
+  test("a command for a terminal is still one when it is transcribed again", async ({
+    page,
+  }) => {
+    await installMockTauri(
+      page,
+      [
+        capture("1-1", {
+          kind: "dictation",
+          transcript: "Git status.",
+          finalText: "git status",
+          app: "Terminal",
+          outcome: "pasted",
+          writing: "rules",
+          asCommand: true,
+        }),
+      ],
+      { heardAgain: "Git status." },
+    );
+    await page.goto("/");
+    await nav(page, "Library").click();
+    const card = cards(page).first();
+    await card.getByRole("button", { name: "Transcribe again" }).click();
+    await card.getByRole("button", { name: "Transcribe", exact: true }).click();
+    await expect(page.getByText("The text is the same.")).toBeVisible();
+    await expect(card.locator(".studio-transcript-preview")).toHaveText(
+      "git status",
+    );
   });
 
   test("a text refined on the phone comes back after an edit", async ({

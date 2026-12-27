@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { throughOwnProgram, type OwnAnswer } from "./ownProgram";
+import { programName, throughOwnProgram, type OwnAnswer } from "./ownProgram";
 
 const spoken = (text: string) => ({ text, pressEnter: true });
 
 describe("a program of the user's own", () => {
+  it("is called what its file is called", () => {
+    for (const path of ["C:\\Scripts\\my words.ps1", "/home/ada/my words.ps1"])
+      assert.equal(programName({ path }), "my words.ps1");
+  });
+
   it("gets the words, and its answer takes their place", async () => {
     const asked: unknown[] = [];
     const answer = await throughOwnProgram(
@@ -19,7 +24,11 @@ describe("a program of the user's own", () => {
       ["see you at noon.", { language: "en", app: "notes.exe" }],
     ]);
     // Still fitted in at the cursor, and still sent.
-    assert.deepEqual(answer, { spoken: spoken(" See you at 12:00. ") });
+    assert.deepEqual(answer, {
+      spoken: spoken(" See you at 12:00. "),
+      ran: true,
+      changed: true,
+    });
   });
 
   it("leaves the cursor at the end of a text it has changed", async () => {
@@ -28,9 +37,12 @@ describe("a program of the user's own", () => {
       Promise.resolve({ how: "text", what } as const);
     assert.deepEqual(await throughOwnProgram(text, {}, ask(text.text)), {
       spoken: text,
+      ran: true,
     });
     assert.deepEqual(await throughOwnProgram(text, {}, ask("Hello, thanks")), {
       spoken: spoken("Hello, thanks"),
+      ran: true,
+      changed: true,
     });
   });
 
@@ -43,15 +55,17 @@ describe("a program of the user's own", () => {
     for (const problem of [
       { how: "slow" },
       { how: "unusable" },
+      { how: "changed" },
       { how: "failed", what: "No such word" },
     ] as const)
       assert.deepEqual(await throughOwnProgram(text, {}, ask(problem)), {
         spoken: text,
         problem,
+        ran: true,
       });
     assert.deepEqual(
       await throughOwnProgram(text, {}, () => Promise.reject(new Error("no"))),
-      { spoken: text, problem: { how: "notStarted", what: "no" } },
+      { spoken: text, problem: { how: "notStarted", what: "no" }, ran: true },
     );
   });
 

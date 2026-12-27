@@ -214,6 +214,13 @@ body {
   display: flex;
   justify-content: space-between;
 }
+/* What stays in view, whatever the page is scrolled to, and the page. */
+.studio-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
 .studio-main {
   flex: 1;
   min-width: 0;
@@ -236,6 +243,9 @@ body {
 .studio-topbar > div:first-child > span {
   color: #b9c3b3;
   margin: 0 15px;
+}
+.studio-topbar small {
+  font-size: inherit;
 }
 .studio-topbar strong {
   font-weight: 500;
@@ -1111,6 +1121,11 @@ body {
 .studio-star[aria-pressed="true"] svg {
   fill: currentColor;
 }
+.studio-learned {
+  display: grid;
+  place-items: center;
+  color: var(--n-text-3);
+}
 .studio-undoable {
   display: flex;
   align-items: center;
@@ -1421,6 +1436,25 @@ button.studio-chip:hover {
   }
   .studio-hero h2 {
     font-size: 36px;
+  }
+}
+/* Large texts in a small window: three numbers do not fit side by side. */
+@container studio (max-width: 700px) {
+  .studio-stat-grid {
+    grid-template-columns: 1fr;
+  }
+  .studio-stat-grid > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    align-items: center;
+    padding: 14px 25px;
+    border-right: 0;
+    border-bottom: 1px solid var(--n-line);
+  }
+  .studio-stat-grid strong {
+    grid-area: 1 / 2 / span 2;
+    margin: 0;
   }
 }
 @container studio (max-width: 920px) {

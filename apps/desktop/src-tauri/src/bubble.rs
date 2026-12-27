@@ -3,15 +3,16 @@
 //! The window is declared in tauri.conf.json as hidden, undecorated,
 //! transparent and non-focusable, so showing it never takes keyboard focus
 //! away from the app the user is dictating into. These commands size it and
-//! put it on an edge of the screen under the mouse pointer, where the user
-//! dragged it on that screen (`bubble_place.rs`), or else bottom-centre.
+//! put it on an edge of the screen with the window in front or, if the user
+//! wants that, with the mouse pointer: where he dragged it on that screen
+//! (`bubble_place.rs`), or else bottom-centre.
 //!
 //! The page tells when a drag starts and ends. In between, a thread keeps the
 //! window under the pointer: the move that Windows offers does not show a
 //! window without focus until it is let go.
 
 use crate::bubble_place::{
-    held, nearest, on_the_way, spot, under, Edge, Place, Places, Screen, Spot,
+    held, nearest, on_the_way, spot, under, Edge, Follows, Place, Places, Screen, Spot,
 };
 use crate::tray::TrayItem;
 use serde::Serialize;
@@ -42,6 +43,7 @@ struct Bubble {
 static BUBBLE: Mutex<Bubble> = Mutex::new(Bubble {
     size: (132.0, 40.0),
     places: Places {
+        follows: Follows::Window,
         edge: Edge::Bottom,
         screens: std::collections::BTreeMap::new(),
     },
@@ -75,7 +77,18 @@ fn places_windows() -> bool {
     !cfg!(target_os = "linux") || !set("WAYLAND_DISPLAY") || through_x11
 }
 
+/// The screen the bubble comes up on. Without a window to go by, such as with
+/// the desktop in front, the pointer says where the user is.
 fn target_monitor(app: &AppHandle) -> Option<Monitor> {
+    let by_window = bubble().places.follows == Follows::Window;
+    by_window
+        .then(crate::target::screen_in_front)
+        .flatten()
+        .and_then(|(x, y)| app.monitor_from_point(x, y).ok().flatten())
+        .or_else(|| pointer_monitor(app))
+}
+
+fn pointer_monitor(app: &AppHandle) -> Option<Monitor> {
     app.cursor_position()
         .ok()
         .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
@@ -370,7 +383,7 @@ pub fn bubble_drop(app: AppHandle, keep: bool, glide: bool) -> Result<Edge, Stri
     }
     let turn = next_turn();
     let frame = Frame::of(&bubble_window(&app)?)?;
-    let monitor = target_monitor(&app).ok_or("There is no screen for the bubble.")?;
+    let monitor = pointer_monitor(&app).ok_or("There is no screen for the bubble.")?;
     let screen = screen_of(&monitor);
     let at = frame.spot().ok_or("The bubble cannot be found.")?;
     let (place, end, saved) = {
@@ -411,6 +424,9 @@ pub struct Placement {
     movable: bool,
     /// Its edge on every screen, or none when the user dragged it somewhere.
     edge: Option<Edge>,
+    /// The screen it comes up on. Only Windows tells where the window in front
+    /// is; elsewhere it follows the pointer, and there is no choice.
+    follows: Option<Follows>,
 }
 
 fn placement() -> Placement {
@@ -418,6 +434,7 @@ fn placement() -> Placement {
     Placement {
         movable: places_windows(),
         edge: places.screens.is_empty().then_some(places.edge),
+        follows: cfg!(target_os = "windows").then_some(places.follows),
     }
 }
 
@@ -426,14 +443,15 @@ pub fn bubble_place() -> Placement {
     placement()
 }
 
-/// Puts the bubble in the middle of this edge, on every screen. It goes there
-/// when it is shown next.
+/// Puts the bubble in the middle of this edge, on every screen, and says which
+/// screen it comes up on. It goes there when it is shown next.
 #[tauri::command(async)]
-pub fn bubble_put(app: AppHandle, edge: Edge) -> Result<Placement, String> {
-    let places = Places {
-        edge,
-        ..Places::default()
-    };
+pub fn bubble_put(
+    app: AppHandle,
+    edge: Option<Edge>,
+    follows: Option<Follows>,
+) -> Result<Placement, String> {
+    let places = bubble().places.clone().with(edge, follows);
     save(&app, &places)?;
     bubble().places = places;
     Ok(placement())

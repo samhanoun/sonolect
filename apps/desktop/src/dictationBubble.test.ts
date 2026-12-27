@@ -326,6 +326,18 @@ describe("dictation bubble meter and labels", () => {
     assert.ok(speech > 0.3 && speech < 1);
   });
 
+  it("shows a whisper too, where one is listened for", () => {
+    const whisper = [0.002];
+    assert.ok(levelFromSamples(whisper) < 0.15);
+    const seen = levelFromSamples(whisper, true);
+    assert.ok(seen > 0.35 && seen < 0.6, String(seen));
+    // A silent room stays low, and a normal voice still moves.
+    assert.ok(levelFromSamples([0.0003], true) < 0.1);
+    assert.equal(levelFromSamples([0], true), 0);
+    assert.ok(levelFromSamples([0.02], true) < 0.9);
+    assert.equal(levelFromSamples([0.2], true), 1);
+  });
+
   it("keeps a rolling level history", () => {
     let history: number[] = [];
     for (let i = 0; i < 25; i += 1) history = pushLevel(history, i / 25, 18);

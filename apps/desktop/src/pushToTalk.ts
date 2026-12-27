@@ -134,6 +134,7 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
     stop: stopPushToTalk,
     discard: discardPushToTalk,
     tapToLock: () => useDictationSettings.getState().tapToLock,
+    holdMs: () => useDictationSettings.getState().holdMs,
     now: () => performance.now(),
     later: (job, ms) => {
       const timer = setTimeout(job, ms);

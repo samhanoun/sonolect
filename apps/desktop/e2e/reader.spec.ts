@@ -130,6 +130,21 @@ async function openBook(
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(book.title);
 }
 
+test("keeps its controls in view under a notice", async ({ page }) => {
+  await onWindows(page);
+  await openBook(page, makeBook("one", "The Lane"), {
+    updateFailed: "99.0.0",
+  });
+  await expect(
+    page.getByRole("region", { name: "Sonolect 99.0.0 was not installed" }),
+  ).toBeVisible();
+  await expect(page.locator(".reader-bar")).toBeInViewport({ ratio: 1 });
+  const hidden = await page
+    .locator(".studio-main")
+    .evaluate((main) => main.scrollHeight - main.clientHeight);
+  expect(hidden).toBe(0);
+});
+
 const chooseFile = (
   page: Page,
   name: string,

@@ -19,12 +19,14 @@ import { useDictationBubbleBridge } from "./bubbleBridge";
 import { followAppearance } from "./appearance";
 import { startDictationSounds } from "./dictationSounds";
 import { startQuietMedia } from "./mediaWhileDictating";
+import { followModelNow } from "./modelNow";
 import { restoreBubbleSharing, startTrayBridge } from "./trayBridge";
 import { startUpdates } from "./updates";
 import { startCalls } from "./callStore";
 import { startPageWatch } from "./pageWatch";
 import { useSyncLifecycle } from "./sync/useSync";
 import { watchProblems } from "./watchProblems";
+import { watchNotices } from "./lastNotices";
 import "./tailwind.css";
 import StudioShell from "./components/StudioShell";
 import { ShortcutSheet } from "./components/StudioShortcuts";
@@ -207,6 +209,7 @@ function App() {
       startDictationSounds(),
       startQuietMedia(),
       startUpdates(),
+      followModelNow(),
       startCalls(),
     ];
     return () => stops.forEach((stop) => stop());
@@ -257,6 +260,7 @@ const Page =
 // windows say nothing: an answer has no place in a problem report.
 if (Page === App) {
   watchProblems();
+  watchNotices();
   startPageWatch();
 }
 

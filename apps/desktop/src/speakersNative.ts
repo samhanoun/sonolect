@@ -11,13 +11,14 @@ export type SpeakerModelStatus = {
   ready: boolean;
   /** What the download weighs. */
   sizeBytes: number;
+  /** What a stopped download has left. The next one goes on from there. */
+  partialBytes?: number;
 };
 
 /** The speaker counts a user can choose; otherwise they are counted. */
 export const SPEAKER_COUNTS = [2, 3, 4, 5, 6, 7, 8] as const;
 
 export const SPEAKER_PROGRESS_EVENT = "speaker-progress";
-export const SPEAKER_MODEL_PROGRESS_EVENT = "speaker-model-progress";
 
 /** Runs `run` while `onProgress` hears the percentages of `event`. */
 async function withProgress<T>(
@@ -39,12 +40,6 @@ async function withProgress<T>(
 
 export function speakerModelStatus() {
   return nativeProviderCall<SpeakerModelStatus>("speaker_model_status");
-}
-
-export function downloadSpeakerModel(onProgress?: (percent: number) => void) {
-  return withProgress(SPEAKER_MODEL_PROGRESS_EVENT, onProgress, () =>
-    nativeProviderCall<SpeakerModelStatus>("download_speaker_model"),
-  );
 }
 
 /** Who speaks when in saved recording `id`; `speakers` is 2 to 8, if known. */

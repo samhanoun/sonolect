@@ -45,8 +45,9 @@ use tract_onnx::prelude::*;
 use super::{
     compact_audio,
     fbank::{self, Fbank},
+    local_engine::{now_and_then, Latest},
     local_history,
-    model_download::{self, PinnedModel, Unusable},
+    model_download::{self, DownloadError, PinnedModel, Unusable},
     streaming,
 };
 
@@ -871,31 +872,77 @@ pub struct SpeakerModelStatus {
     ready: bool,
     /// What the download weighs.
     size_bytes: u64,
+    /// What a stopped download has left. The next one goes on from there.
+    partial_bytes: u64,
 }
+
+/// How far the download is.
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SpeakerModelProgress {
+    done_bytes: u64,
+    total_bytes: u64,
+}
+
+static DOWNLOAD: Latest = Latest::none();
 
 #[tauri::command]
 pub fn speaker_model_status(app: tauri::AppHandle) -> Result<SpeakerModelStatus, String> {
-    let size = fs::metadata(model_path(&app)?)
+    let path = model_path(&app)?;
+    let size = fs::metadata(&path)
         .ok()
         .filter(|metadata| metadata.is_file())
         .map(|metadata| metadata.len());
     Ok(SpeakerModelStatus {
         ready: size == Some(SPEAKER_MODEL.size),
         size_bytes: SPEAKER_MODEL.size,
+        partial_bytes: model_download::partial_size(&path),
     })
 }
 
 /// Downloads the speaker model, only when the user asks. Only the model is
-/// requested; no audio or transcript is sent.
+/// requested; no audio or transcript is sent. Answers nothing when
+/// `stop_speaker_model_download` stopped it.
 #[tauri::command]
-pub async fn download_speaker_model(app: tauri::AppHandle) -> Result<SpeakerModelStatus, String> {
+pub async fn download_speaker_model(
+    app: tauri::AppHandle,
+    attempt: u64,
+) -> Result<Option<SpeakerModelStatus>, String> {
+    let stopped = DOWNLOAD.stop_sign(attempt);
+    if stopped.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let path = model_path(&app)?;
-        model_download::download_verified(&app, &SPEAKER_MODEL, &path, "speaker-model-progress")?;
-        speaker_model_status(app)
+        let total_bytes = SPEAKER_MODEL.size;
+        let mut progress = now_and_then(total_bytes, |done_bytes| {
+            let progress = SpeakerModelProgress {
+                done_bytes,
+                total_bytes,
+            };
+            let _ = app.emit("speaker-model-progress", progress);
+        });
+        let file = (&SPEAKER_MODEL).into();
+        match model_download::download_resumable(&file, &path, &stopped, &mut progress) {
+            Ok(()) => speaker_model_status(app.clone()).map(Some),
+            Err(DownloadError::Cancelled) => Ok(None),
+            Err(DownloadError::Failed(message)) => Err(message),
+        }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Stops the download of the speaker model. What came until now is kept.
+#[tauri::command]
+pub fn stop_speaker_model_download(attempt: u64) {
+    DOWNLOAD.stop_sign(attempt).store(true, Ordering::SeqCst);
+}
+
+/// Throws away what a stopped download has left of the speaker model.
+#[tauri::command(async)]
+pub fn discard_speaker_model_download(app: tauri::AppHandle) -> Result<(), String> {
+    model_download::discard(&model_path(&app)?)
 }
 
 /// Who speaks when in a saved recording, as turns. `speakers` is how many

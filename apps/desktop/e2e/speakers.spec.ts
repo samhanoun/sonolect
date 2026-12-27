@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  emitNativeEvent,
   installMockTauri,
   nativeCalls,
   releaseNative,
@@ -313,6 +314,48 @@ test.describe("speaker detection", () => {
     // The interview is as it was.
     await openInterview(page);
     await expect.poll(() => speakers(page)).toEqual(["", "", "", "Ana"]);
+  });
+
+  test("the download pauses, goes on in Settings and can be given up", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [interview], {
+      speakerModel: false,
+      hold: ["download_speaker_model"],
+    });
+    await page.goto("/");
+    await openInterview(page);
+    await detectButton(page).click();
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    await expect(status(page)).toContainText("50%");
+    await emitNativeEvent(page, "speaker-model-progress", {
+      doneBytes: 7_000_000,
+      totalBytes: 28_281_165,
+    });
+    // Nothing comes any more: said, instead of a bar that stands still.
+    await expect(status(page)).toContainText(
+      "Downloading the speaker model… 24% · waiting for the connection…",
+      { timeout: 10_000 },
+    );
+    await status(page).getByRole("button", { name: "Pause" }).click();
+    await expect(status(page)).toContainText("Paused: 14 MB of 28 MB");
+
+    await nav(page, "Settings").click();
+    const row = page
+      .locator(".studio-model-row")
+      .filter({ has: page.getByRole("heading", { name: "Speaker model" }) });
+    await expect(row).toContainText("Paused: 14 MB of 28 MB");
+    await row.getByRole("button", { name: "Continue" }).click();
+    await expect(row).toContainText("14 MB of 28 MB");
+    await expect(row.getByRole("button", { name: "Pause" })).toBeFocused();
+    await row.getByRole("button", { name: "Cancel" }).click();
+    await expect(
+      row.getByRole("button", { name: "Download speaker model" }),
+    ).toBeFocused();
+    await expect(row.getByRole("progressbar")).toHaveCount(0);
+    expect(
+      await nativeCalls(page, "discard_speaker_model_download"),
+    ).toHaveLength(1);
   });
 
   test("the speaker model can be downloaded from Settings", async ({

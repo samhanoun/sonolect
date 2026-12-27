@@ -450,3 +450,48 @@ html[data-edge="right"] .bubble {
     display: none;
   }
 }
+
+/* Whoever switched "Transparency effects" off sees nothing through it. */
+@media (prefers-reduced-transparency: reduce) {
+  .bubble {
+    --glass-top: #2e4638;
+    --glass-bottom: #0e1611;
+  }
+  .bubble--idle {
+    opacity: 1;
+  }
+  .bubble__detail,
+  .bubble__help {
+    background: #0b120e;
+  }
+  .bubble__help:hover {
+    background: #26362c;
+  }
+}
+
+/* The contrast themes of Windows take the glass and its shadows away. */
+@media (forced-colors: active) {
+  .bubble,
+  .bubble__detail,
+  .bubble__help {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+    background: Canvas;
+  }
+  .bubble--idle {
+    opacity: 1;
+  }
+  .bubble__icon-btn,
+  .bubble__stop,
+  .bubble__undo {
+    border: 1px solid ButtonText;
+  }
+  .bubble__wave span,
+  .bubble__left {
+    background: CanvasText;
+    opacity: 1;
+  }
+  .bubble__recording {
+    background: Highlight;
+  }
+}

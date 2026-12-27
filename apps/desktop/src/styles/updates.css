@@ -1,4 +1,51 @@
-/* The card "Updates", the question on the home page, and the sidebar. */
+/* The notice above every page, the card "Updates", the question on the home
+   page, and the sidebar. */
+.studio-update-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.studio-update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 14px 32px;
+  border-bottom: 1px solid var(--n-accent-line);
+  background: var(--n-accent-soft);
+}
+.studio-update-notice > svg {
+  flex: none;
+  color: var(--n-accent);
+}
+.studio-update-notice > div:nth-of-type(1) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.studio-shell .studio-update-notice h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.studio-update-notice p {
+  margin: 2px 0 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.studio-update-notice details {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.studio-update-notice details p {
+  max-height: 220px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .studio-update-ready {
   display: grid;
   gap: 10px;

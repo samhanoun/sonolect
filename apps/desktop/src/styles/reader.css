@@ -507,8 +507,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  /* Under the top bar: the text scrolls inside, the controls stay. */
-  height: calc(100vh / var(--n-zoom) - 64px);
+  /* Under the top bar, and under a notice above it: the text scrolls inside,
+     the controls stay. */
+  height: calc(100% - 64px);
 }
 .reader-header {
   display: flex;

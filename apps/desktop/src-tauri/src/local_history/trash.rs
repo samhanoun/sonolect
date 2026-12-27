@@ -348,6 +348,26 @@ pub(super) fn throw_note_away(
     remove_note(notes, id)
 }
 
+/// Before `note` is copied in from a file: what the user made of it the last
+/// time, and deleted, stays in the trash. It gets an id of its own there, so
+/// that both can be in the notes. Only an undo takes a note out of the trash.
+pub(super) fn keep_beside(trash: &Path, note: &Note) -> Result<(), String> {
+    let folder = notes_in(trash);
+    let deleted = fs::read(folder.join(format!("{}.json", note.id)))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<TrashedNote>(&bytes).ok())
+        // As it is in the file: nothing is lost.
+        .filter(|deleted| deleted.note.text != note.text || !deleted.note.tags.is_empty());
+    let Some(mut deleted) = deleted else {
+        return Ok(());
+    };
+    let id = format!("{}-{}", note.id, deleted.deleted_at_ms);
+    valid_id(&id)?;
+    deleted.note.id.clone_from(&id);
+    write(&folder, &id, &deleted)?;
+    remove_note(&folder, &note.id)
+}
+
 /// The note is back, or gone for good.
 pub(super) fn forget_note(trash: &Path, id: &str) {
     let _ = remove_note(&notes_in(trash), id);

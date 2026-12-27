@@ -76,3 +76,29 @@
   color: var(--n-text-2);
   font-size: 13px;
 }
+
+/* What is in memory right now: one quiet line. */
+.studio-model-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 36px;
+  margin: 16px 0 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.studio-model-now strong {
+  color: var(--n-text);
+  font-weight: 500;
+}
+
+.studio-model-now span {
+  max-width: 70ch;
+}
+
+.studio-model-row .studio-model-download {
+  margin-top: 14px;
+}

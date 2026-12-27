@@ -52,6 +52,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
           INPUT_PLATFORMS: ${{ inputs.platforms }}
@@ -73,6 +74,19 @@ jobs:
 
           if ! [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Invalid release tag: $release_tag (expected vMAJOR.MINOR.PATCH[-prerelease])"
+            exit 1
+          fi
+          if [ "$is_prerelease" = "true" ] && [[ "$release_tag" != *-* ]]; then
+            echo "::error::$release_tag is a full release: clear the box 'prerelease'. A test release has a tag such as $release_tag-rc.1."
+            exit 1
+          fi
+          if [ "$is_prerelease" != "true" ] && [ "$selected_platforms" != "all" ]; then
+            echo "::error::A full release has the installers of all platforms. Its checksums and its signatures belong together."
+            exit 1
+          fi
+          # Only a tag may use the key for updates.
+          if [ "$is_prerelease" != "true" ] && [ "$REF_TYPE $REF_NAME" != "tag $release_tag" ]; then
+            echo "::error::A full release is built from its tag. Push $release_tag, or choose it under 'Use workflow from'."
             exit 1
           fi
 
@@ -363,17 +377,27 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          cat > release-notes.md <<'EOF'
-          Unsigned desktop test installers built from GitHub Actions (`release.yml`).
-
-          ### Notes
+          # First what is new, in the same words as in the app.
+          notes="docs/release-notes/$RELEASE_TAG.md"
+          if [ -f "$notes" ]; then cat "$notes"; echo; fi > release-notes.md
+          cat >> release-notes.md <<'EOF'
+          ### Installers
           - **Unsigned builds:** On Windows 11, SmartScreen may warn about an unrecognized app — click **More info** then **Run anyway**. On macOS, you may need to allow the app in System Settings → Privacy & Security.
-          - **100% offline speech:** Installers ship without bundled ML models. Open **Settings** after launch to download Whisper Base (`ggml-base.bin`) and, optionally, the speaker detection model.
+          - **100% offline speech:** Installers ship without bundled ML models. The first steps offer the one that fits the computer.
           - **Integrity:** Verify downloads against `SHA256SUMS.txt`.
           EOF
 
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPO" >/dev/null 2>&1; then
+          if found=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPO" --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"' 2>/dev/null); then
+            # A build may take the place of a draft, or of another test build.
+            # What installed copies fetch stays as somebody has tried it.
+            replaceable="true false"
+            if [ "$IS_PRERELEASE" = "true" ]; then replaceable="false true"; fi
+            if [ "$found" != "$replaceable" ]; then
+              echo "::error::$RELEASE_TAG is there already, as another kind of release or published. Raise the version."
+              exit 1
+            fi
             gh release upload "$RELEASE_TAG" flat-assets/* --repo "$GITHUB_REPO" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPO" --notes-file release-notes.md
           else
             args=(
               release create "$RELEASE_TAG" flat-assets/*
@@ -382,8 +406,12 @@ jobs:
               --title "Sonolect $RELEASE_TAG"
               --notes-file release-notes.md
             )
+            # Every installed copy offers a release within a day of its
+            # publication. It waits as a draft until somebody has tried it.
             if [ "$IS_PRERELEASE" = "true" ]; then
               args+=(--prerelease)
+            else
+              args+=(--draft)
             fi
             gh "${args[@]}"
           fi

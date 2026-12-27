@@ -13,6 +13,7 @@ import { useT } from "../i18n";
 import { countWords } from "../insights";
 import { loadLibraryTags, useLibraryTags } from "../libraryTags";
 import { localizeNativeMessage } from "../nativeMessages";
+import { useNotesFolder } from "../notesFolder";
 import { copyText } from "../pasteTarget";
 import { saveTextFile } from "../saveTextFile";
 import {
@@ -25,6 +26,10 @@ import {
 import { useDesktopStore } from "../store/appStore";
 import { sameTag, tagCounts, tagsOf } from "../tags";
 import { TagField } from "./StudioTags";
+import { NotesFolderButton, NotesFolderCard } from "./StudioNotesFolder";
+
+/** How many are listed at once: each letter that is typed draws them. */
+const ROWS = 100;
 
 /** Notes to write or dictate into, kept on this computer. */
 export function StudioScratchpad() {
@@ -33,6 +38,7 @@ export function StudioScratchpad() {
   const { load, add, select, remove, undoRemove, forgetRemoved, flush } =
     useScratchpad.getState();
   const [message, setMessage] = useState("");
+  const [drawn, setDrawn] = useState(ROWS);
   /** Set when a note was asked for: the user wants to write in it. */
   const focusNext = useRef(false);
   const note = notes.find(({ id }) => id === open);
@@ -57,6 +63,14 @@ export function StudioScratchpad() {
     };
   }, [load, flush, forgetRemoved]);
 
+  // Notes that come with a folder have no tags yet: they would not be seen.
+  const brought = useNotesFolder(
+    (state) => state.step === "over" && state.added.length > 0,
+  );
+  useEffect(() => {
+    if (brought) setOnlyTag(undefined);
+  }, [brought]);
+
   const choose = (id: string) => {
     focusNext.current = true;
     setMessage("");
@@ -71,18 +85,22 @@ export function StudioScratchpad() {
           <h1>{t("studio.notes.title")}</h1>
           <p>{t("studio.notes.subtitle")}</p>
         </div>
-        <button
-          type="button"
-          className="studio-button"
-          onClick={() => {
-            setOnlyTag(undefined);
-            choose(add());
-          }}
-        >
-          <Plus size={15} aria-hidden="true" />
-          {t("studio.notes.new")}
-        </button>
+        <div className="studio-form-buttons">
+          <NotesFolderButton />
+          <button
+            type="button"
+            className="studio-button"
+            onClick={() => {
+              setOnlyTag(undefined);
+              choose(add());
+            }}
+          >
+            <Plus size={15} aria-hidden="true" />
+            {t("studio.notes.new")}
+          </button>
+        </div>
       </div>
+      <NotesFolderCard />
       {(problem || message) && (
         <p className="studio-notice" role="status">
           {problem ? t("studio.notes.problem", { detail: problem }) : message}
@@ -141,7 +159,7 @@ export function StudioScratchpad() {
               </div>
             )}
             <ul>
-              {listed.map((one) => (
+              {listed.slice(0, drawn).map((one) => (
                 <li key={one.id}>
                   <button
                     type="button"
@@ -162,6 +180,16 @@ export function StudioScratchpad() {
                   </button>
                 </li>
               ))}
+              {listed.length > drawn && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setDrawn(drawn + ROWS * 4)}
+                  >
+                    {t("studio.vocab.more", { count: listed.length - drawn })}
+                  </button>
+                </li>
+              )}
             </ul>
           </nav>
           <NoteEditor

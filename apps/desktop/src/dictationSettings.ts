@@ -9,7 +9,12 @@ import {
   type CleanupSettings,
 } from "./cleanup";
 import { BUBBLE_TEXTS, type BubbleText } from "./dictationBubble";
-import type { TapToLock } from "./holdOrTap";
+import {
+  HOLD_MS,
+  LONGEST_HOLD_MS,
+  SHORTEST_HOLD_MS,
+  type TapToLock,
+} from "./holdOrTap";
 import { TYPING_SPEEDS, USUAL_TYPING_SPEED } from "./insights";
 import {
   KEEP_DICTATIONS,
@@ -27,7 +32,11 @@ import {
 import { STT_LANGUAGES } from "./sttLanguages";
 import { parseSummaryTemplates, type OwnSummaryTemplate } from "./summaries";
 import { KEEP_MINUTES, TEXT_SOURCES } from "./textEngine";
-import { parseOwnTransforms, type OwnTransform } from "./transforms";
+import {
+  LONGEST_PROMPT,
+  parseOwnTransforms,
+  type OwnTransform,
+} from "./transforms";
 
 export type DictationSettings = CleanupSettings & {
   /** Rewrites the user described in his own words. */
@@ -36,6 +45,8 @@ export type DictationSettings = CleanupSettings & {
   summaryTemplates: OwnSummaryTemplate[];
   /** The language the transform "Translate" writes in. */
   transformLanguage: string;
+  /** What the online edit of the Studio is asked for. Empty: the usual. */
+  editInstruction: string;
   /**
    * Whether "press enter" at the end of a dictation presses it. Off until it
    * is asked for: an Enter can send a message or run a command.
@@ -43,12 +54,18 @@ export type DictationSettings = CleanupSettings & {
   spokenEnter: boolean;
   /** What a short press of the hold key does. */
   tapToLock: TapToLock;
+  /** How long the hold key is held before letting go ends the dictation. */
+  holdMs: number;
   /** Whether a dictation ends with a space, for the next one to follow. */
   spaceAfter: boolean;
   /** Whether a dictation goes on from the text around the cursor. */
   fitCursor: boolean;
+  /** Whether one sentence is written like a command in terminals. */
+  commandsInTerminals: boolean;
+  /** The same in code editors, where comments and documents are written too. */
+  commandsInEditors: boolean;
   /** Whether a word the user corrects after a paste goes in the dictionary. */
-  learnWords: boolean;
+  learnWords: LearnWords;
   /** Off: a dictation is only copied, and the user pastes it. */
   autoPaste: boolean;
   /** The window a dictation goes to: where it was started, or in front at the end. */
@@ -108,9 +125,12 @@ export const CALL_LENGTHS = [30, 60, 120, 180, 240] as const;
 export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   spokenEnter: false,
   tapToLock: "tap",
+  holdMs: HOLD_MS,
   spaceAfter: true,
   fitCursor: true,
-  learnWords: true,
+  commandsInTerminals: true,
+  commandsInEditors: false,
+  learnWords: "learn",
   autoPaste: true,
   pasteWhere: "start",
   keepOnClipboard: false,
@@ -137,6 +157,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   transforms: [],
   summaryTemplates: [],
   transformLanguage: "en",
+  editInstruction: "",
   micReadySeconds: 30,
   tailMs: 250,
   stopAfterSilence: 120,
@@ -152,6 +173,18 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   assistantAdds: false,
 };
 
+/** What is done with a word that the user corrected. */
+export const LEARN_WORDS = ["learn", "ask", "off"] as const;
+export type LearnWords = (typeof LEARN_WORDS)[number];
+
+/** Settings as an earlier version saved them, or put them in a file. */
+export const inTodaysWords = (
+  saved: Record<string, unknown>,
+): Record<string, unknown> =>
+  typeof saved.learnWords === "boolean"
+    ? { ...saved, learnWords: saved.learnWords ? "learn" : "off" }
+    : saved;
+
 /** The settings that are one of a few words. */
 const CHOICES: Record<string, readonly unknown[] | undefined> = {
   tapToLock: ["tap", "doubleTap", "off"] satisfies TapToLock[],
@@ -164,6 +197,7 @@ const CHOICES: Record<string, readonly unknown[] | undefined> = {
   mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],
   keepDictations: KEEP_DICTATIONS,
   bubbleText: BUBBLE_TEXTS,
+  learnWords: LEARN_WORDS,
   longestCall: CALL_LENGTHS,
 };
 
@@ -173,7 +207,7 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
   try {
     const value: unknown = JSON.parse(raw ?? "{}");
     if (value && typeof value === "object")
-      saved = value as Record<string, unknown>;
+      saved = inTodaysWords(value as Record<string, unknown>);
   } catch {
     // Damaged as a whole: the defaults.
   }
@@ -188,6 +222,14 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
         fits(name, usual) ? saved[name] : usual,
       ]),
     ) as DictationSettings),
+    holdMs:
+      typeof saved.holdMs === "number" && Number.isFinite(saved.holdMs)
+        ? Math.min(LONGEST_HOLD_MS, Math.max(SHORTEST_HOLD_MS, saved.holdMs))
+        : HOLD_MS,
+    editInstruction:
+      typeof saved.editInstruction === "string"
+        ? saved.editInstruction.trim().slice(0, LONGEST_PROMPT)
+        : "",
     pasteWhere: saved.pasteWhere === "current" ? "current" : "start",
     appRules: parseAppRules(saved.appRules),
     rules: parseTextRules(saved.rules),

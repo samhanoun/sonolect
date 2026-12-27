@@ -12,17 +12,18 @@ import { create } from "zustand";
 import { getT, inEveryLocale } from "./i18n";
 import { singleCaptureId, typedSpeakerNames } from "./segmentEditor";
 import { useDesktopStore, type SpeakerDetectionResult } from "./store/appStore";
-import {
-  cancelSpeakerDetection,
-  downloadSpeakerModel,
-  speakerModelStatus,
-} from "./speakersNative";
+import { getSpeakerModel, stopSpeakerModel } from "./speakerModel";
+import { cancelSpeakerDetection, speakerModelStatus } from "./speakersNative";
+import type { SpeakerModelStatus } from "./speakersNative";
 
 export type SpeakerStep =
   | { step: "idle" }
   | { step: "checking" }
-  /** The model is not on this device yet: ask before downloading it. */
-  | { step: "consent"; sizeBytes: number }
+  /**
+   * The model is not on this device yet: ask before downloading it.
+   * `partialBytes`: what a stopped download has left.
+   */
+  | { step: "consent"; sizeBytes: number; partialBytes?: number }
   | { step: "downloading"; progress: number }
   /** Some segments already have names: keep them or replace them. */
   | { step: "choose" }
@@ -39,9 +40,11 @@ export type SpeakerDetectionState = {
   start: () => Promise<void>;
   /** Downloads the model after the user agreed to, then goes on. */
   download: () => Promise<void>;
+  /** Pauses the download. What has come stays. */
+  pause: () => Promise<void>;
   /** Answers whether typed names stay, then detects. */
   choose: (replaceTyped: boolean) => Promise<void>;
-  /** Stops a detection that is running, or drops the question asked. */
+  /** Stops what is running, or drops the question asked. */
   cancel: () => Promise<void>;
 };
 
@@ -71,6 +74,13 @@ function resultMessage(result: SpeakerDetectionResult) {
       return t("studio.speakers.stale");
   }
 }
+
+/** The question about the download, or whether it goes on. */
+const consent = (status: SpeakerModelStatus): SpeakerStep => ({
+  step: "consent",
+  sizeBytes: status.sizeBytes,
+  ...(status.partialBytes ? { partialBytes: status.partialBytes } : {}),
+});
 
 const isQuestion = (step: SpeakerStep["step"]) =>
   step === "consent" || step === "choose";
@@ -134,7 +144,7 @@ export const useSpeakerDetection = create<SpeakerDetectionState>((set, get) => {
       const status = await speakerModelStatus().catch(() => undefined);
       if (status && !status.ready && stillOpen()) {
         set({
-          current: { step: "consent", sizeBytes: status.sizeBytes },
+          current: consent(status),
           outcome: { captureId, message: messageOf(error) },
         });
         return;
@@ -173,7 +183,7 @@ export const useSpeakerDetection = create<SpeakerDetectionState>((set, get) => {
         const status = await speakerModelStatus();
         if (!status.ready) {
           if (!stillOpen()) return finishStale();
-          set({ current: { step: "consent", sizeBytes: status.sizeBytes } });
+          set({ current: consent(status) });
           return;
         }
       } catch (error) {
@@ -187,8 +197,10 @@ export const useSpeakerDetection = create<SpeakerDetectionState>((set, get) => {
         current: { step: "downloading", progress: 0 },
         outcome: undefined,
       });
+      let here = false;
+      let problem: string | undefined;
       try {
-        await downloadSpeakerModel((progress) =>
+        here = await getSpeakerModel((progress) =>
           set((state) =>
             state.current.step === "downloading"
               ? { current: { step: "downloading", progress } }
@@ -196,9 +208,21 @@ export const useSpeakerDetection = create<SpeakerDetectionState>((set, get) => {
           ),
         );
       } catch (error) {
-        return finish(messageOf(error));
+        problem = messageOf(error);
       }
-      await proceed();
+      if (here) return proceed();
+      // Paused or interrupted: it can go on from there.
+      const status = await speakerModelStatus().catch(() => undefined);
+      if (status?.partialBytes && stillOpen())
+        set({
+          current: consent(status),
+          outcome: problem ? { captureId, message: problem } : undefined,
+        });
+      else if (problem) finish(problem);
+      else set({ current: { step: "idle" } });
+    },
+    pause: async () => {
+      if (get().current.step === "downloading") await stopSpeakerModel(true);
     },
     choose: async (replaceTyped) => {
       if (get().current.step !== "choose") return;
@@ -210,6 +234,7 @@ export const useSpeakerDetection = create<SpeakerDetectionState>((set, get) => {
         set({ current: { step: "idle" }, outcome: undefined });
         return;
       }
+      if (current.step === "downloading") return stopSpeakerModel(false);
       if (current.step !== "detecting" || current.cancelling) return;
       set({ current: { ...current, cancelling: true } });
       await cancelSpeakerDetection().catch(() => undefined);

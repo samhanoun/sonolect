@@ -198,10 +198,14 @@ test.describe("tags and filters", () => {
   }) => {
     await open(page);
     page.on("dialog", (dialog) => void dialog.accept());
-    // From the palette, by a word somebody else would use for it.
+    // From the palette, by a word somebody else would use for it. It finds a
+    // folder of notes as well.
     await page.keyboard.press("Control+k");
     await page.locator(".studio-command input").fill("folder");
-    await page.keyboard.press("Enter");
+    await page
+      .locator(".studio-command")
+      .getByText("Manage tags", { exact: true })
+      .click();
     const panel = page.getByRole("group", { name: "Manage tags" });
     await expect(panel).toBeVisible();
     // The note counts too.

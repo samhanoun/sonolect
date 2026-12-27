@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
-import { Download, FolderOpen, Pause, Play, Trash2 } from "lucide-react";
-import { formatSize } from "../captureStorage";
+import { FolderOpen, Trash2 } from "lucide-react";
 import { isTauriRuntime } from "../desktopNative";
-import { useT, type Translator } from "../i18n";
+import { useT } from "../i18n";
 import { unheard } from "../localModel";
 import {
   MODEL_IDS,
@@ -16,58 +15,12 @@ import {
   useModelInstall,
   type ModelId,
 } from "../modelInstall";
+import { DownloadControls, sizeOf } from "./StudioDownload";
 import { languageList } from "./StudioModelHints";
 import { useLanguagesInUse } from "./useSpeechModel";
 import "../styles/models.css";
 
-/** To the nearest megabyte: nobody needs more to decide. */
-export const sizeOf = (bytes: number, locale: string) =>
-  formatSize(Math.round(bytes / 1e6) * 1e6, locale);
-
-/** "8.2 MB/s" */
-function paceText(pace: number, locale: string) {
-  const mega = pace >= 1e6;
-  return new Intl.NumberFormat(locale, {
-    style: "unit",
-    unit: mega ? "megabyte-per-second" : "kilobyte-per-second",
-    unitDisplay: "short",
-    maximumFractionDigits: mega && pace < 1e7 ? 1 : 0,
-  }).format(pace / (mega ? 1e6 : 1e3));
-}
-
-function timeLeft(t: Translator, bytes: number, pace: number) {
-  const seconds = bytes / pace;
-  return seconds < 60
-    ? t("studio.modelDownload.soon")
-    : t.count("studio.modelDownload.minutes", Math.ceil(seconds / 60));
-}
-
-/** How far the download of a model is: how much, how fast, how long still. */
-function useProgressText(id: string): string {
-  const t = useT();
-  const { models, installing, doneBytes, totalBytes, pace, stalled } =
-    useModelInstall();
-  const running = installing === id;
-  const model = models.find((one) => one.id === id);
-  const amount = t("studio.modelDownload.amount", {
-    done: sizeOf(running ? doneBytes : (model?.partialBytes ?? 0), t.locale),
-    total: sizeOf(running ? totalBytes : (model?.sizeBytes ?? 0), t.locale),
-  });
-  if (!running) return t("studio.modelDownload.paused", { amount });
-  if (stalled) return `${amount} · ${t("studio.modelDownload.waiting")}`;
-  // Slower than this is no pace to tell the time from.
-  if (pace === null || pace < 1000) return amount;
-  return [
-    amount,
-    paceText(pace, t.locale),
-    timeLeft(t, totalBytes - doneBytes, pace),
-  ].join(" · ");
-}
-
-/**
- * The download of a model: to start, to pause, to go on with and to give up.
- * One button does the first three, so that the focus stays where it is.
- */
+/** The download of a speech model. */
 export function ModelDownload({
   id,
   secondary = false,
@@ -76,71 +29,38 @@ export function ModelDownload({
   secondary?: boolean;
 }) {
   const t = useT();
-  const { models, installing, progress } = useModelInstall();
+  const { models, installing, ...download } = useModelInstall();
   const model = models.find((one) => one.id === id);
-  const text = useProgressText(id);
-  const main = useRef<HTMLButtonElement>(null);
   const running = installing === id;
-  const partial = !running && (model?.partialBytes ?? 0) > 0;
-  const name = t(MODEL_TEXTS[id].name);
-  const percent = running
-    ? progress
-    : Math.floor(((model?.partialBytes ?? 0) * 100) / (model?.sizeBytes || 1));
   return (
-    <div className="studio-model-download">
-      {(running || partial) && (
-        <>
-          <progress
-            className="studio-progress"
-            max={100}
-            value={percent}
-            aria-label={t("studio.modelDownload.label", { model: name })}
-            aria-valuetext={text}
-          />
-          <p>{text}</p>
-        </>
-      )}
-      <div className="studio-editor-actions">
-        <button
-          ref={main}
-          type="button"
-          className={
-            running || secondary ? "studio-button secondary" : "studio-button"
-          }
-          disabled={!isTauriRuntime() || (installing !== null && !running)}
-          onClick={() => void (running ? stopInstall(true) : installModel(id))}
-        >
-          {running ? (
-            <Pause size={15} aria-hidden="true" />
-          ) : partial ? (
-            <Play size={15} aria-hidden="true" />
-          ) : (
-            <Download size={15} aria-hidden="true" />
-          )}
-          {running
-            ? t("studio.modelDownload.pause")
-            : partial
-              ? t("studio.modelDownload.continue")
-              : model
-                ? t("studio.firstRun.model.download", {
-                    size: sizeOf(model.sizeBytes, t.locale),
-                  })
-                : t("studio.settings.install")}
-        </button>
-        {(running || partial) && (
-          <button
-            type="button"
-            className="studio-button secondary"
-            onClick={() => {
-              main.current?.focus();
-              void (running ? stopInstall(false) : discardPart(id));
-            }}
-          >
-            {t("studio.modelDownload.cancel")}
-          </button>
-        )}
-      </div>
-    </div>
+    <DownloadControls
+      download={
+        running
+          ? download
+          : {
+              doneBytes: model?.partialBytes ?? 0,
+              totalBytes: model?.sizeBytes ?? 0,
+              pace: null,
+              stalled: false,
+            }
+      }
+      running={running}
+      label={t("studio.modelDownload.label", {
+        model: t(MODEL_TEXTS[id].name),
+      })}
+      start={
+        model
+          ? t("studio.firstRun.model.download", {
+              size: sizeOf(model.sizeBytes, t.locale),
+            })
+          : t("studio.settings.install")
+      }
+      secondary={secondary}
+      disabled={installing !== null && !running}
+      onStart={() => void installModel(id)}
+      onStop={(keep) => void stopInstall(keep)}
+      onDiscard={() => void discardPart(id)}
+    />
   );
 }
 

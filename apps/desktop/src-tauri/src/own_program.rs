@@ -1,10 +1,13 @@
-//! A program of the user's own that each dictation goes through before it is
-//! pasted. It gets the text as its input and answers with the new one.
+//! Programs of the user's own. One of them can get each dictation before it is
+//! pasted, and each can be started from the menu of the bubble for what is
+//! selected. It gets the text as its input and answers with the new one.
 //!
-//! Only the file dialog of the system chooses it, so no page can say what is
-//! run. No shell reads its path, and the text is never part of a command.
+//! Only the file dialog of the system chooses them, so no page can say what is
+//! run. No shell reads a path, and the text is never part of a command. A file
+//! that is another one than was chosen does not run until the user says so.
 
 use std::{
+    fs::File,
     io::{Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
@@ -15,6 +18,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use tauri::Manager;
 
 use super::{ai_tools::write_whole, diagnostics::line, file_import};
@@ -23,6 +27,8 @@ const FILE: &str = "own-program.json";
 /// A dictation waits for it: nobody wants to wait longer.
 const LONGEST: Duration = Duration::from_secs(5);
 const MOST_BYTES: u64 = 1_000_000;
+/// More would be a menu nobody reads.
+const MOST_PROGRAMS: usize = 5;
 /// How much of what it complains about is shown.
 const COMPLAINT: usize = 200;
 
@@ -40,12 +46,39 @@ const SCRIPT: &str = "$ErrorActionPreference='Stop';\
     $text | & $env:SONOLECT_PROGRAM;\
     exit $LASTEXITCODE";
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct OwnProgram {
+/// What is kept of a program that was chosen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Chosen {
+    id: String,
     path: PathBuf,
-    /// Whether it is still there.
+    /// The SHA-256 of the file as the user chose it. Without one, it does not
+    /// run until the user says so.
     #[serde(default)]
+    sum: Option<String>,
+    /// Each dictation goes through it: one at most.
+    #[serde(default)]
+    each: bool,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Kept {
+    #[serde(default)]
+    programs: Vec<Chosen>,
+    /// As long as there could be only one, and nobody looked what is in it.
+    #[serde(default, skip_serializing)]
+    path: Option<PathBuf>,
+}
+
+/// A program as the settings show it.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct OwnProgram {
+    id: String,
+    path: PathBuf,
+    each: bool,
+    /// Whether it is still there.
     found: bool,
+    /// Whether something else is in the file now.
+    changed: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -54,6 +87,8 @@ pub enum Answer {
     Text(String),
     /// It is no longer where it was, or is none.
     NotStarted(String),
+    /// The file is not the one that was chosen: the user is asked first.
+    Changed,
     Slow,
     /// It ended with an error, and said this.
     Failed(String),
@@ -61,11 +96,120 @@ pub enum Answer {
     Unusable,
 }
 
-fn read(folder: &Path) -> Option<OwnProgram> {
-    let bytes = std::fs::read(folder.join(FILE)).ok()?;
-    let mut program: OwnProgram = serde_json::from_slice(&bytes).ok()?;
-    program.found = program.path.is_file();
-    Some(program)
+/// The same path is the same program.
+fn id_of(path: &Path) -> String {
+    hex(&Sha256::digest(path.as_os_str().as_encoded_bytes())[..8])
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Opens a program so that, on Windows, nobody can change it until it has
+/// been looked at and has ended.
+fn hold(path: &Path) -> std::io::Result<File> {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(
+        &mut options,
+        windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ,
+    );
+    options.open(path)
+}
+
+fn sum_of(mut file: &File) -> std::io::Result<String> {
+    let mut hasher = Sha256::new();
+    let mut part = vec![0; 1 << 16];
+    loop {
+        match file.read(&mut part)? {
+            0 => return Ok(hex(&hasher.finalize())),
+            read => hasher.update(&part[..read]),
+        }
+    }
+}
+
+fn sum_at(path: &Path) -> Option<String> {
+    sum_of(&File::open(path).ok()?).ok()
+}
+
+fn read(folder: &Path) -> Vec<Chosen> {
+    let kept: Kept = std::fs::read(folder.join(FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let mut programs = kept.programs;
+    if let Some(path) = kept.path.filter(|_| programs.is_empty()) {
+        // Chosen before the content counted: it is what is there now, and only
+        // now. What comes there later is something the user has not seen.
+        programs.push(Chosen {
+            id: id_of(&path),
+            sum: sum_at(&path),
+            path,
+            each: true,
+        });
+        let _ = write(folder, &programs);
+    }
+    programs
+}
+
+fn write(folder: &Path, programs: &[Chosen]) -> std::io::Result<()> {
+    if programs.is_empty() {
+        return forget(folder);
+    }
+    std::fs::create_dir_all(folder)?;
+    write_whole(&folder.join(FILE), &json!({ "programs": programs }))
+}
+
+/// Takes a program in, or one that is known as it is now. The first one gets
+/// each dictation, as when there could be only one.
+fn take(programs: &mut Vec<Chosen>, path: PathBuf) -> Result<(), String> {
+    let sum = Some(
+        hold(&path)
+            .and_then(|file| sum_of(&file))
+            .map_err(|e| e.to_string())?,
+    );
+    let id = id_of(&path);
+    if let Some(known) = programs.iter_mut().find(|one| one.id == id) {
+        known.sum = sum;
+        return Ok(());
+    }
+    if programs.len() >= MOST_PROGRAMS {
+        return Err("Remove one of your programs first.".into());
+    }
+    let each = programs.is_empty();
+    programs.push(Chosen {
+        id,
+        path,
+        sum,
+        each,
+    });
+    Ok(())
+}
+
+/// With `look`, also whether they are what was chosen: a large program takes
+/// a moment to read, and nothing else has to wait for that.
+fn shown(programs: Vec<Chosen>, look: bool) -> Vec<OwnProgram> {
+    programs
+        .into_iter()
+        .map(
+            |Chosen {
+                 id,
+                 path,
+                 sum,
+                 each,
+             }| {
+                let found = path.is_file();
+                OwnProgram {
+                    changed: look && found && sum_at(&path) != sum,
+                    id,
+                    path,
+                    each,
+                    found,
+                }
+            },
+        )
+        .collect()
 }
 
 fn forget(folder: &Path) -> std::io::Result<()> {
@@ -194,6 +338,27 @@ fn ends(process: &mut Child, until: Instant) -> Option<ExitStatus> {
     }
 }
 
+/// Runs what was chosen, as long as it is that.
+fn run_chosen(
+    Chosen { path, sum, .. }: &Chosen,
+    text: &str,
+    about: [(&str, &str); 2],
+    longest: Duration,
+) -> Answer {
+    // Held until it has ended: on Windows, what was looked at is what runs.
+    // Elsewhere a file can be replaced in between, by a program that could as
+    // well change the list.
+    let file = match hold(path) {
+        Ok(file) => file,
+        Err(error) => return Answer::NotStarted(error.to_string()),
+    };
+    match sum_of(&file) {
+        Ok(now) if Some(&now) == sum.as_ref() => run(path, text, about, longest),
+        Ok(_) => Answer::Changed,
+        Err(error) => Answer::NotStarted(error.to_string()),
+    }
+}
+
 fn run(program: &Path, text: &str, about: [(&str, &str); 2], longest: Duration) -> Answer {
     let until = Instant::now() + longest;
     let mut command = command(program);
@@ -252,19 +417,52 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub fn own_program_state(app: tauri::AppHandle) -> Result<Option<OwnProgram>, String> {
-    Ok(read(&folder(&app)?))
+/// Works on the list beside the interface: a program can be large.
+async fn with_programs<T: Send + 'static>(
+    app: &tauri::AppHandle,
+    work: impl FnOnce(&Path, Vec<Chosen>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let folder = folder(app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let programs = read(&folder);
+        work(&folder, programs)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
-/// Lets the user choose one. `kind` is what the dialog calls them. The one
-/// from before stays if the dialog is closed.
+/// Changes the list and gives back what there is now. Only the settings do.
+async fn change(
+    window: &tauri::WebviewWindow,
+    app: &tauri::AppHandle,
+    change: impl FnOnce(&mut Vec<Chosen>) -> Result<(), String> + Send + 'static,
+) -> Result<Vec<OwnProgram>, String> {
+    if window.label() != "main" {
+        return Err("This is changed in Settings.".into());
+    }
+    with_programs(app, move |folder, mut programs| {
+        change(&mut programs)?;
+        write(folder, &programs).map_err(|e| e.to_string())?;
+        Ok(shown(programs, true))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn own_program_state(
+    app: tauri::AppHandle,
+    look: bool,
+) -> Result<Vec<OwnProgram>, String> {
+    with_programs(&app, move |_, programs| Ok(shown(programs, look))).await
+}
+
+/// Lets the user choose one more. `kind` is what the dialog calls them.
 #[tauri::command]
 pub async fn own_program_choose(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
     kind: String,
-) -> Result<Option<OwnProgram>, String> {
+) -> Result<Vec<OwnProgram>, String> {
     if window.label() != "main" {
         return Err("This is changed in Settings.".into());
     }
@@ -277,51 +475,101 @@ pub async fn own_program_choose(
         async { file.await.into_iter().collect() }
     })
     .await?;
-    let folder = folder(&app)?;
-    if let Some(path) = chosen.first() {
-        #[cfg(windows)]
-        if !path.extension().is_some_and(|kind| {
-            PROGRAMS
-                .iter()
-                .any(|known| kind.eq_ignore_ascii_case(known))
-        }) {
-            return Err("Choose a program (.exe) or a PowerShell script (.ps1).".into());
-        }
-        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        write_whole(&folder.join(FILE), &json!({ "path": path })).map_err(|e| e.to_string())?;
+    let Some(path) = chosen.into_iter().next() else {
+        return own_program_state(app, true).await;
+    };
+    #[cfg(windows)]
+    if !path.extension().is_some_and(|kind| {
+        PROGRAMS
+            .iter()
+            .any(|known| kind.eq_ignore_ascii_case(known))
+    }) {
+        return Err("Choose a program (.exe) or a PowerShell script (.ps1).".into());
     }
-    Ok(read(&folder))
+    change(&window, &app, move |programs| take(programs, path)).await
 }
 
+/// The file may run as it is now: the user has been asked.
 #[tauri::command]
-pub fn own_program_forget(app: tauri::AppHandle) -> Result<(), String> {
-    forget(&folder(&app)?).map_err(|e| e.to_string())
+pub async fn own_program_accept(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<Vec<OwnProgram>, String> {
+    change(&window, &app, move |programs| {
+        let known = programs.iter().find(|one| one.id == id);
+        match known.map(|one| one.path.clone()) {
+            Some(path) => take(programs, path),
+            None => Ok(()),
+        }
+    })
+    .await
 }
 
-/// The text as the user's program gives it back. Nothing without a program.
+/// Each dictation goes through this one from now on, or through none.
+#[tauri::command]
+pub async fn own_program_each(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    id: Option<String>,
+) -> Result<Vec<OwnProgram>, String> {
+    change(&window, &app, move |programs| {
+        for program in programs {
+            program.each = Some(&program.id) == id.as_ref();
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Forgets one of them, or all.
+#[tauri::command]
+pub async fn own_program_forget(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    id: Option<String>,
+) -> Result<Vec<OwnProgram>, String> {
+    let Some(id) = id else {
+        forget(&folder(&app)?).map_err(|e| e.to_string())?;
+        return Ok(vec![]);
+    };
+    change(&window, &app, move |programs| {
+        programs.retain(|one| one.id != id);
+        Ok(())
+    })
+    .await
+}
+
+/// The text as a program of the user gives it back: the one with this `id`, or
+/// the one for each dictation. Nothing without one.
 #[tauri::command]
 pub async fn own_program_run(
     app: tauri::AppHandle,
     text: String,
     language: String,
     into: String,
+    id: Option<String>,
 ) -> Result<Option<Answer>, String> {
-    let Some(program) = read(&folder(&app)?) else {
-        return Ok(None);
-    };
-    tauri::async_runtime::spawn_blocking(move || {
+    with_programs(&app, move |_, programs| {
+        let Some(program) = programs.iter().find(|one| match &id {
+            Some(id) => one.id == *id,
+            None => one.each,
+        }) else {
+            return Ok(None);
+        };
         let started = Instant::now();
         let about = [
             ("SONOLECT_LANGUAGE", language.as_str()),
             ("SONOLECT_APP", into.as_str()),
         ];
-        let answer = run(&program.path, &text, about, LONGEST);
+        let answer = run_chosen(program, &text, about, LONGEST);
         line("own program")
             .word(
                 "result",
                 match &answer {
                     Answer::Text(_) => "text",
                     Answer::NotStarted(_) => "not-started",
+                    Answer::Changed => "changed",
                     Answer::Slow => "slow",
                     Answer::Failed(_) => "failed",
                     Answer::Unusable => "unusable",
@@ -329,10 +577,9 @@ pub async fn own_program_run(
             )
             .ms("ms", started.elapsed())
             .write();
-        Some(answer)
+        Ok(Some(answer))
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -427,23 +674,121 @@ mod tests {
         assert_eq!(run(&endless, "one", ABOUT, PATIENT), Answer::Unusable);
     }
 
+    fn chosen(path: &Path) -> Vec<Chosen> {
+        let mut programs = vec![];
+        take(&mut programs, path.to_owned()).unwrap();
+        programs
+    }
+
     #[test]
-    fn it_is_kept_until_it_is_forgotten_and_missed_when_it_is_gone() {
+    fn programs_are_kept_until_they_are_forgotten_and_missed_when_they_are_gone() {
         let folder = tempfile::tempdir().unwrap();
         let folder = folder.path();
-        assert_eq!(read(folder), None);
-        let path = folder.join("mine");
-        std::fs::write(&path, "x").unwrap();
-        write_whole(&folder.join(FILE), &json!({ "path": path })).unwrap();
-        assert!(read(folder).unwrap().found);
-        std::fs::remove_file(&path).unwrap();
-        assert!(!read(folder).unwrap().found);
+        assert_eq!(read(folder), []);
+        let paths: Vec<_> = (0..=MOST_PROGRAMS)
+            .map(|name| folder.join(format!("program {name}")))
+            .collect();
+        for path in &paths {
+            std::fs::write(path, "x").unwrap();
+        }
+        let mut programs = vec![];
+        for path in &paths[..MOST_PROGRAMS] {
+            take(&mut programs, path.clone()).unwrap();
+        }
+        assert!(take(&mut programs, paths[MOST_PROGRAMS].clone()).is_err());
+        take(&mut programs, paths[1].clone()).unwrap();
+        assert_eq!(programs.len(), MOST_PROGRAMS, "the same one once");
+        let each: Vec<_> = programs.iter().map(|one| one.each).collect();
+        assert_eq!(each, [true, false, false, false, false]);
+        write(folder, &programs).unwrap();
+        assert_eq!(read(folder), programs);
+
+        std::fs::remove_file(&paths[0]).unwrap();
+        let there = shown(read(folder), true);
+        assert!(!there[0].found && !there[0].changed);
+        assert!(there[1].found && !there[1].changed);
         assert!(matches!(
-            run(&path, "one", ABOUT, PATIENT),
+            run_chosen(&programs[0], "one", ABOUT, PATIENT),
             Answer::NotStarted(_)
         ));
+        write(folder, &[]).unwrap();
         forget(folder).unwrap();
-        forget(folder).unwrap();
-        assert_eq!(read(folder), None);
+        assert_eq!(read(folder), []);
+    }
+
+    #[test]
+    fn one_from_before_the_content_counted_goes_on_as_it_was() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let path = folder.join("mine");
+        std::fs::write(&path, "first").unwrap();
+        write_whole(&folder.join(FILE), &json!({ "path": path })).unwrap();
+        let [program] = &read(folder)[..] else {
+            panic!("it is gone");
+        };
+        assert!(program.each && program.sum.is_some());
+        assert!(!shown(read(folder), true)[0].changed);
+        // From then on, its content counts.
+        std::fs::write(&path, "other").unwrap();
+        assert!(shown(read(folder), true)[0].changed);
+    }
+
+    #[test]
+    fn what_comes_to_the_place_of_a_lost_program_is_not_trusted() {
+        let (_folder, path) = script("'first'", "echo first");
+        let lost = path.with_extension("gone");
+        std::fs::rename(&path, &lost).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        write_whole(&folder.join(FILE), &json!({ "path": path })).unwrap();
+        let there = shown(read(folder), true);
+        assert!(!there[0].found && !there[0].changed);
+        // Nobody has seen what is there now.
+        std::fs::rename(&lost, &path).unwrap();
+        assert!(shown(read(folder), true)[0].changed);
+        let answer = |programs: &[Chosen]| run_chosen(&programs[0], "one", ABOUT, PATIENT);
+        let mut programs = read(folder);
+        assert_eq!(answer(&programs), Answer::Changed);
+        take(&mut programs, path).unwrap();
+        assert_eq!(answer(&programs), Answer::Text("first".into()));
+    }
+
+    #[test]
+    fn a_changed_file_does_not_run_until_the_user_says_so() {
+        let (_folder, path) = script("'first'", "echo first");
+        let mut programs = chosen(&path);
+        let answer = |programs: &[Chosen]| run_chosen(&programs[0], "one", ABOUT, PATIENT);
+        assert_eq!(answer(&programs), Answer::Text("first".into()));
+        // As long as before, and as old: only its content tells.
+        let before = std::fs::metadata(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, text.replace("first", "other")).unwrap();
+        let file = File::options().write(true).open(&path).unwrap();
+        file.set_modified(before.modified().unwrap()).unwrap();
+        drop(file);
+        let after = std::fs::metadata(&path).unwrap();
+        assert_eq!(after.len(), before.len());
+        assert_eq!(after.modified().unwrap(), before.modified().unwrap());
+        assert_eq!(answer(&programs), Answer::Changed);
+        assert!(shown(programs.clone(), true)[0].changed);
+        take(&mut programs, path).unwrap();
+        assert_eq!(answer(&programs), Answer::Text("other".into()));
+    }
+
+    /// It is open while it runs: that must keep nobody from starting it.
+    #[cfg(windows)]
+    #[test]
+    fn a_program_runs_while_it_is_held() {
+        let folder = tempfile::tempdir().unwrap();
+        let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        let path = folder.path().join("sort it.exe");
+        std::fs::copy(windows.join(r"System32\sort.exe"), &path).unwrap();
+        assert_eq!(
+            run_chosen(&chosen(&path)[0], "pear\r\napple\r\n", ABOUT, PATIENT),
+            Answer::Text("apple\npear".into())
+        );
+        let held = hold(&path).unwrap();
+        assert!(std::fs::write(&path, "x").is_err(), "it can be changed");
+        drop(held);
     }
 }

@@ -235,3 +235,17 @@ test("a tag is saved with the note, and does not make it a newer one", async () 
   await settled();
   assert.deepEqual(files.get("a")?.tags, ["Shopping"]);
 });
+
+test("a note deleted while it is written goes into the trash as it was", async () => {
+  const { pad, calls } = folder([note("1", "Plan"), note("2", "Milk")]);
+  await pad.getState().load();
+  pad.getState().write("1", "Plan, and an hour of work");
+  await pad.getState().remove("1");
+  await pad.getState().remove("2");
+  assert.deepEqual(calls.slice(1), [
+    "save_note Plan, and an hour of work",
+    "delete_note 1",
+    // Nothing was typed there.
+    "delete_note 2",
+  ]);
+});

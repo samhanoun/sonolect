@@ -203,6 +203,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.captureText.said": "Como foi dito",
   "studio.captureText.previous": "Antes",
   "studio.captureText.cleanedUp": "Revisado por um modelo de linguagem",
+  "studio.captureText.byProgram": "Alterado pelo seu próprio programa",
   "studio.captureText.more": "Mostrar tudo",
   "studio.captureText.less": "Mostrar menos",
   "studio.captureText.pasteAgain": "Colar de novo",
@@ -309,6 +310,38 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.notes.problem": "Não foi possível salvar ou ler suas notas: {detail}",
   "studio.notes.emptyTitle": "Ainda não há notas.",
   "studio.notes.emptyBody": "Uma nota é só sua: ela fica neste computador.",
+  "studio.notes.folder": "Adicionar uma pasta",
+  "studio.notes.folder.effect":
+    "Copia para as suas notas os arquivos Markdown de uma pasta e das subpastas, por exemplo do Obsidian.",
+  "studio.notes.folder.looking": "Procurando na pasta…",
+  "studio.notes.folder.card": "Notas de uma pasta",
+  "studio.notes.folder.title": "Notas em “{name}”",
+  "studio.notes.folder.found.one": "{count} nota encontrada",
+  "studio.notes.folder.found.other": "{count} notas encontradas",
+  "studio.notes.folder.there.one": "{count} já está aqui",
+  "studio.notes.folder.there.other": "{count} já estão aqui",
+  "studio.notes.folder.others.one": "{count} arquivo de outro tipo",
+  "studio.notes.folder.others.other": "{count} arquivos de outro tipo",
+  "studio.notes.folder.hint":
+    "Elas são copiadas. A pasta fica como está, e as mudanças futuras nela não chegam aqui.",
+  "studio.notes.folder.none": "Não há arquivos Markdown nesta pasta.",
+  "studio.notes.folder.all": "Todas já estão aqui.",
+  "studio.notes.folder.add.one": "Adicionar {count} nota",
+  "studio.notes.folder.add.other": "Adicionar {count} notas",
+  "studio.notes.folder.adding": "{done} de {count}",
+  "studio.notes.folder.added.one": "{count} nota adicionada",
+  "studio.notes.folder.added.other": "{count} notas adicionadas",
+  "studio.notes.folder.left.one": "{count} não vista",
+  "studio.notes.folder.left.other": "{count} não vistas",
+  "studio.notes.folder.leftOut.one": "{count} deixado de fora",
+  "studio.notes.folder.leftOut.other": "{count} deixados de fora",
+  "studio.notes.folder.why.link": "é um link. Os links não são seguidos.",
+  "studio.notes.folder.why.hidden": "é uma pasta oculta.",
+  "studio.notes.folder.why.long": "é longo demais para uma nota.",
+  "studio.notes.folder.why.many":
+    "é uma a mais. Cabem 5.000 notas de cada vez.",
+  "studio.notes.folder.why.failed": "não pôde ser lido ou salvo.",
+  "studio.notes.folder.more": "e mais {count}",
   "native.noEarlierText": "Não há texto anterior para esta gravação.",
   "native.update.connection":
     "Não foi possível baixar a atualização. Verifique a conexão com a internet e tente de novo.",
@@ -466,6 +499,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.transcribe.defaultInstruction":
     "Deixe isto claro e conciso sem mudar o sentido.",
   "studio.transcribe.previewEdit": "Prévia da edição online",
+  "studio.transcribe.editParts":
+    "Este texto é longo: ele é enviado em {count} partes, uma após a outra, e cada uma é reescrita separadamente. Uma instrução sobre o texto inteiro, como um resumo, não funciona nesse caso.",
+  "studio.transcribe.editOlder":
+    "Seu texto mudou desde então, por isso esta edição não corresponde mais a ele.",
   "studio.transcribe.chooseModel": "Escolher um modelo de edição →",
   "studio.transcribe.reviewTitle": "Confira a edição sugerida",
   "studio.transcribe.apply": "Aplicar a edição",
@@ -899,6 +936,15 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Para tentar de novo com a placa de vídeo, saia do Sonolect pelo ícone perto do relógio e abra-o outra vez.",
   "studio.settings.modelMissing":
     "Instale um modelo uma vez e dite sem conexão com a internet.",
+  "studio.modelNow.title": "Na memória agora",
+  "studio.modelNow.none":
+    "Nenhum modelo de fala. O próximo ditado o carregará.",
+  "studio.modelNow.loading": "{model}, sendo carregado.",
+  "studio.modelNow.preparing":
+    "A placa de vídeo está sendo preparada para {model}. Isso pode levar meio minuto e só é necessário uma vez.",
+  "studio.modelNow.onCard": "{model}, na placa de vídeo",
+  "studio.modelNow.onProcessor": "{model}, no processador",
+  "studio.modelNow.free": "Liberar a memória",
   "studio.settings.downloading": "Baixando {progress}%",
   "studio.settings.install": "Instalar um modelo local",
   "studio.settings.modelDownloaded":
@@ -1483,6 +1529,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "O Sonolect reiniciou e não está mais gravando sua chamada. O que veio antes está na biblioteca.",
   "bubble.message.pageLoadedFiles":
     "O Sonolect reiniciou antes de transcrever todos os seus arquivos. Adicione novamente os que não foram concluídos.",
+  "bubble.message.quietVoice":
+    "Nada foi entendido: a voz estava muito baixa. O modo “Voz baixa” ouve também um sussurro.",
+  "bubble.message.useQuietVoice": "Ativar",
   "bubble.callNoticed": "{app} está usando o microfone.",
   "bubble.callRecord": "Gravar",
   "bubble.callSideSilent": "{name}: nenhum som",
@@ -1595,8 +1644,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Digite uma chave de API válida, sem espaços nem quebras de linha.",
   "native.ttsLength": "Digite de 1 a 12.000 caracteres para gerar a voz.",
   "native.ttsLengthVoice": "Digite de 1 a 12.000 caracteres e uma voz válida.",
-  "native.rewriteLength":
-    "Digite até 12.000 caracteres e uma instrução curta de edição.",
   "native.installModel":
     "Instale primeiro o modelo de fala local nas configurações.",
   "native.invalidPcm":
@@ -1642,7 +1689,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "native.saveKeyFirst":
     "Salve primeiro a chave de API deste provedor em “Modelos e vozes”.",
   "native.speechInterrupted": "A geração da voz foi interrompida.",
-  "native.editInterrupted": "A edição do texto foi interrompida.",
   "native.noEditableText": "O modelo não devolveu nenhum texto editável.",
   "native.connectionFailed":
     "A conexão com o provedor falhou ou demorou demais.",
@@ -1707,6 +1753,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Salvo na sua biblioteca. O texto revisado continua lá em “Antes”.",
   "studio.segments.learned.one": "{words} agora está no seu dicionário.",
   "studio.segments.learned.other": "Agora no seu dicionário: {words}.",
+  "studio.segments.remember": "Adicionar {words} ao seu dicionário?",
   "studio.segments.savedWithCopy":
     "Salvo. Enquanto isso, esta gravação tinha mudado em outro dispositivo: aquela versão fica na sua biblioteca como cópia em conflito.",
   "studio.library.listen": "Ouvir",
@@ -1907,6 +1954,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.vocab.star.effect":
     "O reconhecimento de fala recebe primeiro as palavras com estrela.",
   "studio.vocab.star.order": "As palavras com estrela ficam no topo da lista.",
+  "studio.vocab.learned": "Aprendida com uma correção",
+  "studio.vocab.onlyLearned": "Aprendidas: {count}",
   "studio.vocab.more": "Mostrar mais (restam {count})",
   "studio.vocab.deleted.one": "{count} item excluído.",
   "studio.vocab.deleted.other": "{count} itens excluídos.",
@@ -2081,6 +2130,16 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.tap.tap": "Continuar ouvindo até o próximo toque",
   "studio.shortcuts.tap.doubleTap": "Continuar ouvindo depois de dois toques",
   "studio.shortcuts.tap.off": "Não fazer mais nada",
+  "studio.shortcuts.holdTime": "Tocar ou segurar",
+  "studio.shortcuts.holdTime.from":
+    "A partir de {seconds} s, conta como segurar",
+  "studio.shortcuts.holdTime.effect":
+    "Aumente se um toque encerra o ditado; diminua se ele continua depois de uma palavra curta.",
+  "studio.shortcuts.holdTime.try":
+    "Experimente: pressione aqui ou use suas teclas",
+  "studio.shortcuts.holdTime.tap": "{seconds} s: um toque.",
+  "studio.shortcuts.holdTime.hold":
+    "{seconds} s: segurado. Ao soltar, o ditado termina.",
   "studio.shortcuts.seeAll": "Ver todos os atalhos",
   "studio.shortcuts.sheetTitle": "Atalhos do teclado",
   "studio.shortcuts.sheetClose": "Fechar",
@@ -2212,29 +2271,49 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "native.fileCancelled": "A transcrição foi cancelada.",
   "native.fileTwice": "Este arquivo já está sendo transcrito.",
   "bubble.phase.learned": "Palavra aprendida",
+  "bubble.phase.newWord": "Palavra nova?",
+  "bubble.remember": "Lembrar",
   "studio.dictationSettings.fitCursor": "Continuar a partir do texto no cursor",
   "studio.dictationSettings.fitCursor.effect":
     "No meio de uma frase, o ditado começa com minúscula e põe um só espaço. O texto ao redor do cursor é lido neste dispositivo e nunca é salvo. Editores de código e terminais não são consultados.",
-  "studio.dictationSettings.learnWords":
-    "Aprender as palavras que você corrige",
+  "studio.dictationSettings.learnWords": "As palavras que você corrige",
+  "studio.dictationSettings.learnWords.learn": "Aprender",
+  "studio.dictationSettings.learnWords.ask": "Perguntar antes",
+  "studio.dictationSettings.learnWords.off": "Não fazer nada",
   "studio.dictationSettings.learnWords.effect":
-    "Corrija um nome até meio minuto depois de um ditado, ou em uma transcrição que você salva na biblioteca, e ele vai para o seu dicionário. Você vê quando isso acontece e pode desfazer. Só a palavra é salva.",
-  "studio.ownProgram.title": "Seu próprio programa",
+    "Quando você corrige um nome até meio minuto depois de um ditado, ou em uma transcrição que salva na biblioteca, ele pode ir para o seu dicionário. Só a palavra é salva, e você pode tirá-la quando quiser.",
+  "studio.dictationSettings.learnWords.transcripts":
+    "Quando você corrige um nome em uma transcrição e a salva na biblioteca, ele pode ir para o seu dicionário. Só a palavra é salva, e você pode tirá-la quando quiser.",
+  "studio.commands.title": "Terminais e editores de código",
+  "studio.commands.terminals": "Escrever comandos nos terminais",
+  "studio.commands.terminals.effect":
+    "Uma frase sozinha fica sem maiúscula, sem ponto e sem espaço no final: “git status”. Várias frases ficam como estão, para que uma mensagem ao Claude Code ou ao Codex seja fácil de ler.",
+  "studio.commands.editors": "Fazer o mesmo nos editores de código",
+  "studio.commands.editors.effect":
+    "Para o terminal dentro do VS Code ou do Cursor. Comentários e documentos também são escritos assim.",
+  "studio.ownProgram.title": "Seus próprios programas",
   "studio.ownProgram.hint":
     "Para quem escreve scripts: cada ditado passa por um programa seu antes de ser colado. Ele roda neste computador com as suas permissões, então escolha só um em que você confie.",
+  "studio.ownProgram.hint.windows":
+    "Para quem escreve scripts: um programa seu pode alterar cada ditado antes de ser colado. Pelo menu do balão, ele também pode alterar um texto que você selecionou. Ele roda neste computador com as suas permissões, então escolha só um em que você confie.",
   "studio.ownProgram.gone":
-    "Este programa não existe mais. Os ditados são colados como estão.",
+    "Este programa não existe mais, então não altera nada.",
+  "studio.ownProgram.changed":
+    "Este arquivo não é mais o que você escolheu, então não é executado.",
+  "studio.ownProgram.accept": "Executar como está agora",
+  "studio.ownProgram.each": "Cada ditado passa por ele",
   "studio.ownProgram.kind": "Programas e scripts",
   "studio.ownProgram.choose": "Escolher um programa",
-  "studio.ownProgram.another": "Escolher outro",
+  "studio.ownProgram.another": "Adicionar outro",
   "studio.ownProgram.remove": "Parar de usar",
   "studio.ownProgram.try": "Testar com este texto",
+  "studio.ownProgram.which": "Programa",
   "studio.ownProgram.sample": "Envie o relatório ASAP.",
   "studio.ownProgram.run": "Testar",
   "studio.ownProgram.answer": "A resposta:",
   "studio.ownProgram.how": "Como escrever um",
   "studio.ownProgram.how.windows":
-    "Um script do PowerShell (.ps1) ou um programa (.exe). Ele recebe o texto como entrada, e o que ele escreve é colado. Este script substitui uma palavra:",
+    "Um script do PowerShell (.ps1) ou um programa (.exe). Ele recebe o texto como entrada, e o que ele escreve fica no lugar dele. Este script substitui uma palavra:",
   "studio.ownProgram.how.others":
     "Um script ou programa que pode ser executado. Ele recebe o texto como entrada, e o que ele escreve é colado. Este script substitui uma palavra:",
   "studio.ownProgram.how.more":
@@ -2246,10 +2325,15 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Sem alterações: seu programa demorou mais de 5 segundos.",
   "bubble.ownProgram.unusable":
     "Sem alterações: seu programa não escreveu nenhum texto.",
+  "bubble.ownProgram.changed":
+    "Sem alterações: seu programa não é mais o arquivo que você escolheu. Confira nas configurações.",
+  "bubble.ownProgram.nothing":
+    "Selecione primeiro um texto e depois escolha o programa de novo.",
   "studio.words.ownProgram":
     "script, PowerShell, automatizar, comando, substituir",
   "native.ownProgramKind":
     "Escolha um programa (.exe) ou um script do PowerShell (.ps1).",
+  "native.ownProgramMost": "Remova primeiro um dos seus programas.",
   "studio.aiTools.title": "Ferramentas de IA",
   "studio.aiTools.hint":
     "Uma ferramenta de IA neste computador, como um assistente de programação, pode consultar sua biblioteca do Sonolect. Ela mesma inicia o leitor do Sonolect: nenhuma porta é aberta, e ela só pode ler.",
@@ -2270,6 +2354,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.assistant.hint":
     "Faça uma pergunta ou dê uma pequena tarefa por voz e leia a resposta em uma janela pequena. Quem responde é seu modelo de texto. Nada é guardado, a menos que você salve.",
   "studio.assistant.noModel": "O assistente precisa de um modelo de texto.",
+  "studio.assistant.usual":
+    "{model} costuma levar cerca de {time} para responder, conforme medido neste computador.",
   "studio.assistant.shortcut": "Atalho para perguntar",
   "studio.assistant.reads": "Permitir que leia minha biblioteca",
   "studio.assistant.reads.effect":
@@ -2283,6 +2369,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "assistant.empty": "Faça uma pergunta ou dê uma pequena tarefa.",
   "assistant.empty.kept":
     "Quando você fecha esta janela, o conteúdo dela some.",
+  "assistant.usual":
+    "O modelo escolhido costuma levar cerca de {time} para responder.",
+  "assistant.usual.short": "Em geral, {time}",
   "assistant.ask.label": "Sua pergunta",
   "assistant.ask.first": "Pergunte algo",
   "assistant.ask.further": "Faça outra pergunta",
@@ -2365,6 +2454,11 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "assistant.add.declined": "Não adicionado.",
   "assistant.added.note": "Nota adicionada.",
   "assistant.added.word": "Adicionada ao dicionário.",
+  "assistant.undo": "Desfazer",
+  "assistant.undo.done": "Desfeito.",
+  "assistant.undo.kept":
+    "Foi alterado ou excluído depois disso, por isso nada foi desfeito.",
+  "assistant.undo.failed": "Não foi possível desfazer.",
   "assistant.ready": "A resposta está pronta.",
   "assistant.ready.asks": "O assistente quer adicionar algo.",
   "studio.tray.listening": "Sonolect: ouvindo",
@@ -2384,11 +2478,16 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.ask": "Perguntar ao assistente",
   "studio.tray.pasteLast": "Colar o último ditado",
   "studio.tray.copyLast": "Copiar o último ditado",
+  "studio.tray.ownProgram": "Executar {name} na seleção",
+  "studio.tray.ownPrograms": "Executar na seleção",
   "studio.tray.copied": "O último ditado foi copiado, não colado.",
   "studio.tray.notCopied": "Não foi possível copiar o último ditado.",
   "studio.tray.microphone": "Microfone",
   "studio.tray.language": "Idioma falado",
   "studio.tray.cleanup": "Revisão",
+  "studio.tray.quiet": "Voz baixa",
+  "studio.tray.more": "Mais",
+  "studio.tray.freeModel": "Tirar o modelo de fala da memória",
   "studio.tray.hideBubble": "Ocultar o balão por uma hora",
   "studio.tray.open": "Abrir o Sonolect",
   "studio.tray.settings": "Configurações",
@@ -2419,7 +2518,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.look.size": "Tamanho dos textos",
   "studio.look.size.100": "Normal",
   "studio.look.size.110": "Grande",
-  "studio.look.size.125": "Máximo",
+  "studio.look.size.125": "Muito grande",
+  "studio.look.size.150": "Máximo",
   "studio.bubble.place": "Onde fica o balão",
   "studio.bubble.place.bottom": "Na parte de baixo da tela",
   "studio.bubble.place.top": "Na parte de cima da tela",
@@ -2428,6 +2528,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.bubble.place.own": "Onde você o arrastou",
   "studio.bubble.place.hint":
     "Você também pode arrastar o balão. Ele vai para a borda mais próxima e mantém o lugar nessa tela.",
+  "studio.bubble.screen": "Em qual tela",
+  "studio.bubble.screen.window": "A da janela ativa",
+  "studio.bubble.screen.mouse": "A do ponteiro do mouse",
   "studio.bubble.hidden": "O balão está oculto até {time}.",
   "studio.bubble.showAgain": "Mostrar de novo",
   "native.bubblePlaceNotSaved":
@@ -2448,10 +2551,20 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.updates.ready.hint":
     "Ele é instalado quando você sai do Sonolect, ou agora, com uma reinicialização rápida.",
   "studio.updates.ready.busy":
-    "O Sonolect pode reiniciar quando sua gravação, seus arquivos ou seu audiolivro terminarem.",
+    "O Sonolect pode reiniciar quando terminar o que está fazendo: uma gravação, uma transcrição, um resumo ou um audiolivro.",
   "studio.updates.notes": "Novidades",
   "studio.updates.restart": "Reiniciar e atualizar",
   "studio.updates.waits": "Atualizar para a {version}",
+  "studio.updates.now": "Atualizar agora",
+  "studio.updates.now.hint":
+    "O Sonolect fecha, atualiza e abre de novo sozinho.",
+  "studio.updates.later": "Mais tarde",
+  "studio.updates.restarting":
+    "Atualizando. O Sonolect fecha e abre de novo sozinho.",
+  "studio.updates.failed": "O Sonolect {version} não foi instalado",
+  "studio.updates.failed.hint":
+    "A última tentativa não funcionou, e nada se perdeu. Tente de novo ou baixe esta versão em github.com/samhanoun/sonolect/releases.",
+  "studio.updates.failed.again": "Tentar de novo",
   "studio.updates.ask": "O Sonolect pode buscar atualizações todos os dias?",
   "studio.updates.ask.yes": "Sim, todos os dias",
   "studio.updates.ask.no": "Não, eu mesmo verifico",
@@ -2469,8 +2582,27 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.report.save": "Salvar como arquivo",
   "studio.report.delete": "Excluir o registro",
   "studio.report.deleted": "O registro foi excluído.",
+  "studio.report.folder": "Abrir a pasta do registro",
+  "studio.happened.title": "O que aconteceu por último",
+  "studio.happened.dictation": "Seu último ditado, {time}",
+  "studio.happened.none": "Nada foi ditado desde que o Sonolect foi iniciado.",
+  "studio.happened.seconds": "{seconds} s",
+  "studio.happened.waited": "Sua espera, da última palavra até o fim",
+  "studio.happened.step.microphone": "O microfone foi aberto",
+  "studio.happened.step.speaking": "Você falou",
+  "studio.happened.step.lastWord": "O Sonolect esperou sua última palavra",
+  "studio.happened.step.speechModel": "O modelo de fala escreveu o resto",
+  "studio.happened.step.rules": "Suas regras e seu dicionário foram aplicados",
+  "studio.happened.step.textModel": "O modelo de texto trabalhou nele",
+  "studio.happened.step.program": "Seu próprio programa trabalhou nele",
+  "studio.happened.step.paste": "O texto foi colocado no lugar",
+  "studio.happened.notices": "Os últimos avisos do balão",
+  "studio.happened.notices.none": "Nada que você precise saber.",
+  "studio.happened.kept":
+    "O Sonolect esquece isso ao ser fechado. O relatório contém os tempos e o tipo de cada aviso.",
   "studio.privacy.problemLog": "Relatório de problemas: {reason}",
   "native.noLog": "Não há registro neste computador.",
+  "native.logFolder": "Não foi possível abrir a pasta do registro.",
   "native.logNotDeleted": "Não foi possível excluir o registro: {reason}",
   "studio.startup.title": "O Sonolect no Windows",
   "studio.startup.withWindows": "Iniciar com o Windows",
@@ -2488,7 +2620,27 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.startup.word.stop": "para o ditado e escreve o texto",
   "studio.startup.word.cancel": "descarta o ditado",
   "studio.startup.word.pasteLast": "cola o último ditado de novo",
+  "studio.startup.word.copyLast": "copia o último ditado",
+  "studio.startup.word.transform":
+    "reescreve o texto selecionado; também serve o nome de uma transformação sua",
+  "studio.startup.word.language":
+    "o idioma dos próximos ditados; com “next”, o seguinte dos seus",
+  "studio.startup.word.microphone":
+    "o microfone, pelo nome ou por uma parte dele",
+  "studio.startup.word.notes": "abre as notas",
   "studio.startup.word.show": "mostra esta janela",
+  "studio.startup.word.listModels": "lista os modelos de voz deste computador",
+  "studio.startup.word.listMicrophones": "lista os microfones",
+  "studio.startup.codes":
+    "O código de saída é 0 quando está feito, 1 quando não funcionou, 2 para uma palavra ou um nome desconhecidos, 3 quando o Sonolect não está aberto ou não responde, 4 quando não há ditado ou nada para listar.",
+  "studio.startup.example.powerShell":
+    "Só com | Out-Null o PowerShell espera e conhece o código.",
+  "studio.startup.example.autoHotkey":
+    "Ctrl+Alt+D começa ou para um ditado, Ctrl+Alt+F muda para o francês.",
+  "studio.startup.example.streamDeck":
+    "Escolha a ação Sistema, Abrir e cole esta linha em App / Arquivo.",
+  "studio.startup.example.copy": "Copiar o exemplo para {name}",
+  "studio.startup.example.copied": "O exemplo para {name} foi copiado.",
   "native.startupNotChanged":
     "O Windows não deixou o Sonolect mudar o que é iniciado com ele.",
   "native.startupOnlyWindows":
@@ -2872,6 +3024,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.cancelled": "Cancelado",
   "bubble.bringBack": "Recuperar",
   "bubble.last.none": "Ainda não há nenhum ditado para colar.",
+  "bubble.preparingCard": "Preparação única da placa de vídeo",
   "bubble.last.here":
     "Coloque o cursor no app em que o texto deve ficar e pressione o atalho de novo.",
   "bubble.tryAgain": "Tentar de novo",
@@ -2881,7 +3034,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Não há nada copiado que o texto pronto possa usar.",
   "studio.setup.title": "Sua configuração",
   "studio.setup.hint":
-    "Salve em um só arquivo suas palavras, textos prontos, regras de escrita, transformações, atalhos e configurações, e carregue-o em outro computador. Gravações, chaves de API, seu nome e o endereço do seu modelo de texto não estão nele.",
+    "Salve em um só arquivo suas palavras, textos prontos, regras de escrita, transformações, atalhos, configurações e a aparência do Sonolect, e carregue-o em outro computador. Gravações, chaves de API, seu nome e o endereço do seu modelo de texto não estão nele.",
   "studio.setup.save": "Salvar minha configuração",
   "studio.setup.load": "Carregar uma configuração",
   "studio.setup.changes": "O que {name} muda aqui",
@@ -2896,6 +3049,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.setup.shortcuts": "Atalhos",
   "studio.setup.shortcuts.effect": "Substitui os atalhos deste computador.",
   "studio.setup.switches": "Ditado, colagem e sons",
+  "studio.setup.look.theme": "Tema: {name}",
+  "studio.setup.look.size": "Tamanho dos textos: {name}",
   "studio.setup.switches.effect":
     "Como um ditado começa, para onde vai, regras de apps, sons e idiomas.",
   "studio.setup.warnEnter":
@@ -2952,6 +3107,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.words.translate":
     "tradução, idioma estrangeiro, para o inglês, modelo de fala",
   "studio.words.silence": "parada automática, pausa, silêncio, tempo limite",
+  "studio.words.script":
+    "linha de comando, terminal, PowerShell, AutoHotkey, Stream Deck, código de saída",
   "studio.words.paste":
     "inserir, digitar, área de transferência, copiar, campo de texto",
   "studio.words.appRules": "exceções, terminal, editor, por app",
@@ -2959,8 +3116,13 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.words.sounds": "bipe, ruído, volume, mudo, sinal",
   "studio.words.microphone":
     "mic, entrada, fone, headset, dispositivo de gravação, nível",
+  "studio.words.quiet": "sussurrar, sussurro, falar baixo",
+  "studio.words.memory":
+    "RAM, VRAM, descarregar, liberar a memória, memória de vídeo",
   "studio.words.shortcuts":
     "teclas, teclado, combinação, botão do mouse, segurar",
+  "studio.words.holdTime":
+    "atraso, duração, milissegundos, sensibilidade, toque longo",
   "studio.words.model":
     "reconhecimento de fala, reconhecimento de voz, transcrição, precisão, velocidade, download, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics":
@@ -2979,7 +3141,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "aparência, escuro, claro, noite, dia, fonte, zoom, tamanho",
   "studio.words.updates": "versão, novo, novidade, atualizar",
   "studio.words.report":
-    "registro, erro, falha, travamento, suporte, diagnóstico",
+    "registro, erro, falha, travamento, suporte, diagnóstico, lento, avisos",
   "studio.words.interface": "tradução, português, inglês, idioma de exibição",
   "studio.firstRun.card": "Primeiros passos",
   "studio.firstRun.card.hint":
@@ -2994,6 +3156,11 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.choice": "{name}: {value}",
   "studio.palette.changed": "{name}: {value}",
   "studio.palette.now": "Em uso",
+  "studio.palette.quiet.on": "Ativada",
+  "studio.palette.quiet.off": "Desativada",
+  "studio.palette.moreModels": "Mais modelos",
+  "studio.palette.export": "Exportar o texto aberto",
+  "studio.palette.export.words": "salvar como arquivo, baixar, transcrição",
   "studio.palette.back": "Voltar",
   "studio.palette.move": "escolher",
   "studio.palette.run": "abrir",
@@ -3012,8 +3179,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.import.words": "Importar palavras",
   "studio.palette.import.snippets": "Importar textos prontos",
   "studio.palette.import.transcripts": "Importar transcrições",
+  "studio.palette.import.notes": "Adicionar uma pasta de notas",
   "studio.palette.import.words.also":
-    "arquivo abrir csv json srt vtt txt lista Wispr Flow OpenWhispr OpenFlow Otter",
+    "arquivo abrir csv json srt vtt txt lista Wispr Flow OpenWhispr OpenFlow Otter Obsidian Markdown md",
   "studio.palette.cleanupNeedsModel":
     "A revisão precisa de um modelo de texto. Você pode escolher um aqui.",
   "studio.palette.setting": "Configuração",

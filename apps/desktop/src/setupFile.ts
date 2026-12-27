@@ -3,8 +3,10 @@
  * snippets, ways of writing, transforms, shortcuts and switches. Never keys,
  * recordings, or where texts are sent.
  */
+import { TEXT_SIZES, THEMES, type Appearance } from "./appearance";
 import { APP_KINDS, type AppKind } from "./appStyles";
 import {
+  inTodaysWords,
   parseDictationSettings,
   type DictationSettings,
 } from "./dictationSettings";
@@ -43,6 +45,7 @@ export const SETUP_PARTS = [
   "transforms",
   "shortcuts",
   "switches",
+  "look",
 ] as const;
 export type SetupPart = (typeof SETUP_PARTS)[number];
 
@@ -58,6 +61,8 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   rules: "writing",
   spaceAfter: "writing",
   fitCursor: "writing",
+  commandsInTerminals: "writing",
+  commandsInEditors: "writing",
   learnWords: "writing",
   cleanupLevel: "writing",
   cleanupSeconds: "writing",
@@ -68,8 +73,10 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   transforms: "transforms",
   transformLanguage: "transforms",
   summaryTemplates: "transforms",
+  editInstruction: "transforms",
   spokenEnter: "switches",
   tapToLock: "switches",
+  holdMs: "switches",
   autoPaste: "switches",
   pasteWhere: "switches",
   keepOnClipboard: "switches",
@@ -117,6 +124,7 @@ export type Setup = {
   /** The language the user speaks, and that of the interface. */
   sttLanguage: string;
   locale: SupportedLocale;
+  look: Appearance;
 };
 
 export function setupAsFile(setup: Setup, savedAt: Date): string {
@@ -137,6 +145,7 @@ export function setupAsFile(setup: Setup, savedAt: Date): string {
       shortcuts: JSON.parse(serializeShortcuts(setup.shortcuts)) as unknown,
       sttLanguage: setup.sttLanguage,
       locale: setup.locale,
+      look: { theme: setup.look.theme, textSize: setup.look.textSize },
     },
     null,
     2,
@@ -157,6 +166,7 @@ export type SetupChanges = {
     sttLanguage?: string;
     locale?: SupportedLocale;
   };
+  look?: Partial<Appearance>;
 };
 
 const fields = (value: unknown): Record<string, unknown> =>
@@ -198,7 +208,7 @@ export function changesOf(
   );
   if (changed(snippets)) changes.snippets = snippets;
 
-  const written = fields(file.dictation);
+  const written = inTodaysWords(fields(file.dictation));
   const read = parseDictationSettings(JSON.stringify(written));
   const settings = (
     part: SetupPart,
@@ -245,7 +255,22 @@ export function changesOf(
   const switches = settings("switches");
   if (switches || "sttLanguage" in spoken || "locale" in shown)
     changes.switches = { dictation: switches ?? {}, ...spoken, ...shown };
+  const look = lookOf(fields(file.look), now.look);
+  if (Object.keys(look).length) changes.look = look;
   return changes;
+}
+
+/** A file of an older Sonolect has nothing of it, and changes nothing. */
+function lookOf(
+  written: Record<string, unknown>,
+  now: Appearance,
+): Partial<Appearance> {
+  const theme = THEMES.find((one) => one === written.theme);
+  const textSize = TEXT_SIZES.find((one) => one === written.textSize);
+  return {
+    ...(theme && theme !== now.theme ? { theme } : {}),
+    ...(textSize && textSize !== now.textSize ? { textSize } : {}),
+  };
 }
 
 /** Every combination, in one order whatever was set first. */
@@ -364,8 +389,11 @@ export function setupWarnings(
   changes: SetupChanges,
   there: readonly Snippet[] = [],
 ): {
-  /** With the name of the transform, or the kind of app it is for. */
-  prompts: { name?: string; kind?: AppKind; text: string }[];
+  /**
+   * With the name of the transform, or the kind of app it is for. `edit`: it
+   * is what the online edit of the Studio asks for.
+   */
+  prompts: { name?: string; kind?: AppKind; edit?: true; text: string }[];
   enter: boolean;
   method: boolean;
   /** What they are called. */
@@ -374,8 +402,12 @@ export function setupWarnings(
   const { snippets } = changes;
   const { spokenEnter, appRules } = changes.switches?.dictation ?? {};
   const kinds = changes.writing?.appStyles?.kinds;
+  const { editInstruction } = changes.transforms ?? {};
   return {
     prompts: [
+      ...(editInstruction
+        ? [{ edit: true as const, text: editInstruction }]
+        : []),
       ...(changes.transforms?.transforms ?? []).map(({ name, prompt }) => ({
         name,
         text: prompt,

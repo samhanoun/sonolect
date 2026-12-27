@@ -175,4 +175,37 @@ test.describe("the speech models", () => {
     await press(page, "Whisper Base", /^Use this model/);
     await expect(row(page, "Whisper Base")).toContainText("In use");
   });
+
+  test("the page says which model is in memory, and frees it", async ({
+    page,
+  }) => {
+    const path = "/models/ggml-base-q8_0.bin";
+    await open(page, {
+      models: ["base-q8_0"],
+      modelNow: { path, state: "onCard" },
+    });
+    const free = page.getByRole("button", { name: "Free the memory" });
+    await expect(free).toBeVisible();
+    await free.click();
+    await expect(
+      page.getByText("No speech model. The next dictation loads it."),
+    ).toBeVisible();
+    await expect(free).toHaveCount(0);
+
+    // As the native side goes on.
+    const tell = (state: string, file = path) =>
+      emitNativeEvent(page, "speech-model-now", { path: file, state });
+    await tell("loading");
+    await expect(page.getByText(/ is being loaded\.$/)).toBeVisible();
+    await tell("preparing");
+    await expect(
+      page.getByText(/^The graphics card is being prepared for/),
+    ).toBeVisible();
+    await expect(free).toHaveCount(0);
+    await tell("onProcessor", "D:/models/ggml-own.bin");
+    await expect(
+      page.getByText("ggml-own.bin, on the processor"),
+    ).toBeVisible();
+    await expect(free).toBeVisible();
+  });
 });

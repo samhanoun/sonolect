@@ -4,6 +4,7 @@ import {
   DOUBLE_TAP_MS,
   HOLD_MS,
   createHoldOrTap,
+  createPressTimer,
   type TapToLock,
 } from "./holdOrTap";
 
@@ -12,6 +13,7 @@ const KEY = "CommandOrControl+Win";
 describe("one key to hold or tap", () => {
   let now = 0;
   let lock: TapToLock = "tap";
+  let holdMs = HOLD_MS;
   let running = false;
   let log: string[] = [];
   let timer: { job: () => void; at: number } | undefined;
@@ -34,6 +36,7 @@ describe("one key to hold or tap", () => {
         running = false;
       },
       tapToLock: () => lock,
+      holdMs: () => holdMs,
       now: () => now,
       later: (job, ms) => {
         timer = { job, at: now + ms };
@@ -61,6 +64,7 @@ describe("one key to hold or tap", () => {
   beforeEach(() => {
     now = 5000;
     lock = "tap";
+    holdMs = HOLD_MS;
     running = false;
     log = [];
     timer = undefined;
@@ -69,6 +73,20 @@ describe("one key to hold or tap", () => {
 
   it("listens while held", () => {
     press(HOLD_MS);
+    assert.deepEqual(log, ["start", "stop"]);
+  });
+
+  it("takes a press for a tap for as long as the user chose", () => {
+    holdMs = 500;
+    press(480);
+    assert.deepEqual(log, ["start", "keep"]);
+    press(10);
+    log = [];
+    press(500);
+    assert.deepEqual(log, ["start", "stop"]);
+    holdMs = 150;
+    log = [];
+    press(160);
     assert.deepEqual(log, ["start", "stop"]);
   });
 
@@ -176,11 +194,37 @@ describe("one key to hold or tap", () => {
       stop: () => log.push("stop"),
       discard: () => log.push("discard"),
       tapToLock: () => lock,
+      holdMs: () => holdMs,
       now: () => now,
       later: () => () => undefined,
     });
     press(100);
     press(900);
     assert.deepEqual(log, ["start", "start"]);
+  });
+});
+
+describe("trying out how long a press is", () => {
+  it("counts a combination from its last key to the first let go", () => {
+    let now = 1000;
+    const said: ("down" | number)[] = [];
+    const timer = createPressTimer(
+      () => now,
+      (press) => said.push(press),
+    );
+    timer.down("ControlLeft");
+    now += 90;
+    timer.down("MetaLeft");
+    timer.down("MetaLeft");
+    now += 240;
+    timer.up("ControlLeft");
+    now += 50;
+    timer.up("MetaLeft");
+    assert.deepEqual(said, ["down", "down", 240]);
+    // The window lost the focus before the key was let go.
+    timer.down("Space");
+    timer.clear();
+    timer.up("Space");
+    assert.deepEqual(said, ["down", "down", 240, "down"]);
   });
 });

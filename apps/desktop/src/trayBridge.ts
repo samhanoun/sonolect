@@ -1,9 +1,11 @@
 /**
  * Main-window side of the tray icon. Describes what the icon, its tooltip and
  * its menu say, and does what is chosen there or asked for from outside, as
- * with `sonolect_desktop.exe --toggle`.
+ * with `sonolect_desktop.exe --toggle`, whose second start waits for an
+ * answer.
  */
 import { askByVoice } from "./assistantBridge";
+import { loadBubbleVisibility, onBubbleVisibility } from "./bubbleBridge";
 import {
   hideBubbleForAnHour,
   showBubbleAgain,
@@ -12,7 +14,13 @@ import {
 import { unsay, wentToTray } from "./bubbleMessages";
 import { callIsBusy, toggleCall, useCall } from "./callStore";
 import { CLEANUP_LEVELS, type CleanupLevel } from "./cleanup";
-import { isTauriRuntime } from "./desktopNative";
+import {
+  languageCalled,
+  microphoneCalled,
+  transformCalled,
+  type Answer,
+} from "./commandLine";
+import { isTauriRuntime, isWindowsPlatform } from "./desktopNative";
 import {
   bubbleDetailFor,
   bubblePhaseFor,
@@ -25,11 +33,19 @@ import {
   useDictationSettings,
 } from "./dictationSettings";
 import { dictationEnd } from "./dictationSounds";
-import { useFileQueue } from "./fileQueue";
 import { getT, useI18nStore, type Translator } from "./i18n";
-import { rememberLast, type LastDictation } from "./lastDictation";
+import {
+  answerOf,
+  rememberLast,
+  repeatLast,
+  type LastDictation,
+} from "./lastDictation";
 import { listMicrophones, microphoneName, type Microphone } from "./microphone";
+import { freeModel, modelIsLoaded, useModelNow } from "./modelNow";
+import { chooseLanguage, chooseNextLanguage } from "./nextLanguage";
 import { nativeProviderCall } from "./providerSettings";
+import { loadOwnPrograms, programName, useOwnPrograms } from "./ownProgram";
+import { rewriteForScript, selectionThroughProgram } from "./selectionRewrite";
 import { pasteKeys } from "./shortcuts";
 import { askForSetting } from "./settingsPage";
 import {
@@ -43,7 +59,15 @@ import {
   type STTLanguage,
 } from "./sttLanguages";
 import { useDesktopStore } from "./store/appStore";
-import { mayRestartNow, restartForUpdate, useUpdates } from "./updates";
+import {
+  lookForUpdate,
+  mayRestartNow,
+  openUpdates,
+  restartForUpdate,
+  updatesHere,
+  useUpdates,
+  whenRestartChanges,
+} from "./updates";
 
 export { rememberLast, type LastDictation };
 
@@ -87,12 +111,22 @@ export type TrayFacts = {
   languages: readonly STTLanguage[];
   language: string;
   cleanupLevel: CleanupLevel;
+  /** Whether a whisper is listened for. */
+  quietVoice: boolean;
   /** Whether the bubble was put away for an hour. */
   bubbleHidden: boolean;
+  /** Whether it is never shown anyway. */
+  bubbleOff: boolean;
+  /** Whether a speech model waits in memory for the next dictation. */
+  modelLoaded: boolean;
+  /** Whether Sonolect can look for a new version itself. */
+  looksForUpdates: boolean;
   /** Whether a call is recorded, or on its way from or to that. */
   call?: "recording" | "busy" | undefined;
   /** Keys that another app has. `mark`: the user has not looked at it yet. */
   shortcut?: { keys: string; mark: boolean } | undefined;
+  /** The programs of the user's own that can change what is selected. */
+  programs?: readonly { id: string; name: string }[];
   /** The version that waits to be installed, and whether it may be now. */
   update?: { version: string; free: boolean } | undefined;
 };
@@ -138,6 +172,28 @@ const iconFor = ({ state, call, shortcut }: TrayFacts): TrayState => {
   return shortcut?.mark ? "problem" : "idle";
 };
 
+/** One is started at once, more are a menu of their own. */
+function programItems(
+  programs: NonNullable<TrayFacts["programs"]>,
+  t: Translator,
+): TrayItem[] {
+  const [first, ...others] = programs;
+  if (!first) return [];
+  const id = (program: { id: string }) => `own-program:${program.id}`;
+  if (!others.length)
+    return [
+      action(id(first), t("studio.tray.ownProgram", { name: first.name })),
+    ];
+  return [
+    {
+      kind: "menu",
+      id: "own-programs",
+      label: t("studio.tray.ownPrograms"),
+      items: programs.map((one) => action(id(one), one.name)),
+    },
+  ];
+}
+
 /** What the menus of the tray and of the bubble have in common. */
 function sharedItems(facts: TrayFacts, t: Translator) {
   const microphone = (deviceId: string, label: string): TrayItem => ({
@@ -178,6 +234,43 @@ function sharedItems(facts: TrayFacts, t: Translator) {
         checked: facts.language === code,
       })),
     },
+    cleanup: {
+      kind: "menu",
+      id: "cleanup",
+      label: t("studio.tray.cleanup"),
+      items: CLEANUP_LEVELS.map((level) => ({
+        kind: "choice",
+        id: `cleanup:${level}`,
+        label: t(`studio.cleanup.${level}`),
+        checked: facts.cleanupLevel === level,
+      })),
+    },
+    programs: programItems(facts.programs ?? [], t),
+    hideBubble:
+      facts.bubbleOff || facts.bubbleHidden
+        ? []
+        : [action("hide-bubble", t("studio.tray.hideBubble"))],
+    /** What is wanted now and then only. */
+    rare: [
+      {
+        kind: "choice",
+        id: "quiet-voice",
+        label: t("studio.tray.quiet"),
+        checked: facts.quietVoice,
+      },
+      action("shortcuts", t("studio.shortcuts.sheetTitle")),
+      action(
+        "free-model",
+        t("studio.tray.freeModel"),
+        facts.modelLoaded &&
+          !facts.call &&
+          facts.state !== "listening" &&
+          facts.state !== "working",
+      ),
+      ...(facts.looksForUpdates
+        ? [action("look-for-updates", t("studio.updates.look"))]
+        : []),
+    ],
     call: action(
       "call",
       t(
@@ -192,28 +285,27 @@ function sharedItems(facts: TrayFacts, t: Translator) {
   } satisfies Record<string, TrayItem | TrayItem[]>;
 }
 
+const more = (items: TrayItem[], t: Translator): TrayItem => ({
+  kind: "menu",
+  id: "more",
+  label: t("studio.tray.more"),
+  items,
+});
+
 /** What a right click on the bubble offers. */
 export function bubbleItems(facts: TrayFacts, t: Translator): TrayItem[] {
   const shared = sharedItems(facts, t);
   return [
     ...shared.last,
+    ...shared.programs,
     shared.call,
     line,
     shared.languages,
     shared.microphones,
-    {
-      kind: "menu",
-      id: "cleanup",
-      label: t("studio.tray.cleanup"),
-      items: CLEANUP_LEVELS.map((level) => ({
-        kind: "choice",
-        id: `cleanup:${level}`,
-        label: t(`studio.cleanup.${level}`),
-        checked: facts.cleanupLevel === level,
-      })),
-    },
+    shared.cleanup,
     line,
-    action("hide-bubble", t("studio.tray.hideBubble")),
+    ...shared.hideBubble,
+    more(shared.rare, t),
     shared.settings,
     shared.open,
   ];
@@ -256,6 +348,7 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
       line,
       shared.microphones,
       shared.languages,
+      shared.cleanup,
       line,
       ...(facts.bubbleHidden
         ? [action("show-bubble", t("studio.settings.bubbleShow"))]
@@ -269,6 +362,7 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
             ),
           ]
         : []),
+      more([...shared.programs, ...shared.rare, ...shared.hideBubble], t),
       shared.open,
       shared.settings,
       action("quit", t("studio.tray.quit")),
@@ -396,7 +490,11 @@ export function startTrayBridge({
       if (state === "problem" && faded) state = "idle";
       const { dictationSource, micDeviceId, sttLanguage } = store();
       // Those the user speaks, when they are known: one click instead of a search.
-      const { languages: mine, cleanupLevel } = useDictationSettings.getState();
+      const {
+        languages: mine,
+        cleanupLevel,
+        quietVoice,
+      } = useDictationSettings.getState();
       const { ready: waiting } = useUpdates.getState();
       const { phase: call } = useCall.getState();
       return {
@@ -417,9 +515,20 @@ export function startTrayBridge({
         ),
         language: sttLanguage,
         cleanupLevel,
+        quietVoice,
         bubbleHidden: useBubblePlace.getState().hiddenUntil !== undefined,
+        bubbleOff: loadBubbleVisibility() === "off",
+        modelLoaded: modelIsLoaded(),
+        looksForUpdates: updatesHere(),
         call: call === "recording" ? call : callIsBusy() ? "busy" : undefined,
         shortcut: shortcutTrouble(t),
+        // Only there Sonolect can read what is selected.
+        programs: isWindowsPlatform()
+          ? useOwnPrograms
+              .getState()
+              .programs.filter(({ found }) => found)
+              .map((one) => ({ id: one.id, name: programName(one) }))
+          : [],
         update: waiting && {
           version: waiting.version,
           free: mayRestartNow(),
@@ -452,13 +561,15 @@ export function startTrayBridge({
       push();
     };
 
-    const pasteLast = async () => {
-      if (!lastDictation.text()) return;
+    const pasteLast = async (): Promise<Answer> => {
+      if (!lastDictation.text()) return "nothing";
       const outcome = await lastDictation.paste();
-      if (disposed) return;
+      const answer = answerOf(outcome);
+      if (disposed) return answer;
       if (outcome.kind === "error") news(outcome.message);
       else if (outcome.kind === "copied")
         news(outcome.note ?? getT()("studio.tray.copied"));
+      return answer;
     };
 
     const copyLast = async () => {
@@ -466,9 +577,52 @@ export function startTrayBridge({
         news(getT()("studio.tray.notCopied"));
     };
 
+    const showWindow = () =>
+      void invoke("bubble_open_main").catch(() => undefined);
+
     const openSettings = () => {
       store().setActiveView("settings");
-      void invoke("bubble_open_main").catch(() => undefined);
+      showWindow();
+    };
+
+    const openNotes = () => {
+      store().setActiveView("notes");
+      showWindow();
+    };
+
+    /** A word of a second start, with a name as somebody writes it. */
+    const obey = async (wish: string): Promise<Answer> => {
+      const [word, ...rest] = wish.split(":");
+      const name = rest.join(":");
+      switch (word) {
+        case "paste-last":
+          return await pasteLast();
+        case "copy-last":
+          return await repeatLast("copy", lastDictation);
+        case "transform": {
+          const own = useDictationSettings.getState().transforms;
+          const id = transformCalled(name, own, getT());
+          return id ? rewriteForScript(id) : "unknown";
+        }
+        case "language": {
+          // The bubble says that there is none to go on to.
+          if (name.toLowerCase() === "next")
+            return chooseNextLanguage() ? "done" : "failed";
+          const code = languageCalled(name, languages);
+          if (code === undefined) return "unknown";
+          chooseLanguage(code);
+          return "done";
+        }
+        case "microphone": {
+          const id = microphoneCalled(name, microphones);
+          if (id === undefined) return "unknown";
+          store().setMicDeviceId(id);
+          return "done";
+        }
+        default:
+          run(wish);
+          return "done";
+      }
     };
 
     const run = (action: string) => {
@@ -513,16 +667,38 @@ export function startTrayBridge({
             return;
           return openSettings();
         }
+        case "own-program":
+          return void selectionThroughProgram(value);
+        case "quiet-voice":
+          return changeDictationSettings({
+            quietVoice: !useDictationSettings.getState().quietVoice,
+          });
         case "hide-bubble":
           return hideBubbleForAnHour();
         case "show-bubble":
           return showBubbleAgain();
         case "settings":
           return openSettings();
+        case "notes":
+          return openNotes();
         case "shortcut":
           shortcutTroubleSeen();
           askForSetting("shortcuts");
           return openSettings();
+        case "shortcuts":
+          store().setShortcutSheetOpen(true);
+          return showWindow();
+        case "free-model":
+          return void freeModel().then(
+            () => news(),
+            (error: unknown) =>
+              news(error instanceof Error ? error.message : String(error)),
+          );
+        case "look-for-updates":
+          // The card says what comes of it.
+          openUpdates();
+          showWindow();
+          return void lookForUpdate();
         // The window was closed, and went to the tray.
         case "in-tray":
           return wentToTray(globalThis.localStorage);
@@ -543,7 +719,15 @@ export function startTrayBridge({
     const stopListening = await listen<unknown>(
       TRAY_ACTION_EVENT,
       ({ payload }) => {
-        if (typeof payload === "string") run(payload);
+        if (typeof payload === "string") return run(payload);
+        const { action, number } = payload as {
+          action: string;
+          number: number;
+        };
+        void obey(action)
+          .catch((): Answer => "failed")
+          .then((answer) => invoke("command_answer", { number, answer }))
+          .catch(() => undefined);
       },
     );
     if (disposed) {
@@ -574,11 +758,14 @@ export function startTrayBridge({
       useBubblePlace.subscribe(push),
       useShortcutTrouble.subscribe(push),
       useUpdates.subscribe(push),
+      useOwnPrograms.subscribe(push),
+      useModelNow.subscribe(push),
+      onBubbleVisibility(push),
       useCall.subscribe((now, before) => {
         if (now.phase !== before.phase) push();
       }),
-      // Files that are being transcribed keep an update waiting.
-      useFileQueue.subscribe(push),
+      // What is going on keeps an update waiting.
+      whenRestartChanges(push),
     );
     const items = () => {
       const t = getT();
@@ -602,6 +789,7 @@ export function startTrayBridge({
     }
     // The first description also tells the native side that somebody listens.
     news();
+    void loadOwnPrograms().catch(() => undefined);
     void findMicrophones();
   })().catch(() => undefined);
 

@@ -5,6 +5,9 @@ import { showBubbleAgain, useBubblePlace } from "./bubblePlace";
 import { useDictationSettings } from "./dictationSettings";
 import type { DictationOutcome, DictationSource } from "./dictationBubble";
 import type { Translator } from "./i18n";
+import { useModelNow } from "./modelNow";
+import { useLanguageChange } from "./nextLanguage";
+import { useSelectionRewrite } from "./selectionRewrite";
 import { takeTarget } from "./settingsPage";
 import { shortcutIsFine, shortcutIsTaken } from "./shortcutTrouble";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
@@ -40,7 +43,11 @@ const facts = (change: Partial<TrayFacts> = {}): TrayFacts => ({
   languages: LANGUAGES,
   language: "auto",
   cleanupLevel: "off",
+  quietVoice: false,
   bubbleHidden: false,
+  bubbleOff: false,
+  modelLoaded: false,
+  looksForUpdates: false,
   ...change,
 });
 
@@ -188,17 +195,95 @@ describe("bubble: what a right click offers", () => {
       "cleanup",
       "-",
       "hide-bubble",
+      "more",
       "settings",
       "open",
     ]);
     const tray = trayView(now, t).items;
-    for (const id of ["paste-last", "languages", "microphones", "open"])
+    for (const id of [
+      "paste-last",
+      "languages",
+      "microphones",
+      "cleanup",
+      "quiet-voice",
+      "hide-bubble",
+      "shortcuts",
+      "open",
+    ])
       assert.deepEqual(find(items, id), find(tray, id), id);
     const ticked = ["off", "light", "medium", "strong"].map((level) => {
       const item = find(items, `cleanup:${level}`);
       return item?.kind === "choice" && item.checked;
     });
     assert.deepEqual(ticked, [false, true, false, false]);
+  });
+
+  it("starts the programs of the user's own", () => {
+    const one = { id: "a1", name: "my words.ps1" };
+    const two = { id: "b2", name: "to list.exe" };
+    const labels = (programs: (typeof one)[]) => {
+      const items = bubbleItems(facts({ programs }), t);
+      const menu = find(items, "own-programs");
+      return menu?.kind === "menu"
+        ? menu.items.map((item) => item.kind !== "line" && item.label)
+        : items.flatMap((item) =>
+            item.kind !== "line" && item.id.startsWith("own-program:")
+              ? [item.label]
+              : [],
+          );
+    };
+    assert.deepEqual(labels([]), []);
+    assert.deepEqual(labels([one]), ["studio.tray.ownProgram my words.ps1"]);
+    assert.deepEqual(labels([one, two]), ["my words.ps1", "to list.exe"]);
+    // The bubble can be hidden: they are in the tray too, further down.
+    const { items } = trayView(facts({ programs: [one] }), t);
+    const more = find(items, "more");
+    assert.ok(more?.kind === "menu");
+    assert.ok(find(more.items, "own-program:a1"));
+  });
+
+  it("keeps what is wanted now and then in a menu of its own", () => {
+    const inMore = (items: TrayItem[]) => {
+      const more = find(items, "more");
+      assert.ok(more?.kind === "menu");
+      return more.items.map((item) => (item.kind === "line" ? "-" : item.id));
+    };
+    const windows = facts({ looksForUpdates: true });
+    assert.deepEqual(inMore(trayView(windows, t).items), [
+      "quiet-voice",
+      "shortcuts",
+      "free-model",
+      "look-for-updates",
+      "hide-bubble",
+    ]);
+    // Who hides it has it under the pointer.
+    assert.deepEqual(inMore(bubbleItems(windows, t)), [
+      "quiet-voice",
+      "shortcuts",
+      "free-model",
+      "look-for-updates",
+    ]);
+    for (const gone of [{ bubbleHidden: true }, { bubbleOff: true }])
+      assert.equal(
+        find(trayView(facts(gone), t).items, "hide-bubble"),
+        undefined,
+      );
+    assert.equal(
+      find(trayView(facts(), t).items, "look-for-updates"),
+      undefined,
+    );
+    // Short enough to be read at a glance.
+    assert.ok(trayView(windows, t).items.length <= 16);
+  });
+
+  it("offers to free the memory only while a model is in it, unused", () => {
+    const enabled = (change: Partial<TrayFacts>) =>
+      action(trayView(facts(change), t), "free-model").enabled;
+    assert.equal(enabled({}), false);
+    assert.equal(enabled({ modelLoaded: true }), true);
+    assert.equal(enabled({ modelLoaded: true, state: "listening" }), false);
+    assert.equal(enabled({ modelLoaded: true, state: "working" }), false);
+    assert.equal(enabled({ modelLoaded: true, call: "recording" }), false);
   });
 
   it("can be called back from the tray, while it is hidden only", () => {
@@ -221,6 +306,7 @@ describe("bubble: what a right click offers", () => {
 const views: TrayView[] = [];
 const commands: string[] = [];
 const pasted: Array<Record<string, unknown>> = [];
+const answers: Array<{ number: number; answer: string }> = [];
 let refuses = "";
 const callbacks = new Map<number, (value: unknown) => void>();
 let listener: number | undefined;
@@ -244,6 +330,8 @@ const tauri = {
       commands.push(command);
       throw "The bubble could not be hidden from screen sharing.";
     }
+    if (command === "command_answer")
+      answers.push(args as (typeof answers)[number]);
     if (command === "tray_update") views.push(args.view as TrayView);
     else commands.push(command);
     if (command === "dictation_target_remember") return { id: 7 };
@@ -484,6 +572,44 @@ describe("tray: what is chosen there", () => {
     useDictationSettings.setState(before);
   });
 
+  it("switches the quiet voice, and ticks it", () => {
+    const before = useDictationSettings.getState();
+    assert.equal(choice(latest(), "quiet-voice").checked, false);
+    choose("quiet-voice");
+    assert.equal(useDictationSettings.getState().quietVoice, true);
+    assert.equal(choice(latest(), "quiet-voice").checked, true);
+    choose("quiet-voice");
+    assert.equal(useDictationSettings.getState().quietVoice, false);
+    useDictationSettings.setState(before);
+  });
+
+  it("takes the model out of the memory, and says when it could not", async () => {
+    assert.equal(action(latest(), "free-model").enabled, false);
+    useModelNow.setState({ now: { path: "/a.bin", state: "onCard" } });
+    assert.equal(action(latest(), "free-model").enabled, true);
+    choose("free-model");
+    await settle();
+    assert.deepEqual(commands, ["free_local_model"]);
+    assert.equal(latest().state, "idle");
+    refuses = "free_local_model";
+    choose("free-model");
+    await settle();
+    refuses = "";
+    assert.equal(latest().state, "problem");
+    choose("free-model");
+    await settle();
+    assert.equal(latest().state, "idle", "it worked since");
+    useModelNow.setState({ now: null });
+  });
+
+  it("shows the shortcuts in the window", async () => {
+    choose("shortcuts");
+    await settle();
+    assert.equal(useDesktopStore.getState().shortcutSheetOpen, true);
+    assert.deepEqual(commands, ["bubble_open_main"]);
+    useDesktopStore.getState().setShortcutSheetOpen(false);
+  });
+
   it("puts the bubble away for an hour, and gets it back", async () => {
     choose("hide-bubble");
     assert.ok(useBubblePlace.getState().hiddenUntil! > Date.now() + 3_500_000);
@@ -508,6 +634,70 @@ describe("tray: what is chosen there", () => {
     plug();
     await settle();
     assert.equal(choice(latest(), "microphone:headset").label, "Headset");
+  });
+
+  it("answers a second start, which knows names and not ids", async (test) => {
+    const globals = globalThis as unknown as Record<string, unknown>;
+    globals.document = { hasFocus: () => false };
+    test.after(() => delete globals.document);
+    let number = 0;
+    const ask = async (action: string) => {
+      const id = ++number;
+      callbacks.get(listener!)?.({
+        event: "",
+        id: listener,
+        payload: { action, number: id },
+      });
+      await settle();
+      const answer = answers.at(-1);
+      assert.equal(answer?.number, id, action);
+      return answer?.answer;
+    };
+    assert.equal(await ask("copy-last"), "nothing");
+    assert.equal(await ask("paste-last"), "nothing");
+    lastText = "Hello";
+    assert.equal(await ask("copy-last"), "done");
+    assert.equal(await ask("paste-last"), "done");
+    assert.equal(await ask("language:French"), "done");
+    assert.equal(useLanguageChange.getState().chosen, "fr", "the bubble says");
+    assert.equal(await ask("language:Klingon"), "unknown");
+    assert.equal(await ask("language:next"), "failed", "the user has none");
+    assert.equal(await ask("microphone:des"), "done");
+    assert.equal(await ask("microphone:Webcam"), "unknown");
+    assert.equal(await ask("transform:Klingon"), "unknown");
+    // No text model yet: the bubble says so.
+    assert.equal(await ask("transform:polish"), "failed");
+    assert.equal(
+      useSelectionRewrite.getState().rewrite?.state,
+      "over",
+      "it says why",
+    );
+    assert.equal(await ask("toggle"), "done");
+    assert.equal(await ask("notes"), "done");
+    assert.deepEqual(asked, [
+      "copy",
+      "paste",
+      "language fr",
+      "microphone desk",
+      "toggle hotkey",
+      "view notes",
+    ]);
+    assert.deepEqual(
+      commands.filter((command) => command !== "command_answer"),
+      ["bubble_open_main"],
+    );
+    // The tray speaks of the same things by their ids.
+    asked.length = 0;
+    choose("language:French");
+    choose("microphone:des");
+    assert.deepEqual(asked, []);
+    // It was to be in the app, and is on the clipboard.
+    const pasted = outcome;
+    outcome = { kind: "copied", text: "Hello", reason: "No text field." };
+    assert.equal(await ask("paste-last"), "failed");
+    outcome = pasted;
+    capture("hotkey", "recording");
+    capture("hotkey", "idle");
   });
 
   it("opens the settings", async () => {
@@ -574,7 +764,10 @@ describe("tray: the last dictation, when nobody else keeps it", () => {
     choose("paste-last");
     await settle();
     // The library may know one from before the restart. It does not.
-    assert.deepEqual(commands, ["last_dictation"]);
+    assert.deepEqual(
+      commands.filter((name) => name !== "own_program_state"),
+      ["last_dictation"],
+    );
 
     // Only to be copied, as the user set it: "paste" pastes all the same.
     useDictationSettings.setState({ autoPaste: false });

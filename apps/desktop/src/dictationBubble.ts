@@ -81,7 +81,8 @@ export type DictationOutcome =
       note?: string;
       secret?: true;
     }
-  | { kind: "empty" }
+  /** `soft`: somebody whispered, and nothing was understood. */
+  | { kind: "empty"; soft?: true }
   /** It was a question: the window of the assistant has the answer. */
   | { kind: "asked" }
   | { kind: "error"; message: string };
@@ -129,6 +130,8 @@ export type BubbleState = {
   edge?: BubbleEdge;
   /** Whether the bubble can be dragged somewhere else. */
   movable?: boolean;
+  /** `detail` is a word to put in the dictionary, if the user wants that. */
+  asks?: boolean;
 };
 
 export type BubbleAction =
@@ -136,6 +139,7 @@ export type BubbleAction =
   | "finish"
   | "cancel"
   | "forget-words"
+  | "remember-words"
   | "undo-cancel"
   /** Tries the dictation that failed once more. */
   | "retry"
@@ -156,6 +160,7 @@ const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "finish",
   "cancel",
   "forget-words",
+  "remember-words",
   "undo-cancel",
   "retry",
   "call-stop",
@@ -391,8 +396,15 @@ export function bubbleSizeFor(
     : BUBBLE_ACTIVE_SIZE;
 }
 
-/** Root-mean-square of a block of PCM samples, scaled to a 0..1 meter value. */
-export function levelFromSamples(samples: ArrayLike<number>): number {
+/**
+ * Root-mean-square of a block of PCM samples, scaled to a 0..1 meter value.
+ * `quiet`: for somebody who whispers. That is some 25 dB softer than speech,
+ * so the meter goes by decibels, from a silent room to a normal voice.
+ */
+export function levelFromSamples(
+  samples: ArrayLike<number>,
+  quiet = false,
+): number {
   if (samples.length === 0) return 0;
   let sum = 0;
   for (let i = 0; i < samples.length; i += 1) {
@@ -401,7 +413,9 @@ export function levelFromSamples(samples: ArrayLike<number>): number {
   }
   const rms = Math.sqrt(sum / samples.length);
   // Speech RMS sits around 0.02–0.2; a soft-knee curve keeps quiet voices visible.
-  const scaled = Math.min(1, Math.sqrt(rms * 6));
+  const scaled = quiet
+    ? Math.min(1, Math.max(0, (20 * Math.log10(rms) + 74) / 50))
+    : Math.min(1, Math.sqrt(rms * 6));
   return Math.round(scaled * 100) / 100;
 }
 

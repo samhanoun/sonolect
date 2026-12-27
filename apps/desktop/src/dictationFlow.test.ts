@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { after, before, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import type { DictationSource } from "./dictationBubble";
 import { rememberLast } from "./lastDictation";
 import { practiseIn } from "./practice";
@@ -16,6 +16,8 @@ import {
 } from "./store/appStore";
 import { useDictationSettings } from "./dictationSettings";
 import { useDictationNotice } from "./dictationNotices";
+import { useLastDictation } from "./dictationSteps";
+import { useLastNotices, watchNotices } from "./lastNotices";
 import { useProviderStore } from "./providerSettings";
 import { startWordLearning } from "./wordLearning";
 
@@ -51,6 +53,8 @@ let broughtBackWith: Record<string, unknown> = {};
 let retriedWith: Record<string, unknown> = {};
 /** What the library was told of the last dictation. */
 let keptResult: Record<string, unknown> = {};
+/** What the program of the user's own answers. */
+let programSays: unknown = null;
 /** The last recording that was deleted. */
 let deleted = "";
 /** What the clipboard holds that may be read. */
@@ -106,6 +110,7 @@ const tauri = {
     }
     if (command === "clipboard_text") return copied;
     if (command === "delete_local_capture") deleted = String(args.id);
+    if (command === "own_program_run") return programSays;
     if (command === "save_dictation_result")
       keptResult = args.result as Record<string, unknown>;
     if (command === "capture_cancel") return keepsCancelled && args.undo;
@@ -172,6 +177,8 @@ class FakeAudioContext {
     this.state = "closed";
   }
 }
+/** How loud whoever speaks is. */
+let loudness = 0.1;
 let speak: () => void = () => undefined;
 class FakeWorkletNode {
   port = {
@@ -182,7 +189,7 @@ class FakeWorkletNode {
   };
   constructor() {
     speak = () =>
-      this.port.onmessage?.({ data: new Float32Array(1024).fill(0.1) });
+      this.port.onmessage?.({ data: new Float32Array(1024).fill(loudness) });
     setTimeout(speak, 0);
   }
   connect() {}
@@ -336,6 +343,45 @@ describe("a dictation from the key press to the paste", () => {
     }
   });
 
+  it("knows afterwards how long each step took, and tells the log no word", async () => {
+    let logged: unknown;
+    const { invoke } = tauri;
+    tauri.invoke = async (command, args, options) => {
+      if (command === "diagnostics_steps") logged = args;
+      return await invoke(command, args, options);
+    };
+    try {
+      start();
+      await recording();
+      await pause(30);
+      hold("capture_finish");
+      state().stopVoiceCapture();
+      await waitFor("the end", () => count("capture_finish") === 1);
+      await pause(40);
+      release("capture_finish");
+      await pasted();
+      const { last } = useLastDictation.getState();
+      assert.equal(last?.ended, "inserted");
+      assert.deepEqual(
+        last.steps.map(({ step }) => step),
+        ["microphone", "speaking", "lastWord", "speechModel", "rules", "paste"],
+      );
+      const took = Object.fromEntries(
+        last.steps.map(({ step, ms }) => [step, ms]),
+      );
+      assert.ok(took.speaking! >= 25, JSON.stringify(took));
+      assert.ok(took.speechModel! >= 30, JSON.stringify(took));
+      await waitFor("the log", () => logged !== undefined);
+      assert.deepEqual(logged, {
+        ended: "inserted",
+        steps: last.steps.map(({ step, ms }) => [step, ms]),
+      });
+      assert.ok(!/hello/i.test(JSON.stringify(logged)));
+    } finally {
+      tauri.invoke = invoke;
+    }
+  });
+
   it("gives the text to a field to practise in, and pastes nothing", async () => {
     globals.document = { hasFocus: () => true };
     const said: string[] = [];
@@ -357,11 +403,16 @@ describe("a dictation from the key press to the paste", () => {
   describe("into a password field", () => {
     const { cleanupLevel, textModel, translateTo, keepOnClipboard } =
       useDictationSettings.getState();
+    let stopNotices = () => {};
+    afterEach(() => stopNotices());
     beforeEach(() => {
       passwordField = true;
       heard = "Correct horse battery staple.";
       pastedArgs = {};
       toldTo.length = 0;
+      useLastDictation.setState({ last: undefined });
+      useLastNotices.setState({ notices: [] });
+      stopNotices = watchNotices();
       useDictationSettings.setState({
         cleanupLevel: "light",
         textModel: "writer.gguf",
@@ -380,7 +431,14 @@ describe("a dictation from the key press to the paste", () => {
         keepOnClipboard,
       });
     });
+    /** Neither a time in the log, nor a notice to look up later. */
+    const isNowhere = () => {
+      assert.equal(useLastDictation.getState().last, undefined);
+      assert.deepEqual(useLastNotices.getState().notices, []);
+      assert.equal(count("diagnostics_steps"), 0);
+    };
     const leavesNothing = () => {
+      isNowhere();
       assert.match(String(pastedArgs.text), /^Correct horse battery staple/);
       // No text model, no program and no library.
       assert.deepEqual(toldTo, ["insert_text_into_active_app"]);
@@ -480,6 +538,7 @@ describe("a dictation from the key press to the paste", () => {
       );
       assert.equal(count("insert_text_into_active_app"), before);
       assert.equal(state().voiceCapture, undefined);
+      isNowhere();
       useDictationSettings.setState({ pasteWhere });
     });
 
@@ -496,6 +555,7 @@ describe("a dictation from the key press to the paste", () => {
         assert.equal(state().voiceError, "error.recordingError");
         assert.equal(count("transcribe_audio"), 0);
         assert.equal(openMicrophones, 0);
+        isNowhere();
         state().resetVoiceCapture();
       };
       start();
@@ -918,7 +978,7 @@ describe("a dictation from the key press to the paste", () => {
         useDictationSettings.getState();
       useDictationSettings.setState({
         spokenEnter: true,
-        learnWords: true,
+        learnWords: "learn",
         appRules: [
           { exe: "editor.exe", name: "Editor", method: "auto", enter: "enter" },
         ],
@@ -1199,6 +1259,28 @@ describe("a dictation from the key press to the paste", () => {
     assert.equal(count("clipboard_text"), 0);
     assert.equal(pastedArgs.text, "Yours, Ada");
     assert.equal("cursorBack" in (pastedArgs.options as object), false);
+    // A program of the user's own got it as it was pasted: the library keeps
+    // the text from before it, and says nothing of a program.
+    copied = "Well said.";
+    programSays = { how: "text", what: "WELL SAID." };
+    keptResult = {};
+    await dictated("My quote.");
+    assert.equal(pastedArgs.text, "WELL SAID.");
+    await waitFor("the library", () => Boolean(keptResult.finalText));
+    assert.equal(keptResult.finalText, "“{{clipboard}}” !");
+    assert.equal("byProgram" in keptResult, false);
+    // Any other text is kept as it was pasted, with who changed it.
+    programSays = { how: "text", what: "SEE YOU." };
+    keptResult = {};
+    await dictated("See you.");
+    await waitFor("the library", () => Boolean(keptResult.finalText));
+    assert.equal(keptResult.finalText, "SEE YOU.");
+    assert.equal(keptResult.byProgram, true);
+    programSays = null;
+    keptResult = {};
+    await dictated("See you.");
+    await waitFor("the library", () => Boolean(keptResult.finalText));
+    assert.equal("byProgram" in keptResult, false);
     // Empty, or marked as private: said, and nothing is made up.
     copied = null;
     await dictated("My quote.");
@@ -1492,6 +1574,42 @@ describe("a dictation from the key press to the paste", () => {
     state().resetVoiceCapture();
   });
 
+  it("tells a whisper that was not understood from silence", async () => {
+    const outcomeOf = async (blocks: number[]) => {
+      loudness = 0.0003;
+      heard = "";
+      start();
+      await recording();
+      for (loudness of blocks) speak();
+      loudness = 0.1;
+      state().stopVoiceCapture();
+      await waitFor(
+        "the end",
+        () => state().dictationOutcome?.kind === "empty",
+      );
+      const outcome = state().dictationOutcome;
+      useDesktopStore.setState({ dictationOutcome: undefined });
+      return outcome;
+    };
+    const before = heard;
+    const whisper = Array.from({ length: 20 }, (_, at) =>
+      at % 3 ? 0.003 : 0.0004,
+    );
+    try {
+      assert.deepEqual(await outcomeOf(whisper), { kind: "empty", soft: true });
+      // The next one is judged by itself.
+      const room = Array.from({ length: 20 }, () => 0.0004);
+      assert.deepEqual(await outcomeOf(room), { kind: "empty" });
+      const loud = Array.from({ length: 20 }, () => 0.08);
+      assert.deepEqual(await outcomeOf([...whisper, ...loud]), {
+        kind: "empty",
+      });
+    } finally {
+      heard = before;
+      loudness = 0.1;
+    }
+  });
+
   it("listens for a quiet voice in the Studio too", async () => {
     useDictationSettings.setState({ quietVoice: true });
     try {
@@ -1577,6 +1695,68 @@ describe("a dictation from the key press to the paste", () => {
       await waitFor("the outcome", () => Boolean(state().dictationOutcome));
     }
     appInFront = null;
+    heard = "Hello there.";
+  });
+
+  it("writes commands in a terminal, where two in a row do not touch", async (test) => {
+    const terminal = { exe: "wt.exe", name: "Terminal", kind: "terminal" };
+    const editor = { exe: "code.exe", name: "Code", kind: "editor" };
+    let later = 0;
+    const clock = Date.now;
+    test.mock.method(Date, "now", () => clock() + later);
+    for (const [app, said, change, pasted] of [
+      [terminal, "Git status.", {}, "git status"],
+      [terminal, "Then show me the log.", {}, " then show me the log"],
+      [
+        terminal,
+        "Look at the parser. Then fix it.",
+        {},
+        " Look at the parser. Then fix it. ",
+      ],
+      [terminal, "Run the tests.", {}, "run the tests"],
+      [
+        terminal,
+        "Read the log. Then fix it.",
+        { commandsInTerminals: false },
+        "Read the log. Then fix it. ",
+      ],
+      [editor, "Git status.", {}, "Git status. "],
+      [editor, "Git status.", { commandsInEditors: true }, "git status"],
+    ] as const) {
+      // The user thinks for a minute before each of them.
+      later += 60_000;
+      appInFront = app;
+      front = app === terminal ? 7 : 8;
+      heard = said;
+      const { commandsInTerminals, commandsInEditors } =
+        useDictationSettings.getInitialState();
+      useDictationSettings.setState({
+        commandsInTerminals,
+        commandsInEditors,
+        ...change,
+      });
+      const pastes = count("insert_text_into_active_app");
+      keptResult = {};
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor(
+        "the paste",
+        () => count("insert_text_into_active_app") > pastes,
+      );
+      assert.equal(pastedArgs.text, pasted);
+      await waitFor("the outcome", () => Boolean(state().dictationOutcome));
+      // Transcribed again from the library, it is written the same way.
+      await waitFor("the library", () => Boolean(keptResult.finalText));
+      const asCommand =
+        app === terminal
+          ? !("commandsInTerminals" in change)
+          : "commandsInEditors" in change;
+      assert.equal("asCommand" in keptResult, asCommand, said);
+    }
+    useDictationSettings.setState({ commandsInEditors: false });
+    appInFront = null;
+    front = 7;
     heard = "Hello there.";
   });
 
