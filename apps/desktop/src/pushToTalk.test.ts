@@ -4,6 +4,8 @@ import { practiseIn } from "./practice";
 import { bindDictationShortcuts } from "./pushToTalk";
 import { defaultShortcuts, type ShortcutConfig } from "./shortcuts";
 import { useBubbleMessages } from "./bubbleMessages";
+import { useDictationSettings } from "./dictationSettings";
+import { startDictationSounds } from "./dictationSounds";
 import { useShortcutTrouble } from "./shortcutTrouble";
 import { useDesktopStore } from "./store/appStore";
 
@@ -181,6 +183,28 @@ describe("the shortcuts that start and end a dictation", () => {
     press(HOLD);
     letGo(HOLD);
     assert.deepEqual(log.slice(2), ["start hotkey", "stop"]);
+  });
+
+  it("is heard to go on without the key, once for each tap", async () => {
+    await bind();
+    const { sounds } = useDictationSettings.getState();
+    useDictationSettings.setState({ sounds: true });
+    const played: string[] = [];
+    const stop = startDictationSounds(async (name) => void played.push(name));
+    press(HOLD);
+    letGo(HOLD);
+    assert.deepEqual(played, ["start", "locked"]);
+    press(HOLD);
+    letGo(HOLD);
+    played.length = 0;
+    // The tap before says nothing about the one that is held now.
+    press(HOLD);
+    await pause(320);
+    assert.deepEqual(played, ["start"]);
+    letGo(HOLD);
+    assert.ok(!played.includes("locked"));
+    stop();
+    useDictationSettings.setState({ sounds });
   });
 
   it("is a recording of Sonolect when that is in front, or practice", async () => {

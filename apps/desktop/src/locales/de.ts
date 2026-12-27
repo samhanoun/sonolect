@@ -2269,7 +2269,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.sounds.title": "Töne und Musik",
   "studio.sounds.on": "Beim Diktieren Töne abspielen",
   "studio.sounds.on.effect":
-    "Wenn das Mikrofon zuhört, wenn es aufhört, wenn der Text da ist und wenn etwas schiefging. Aufnahmen im Studio bleiben ohne Töne.",
+    "Wenn das Mikrofon zuhört, wenn es nach kurzem Drücken weiter zuhört, wenn es aufhört, wenn Sie abbrechen, wenn der Text da ist und wenn etwas schiefging. Aufnahmen in Sonolect bleiben ohne Töne.",
   "studio.sounds.volume": "Lautstärke",
   "studio.sounds.try": "Anhören",
   "studio.sounds.media": "Musik und andere Apps beim Diktieren",

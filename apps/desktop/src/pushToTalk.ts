@@ -28,6 +28,7 @@ import { takeBackNext, useDesktopStore } from "./store/appStore";
 /** The push-to-talk key went down. */
 export function startPushToTalk(source: DictationSource): void {
   const store = useDesktopStore.getState();
+  useDesktopStore.setState({ goesOnWithoutKey: false });
   if (store.recordingState === "uploading" || store.queuedCapture) {
     // The last phrase is still being transcribed, or pasted: this one starts
     // right after it. The microphone listens already.
@@ -69,6 +70,7 @@ function keepPushToTalk(): void {
   const { queuedCapture, queueCapture } = useDesktopStore.getState();
   if (queuedCapture)
     queueCapture(queuedCapture, { byHold: true, expires: true, goesOn: true });
+  useDesktopStore.setState({ goesOnWithoutKey: true });
 }
 
 /** The key was not meant to dictate: nothing of it is kept. */

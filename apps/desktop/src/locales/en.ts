@@ -2146,7 +2146,7 @@ export const en = {
   "studio.sounds.title": "Sounds and music",
   "studio.sounds.on": "Play sounds while dictating",
   "studio.sounds.on.effect":
-    "When the microphone listens, when it stops, when the text is in place, and when something went wrong. Recordings made in the Studio stay silent.",
+    "When the microphone listens, when a tap keeps it listening, when it stops, when you cancel, when the text is in place, and when something went wrong. Recordings made in Sonolect stay silent.",
   "studio.sounds.volume": "Volume",
   "studio.sounds.try": "Listen",
   "studio.sounds.media": "Music and other apps while you dictate",

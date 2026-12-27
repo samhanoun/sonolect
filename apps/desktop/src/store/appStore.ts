@@ -313,6 +313,8 @@ export type DesktopState = {
    * go ends no other one.
    */
   startedByHold: boolean;
+  /** A tap of that key let it go on without the key. */
+  goesOnWithoutKey?: boolean;
   /** `expires`: nobody holds a key for it, so it does not wait for long. */
   queueCapture: (
     source: DictationSource | undefined,

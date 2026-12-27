@@ -2281,7 +2281,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.sounds.title": "Sons et musique",
   "studio.sounds.on": "Jouer des sons pendant la dictée",
   "studio.sounds.on.effect":
-    "Quand le micro écoute, quand il s’arrête, quand le texte est en place et en cas de problème. Les enregistrements du Studio restent silencieux.",
+    "Quand le micro écoute, quand un appui bref le laisse écouter, quand il s’arrête, quand vous annulez, quand le texte est en place et en cas de problème. Les enregistrements faits dans Sonolect restent silencieux.",
   "studio.sounds.volume": "Volume",
   "studio.sounds.try": "Écouter",
   "studio.sounds.media":

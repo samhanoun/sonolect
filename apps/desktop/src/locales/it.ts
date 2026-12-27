@@ -2244,7 +2244,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.sounds.title": "Suoni e musica",
   "studio.sounds.on": "Riproduci suoni durante la dettatura",
   "studio.sounds.on.effect":
-    "Quando il microfono ascolta, quando si ferma, quando il testo è al suo posto e quando qualcosa è andato storto. Le registrazioni fatte nello studio restano senza suoni.",
+    "Quando il microfono ascolta, quando un tocco lo lascia in ascolto, quando si ferma, quando annulli, quando il testo è al suo posto e quando qualcosa è andato storto. Le registrazioni fatte in Sonolect restano senza suoni.",
   "studio.sounds.volume": "Volume",
   "studio.sounds.try": "Ascolta",
   "studio.sounds.media": "Musica e altre app mentre detti",
