@@ -1,3 +1,4 @@
+import { setAside } from "../damagedLists";
 import { create } from "zustand";
 import { kindOfApp } from "../appStyles";
 import { withSpokenNames } from "../codeNames";
@@ -1206,18 +1207,23 @@ function loadJsonArray<T>(
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) throw new Error("Not a list.");
-    return parsed.flatMap((item) => {
-      if (!item || typeof item !== "object") return [];
+    let damaged = false;
+    const list = parsed.flatMap((item) => {
       try {
+        if (!item || typeof item !== "object") throw new Error("No entry.");
+        // An empty entry is left out too, but nothing is lost with it.
         const normalized = normalize(item as Partial<T>);
         return normalized ? [normalized] : [];
       } catch {
+        damaged = true;
         return [];
       }
     });
+    if (damaged) setAside(key, raw, JSON.stringify(list));
+    return list;
   } catch {
     // The next entry overwrites it: what is left of it is kept aside.
-    saveSettings(`${key}.damaged`, raw);
+    setAside(key, raw, "[]");
     return [];
   }
 }

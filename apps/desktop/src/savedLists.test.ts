@@ -30,11 +30,15 @@ let full = false;
 };
 const { useDesktopStore } = await import("./store/appStore");
 const { whenSaveFails } = await import("./persistence");
+const { useDamagedLists } = await import("./damagedLists");
 const state = () => useDesktopStore.getState();
 
 it("loads every entry, whatever their number, but for the damaged ones", () => {
   assert.equal(state().dictionaryEntries.length, 1501);
   assert.equal(state().dictionaryEntries.at(-1)?.replacement, "Last");
+  // The whole list is kept, for the words that are left out.
+  const [copy] = useDamagedLists.getState().words;
+  assert.equal((JSON.parse(copy!.raw) as unknown[]).length, 1503);
   state().addDictionaryEntry("one more", "One more");
   const kept = JSON.parse(
     saved.get("sonolect.dictionaryEntries")!,

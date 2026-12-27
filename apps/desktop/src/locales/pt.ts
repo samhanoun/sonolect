@@ -221,6 +221,21 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.dock.stop": "Parar",
   "studio.dock.cancel": "Cancelar",
   "studio.dock.dismiss": "Fechar",
+  "studio.damaged.words": "Não foi possível ler o seu dicionário",
+  "studio.damaged.words.part": "Não foi possível ler algumas das suas palavras",
+  "studio.damaged.snippets": "Não foi possível ler os seus textos prontos",
+  "studio.damaged.snippets.part":
+    "Não foi possível ler alguns dos seus textos prontos",
+  "studio.damaged.settings": "Não foi possível ler as suas configurações",
+  "studio.damaged.hint":
+    "O que estava salvo está danificado, por isso a lista começa vazia.",
+  "studio.damaged.part.hint": "O que está danificado ficou de fora.",
+  "studio.damaged.settings.hint":
+    "O que estava salvo está danificado, por isso transformações, regras para aplicativos e outras opções estão como no início.",
+  "studio.damaged.kept": "Uma cópia é mantida até você fechar este aviso.",
+  "studio.damaged.save": "Salvar a cópia como arquivo",
+  "studio.damaged.backup": "Carregar um backup",
+  "studio.damaged.dismissed": "A cópia danificada foi excluída.",
   "studio.dictation.new": "Novo ditado",
   "studio.dictation.start": "Começar a ditar",
   "studio.dictation.stop": "Parar o ditado",

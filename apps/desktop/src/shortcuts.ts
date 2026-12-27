@@ -1,3 +1,4 @@
+import { loadWhole } from "./damagedLists";
 import {
   DEFAULT_TOGGLE_SHORTCUT,
   hooksAvailable,
@@ -178,8 +179,8 @@ export function serializeShortcuts(config: ShortcutConfig): string {
  * changed keeps the one they know, also if they never touched the settings.
  */
 export function loadShortcuts(): ShortcutConfig {
-  const saved = loadSettings(SETTINGS_KEYS.shortcuts);
-  if (saved) return parseShortcuts(saved);
+  if (loadSettings(SETTINGS_KEYS.shortcuts))
+    return loadWhole(SETTINGS_KEYS.shortcuts, parseShortcuts);
   const usedBefore = Object.values(SETTINGS_KEYS).some(
     (key) => loadSettings(key) !== null,
   );

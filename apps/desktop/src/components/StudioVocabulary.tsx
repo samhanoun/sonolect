@@ -1,3 +1,4 @@
+import { StudioDamaged } from "./StudioDamaged";
 import { useRef, useState } from "react";
 import { CornerDownLeft, X } from "lucide-react";
 import { useT, type LocaleKeys, type Translator } from "../i18n";
@@ -181,6 +182,7 @@ function Dictionary() {
           listens ? "studio.dictionary.subtitle" : "studio.dictionary.only",
         )}
       />
+      <StudioDamaged kind="words" />
       <section className="studio-card">
         <form
           className="studio-form-grid studio-form-grid-words"
@@ -318,6 +320,7 @@ function Snippets() {
         title={t("studio.snippets.title")}
         subtitle={t("studio.snippets.subtitle")}
       />
+      <StudioDamaged kind="snippets" />
       <section className="studio-card">
         <form
           className="studio-form-grid studio-form-grid-text"

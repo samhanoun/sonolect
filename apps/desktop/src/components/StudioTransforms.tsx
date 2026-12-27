@@ -1,3 +1,4 @@
+import { StudioDamaged } from "./StudioDamaged";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Copy, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import {
@@ -63,6 +64,7 @@ export function StudioTransforms({
         </div>
       </div>
       <div className="studio-textai-stack">
+        <StudioDamaged kind="settings" />
         <section className="studio-card" aria-labelledby="transforms-try">
           <h3 id="transforms-try">{t("studio.transforms.try")}</h3>
           <Choice chosen={current} onChoose={setChosen} />

@@ -1,3 +1,4 @@
+import { StudioDamaged } from "./StudioDamaged";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
@@ -1184,6 +1185,7 @@ export function StudioSettings({
           <p>{t("studio.settings.subtitle")}</p>
         </div>
       </div>
+      <StudioDamaged kind="settings" />
       <StudioSettingsGroups
         groups={{
           dictation: (

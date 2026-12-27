@@ -226,6 +226,22 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dock.stop": "Arrêter",
   "studio.dock.cancel": "Annuler",
   "studio.dock.dismiss": "Fermer",
+  "studio.damaged.words": "Votre dictionnaire n’a pas pu être lu",
+  "studio.damaged.words.part": "Certains de vos mots n’ont pas pu être lus",
+  "studio.damaged.snippets": "Vos extraits n’ont pas pu être lus",
+  "studio.damaged.snippets.part":
+    "Certains de vos extraits n’ont pas pu être lus",
+  "studio.damaged.settings": "Vos réglages n’ont pas pu être lus",
+  "studio.damaged.hint":
+    "Ce qui était enregistré est endommagé. La liste repart donc vide.",
+  "studio.damaged.part.hint": "Ce qui est endommagé a été laissé de côté.",
+  "studio.damaged.settings.hint":
+    "Ce qui était enregistré est endommagé. Les transformations, les règles par application et les autres choix sont donc comme au début.",
+  "studio.damaged.kept":
+    "Une copie est conservée jusqu’à ce que vous fermiez ce message.",
+  "studio.damaged.save": "Enregistrer la copie dans un fichier",
+  "studio.damaged.backup": "Reprendre une sauvegarde",
+  "studio.damaged.dismissed": "La copie endommagée est supprimée.",
   "studio.dictation.new": "Nouvelle dictée",
   "studio.dictation.start": "Commencer à dicter",
   "studio.dictation.stop": "Arrêter la dictée",

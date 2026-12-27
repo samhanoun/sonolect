@@ -1,0 +1,17 @@
+/* What was saved and cannot be read any more. */
+.studio-damaged h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.studio-damaged h3 svg {
+  flex: none;
+  color: var(--n-warn);
+}
+.studio-damaged .studio-form-buttons {
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.studio-damaged + .studio-settings {
+  margin-top: 28px;
+}

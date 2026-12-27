@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
   emitNativeEvent,
@@ -431,5 +432,90 @@ test.describe("transcripts of other apps", () => {
     await expect(
       preview.getByRole("button", { name: "Add 2 transcripts" }),
     ).toBeEnabled();
+  });
+});
+
+test.describe("a dictionary that cannot be read", () => {
+  const damage = (page: Page, key: string, raw: string) =>
+    page.addInitScript(
+      ([key, raw]) => {
+        if (sessionStorage.getItem("damaged")) return;
+        sessionStorage.setItem("damaged", "1");
+        localStorage.setItem(key!, raw!);
+      },
+      [key, raw],
+    );
+
+  test("is said on its page, saved as a file and dismissed for good", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    await damage(page, "sonolect.dictionaryEntries", '[{"id":"1","spoken":"lo');
+    await page.goto("/");
+    await nav(page, "Dictionary").click();
+    const card = page.getByRole("region", {
+      name: "Your dictionary could not be read",
+    });
+    await expect(card).toContainText("the list starts empty");
+    await expect(card).toContainText("A copy is kept until you dismiss this.");
+    const download = page.waitForEvent("download");
+    await card.getByRole("button", { name: "Save the copy as a file" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("sonolect-dictionary-damaged.json");
+    expect(readFileSync(await file.path(), "utf8")).toBe(
+      '[{"id":"1","spoken":"lo',
+    );
+
+    // New words do not touch the copy, nor does another start.
+    await page.getByLabel("Word or name").first().fill("Lovelace");
+    await page.getByRole("button", { name: "Add word" }).click();
+    await page.reload();
+    await nav(page, "Dictionary").click();
+    await expect(card).toBeVisible();
+
+    const chooser = page.waitForEvent("filechooser");
+    await card.getByRole("button", { name: "Bring in a backup" }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: "words.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Ada\nByron\n"),
+    });
+    await page.getByRole("button", { name: "Add 2 entries" }).click();
+    await expect(page.getByText("Byron")).toBeVisible();
+
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    await expect(card).toHaveCount(0);
+    await page
+      .getByRole("status")
+      .filter({ hasText: "The damaged copy is deleted." })
+      .getByRole("button", { name: "Undo" })
+      .click();
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    await page.reload();
+    await nav(page, "Dictionary").click();
+    await expect(page.getByText("Byron")).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
+  test("goes for the settings too, with the way to a backup", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    await damage(page, "sonolect.dictation.v1", '{"transforms":[{"na');
+    await page.goto("/");
+    await nav(page, "Transforms").click();
+    const card = page.getByRole("region", {
+      name: "Your settings could not be read",
+    });
+    await card.getByRole("button", { name: "Bring in a backup" }).click();
+    await expect(
+      page.getByRole("button", { name: "Load a setup" }),
+    ).toBeInViewport();
+    await expect(card).toHaveCount(1);
+    await nav(page, "Snippets").click();
+    await expect(page.locator(".studio-damaged")).toHaveCount(0);
   });
 });

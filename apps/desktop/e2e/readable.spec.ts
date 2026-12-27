@@ -42,6 +42,12 @@ const recordings: MockCapture[] = [
   },
 ];
 
+/** Copies of what could not be read: their pages say so. */
+const DAMAGED = {
+  "snippets.damaged": '[{"trigger":"my link"',
+  "dictation.v1.damaged": "{",
+};
+
 /** The settings as a user left them, for the page and what runs before it. */
 async function openWith(
   page: Page,
@@ -63,10 +69,13 @@ async function openWith(
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
   );
-  await page.addInitScript((saved) => {
-    for (const [name, value] of Object.entries(saved))
-      window.localStorage.setItem(`sonolect.${name}`, value);
-  }, saved);
+  await page.addInitScript(
+    (saved) => {
+      for (const [name, value] of Object.entries(saved))
+        window.localStorage.setItem(`sonolect.${name}`, value);
+    },
+    { ...DAMAGED, ...saved },
+  );
   await page.goto("/");
 }
 
