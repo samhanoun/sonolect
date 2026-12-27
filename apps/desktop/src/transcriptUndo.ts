@@ -1,4 +1,5 @@
 import type { TranscriptSegment } from "./segmentEditor";
+import type { Translated } from "./translation";
 
 /** A saved recording at one version (the store's `OpenedVersion`). */
 export type SnapshotVersion = {
@@ -19,6 +20,8 @@ export type TranscriptUndoSnapshot = {
   openedVersion?: SnapshotVersion | null;
   /** Another text begins with this step: it was opened, or started anew. */
   begins?: true;
+  /** Set for a translation: undo leads back to what was said. */
+  translated?: Translated | null;
 };
 
 export type TranscriptUndoStack = {
@@ -132,7 +135,7 @@ export function createTranscriptUndoStack(
 function cloneSnapshot(
   snapshot: TranscriptUndoSnapshot,
 ): TranscriptUndoSnapshot {
-  const { openedVersion } = snapshot;
+  const { openedVersion, translated } = snapshot;
   return {
     transcript: snapshot.transcript,
     transcriptSegments: snapshot.transcriptSegments.map((segment) => ({
@@ -148,6 +151,7 @@ function cloneSnapshot(
           },
         }
       : {}),
+    ...(translated ? { translated: { ...translated } } : {}),
   };
 }
 

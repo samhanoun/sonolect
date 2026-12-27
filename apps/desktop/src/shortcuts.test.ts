@@ -205,6 +205,13 @@ describe("editable shortcuts helpers", () => {
     assert.deepEqual(parseShortcuts(serializeShortcuts(config)), config);
   });
 
+  it("has none for the next language until one is chosen", () => {
+    assert.equal("nextLanguage" in DEFAULTS, false);
+    assert.equal(suggestExtra(DEFAULTS, "nextLanguage", {}), "Alt+Shift+L");
+    const config = withExtraShortcut(DEFAULTS, "nextLanguage", "Alt+Shift+L");
+    assert.deepEqual(parseShortcuts(serializeShortcuts(config)), config);
+  });
+
   it("drops a transform's combination that is damaged or in use", () => {
     const parsed = parseShortcuts(
       JSON.stringify({

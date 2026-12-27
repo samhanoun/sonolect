@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_APP_STYLES } from "./appStyles";
 import {
+  asksSpeechModel,
   canBeIn,
   cleanUpDictation,
   cleanupBudget,
@@ -16,6 +17,7 @@ import {
   type CleanupOptions,
   type Fault,
 } from "./cleanup";
+import { STT_LANGUAGES } from "./sttLanguages";
 import type { TextTask } from "./textEngine";
 import { DEFAULT_TEXT_RULES } from "./textRules";
 
@@ -145,6 +147,7 @@ test("settings without a model ask nobody", async () => {
     cleanupSeconds: 2.5,
     cleanupLanguages: [],
     translateTo: "en",
+    translateWith: "text",
     appStyles: DEFAULT_APP_STYLES,
   } as const;
   const none = cleanupFrom(settings, { exe: "slack.exe" }, () => false);
@@ -153,6 +156,83 @@ test("settings without a model ask nobody", async () => {
   assert.equal(none.style?.tone, "casual");
   const some = cleanupFrom({ ...settings, textModel: "x" }, null, () => false);
   assert.deepEqual([some.level, some.translateTo], ["medium", "en"]);
+});
+
+test("what a speech model translated is not translated again", async () => {
+  const settings = {
+    textSource: "ollama",
+    textAddress: "",
+    textModel: "x",
+    textKeepMinutes: 10,
+    cleanupLevel: "medium",
+    cleanupSeconds: 2.5,
+    cleanupLanguages: [],
+    translateTo: "en",
+    translateWith: "speech",
+    appStyles: DEFAULT_APP_STYLES,
+  } as const;
+  assert.equal(asksSpeechModel(settings), true);
+  assert.equal(asksSpeechModel({ ...settings, translateTo: "de" }), false);
+  assert.equal(asksSpeechModel({ ...settings, translateWith: "text" }), false);
+  const heard = { languages: ["fr", "en"], inEnglish: true };
+  const done = cleanupFrom(settings, null, () => false, heard);
+  assert.deepEqual([done.translateTo, done.spokenIn], ["", undefined]);
+  // A model that cannot do it leaves it to the text model.
+  const not = cleanupFrom(settings, null, () => false, { inEnglish: false });
+  assert.equal(not.translateTo, "en");
+});
+
+test("a dictation in two languages is cleaned up in both", async () => {
+  const said =
+    "euh je pense que la réunion est à dix heures the client wants the slides before that";
+  const asked: TextTask[] = [];
+  const options = {
+    level: "medium" as const,
+    budgetMs: 2500,
+    spokenIn: ["fr", "en"],
+    run: async (task: TextTask) => {
+      asked.push(task);
+      return {
+        text: "Je pense que la réunion est à dix heures. The client wants the slides before that.",
+        complete: true,
+        ms: 1,
+      };
+    },
+  };
+  const both = await cleanUpDictation(said, { language: "auto" }, options);
+  assert.equal(both.by, "model");
+  assert.match(asked[0]!.text, /changes between French and English/);
+  // It is no part of what a model reads ahead.
+  assert.doesNotMatch(asked[0]!.system, /changes between/);
+
+  await cleanUpDictation(
+    said,
+    { language: "fr" },
+    { ...options, spokenIn: ["fr"] },
+  );
+  assert.doesNotMatch(asked[1]!.text, /changes between/);
+
+  // One of them is enough, for the clean-up and for a translation.
+  const only = await cleanUpDictation(
+    said,
+    { language: "auto" },
+    { ...options, languages: ["en"] },
+  );
+  assert.equal(only.by, "model");
+  const none = await cleanUpDictation(
+    said,
+    { language: "auto" },
+    { ...options, languages: ["de"] },
+  );
+  assert.notEqual(none.by, "model");
+  const before = asked.length;
+  await cleanUpDictation(
+    said,
+    { language: "auto" },
+    { ...options, translateTo: "en" },
+  );
+  assert.equal(asked.length, before + 1);
+  assert.doesNotMatch(asked.at(-1)!.text, /changes between/);
 });
 
 test("the user hears why a text is not cleaned up", () => {
@@ -510,6 +590,11 @@ test("a translation is checked for its language, numbers and links", () => {
     translationFault(input, good.replace("ada", "bob"), "en"),
     "links",
   );
+  assert.equal(
+    translationFault(input, `${good} See https://example.org/a.`, "en"),
+    "links",
+    "nobody said that one",
+  );
   const french = "Je pense que nous devons partir demain avec la voiture.";
   assert.equal(translationFault(french, french, "en"), "language");
   assert.equal(translationFault(french, french, "ja"), "language");
@@ -529,8 +614,44 @@ test("the language of a text is told when it is clear", () => {
     ["明日の朝駅で会いましょう", "ja"],
     ["明天见", "zh"],
     ["OK", undefined],
+    ["Мы встретимся завтра утром на вокзале.", "ru"],
+    // The same writing, and not Russian or Arabic.
+    ["Ми зустрінемося завтра вранці на вокзалі.", undefined],
+    [
+      "\u0641\u0631\u062f\u0627 \u0635\u0628\u062d \u0645\u06cc\u200c\u0628\u06cc\u0646\u0645\u062a",
+      undefined,
+    ],
+    ["\u0646\u0644\u062a\u0642\u064a \u063a\u062f\u0627", "ar"],
   ] as const)
     assert.equal(languageOf(text), language, text);
+});
+
+test("a translation can be in any language that is offered", () => {
+  const english = "We meet at the station and it is not far for you.";
+  const right: Record<string, string> = {
+    uk: "Доброго ранку всім.",
+    bg: "Добро утро на всички.",
+    sr: "Dobro jutro svima.",
+    kk: "Баршаңызға қайырлы таң.",
+    fa: "\u0635\u0628\u062d \u0628\u062e\u06cc\u0631",
+    ur: "\u0635\u0628\u062d \u0628\u062e\u06cc\u0631",
+    he: "\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1",
+    mr: "\u0936\u0941\u092d \u0938\u0915\u093e\u0933",
+    el: "Καλημέρα σε όλους.",
+    th: "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35\u0e15\u0e2d\u0e19\u0e40\u0e0a\u0e49\u0e32",
+    pl: "Dzień dobry wszystkim.",
+  };
+  for (const [language, text] of Object.entries(right)) {
+    assert.ok(canBeIn(text, language), language);
+    // Left as it was: only where the writing tells it.
+    if (!["sr", "pl"].includes(language))
+      assert.ok(!canBeIn(english, language), `English for ${language}`);
+  }
+  assert.ok(canBeIn("Доброе утро", "sr"), "in both writings");
+  assert.ok(!canBeIn(right.uk!, "en"));
+  assert.ok(canBeIn(english, "auto"));
+  // None of them makes the check fail by itself.
+  for (const { code } of STT_LANGUAGES) canBeIn(english, code);
 });
 
 test("an abbreviated hour does not start a sentence", async () => {

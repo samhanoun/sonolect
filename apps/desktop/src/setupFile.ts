@@ -62,6 +62,7 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   cleanupSeconds: "writing",
   cleanupLanguages: "writing",
   translateTo: "writing",
+  translateWith: "writing",
   appStyles: "writing",
   transforms: "transforms",
   transformLanguage: "transforms",

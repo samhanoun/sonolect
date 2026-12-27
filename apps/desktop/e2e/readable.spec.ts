@@ -7,6 +7,7 @@ import {
   workFile,
 } from "./support/calls";
 import { faintThings } from "./support/contrast";
+import { statesOfLanguages } from "./support/languages";
 import { installMicrophone } from "./support/microphone";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
@@ -328,6 +329,16 @@ for (const theme of ["dark", "light"])
     }
     for await (const step of firstSteps(page))
       expect.soft(await faintThings(page), step).toEqual([]);
+  });
+
+for (const theme of ["dark", "light"])
+  test(`several languages are easy to read in the ${theme} theme`, async ({
+    context,
+  }) => {
+    test.setTimeout(60_000);
+    const states = statesOfLanguages(() => context.newPage(), { theme });
+    for await (const { page, state } of states)
+      expect.soft(await faintThings(page), state).toEqual([]);
   });
 
 test("the first steps fit a small window with large texts", async ({

@@ -62,6 +62,41 @@
   opacity: 0.6;
 }
 
+.studio-capture-languages small {
+  color: var(--n-muted);
+}
+
+.studio-shell .studio-capture-find {
+  position: relative;
+  display: block;
+  width: min(280px, 100%);
+  margin: 14px 0 0;
+}
+
+.studio-capture-find svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--n-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.studio-shell .studio-capture-find input[type="search"] {
+  width: 100%;
+  margin: 0;
+  padding: 8px 12px 8px 34px;
+}
+
+.studio-capture-find + .studio-capture-languages {
+  margin-top: 10px;
+}
+
+/* What a search found is said there; without one it takes no room. */
+.studio-capture-found:empty {
+  margin: 0;
+}
+
 .studio-capture-memory {
   display: flex;
   flex-wrap: wrap;

@@ -47,6 +47,70 @@ send a message or run a command. It is pressed only if the window that got the
 text is still in front. In a terminal, a line break at the end is left out,
 because it could run the command: that is what "press enter" is for.
 
+## Languages
+
+The languages somebody dictates in are chosen in the first steps and in
+Settings. A language chosen for the dictation itself is always kept.
+
+- **One language, or none:** the language is told to Whisper, or found out in
+  the first piece with enough voice, and stays for the dictation.
+- **Two or more, set to detect:** after a pause, a piece may be in another of
+  them (`language_after` in `local_engine.rs`). It changes when the other one is
+  98 % likely and 50 times likelier than the one before (70 % and 20 times with
+  base and tiny, which are less sure of themselves), and when the piece has more
+  than a word or two. A sentence without a pause never changes.
+- **Parakeet** finds the language of each piece by itself. Nothing is added
+  there, and nothing can be told to it.
+
+Finding out the language takes a pass of Whisper's encoder. That pass is used
+again to write the words (`sonolect.patch` in `whisper-rs-sys`), so it costs
+almost nothing.
+
+Measured with 66 recordings of French and English by nine voices, on an RTX 4070
+(laptop); wrong words of a hundred without and with it, and the median time for
+a piece of a dictation:
+
+| Model                    | Both, with pauses of 0.5 to 3 s | Only French | Only English | Time         |
+| ------------------------ | ------------------------------- | ----------- | ------------ | ------------ |
+| large v3 turbo           | 33.6 → 5.9                      | 6.7 → 6.7   | 1.7 → 1.7    | 114 → 114 ms |
+| base                     | 44.8 → 14.0                     | 33.9 → 29.1 | 2.7 → 2.7    | 57 → 60 ms   |
+| turbo, a saved recording | 30.9 → 5.5                      | 4.8 → 4.8   | 2.8 → 2.8    |              |
+| base, a saved recording  | 44.0 → 15.0                     | 22.0 → 22.0 | 1.8 → 1.8    |              |
+
+A strong accent is where it can go wrong. With the limit of base, turbo took
+some French sentences read by English voices for English, and 64 words of a
+hundred were wrong instead of 57. With its own limit, every text in one language
+is the same as without all this. The price: English with a strong French accent
+stays in the language before, as it always did. Choosing one language for the
+dictation helps there.
+
+Parakeet, which needs none of this, gets 4.2, 7.0 and 1.3 of a hundred wrong in
+the same recordings.
+
+On the processor (16 threads), a piece takes as long as before: 0.16 s with
+base and about 6 s with turbo. The first piece takes half as long, since the
+encoder no longer runs twice for it.
+
+A saved recording is heard in longer pieces, joined at their pauses. When such a
+piece has a trace of a second language, its parts are heard one by one. If they
+are all in one language, the piece is heard as a whole after all.
+
+A recording keeps its main language in `language`, as before: the one with the
+most letters, where a sign of Chinese, Japanese or Korean counts as several. All
+languages with more than a few words are in `languages`, which stays on this
+computer: a version without it reads the main one. "Transcribe again" looks for
+all of them once more.
+
+**Translation into English** can be done by Whisper itself, in the same step as
+the recognition, for dictations into other apps (`in_english`). The large turbo
+model never learned it and is not offered for it (`translates` in
+`model_file.rs`). The words that were said can be had with "Transcribe again",
+as long as the audio of dictations is kept (Settings, Microphone); the settings
+say so when it is not. Speech services do not translate. When one stops in the
+middle of a dictation, the local model translates the rest only if all that the
+service wrote is in English. Another device gets such a recording as English,
+the language of its text.
+
 ## Pasting
 
 On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,

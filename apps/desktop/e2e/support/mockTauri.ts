@@ -42,6 +42,10 @@ export type MockCapture = {
   words?: number;
   tookOver?: boolean;
   refinedText?: string;
+  /** All languages in it, if there are several, and whether the text is a
+   * translation of them by the speech model. */
+  languages?: string[];
+  inEnglish?: boolean;
   previous?: { transcript: string; refinedText?: string };
 };
 
@@ -83,6 +87,7 @@ export type HeldCommand =
   | "reader_speak"
   | "reader_download_voice"
   | "reader_export"
+  | "text_engine_run"
   | "update_look"
   | "list_local_captures"
   | "insert_text_into_active_app";
@@ -309,8 +314,8 @@ export async function installMockTauri(
     reader?: MockReader;
     /** The text models on this computer. None by default. */
     textModels?: MockTextModel[];
-    /** What the text model answers. */
-    textAnswer?: string;
+    /** What the text model answers. Of several, as for `selection`. */
+    textAnswer?: string | string[];
     chat?: MockChatAnswer[];
     library?: Record<string, unknown>;
     /**
@@ -403,6 +408,14 @@ export async function installMockTauri(
             )
           : null,
         takesHints: !id.includes(PARAKEET),
+        translates: /base|small/.test(id),
+        layers: id.includes("base")
+          ? 6
+          : id.includes("small")
+            ? 12
+            : id.includes(PARAKEET)
+              ? 0
+              : 32,
       });
       const modelSizes: Record<string, number> = {
         "base-q8_0": 81_768_585,
@@ -1275,7 +1288,13 @@ export async function installMockTauri(
                   target: 7,
                 };
               case "text_engine_run":
-                return { text: textAnswer, complete: true, ms: 40 };
+                await halfway(command);
+                return {
+                  text:
+                    textAnswer.length > 1 ? textAnswer.shift() : textAnswer[0],
+                  complete: true,
+                  ms: 40,
+                };
               case "text_engine_chat": {
                 const answer =
                   chat[Math.min(chatRound++, chat.length - 1)] ?? {};
@@ -1820,7 +1839,7 @@ export async function installMockTauri(
         ...options.reader,
       },
       textModels: options.textModels ?? [],
-      textAnswer: options.textAnswer ?? "",
+      textAnswer: [options.textAnswer ?? ""].flat(),
       chat: options.chat ?? [],
       library: options.library ?? {},
       emitHook: EMIT_HOOK,
@@ -1851,12 +1870,13 @@ type ShortcutHooks = {
 /**
  * Presses or releases a dictation shortcut as the global-shortcut plugin
  * reports it: "toggle" is the first one the app registers, "hold" the
- * push-to-talk one. `focused` is what `document.hasFocus()` answers from
- * then on: whether Sonolect is the app in front.
+ * push-to-talk one, and the others are the one that the test has set.
+ * `focused` is what `document.hasFocus()` answers from then on: whether
+ * Sonolect is the app in front.
  */
 export async function pressShortcut(
   page: Page,
-  shortcut: "toggle" | "hold" | "transform",
+  shortcut: "toggle" | "hold" | "transform" | "nextLanguage",
   state: "Pressed" | "Released",
   focused: boolean,
 ) {
@@ -1874,7 +1894,7 @@ export async function pressShortcut(
       );
     },
     {
-      position: ["toggle", "hold", "transform"].indexOf(shortcut),
+      position: { toggle: 0, hold: 1, transform: 2, nextLanguage: 2 }[shortcut],
       state,
       focused,
     },

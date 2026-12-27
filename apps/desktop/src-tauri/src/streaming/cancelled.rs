@@ -15,9 +15,21 @@ const STILL_ENDING: Duration = Duration::from_millis(25);
 struct Cancelled {
     id: String,
     keep: Keep,
+    /// Whether it was to be translated: a question to the assistant is not.
+    in_english: bool,
     since: Instant,
     /// Keeps the WAV from being compressed meanwhile.
     _hold: compact_audio::Hold,
+}
+
+impl Cancelled {
+    /// What it is again once it was brought back.
+    fn ending(&self, abandoned: &Arc<AtomicBool>) -> Finishing {
+        Finishing {
+            in_english: self.in_english,
+            ..Finishing::new(&self.id, Source::Dictation, self.keep, abandoned)
+        }
+    }
 }
 
 static CANCELLED: Mutex<Vec<Cancelled>> = Mutex::new(Vec::new());
@@ -75,7 +87,7 @@ fn set_listed(app: &tauri::AppHandle, id: &str, listed: bool) -> Result<(), Stri
 
 /// Keeps the dictation `id` for an undo. Not when the list cannot be written:
 /// after a crash nothing would remove it.
-pub(super) fn keep(app: &tauri::AppHandle, id: &str, keep: Keep) -> bool {
+pub(super) fn keep(app: &tauri::AppHandle, id: &str, keep: Keep, in_english: bool) -> bool {
     if keep == Keep::Secret {
         return false;
     }
@@ -89,6 +101,7 @@ pub(super) fn keep(app: &tauri::AppHandle, id: &str, keep: Keep) -> bool {
     cancelled.push(Cancelled {
         id: id.to_owned(),
         keep,
+        in_english,
         since,
         _hold: compact_audio::hold(id),
     });
@@ -203,10 +216,8 @@ pub async fn capture_cancel_undo(
         FINISHING
             .lock()
             .map_err(|_| "Speech engine unavailable".to_owned())?
-            .push(Finishing::new(&id, Source::Dictation, one.keep, &abandoned));
-        let result = finish_again(
-            &app, &id, one.keep, language, model_path, provider, model, abandoned,
-        );
+            .push(one.ending(&abandoned));
+        let result = finish_again(&app, &one, language, model_path, provider, model, abandoned);
         if let Ok(mut finishing) = FINISHING.lock() {
             finishing.retain(|finishing| finishing.id != id);
         }
@@ -242,14 +253,14 @@ pub(super) fn until_abandoned(
 #[allow(clippy::too_many_arguments)] // They are the choices of the user.
 fn finish_again(
     app: &tauri::AppHandle,
-    id: &str,
-    keep: Keep,
+    one: &Cancelled,
     language: Option<String>,
     model_path: Option<String>,
     provider: Option<String>,
     model: Option<String>,
     abandoned: Arc<AtomicBool>,
 ) -> Result<Finished, String> {
+    let (id, keep, in_english) = (one.id.as_str(), one.keep, one.in_english);
     let directory = local_history::directory(app)?;
     let sound = compact_audio::audio_file(&directory, id).ok_or(compact_audio::GONE)?;
     // Without a record while nothing of it is to be kept.
@@ -263,6 +274,7 @@ fn finish_again(
         provider,
         model,
         Utterance::Dictation,
+        in_english,
     )
     .and_then(|(transcribe, took_over)| {
         transcribe_saved(
@@ -347,6 +359,20 @@ mod tests {
     }
 
     #[test]
+    fn one_that_is_brought_back_is_translated_only_if_it_was_to_be() {
+        for in_english in [true, false] {
+            let one = Cancelled {
+                id: "18-7".into(),
+                keep: Keep::Nothing,
+                in_english,
+                since: Instant::now(),
+                _hold: compact_audio::hold("18-7"),
+            };
+            assert_eq!(one.ending(&Arc::default()).in_english, in_english);
+        }
+    }
+
+    #[test]
     fn a_dictation_that_is_cancelled_again_stops_at_its_next_piece() {
         let abandoned = Arc::new(AtomicBool::new(false));
         let mut transcribe = until_abandoned(
@@ -355,7 +381,7 @@ mod tests {
                     text: "One.".into(),
                     segments: vec![],
                     language: None,
-                    capture_id: None,
+                    ..Default::default()
                 })
             }),
             Arc::clone(&abandoned),

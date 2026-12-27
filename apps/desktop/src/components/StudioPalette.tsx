@@ -83,15 +83,17 @@ import {
 } from "../palette";
 import { askForSetting } from "../settingsPage";
 import { shortcutKeyNames } from "../shortcuts";
-import { STT_LANGUAGES } from "../sttLanguages";
+import { bothNames, languageGroups, languageTitle } from "../languageList";
+import { COMMON_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { rememberLast, type LastDictation } from "../lastDictation";
+import { chooseNextLanguage } from "../nextLanguage";
 import { dictationRuns } from "../selectionRewrite";
 import { cancellable } from "../trayBridge";
+import { translateTranscript } from "../transcriptTranslation";
 import { lookForUpdate, openUpdates, updatesHere } from "../updates";
 import { useSettingEntries } from "./StudioSettingsGroups";
 import { saveSetup } from "./StudioSetup";
-import { dictationLanguageLabel } from "./StudioWorkbench";
 import { useActiveOption } from "./useActiveOption";
 import "../styles/palette.css";
 
@@ -111,6 +113,8 @@ type Item = {
   keys?: string | undefined;
   /** For a choice: whether it is the present one. */
   checked?: boolean;
+  /** Found by its own name first, not by that of its long list. */
+  aside?: boolean | undefined;
   /** The part of a recording that fits what was typed. */
   text?: Excerpt;
 } & ({ run: () => unknown } | { choices: Item[] });
@@ -153,7 +157,12 @@ function choice(
     label: LocaleKeys;
     Icon: Icon;
     words?: LocaleKeys;
-    options: { value: string; name: string; words?: string }[];
+    options: {
+      value: string;
+      name: string;
+      words?: string;
+      aside?: boolean;
+    }[];
     now: string;
     /** Gives back true when it said itself what happened. */
     choose: (value: string) => boolean | void;
@@ -174,6 +183,7 @@ function choice(
       words: `${name} ${option.words ?? ""}`,
       Icon,
       checked: option.value === now,
+      aside: option.aside,
       run: () => {
         if (choose(option.value)) return;
         // In the language it was perhaps just changed to.
@@ -205,9 +215,11 @@ function useCommands(
       shortcuts: state.shortcuts,
       cancelled: state.cancelled,
       failed: state.failed,
+      hasTranscript: state.transcript.trim() !== "",
     })),
   );
-  const { cleanupLevel, languages } = useDictationSettings();
+  const { cleanupLevel, languages, textModel, transformLanguage } =
+    useDictationSettings();
   const { theme, textSize } = useAppearance();
   const call = useCall((state) => state.phase);
   const [microphones, setMicrophones] = useState<Microphone[]>([]);
@@ -230,6 +242,10 @@ function useCommands(
       recordingState === "uploading" ||
       recordingState === "requesting-permission";
     const open = (view: ViewId) => () => store().setActiveView(view);
+    // The hundred languages would leave no room for anything else.
+    const usual = languages.length
+      ? languages
+      : COMMON_LANGUAGES.map(({ code }) => code);
     const actions: (Command | false)[] = [
       !busy && {
         id: "do:dictate",
@@ -350,24 +366,48 @@ function useCommands(
         Icon: Languages,
         words: "studio.words.languages",
         // Those the user speaks come first.
-        options: [...STT_LANGUAGES]
-          .sort(
-            (a, b) =>
-              Number(languages.includes(b.code)) -
-              Number(languages.includes(a.code)),
-          )
-          .sort((a, b) => Number(b.code === "auto") - Number(a.code === "auto"))
-          .map((language) => ({
-            value: language.code,
-            name:
-              language.code === "auto"
-                ? t("studio.settings.languageAuto")
-                : dictationLanguageLabel(language, t.locale),
-            words: language.name,
-          })),
+        options: [
+          { value: "auto", name: t("studio.settings.languageAuto") },
+          ...languageGroups(languages, t.locale)
+            .flatMap((group) => group.languages)
+            .map((language) => ({
+              value: language.code,
+              name: bothNames(language, t.locale),
+              words: language.name,
+              aside: !usual.includes(language.code),
+            })),
+        ],
         now: state.sttLanguage,
         choose: (code) => store().setSttLanguage(code),
       }),
+      languages.length > 1 && {
+        id: "do:next-language",
+        kind: "action",
+        title: t("studio.shortcuts.nextLanguage"),
+        words: t("studio.words.languages"),
+        keys:
+          state.shortcuts.nextLanguage && keys(state.shortcuts.nextLanguage),
+        Icon: Languages,
+        run: () =>
+          store().addToast(
+            t("bubble.language.now", {
+              language: languageTitle(chooseNextLanguage(), t),
+            }),
+          ),
+      },
+      state.hasTranscript &&
+        Boolean(textModel) && {
+          id: "do:translate",
+          kind: "action",
+          title: t("studio.translation.title"),
+          words: t("studio.words.translate"),
+          hint: languageTitle(transformLanguage, t),
+          Icon: Languages,
+          run: () => {
+            store().setActiveView("transcribe");
+            void translateTranscript();
+          },
+        },
       choice(t, {
         id: "microphone",
         label: "studio.mic.title",
@@ -550,8 +590,10 @@ function useCommands(
     settings,
     state,
     t,
+    textModel,
     textSize,
     theme,
+    transformLanguage,
   ]);
 }
 
@@ -670,10 +712,14 @@ function Contents({
                 ...command.choices.map((one): Command => ({
                   ...one,
                   kind: "choice",
-                  title: t("studio.palette.choice", {
-                    name: command.title,
-                    value: one.title,
-                  }),
+                  ...(one.aside
+                    ? { hint: command.title }
+                    : {
+                        title: t("studio.palette.choice", {
+                          name: command.title,
+                          value: one.title,
+                        }),
+                      }),
                 })),
               ]
             : [command],

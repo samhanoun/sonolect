@@ -24,9 +24,24 @@ export type DesktopWhisperResult = {
   text: string;
   segments: TranscriptSegment[];
   language?: string;
+  /** All of its languages, the main one first, when it has more than one. */
+  languages?: string[];
+  /** The speech model wrote down in English what was said in `language`. */
+  inEnglish?: boolean;
   /** The saved recording behind this transcript, for playback in the editor. */
   captureId?: string;
 };
+
+/** What an answer of the native side says about the languages. */
+export const languagesHeard = ({
+  language,
+  languages,
+  inEnglish,
+}: Pick<DesktopWhisperResult, "language" | "languages" | "inEnglish">) => ({
+  ...(language ? { language } : {}),
+  ...(languages && languages.length > 1 ? { languages } : {}),
+  ...(inEnglish ? { inEnglish } : {}),
+});
 
 export function createDesktopWhisperRequest(
   audioBytes: Uint8Array,
@@ -90,13 +105,14 @@ export async function transcribeWithDesktopWhisper(
     text: string;
     segments?: DesktopWhisperSegmentPayload[];
     language?: string;
+    languages?: string[];
     captureId?: string;
   }>("transcribe_audio", request.body, { headers: request.headers });
 
   return {
     text: result.text.trim(),
     segments: normalizeWhisperSegments(result.segments ?? []),
-    ...(result.language ? { language: result.language } : {}),
+    ...languagesHeard(result),
     ...(result.captureId ? { captureId: result.captureId } : {}),
   };
 }

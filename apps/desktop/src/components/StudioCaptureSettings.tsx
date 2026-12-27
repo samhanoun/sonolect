@@ -10,10 +10,13 @@ import {
   MOST_LANGUAGES,
   type KeepDictation,
 } from "../liveCapture";
+import { languageTitle } from "../languageList";
+import { languageForMine } from "../nextLanguage";
 import { nativeProviderCall } from "../providerSettings";
-import { STT_LANGUAGES } from "../sttLanguages";
+import { useDesktopStore } from "../store/appStore";
 import "../styles/capture.css";
-import { UnheardNotice } from "./StudioModelHints";
+import { LanguagePicker } from "./StudioLanguages";
+import { UnheardNotice, WeakLanguages } from "./StudioModelHints";
 import { StudioOption } from "./StudioOption";
 import { useModelThatHears } from "./useSpeechModel";
 
@@ -145,15 +148,16 @@ export function StartAndEnd() {
 export function MyLanguages() {
   const t = useT();
   const { languages } = useDictationSettings();
+  const spoken = useDesktopStore((state) => state.sttLanguage);
+  const setSpoken = useDesktopStore((state) => state.setSttLanguage);
   // Some models find the language out by themselves, whatever is ticked.
   const chooses = useModelThatHears()?.takesHints === false;
   const full = languages.length >= MOST_LANGUAGES;
-  const change = (code: string, spoken: boolean) =>
-    changeDictationSettings({
-      languages: spoken
-        ? [...languages, code]
-        : languages.filter((other) => other !== code),
-    });
+  // The only one they speak is as good as found out.
+  const fixed =
+    !chooses &&
+    spoken !== "auto" &&
+    !(languages.length === 1 && languages[0] === spoken);
   return (
     <section className="studio-card" aria-labelledby="capture-languages">
       <h3 id="capture-languages">{t("studio.capture.languages")}</h3>
@@ -164,38 +168,45 @@ export function MyLanguages() {
             : "studio.capture.languages.effect",
         )}
       </p>
-      <div
-        className="studio-capture-languages"
-        role="group"
-        aria-labelledby="capture-languages"
-        aria-describedby="capture-languages-effect"
-      >
-        {STT_LANGUAGES.filter(({ code }) => code !== "auto").map(
-          ({ code, nativeName }) => (
-            <label key={code} lang={code}>
-              <input
-                type="checkbox"
-                checked={languages.includes(code)}
-                disabled={full && !languages.includes(code)}
-                onChange={(event) => change(code, event.target.checked)}
-              />
-              <span>{nativeName}</span>
-            </label>
-          ),
-        )}
-      </div>
+      <LanguagePicker
+        chosen={languages}
+        onChange={(mine) => {
+          changeDictationSettings({ languages: mine });
+          setSpoken(languageForMine(spoken, languages, mine));
+        }}
+        labelledBy="capture-languages"
+        describedBy="capture-languages-effect"
+      />
       <p className="studio-muted" role="status">
         {full
           ? t("studio.capture.languages.full", { count: MOST_LANGUAGES })
-          : chooses
+          : chooses || fixed
             ? ""
             : languages.length === 0
               ? t("studio.capture.languages.any")
-              : languages.length === 1
-                ? t("studio.capture.languages.single")
-                : ""}
+              : t(
+                  languages.length === 1
+                    ? "studio.capture.languages.single"
+                    : "studio.capture.languages.several",
+                )}
       </p>
+      {fixed && (
+        <p role="status" className="studio-notice studio-undoable">
+          {t("studio.capture.languages.fixed", {
+            language: languageTitle(spoken, t),
+          })}{" "}
+          {languages.length > 1 && t("studio.capture.languages.fixed.change")}
+          <button
+            type="button"
+            className="studio-button secondary"
+            onClick={() => setSpoken("auto")}
+          >
+            {t("studio.capture.languages.detect")}
+          </button>
+        </p>
+      )}
       <UnheardNotice languages={languages} />
+      <WeakLanguages languages={languages} />
     </section>
   );
 }

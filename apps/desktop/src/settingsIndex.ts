@@ -116,7 +116,7 @@ export const SETTINGS: readonly SettingEntry[] = [
     { choose: ["studio.settings.dictationLanguage"] },
   ),
   ...card("dictation", "languages", "studio.capture.languages", {
-    words: ["studio.words.languages"],
+    words: ["studio.words.languages", "studio.languages.find"],
   }),
   ...card(
     "dictation",
@@ -352,7 +352,10 @@ export const SETTINGS: readonly SettingEntry[] = [
         "studio.cleanup.seconds",
         { words: ["studio.cleanup.seconds.hint"] },
       ],
-      translate: ["studio.cleanup.translate"],
+      translate: [
+        "studio.cleanup.translate",
+        { words: ["studio.cleanup.translateWith", "studio.words.translate"] },
+      ],
       languages: ["studio.cleanup.languages.hint"],
     },
   ),

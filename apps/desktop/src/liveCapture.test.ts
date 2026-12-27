@@ -187,6 +187,25 @@ describe("live capture session", () => {
     assert.equal(transport.listening(), false);
   });
 
+  it("says in which language the last words were", async () => {
+    const transport = fakeTransport();
+    const heard: (string | undefined)[] = [];
+    await LiveCaptureSession.start(
+      transport,
+      {},
+      { onPartial: (_segments, _open, language) => heard.push(language) },
+    );
+    for (const [index, language] of ["fr", undefined, "en"].entries())
+      transport.emit({
+        captureId: "17-1",
+        segments: [
+          { startMs: index * 1000, endMs: index * 1000 + 900, text: "Oui." },
+        ],
+        ...(language ? { language } : {}),
+      });
+    assert.deepEqual(heard, ["fr", "fr", "en"]);
+  });
+
   it("shows the words still being spoken until their piece is final", async () => {
     const transport = fakeTransport();
     const seen: string[] = [];

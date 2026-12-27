@@ -461,6 +461,28 @@ describe("a dictation from the key press to the paste", () => {
       useDictationSettings.setState({ pasteWhere });
     });
 
+    it("gets nothing that was translated before the user went there", async () => {
+      const { pasteWhere } = useDictationSettings.getState();
+      useDictationSettings.setState({ pasteWhere: "current" });
+      passwordField = false;
+      finishedWith = { inEnglish: true };
+      start();
+      await recording();
+      passwordField = true;
+      const before = count("insert_text_into_active_app");
+      state().stopVoiceCapture();
+      await waitFor("the end", () => state().dictationOutcome !== undefined);
+      const { dictationOutcome: outcome } = state();
+      assert.equal(outcome?.kind, "error");
+      assert.match(
+        outcome?.kind === "error" ? outcome.message : "",
+        /translated/,
+      );
+      assert.equal(count("insert_text_into_active_app"), before);
+      assert.equal(state().voiceCapture, undefined);
+      useDictationSettings.setState({ pasteWhere });
+    });
+
     it("is refused where its sound would go through a file", async () => {
       // The page gets no samples: the recorder of the web view would be next.
       const { AudioContext } = globals;
@@ -1429,6 +1451,19 @@ describe("a dictation from the key press to the paste", () => {
     state().startTextWithAdded();
     assert.equal(state().transcript, "Hello there.");
     assert.deepEqual(addedNow(state()), []);
+    state().clearActiveSession();
+
+    // Translated, it is no longer what was said: a text of its own with it
+    // would be saved over the recording.
+    state().setTranscript("A letter I am writing.");
+    await record();
+    const said = state().transcriptSegments;
+    const texts = said.map(({ text }) => `${text} (translated)`);
+    assert.ok(state().setTranslation(said, texts, "fr"));
+    assert.deepEqual(addedNow(state()), []);
+    state().startTextWithAdded();
+    assert.equal(state().translated?.to, "fr");
+    assert.equal(state().transcriptSegments.length, said.length);
     state().clearActiveSession();
   });
 

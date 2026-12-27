@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { languageOfTag } from "./sttLanguages";
 
 /**
  * The speech model in use on this computer, and what it cannot do. Whisper
@@ -13,6 +14,10 @@ export type LocalModel = {
   languages: readonly string[] | null;
   /** Whether it takes a language to listen for and words to expect. */
   takesHints: boolean;
+  /** Whether it can write down in English what is said in any language. */
+  translates?: boolean;
+  /** How large a Whisper model is, as the number of its layers. */
+  layers?: number;
 };
 
 /** What was last seen of it; undefined when it could not be looked at. */
@@ -45,9 +50,7 @@ export function hearsAll(
   system: readonly string[],
 ): boolean {
   if (!model?.languages) return false;
-  const all = spoken.length
-    ? spoken
-    : system.map((tag) => tag.split("-")[0]!.toLowerCase());
+  const all = spoken.length ? spoken : system.map(languageOfTag);
   return all.length > 0 && unheard(model, all).length === 0;
 }
 

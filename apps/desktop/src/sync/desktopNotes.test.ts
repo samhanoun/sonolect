@@ -80,6 +80,17 @@ describe("desktop captures as note/1", () => {
     assert.ok(!("error" in note) && !("hasAudio" in note) && !("id" in note));
   });
 
+  it("says that a text is English which the speech model translated", () => {
+    // The phone reads it aloud with a voice of that language.
+    const note = captureToNote({
+      ...recording,
+      language: "fr",
+      inEnglish: true,
+    });
+    assert.equal(note.language, "en");
+    assert.ok(!("inEnglish" in note), "how it came to be stays here");
+  });
+
   it("leaves out what a recording does not say", () => {
     const note = captureToNote({
       ...recording,

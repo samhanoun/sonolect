@@ -46,6 +46,8 @@ export type BubblePhase =
   | "cancelled"
   /** A word the user corrected went into the dictionary. */
   | "learned"
+  /** A shortcut chose another language for the next dictation. */
+  | "language"
   /** A call is recorded, with both sides. Never with a text of it. */
   | "call"
   /** Its last words are being written down. */
@@ -118,6 +120,11 @@ export type BubbleState = {
    * or a global hotkey), not a recording made in the Studio.
    */
   dictation: boolean;
+  /**
+   * The language of what is being said, once it is known, or the one that was
+   * just chosen. Only for who has more than one.
+   */
+  language?: string;
   /** The pill sits on this side of its window. */
   edge?: BubbleEdge;
   /** Whether the bubble can be dragged somewhere else. */

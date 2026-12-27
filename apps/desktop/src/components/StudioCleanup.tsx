@@ -12,12 +12,15 @@ import {
 import {
   CLEANUP_LEVELS,
   CLEANUP_SECONDS,
+  TRANSLATE_WITH,
+  asksSpeechModel,
   cleanUpDictation,
   cleanupFrom,
   warmCleanup,
   type CleanedDictation,
   type CleanupLevel,
   type CleanupReason,
+  type TranslateWith,
 } from "../cleanup";
 import {
   changeDictationSettings,
@@ -31,7 +34,13 @@ import {
   useProviderStore,
 } from "../providerSettings";
 import { useDesktopStore } from "../store/appStore";
-import { STT_LANGUAGES } from "../sttLanguages";
+import {
+  MODEL_IDS,
+  MODEL_TEXTS,
+  lookForModels,
+  useModelInstall,
+} from "../modelInstall";
+import { askForSetting } from "../settingsPage";
 import {
   KEEP_MINUTES,
   SUGGESTED_MODELS,
@@ -49,7 +58,10 @@ import {
   type TextSource,
 } from "../textEngine";
 import { useServerStatus } from "../useServerStatus";
+import { shortList } from "../languageList";
 import { ServerAddress } from "./ServerAddress";
+import { WrittenLanguageOptions } from "./StudioLanguages";
+import { useModelThatHears, useServiceHears } from "./useSpeechModel";
 import { StudioOption } from "./StudioOption";
 
 const LEVELS: Record<
@@ -112,8 +124,6 @@ const TONE_NAMES: Record<Tone, LocaleKeys> = {
   neutral: "studio.styles.tone.neutral",
   formal: "studio.styles.tone.formal",
 };
-
-const LANGUAGES = STT_LANGUAGES.filter(({ code }) => code !== "auto");
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -660,10 +670,113 @@ function Suggestions({
   );
 }
 
+/**
+ * Who translates: the text model or, into English, a speech model that can.
+ * Says what is missing when nobody does.
+ */
+function WhoTranslates() {
+  const t = useT();
+  const { textModel, translateTo, translateWith, keepDictations } =
+    useDictationSettings();
+  const model = useModelThatHears();
+  const service = useServiceHears();
+  const models = useModelInstall((state) => state.models);
+  const able = MODEL_IDS.filter((id) =>
+    models.some((one) => one.id === id && one.translates),
+  );
+  const path = useDesktopStore((state) => state.whisperConfig.modelPath);
+  const unknown = models.length === 0;
+  useEffect(() => {
+    if (unknown) void lookForModels(path);
+  }, [unknown, path]);
+  const setActiveView = useDesktopStore((state) => state.setActiveView);
+  const bySpeech = asksSpeechModel({ translateTo, translateWith });
+  const choose = (card: string, label: LocaleKeys) => (
+    <button
+      type="button"
+      className="studio-link"
+      onClick={() => {
+        askForSetting(card);
+        setActiveView("settings");
+      }}
+    >
+      {t(label)}
+    </button>
+  );
+  return (
+    <>
+      {translateTo === "en" && (
+        <label className="studio-textai-keep">
+          {t("studio.cleanup.translateWith")}
+          <select
+            value={translateWith}
+            aria-describedby="translate-with-effect"
+            onChange={(event) =>
+              changeDictationSettings({
+                translateWith: event.target.value as TranslateWith,
+              })
+            }
+          >
+            {TRANSLATE_WITH.map((who) => (
+              <option key={who} value={who}>
+                {t(`studio.cleanup.translateWith.${who}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {bySpeech && (
+        <p id="translate-with-effect" className="studio-muted">
+          {t(
+            keepDictations === "all"
+              ? "studio.cleanup.translateWith.speech.effect"
+              : "studio.cleanup.translateWith.speech.notKept",
+          )}
+        </p>
+      )}
+      {bySpeech && service ? (
+        <p role="status" className="studio-notice">
+          {textModel ? (
+            t("studio.cleanup.translateWith.service.text")
+          ) : (
+            <>
+              {t("studio.cleanup.translateWith.service.nobody")}{" "}
+              {choose("text-model", "studio.textModel.choose")}
+            </>
+          )}
+        </p>
+      ) : bySpeech && model?.translates !== true ? (
+        <p role="status" className="studio-notice">
+          {t("studio.cleanup.translateWith.unable", {
+            models: new Intl.ListFormat(t.locale).format(
+              able.map((id) => MODEL_TEXTS[id].file),
+            ),
+          })}{" "}
+          {t(
+            textModel
+              ? "studio.cleanup.translateWith.untilThen"
+              : "studio.cleanup.translateWith.nobody",
+          )}{" "}
+          {choose("model", "notice.action.chooseOnlineModel")}
+        </p>
+      ) : (
+        !bySpeech &&
+        !textModel && (
+          <p role="status" className="studio-notice">
+            {t("studio.cleanup.translate.needsModel")}{" "}
+            {choose("text-model", "studio.textModel.choose")}
+          </p>
+        )
+      )}
+    </>
+  );
+}
+
 function TimeAndLanguages() {
   const t = useT();
-  const { cleanupSeconds, cleanupLanguages, translateTo } =
+  const { cleanupSeconds, cleanupLanguages, translateTo, ...settings } =
     useDictationSettings();
+  const mine = settings.languages;
   const named = (code: string, name: string) =>
     languageName(code, t.locale, name);
   return (
@@ -697,17 +810,14 @@ function TimeAndLanguages() {
             }
           >
             <option value="">{t("studio.cleanup.translate.no")}</option>
-            {LANGUAGES.map(({ code, name }) => (
-              <option key={code} value={code}>
-                {named(code, name)}
-              </option>
-            ))}
+            <WrittenLanguageOptions chosen={translateTo} />
           </select>
         </label>
       </div>
       <p id="cleanup-seconds-hint" className="studio-muted studio-form-hint">
         {t("studio.cleanup.seconds.hint")}
       </p>
+      {translateTo && <WhoTranslates />}
       <details className="studio-details">
         <summary>
           {cleanupLanguages.length
@@ -720,7 +830,7 @@ function TimeAndLanguages() {
         </summary>
         <fieldset className="studio-textai-languages">
           <legend>{t("studio.cleanup.languages.hint")}</legend>
-          {LANGUAGES.map(({ code, name }) => (
+          {shortList([...mine, ...cleanupLanguages]).map(({ code, name }) => (
             <label key={code}>
               <input
                 type="checkbox"

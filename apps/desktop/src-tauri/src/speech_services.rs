@@ -120,8 +120,10 @@ impl TookOver {
     }
 }
 
-/// Makes the local transcriber once it is needed.
-pub(crate) type LocalModel = Box<dyn FnOnce() -> Result<Transcriber, String> + Send>;
+/// Makes the local transcriber once it is needed. It is told whether all that
+/// the service wrote down until then is English: only then may the local model
+/// go on in English, as somebody can wish who dictates in another language.
+pub(crate) type LocalModel = Box<dyn FnOnce(bool) -> Result<Transcriber, String> + Send>;
 
 /// What goes to another computer waits for the user's word.
 fn guard(provider: &str, here: bool, cloud: bool) -> Result<(), String> {
@@ -524,7 +526,7 @@ impl Service {
                 .and_then(Value::as_str)
                 .and_then(language_code)
                 .or_else(|| self.language.clone()),
-            capture_id: None,
+            ..Default::default()
         })
     }
 }
@@ -623,20 +625,24 @@ fn with_local(
 ) -> Transcriber {
     let mut local: Option<Transcriber> = None;
     let mut refused: Option<String> = None;
+    let mut all_english = true;
     Box::new(move |samples| {
         if let Some(refused) = &refused {
             return Err(refused.clone());
         }
         if local.is_none() {
             match ask(samples) {
-                Ok(result) => return Ok(result),
+                Ok(result) => {
+                    all_english &= !result.has_text() || result.reads_english();
+                    return Ok(result);
+                }
                 Err(Failure::Key(said)) => {
                     refused = Some(said.clone());
                     return Err(said);
                 }
                 Err(Failure::Refused(said)) => return Err(said),
                 Err(Failure::Silent(said) | Failure::Broken(said)) => {
-                    local = waiting.take().and_then(|make| make().ok());
+                    local = waiting.take().and_then(|make| make(all_english).ok());
                     if local.is_none() {
                         return Err(said);
                     }
@@ -1141,14 +1147,14 @@ mod tests {
 
     fn local(asked: &Arc<AtomicUsize>) -> Option<LocalModel> {
         let asked = Arc::clone(asked);
-        Some(Box::new(move || {
+        Some(Box::new(move |_| {
             Ok(Box::new(move |_: &[i16]| {
                 asked.fetch_add(1, Ordering::SeqCst);
                 Ok(WhisperResult {
                     text: "written here".into(),
                     segments: vec![],
                     language: None,
-                    capture_id: None,
+                    ..Default::default()
                 })
             }))
         }))
@@ -1173,6 +1179,39 @@ mod tests {
         // The piece that failed was tried twice, and the rest never sent.
         assert_eq!(fake.count(), 3);
         assert_eq!(here.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn the_local_model_translates_only_what_is_all_in_english() {
+        // What the service wrote before it broke off, and whether the local
+        // model may go on in English.
+        for (before, may) in [
+            (&[][..], true),
+            (&[r#"{"text":""}"#], true),
+            (&[r#"{"text":"Hello Ada.","language":"english"}"#], true),
+            (&[r#"{"text":"Bonjour Ada.","language":"french"}"#], false),
+            // It did not say what it heard.
+            (&[r#"{"text":"Bonjour Ada."}"#], false),
+        ] {
+            let mut answers: Vec<_> = before.iter().map(|answer| (200, *answer)).collect();
+            answers.extend([(500, "{}"), (500, "{}")]);
+            let fake = Fake::start(&answers);
+            let (told, tell) = std::sync::mpsc::channel();
+            let local: LocalModel = Box::new(move |all_english| {
+                told.send(all_english).unwrap();
+                Ok(Box::new(|_: &[i16]| Ok(WhisperResult::default())))
+            });
+            let mut transcribe = transcriber(
+                fake.service("groq", "whisper-large-v3"),
+                Some(local),
+                Arc::default(),
+                TookOver::default(),
+            );
+            for _ in 0..=before.len() {
+                transcribe(&[1; 16_000]).unwrap();
+            }
+            assert_eq!(tell.try_recv(), Ok(may), "{before:?}");
+        }
     }
 
     #[test]

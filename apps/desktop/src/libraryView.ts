@@ -322,6 +322,7 @@ export function joinCaptures(
         title: capture.title ?? null,
         durationMs: capture.durationMs,
         language: capture.language,
+        ...(capture.languages ? { languages: capture.languages } : {}),
         app: capture.app ?? null,
         text: shownText(capture),
         transcript: capture.transcript,

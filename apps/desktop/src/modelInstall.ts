@@ -21,6 +21,8 @@ export type SpeechModel = {
   installed: boolean;
   /** The languages it hears; null for all of them. */
   languages?: readonly string[] | null;
+  /** Whether it can write down in English what is said in any language. */
+  translates?: boolean;
 };
 
 export type ModelStatus = { ready: boolean; path: string };

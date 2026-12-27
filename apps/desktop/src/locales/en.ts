@@ -73,6 +73,7 @@ export const en = {
     "The recording is sent to your speech service. The text you have now is kept.",
   "studio.library.tookOver":
     "done on this computer, the speech service did not answer",
+  "studio.library.inEnglish": "translated by the speech model",
   "studio.library.transcribed": "Recording transcribed.",
   "studio.library.transcribedAgain":
     "Transcribed again. The text from before is under “Before”.",
@@ -750,6 +751,10 @@ export const en = {
   "studio.speechModels.unheard": "It does not hear: {languages}.",
   "studio.speechModels.unheardInUse":
     "The speech model in use does not hear: {languages}. Another model does.",
+  "studio.speechModels.needsLarger":
+    "The speech model in use makes many mistakes in: {languages}. A larger one makes far fewer.",
+  "studio.speechModels.weak":
+    "Even the largest speech models make many mistakes in: {languages}.",
   "studio.speechModels.findsLanguage":
     "The speech model in use finds the language out by itself. What you choose here only counts for what is done with the text afterwards.",
   "studio.settings.graphicsLabel": "Transcribe with",
@@ -792,6 +797,14 @@ export const en = {
   "studio.settings.interfaceLanguage": "Interface language",
   "studio.settings.dictationLanguage": "Dictation language",
   "studio.settings.languageAuto": "Auto-detect",
+  "studio.languages.well": "Recognized well",
+  "studio.languages.poorly": "With many mistakes",
+  "studio.languages.barely": "Hardly recognized",
+  "studio.languages.unmeasured": "Not measured",
+  "studio.languages.find": "Find a language",
+  "studio.languages.found.one": "{count} language found",
+  "studio.languages.found.other": "{count} languages found",
+  "studio.languages.notFound": "No language has that name.",
   "studio.settings.modeHint":
     "Local only blocks online audio and text processing. Model catalog lookups and downloads are separate actions.",
   "studio.settings.shortcutsTitle": "Shortcuts & storage",
@@ -1077,6 +1090,8 @@ export const en = {
   "bubble.secret": "Password field: nothing is kept.",
   "bubble.secret.done": "Nothing of it was kept.",
   "bubble.secret.partly": "A part is missing. Nothing was kept.",
+  "bubble.secret.translated":
+    "Password field: this was translated, so it was not pasted. Say it again there.",
   "bubble.askedNext": "Your question comes right after this dictation.",
   "bubble.copiedDetail": "Copied. Press {key} to paste.",
   "bubble.pasteFailed": "Couldn't paste. Your words are saved in Sonolect.",
@@ -1293,6 +1308,13 @@ export const en = {
   "studio.tray.inCall": "Sonolect: recording a call",
   "studio.shortcuts.recordCall.what":
     "Starts the recording of a call, and ends it.",
+  "studio.shortcuts.nextLanguage": "Next dictation language",
+  "studio.shortcuts.nextLanguage.what":
+    "Goes through your languages and shows the new one. It counts from the next dictation on.",
+  "bubble.phase.language": "Dictation language",
+  "bubble.language.now": "Dictation language: {language}",
+  "bubble.language.next": "From the next dictation on: {language}",
+  "bubble.language.none": "Choose your languages in the settings first.",
   "bubble.phase.call": "Call",
   "bubble.phase.callEnding": "Writing down the call",
   "bubble.phase.callNoticed": "Record this call?",
@@ -1351,6 +1373,13 @@ export const en = {
   "studio.capture.languages.any": "None chosen: any language is recognized.",
   "studio.capture.languages.single":
     "With a single language, dictation is faster: there is nothing to find out.",
+  "studio.capture.languages.several":
+    "You can change from one to another while you dictate: Sonolect hears it after a short pause.",
+  "studio.capture.languages.fixed":
+    "The dictation language is set to {language}: everything you say is written in it.",
+  "studio.capture.languages.fixed.change":
+    "To change from one to another while you dictate, let Sonolect detect the language.",
+  "studio.capture.languages.detect": "Detect the language",
   "studio.capture.languages.full": "{count} languages at most.",
   "studio.capture.keep": "What stays of a dictation",
   "studio.capture.keep.effect":
@@ -2312,6 +2341,24 @@ export const en = {
     "When the time is up, the text is pasted without the clean-up. Long dictations get a little more time, and very short ones do not wait at all.",
   "studio.cleanup.translate": "Translate my dictations into",
   "studio.cleanup.translate.no": "Do not translate",
+  "studio.cleanup.translate.needsModel":
+    "Without a text model, nothing is translated.",
+  "studio.cleanup.translateWith": "Who translates",
+  "studio.cleanup.translateWith.text": "The text model",
+  "studio.cleanup.translateWith.speech": "The speech model",
+  "studio.cleanup.translateWith.speech.effect":
+    "It writes in English what you say, without a text model. It makes more mistakes than one. “Transcribe again” in the library gives you your own words.",
+  "studio.cleanup.translateWith.speech.notKept":
+    "It writes in English what you say, without a text model. It makes more mistakes than one. Your own words are not kept, because the audio of a dictation is not.",
+  "studio.cleanup.translateWith.unable":
+    "The speech model in use cannot translate. These can: {models}.",
+  "studio.cleanup.translateWith.untilThen":
+    "Until then, the text model translates.",
+  "studio.cleanup.translateWith.nobody": "Until then, nothing is translated.",
+  "studio.cleanup.translateWith.service.text":
+    "The speech service in use does not translate. The text model does it.",
+  "studio.cleanup.translateWith.service.nobody":
+    "The speech service in use does not translate. It takes a text model, or a speech model on this computer.",
   "studio.cleanup.languages.all": "Languages: all of them",
   "studio.cleanup.languages.some": "Languages: {languages}",
   "studio.cleanup.languages.hint":
@@ -2471,6 +2518,24 @@ export const en = {
   "studio.summary.create": "Sum up",
   "studio.summary.again": "Sum up again",
   "studio.summary.part": "Part {part} of {all}…",
+  "studio.translation.title": "Translate the transcript",
+  "studio.translation.hint":
+    "The text model translates it part by part. Times and speakers stay.",
+  "studio.translation.done": "Translated into {language}.",
+  "studio.translation.failed.one":
+    "{count} part stays as it was: the model failed at it.",
+  "studio.translation.failed.other":
+    "{count} parts stay as they were: the model failed at them.",
+  "studio.translation.already":
+    "This transcript is in that language already: {language}.",
+  "studio.translation.stopped": "Stopped. The transcript is as it was.",
+  "studio.translation.edited":
+    "The transcript has changed meanwhile, so the translation was not put in. Start it again.",
+  "studio.translation.original": "Back to the original",
+  "studio.translation.save": "Save beside the original",
+  "studio.translation.saved":
+    "The translation is in your library, beside the original.",
+  "studio.translation.savedTitle": "{title} ({language})",
   "studio.summary.nothing": "There is nothing to sum up in this transcript.",
   "studio.summary.check":
     "Written by a text model. Check names, numbers and decisions against the transcript.",
@@ -2635,6 +2700,8 @@ export const en = {
   "studio.settings.onlineTitle": "On this computer or online",
   "studio.settings.ownLanguage": "Language of Sonolect",
   "studio.words.languages": "multilingual, French, English, speak, auto",
+  "studio.words.translate":
+    "translation, foreign language, into English, speech model",
   "studio.words.silence": "automatic stop, pause, timeout",
   "studio.words.paste": "insert, type, clipboard, copy, text field",
   "studio.words.appRules": "exceptions, terminal, editor, per app",
@@ -2713,7 +2780,7 @@ export const en = {
   "studio.firstRun.language.single":
     "Sonolect only listens for {language}. That is the fastest and the most reliable.",
   "studio.firstRun.language.several":
-    "Sonolect finds out by itself which of these you are speaking.",
+    "Sonolect finds out by itself which of these you are speaking, also when you change after a short pause.",
   "studio.firstRun.language.none":
     "None chosen: Sonolect recognizes any language. It makes fewer mistakes when it knows yours.",
   "studio.firstRun.language.next":

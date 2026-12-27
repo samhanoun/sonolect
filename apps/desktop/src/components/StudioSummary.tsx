@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, FileInput, ListChecks, X } from "lucide-react";
 import { useDictationSettings } from "../dictationSettings";
-import { languageName, useT, type LocaleKeys } from "../i18n";
+import { useT, type LocaleKeys } from "../i18n";
 import { copyText } from "../pasteTarget";
 import { useDesktopStore } from "../store/appStore";
-import { STT_LANGUAGES } from "../sttLanguages";
 import {
   LONGEST_TRANSCRIPT,
   SECTION_NAMES,
@@ -18,6 +17,7 @@ import {
 } from "../summaries";
 import { cancelTextTask, textModelFrom, textRunner } from "../textEngine";
 import { TRANSFORM_FAULTS, TransformError } from "../transforms";
+import { WrittenLanguageOptions } from "./StudioLanguages";
 
 const TEMPLATE_NAMES: Record<SummaryTemplate, LocaleKeys> = {
   general: "studio.summary.template.general",
@@ -137,13 +137,7 @@ export function StudioSummary({
             onChange={(event) => setLanguage(event.target.value)}
           >
             <option value="">{t("studio.summary.sameLanguage")}</option>
-            {STT_LANGUAGES.filter(({ code }) => code !== "auto").map(
-              ({ code, name }) => (
-                <option key={code} value={code}>
-                  {languageName(code, t.locale, name)}
-                </option>
-              ),
-            )}
+            <WrittenLanguageOptions chosen={language} />
           </select>
         </label>
       </div>

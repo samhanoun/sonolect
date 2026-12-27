@@ -51,6 +51,7 @@ const LABELS: Record<ShortcutAction | ExtraAction, LocaleKeys> = {
   undoCancel: "studio.tray.undoCancel",
   recordCall: "studio.tray.recordCall",
   assistant: "studio.tray.ask",
+  nextLanguage: "studio.shortcuts.nextLanguage",
 };
 /** When a shortcut works that does not always do so. */
 const LIMITS: Partial<Record<ShortcutAction, LocaleKeys>> = {

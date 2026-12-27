@@ -49,6 +49,8 @@ fn transcribe(
     // Its time begins anew: it must not be over in the middle of this.
     forget_after(app, id, keep.wait_for_retry());
     let asked = Instant::now();
+    // Like the language and the model, as the user wants it now.
+    let in_english = is_translated(Some(true), None, false) && options().in_english;
     let made = transcriber(
         app,
         language,
@@ -56,6 +58,7 @@ fn transcribe(
         provider,
         model,
         Utterance::Dictation,
+        in_english,
     )
     .and_then(|(transcribe, took_over)| {
         transcribe_saved(
@@ -173,6 +176,8 @@ mod tests {
             text: text.into(),
             segments: vec![],
             language: Some("en".into()),
+            languages: vec![],
+            in_english: false,
             error: error.map(Into::into),
             duration_ms: 2_000,
         }

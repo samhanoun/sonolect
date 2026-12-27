@@ -64,6 +64,10 @@ export type TranscriptJobResult = {
   segments?: TranscriptSegment[];
   /** The language it was spoken in, when the engine tells. */
   language?: string;
+  /** All of its languages, the main one first, when it has more than one. */
+  languages?: string[];
+  /** The speech model wrote down in English what was said in `language`. */
+  inEnglish?: boolean;
   /** The saved recording behind this transcript, for playback in the editor. */
   captureId?: string;
   /** The user keeps no record of dictations: there is none of this one. */

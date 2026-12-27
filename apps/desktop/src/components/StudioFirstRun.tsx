@@ -26,7 +26,6 @@ import {
   type FirstStep,
 } from "../firstRun";
 import { LAUNCH_LOCALES, LOCALE_NAMES, useT, type LocaleKeys } from "../i18n";
-import { MOST_LANGUAGES } from "../liveCapture";
 import { unheard } from "../localModel";
 import {
   MODEL_IDS,
@@ -46,11 +45,12 @@ import {
 } from "../shortcuts";
 import { useProviderStore } from "../providerSettings";
 import { goesToService } from "../speechServices";
-import { STT_LANGUAGES } from "../sttLanguages";
+import { STT_LANGUAGES, getLanguageByCode } from "../sttLanguages";
 import { useDesktopStore } from "../store/appStore";
 import { useGraphicsCards } from "./StudioGraphicsCard";
 import { StudioMacAccess } from "./StudioMacAccess";
 import { MicrophoneChoice } from "./StudioMicrophone";
+import { LanguagePicker } from "./StudioLanguages";
 import { UnheardNotice } from "./StudioModelHints";
 import {
   useKeysText,
@@ -124,8 +124,7 @@ function LanguageStep({
 }) {
   const t = useT();
   const locale = useDesktopStore((state) => state.locale);
-  const full = languages.length >= MOST_LANGUAGES;
-  const single = STT_LANGUAGES.find(({ code }) => code === languages[0]);
+  const single = getLanguageByCode(languages[0] ?? "");
   const model = useModelThatHears();
   return (
     <>
@@ -147,27 +146,7 @@ function LanguageStep({
       </fieldset>
       <fieldset aria-describedby="first-languages">
         <legend>{t("studio.firstRun.language.spoken")}</legend>
-        <div className="studio-capture-languages">
-          {STT_LANGUAGES.filter(({ code }) => code !== "auto").map(
-            ({ code, nativeName }) => (
-              <label key={code} lang={code}>
-                <input
-                  type="checkbox"
-                  checked={languages.includes(code)}
-                  disabled={full && !languages.includes(code)}
-                  onChange={(event) =>
-                    onChange(
-                      event.target.checked
-                        ? [...languages, code]
-                        : languages.filter((other) => other !== code),
-                    )
-                  }
-                />
-                <span>{nativeName}</span>
-              </label>
-            ),
-          )}
-        </div>
+        <LanguagePicker chosen={languages} onChange={onChange} />
         <p className="studio-muted" id="first-languages" role="status">
           {!model
             ? // What is done with them depends on the one that is chosen next.

@@ -46,6 +46,8 @@ export interface StoredCapture {
   transcript: string | null;
   error: string | null;
   language: string | null;
+  /** The transcript is what it means in English. Known on this device only. */
+  inEnglish?: boolean;
   segments: CaptureSegment[];
   title?: string;
   refinedText?: string;
@@ -107,9 +109,11 @@ export function captureToNote(capture: StoredCapture): SyncNote {
     rawText: capture.transcript ?? "",
     refinedText: capture.refinedText,
     title: capture.title,
-    // "auto" is a request, not a language: a note without one says so.
-    language:
-      capture.language && capture.language !== "auto"
+    // The language of the text: another device reads it aloud, say. "auto" is
+    // a request, not a language: a note without one says so.
+    language: capture.inEnglish
+      ? "en"
+      : capture.language && capture.language !== "auto"
         ? capture.language
         : undefined,
     mode: capture.mode,

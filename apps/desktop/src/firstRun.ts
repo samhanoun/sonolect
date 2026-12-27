@@ -12,6 +12,7 @@ import { loadSettings, saveSettings } from "./persistence";
 import { nativeProviderCall } from "./providerSettings";
 import { SHORTCUTS_TAKEN_KEY } from "./shortcutTrouble";
 import { useDesktopStore } from "./store/appStore";
+import { languageOfTag } from "./sttLanguages";
 
 /**
  * The first steps: what a new user goes through once, up to a dictation that
@@ -127,7 +128,7 @@ export function languagesToBegin(
 ): string[] {
   if (chosen.length) return [...chosen];
   if (sttLanguage !== "auto") return [sttLanguage];
-  const codes = system.map((tag) => tag.slice(0, 2).toLowerCase());
+  const codes = system.map(languageOfTag);
   return [...new Set(codes)].filter((code) => known.includes(code));
 }
 

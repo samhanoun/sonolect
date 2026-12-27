@@ -93,6 +93,7 @@ import {
   createTranscriptUndoStack,
   type TranscriptUndoSnapshot,
 } from "../transcriptUndo";
+import type { Translated } from "../translation";
 import {
   composeDictation,
   meant,
@@ -123,6 +124,7 @@ import {
 import { useDictationSettings } from "../dictationSettings";
 import {
   CLEANUP_JOB,
+  asksSpeechModel,
   cleanUpDictation,
   cleanupFrom,
   cleanupNote,
@@ -139,6 +141,8 @@ import {
   type DictationOutcome,
   type DictationSource,
 } from "../dictationBubble";
+import { languagesHeard } from "../desktopWhisper";
+import { useLocalModel } from "../localModel";
 import {
   nativeProviderCall,
   useProviderStore,
@@ -238,6 +242,8 @@ export type DesktopState = {
   openedVersion: OpenedVersion | null;
   /** What the last recording added to a text that was open, if it did. */
   added: AddedToText | undefined;
+  /** The transcript is a translation. Saving it leaves the original alone. */
+  translated: Translated | null;
   selectedSegmentIds: string[];
   canUndoTranscript: boolean;
   canRedoTranscript: boolean;
@@ -252,6 +258,8 @@ export type DesktopState = {
   liveTranscript: string;
   /** The words after it that are still being spoken. They can change. */
   liveOpen: string;
+  /** The language of this recording, or of what was said last, if known. */
+  liveLanguage: string | undefined;
   dictionaryEntries: DictionaryEntry[];
   snippets: Snippet[];
   locale: SupportedLocale;
@@ -432,6 +440,22 @@ export type DesktopState = {
     segments?: SavedCaptureSegment[] | null;
     hlc?: CaptureVersion | null;
   }) => void;
+  /**
+   * Puts translated texts in the segments they were made from, as one undo
+   * step. Whether it did: not when the transcript has changed since.
+   */
+  setTranslation: (
+    from: readonly TranscriptSegment[],
+    texts: readonly string[],
+    to: string,
+  ) => boolean;
+  /** This translation has its own entry in the library now, or none any more. */
+  setTranslationSaved: (
+    translation: Pick<Translated, "to" | "savedAs">,
+    id: string | undefined,
+  ) => void;
+  /** Puts what was said in the place of its translation, as one undo step. */
+  backToOriginal: () => void;
   /** The saved recording `id` now has this version (after a save, say). */
   setOpenedVersion: (
     id: string,
@@ -812,6 +836,28 @@ function stopLevelMeter() {
 
 const cloudAllowed = () => useDesktopStore.getState().privacyLevel === "cloud";
 
+/** Whether dictations come in English from the speech model on this computer. */
+const speechModelTranslates = () =>
+  asksSpeechModel(useDictationSettings.getState()) &&
+  !usesSpeechService(cloudAllowed()) &&
+  useLocalModel.getState().model?.translates === true;
+
+/**
+ * The language of a dictation that starts, when it is one to begin with: the
+ * chosen one, or the only one the user speaks. Undefined as well for a model
+ * that is not told which.
+ */
+function languageToldNow(): string | undefined {
+  const { sttLanguage } = useDesktopStore.getState();
+  const { languages } = useDictationSettings.getState();
+  const told =
+    usesSpeechService(cloudAllowed()) ||
+    useLocalModel.getState().model?.takesHints !== false;
+  if (!told) return undefined;
+  if (sttLanguage !== "auto") return sttLanguage;
+  return languages.length === 1 ? languages[0] : undefined;
+}
+
 /** Loads the text model while the user speaks. Nothing when it is not used. */
 async function warmDictationModel({
   target,
@@ -826,7 +872,9 @@ async function warmDictationModel({
   const app = (await target)?.app;
   return await warmCleanup(
     { dictionary: useDesktopStore.getState().dictionaryEntries },
-    cleanupFrom(useDictationSettings.getState(), app, cloudAllowed),
+    cleanupFrom(useDictationSettings.getState(), app, cloudAllowed, {
+      inEnglish: speechModelTranslates(),
+    }),
   );
 }
 
@@ -995,6 +1043,17 @@ export async function completeCapture(
     });
     return;
   }
+  if (secret && api.inEnglish) {
+    // The user went into the field while they spoke, and the speech model has
+    // translated already. A password is what was said.
+    useDesktopStore.setState({
+      dictationOutcome: {
+        kind: "error",
+        message: getT()("bubble.secret.translated"),
+      },
+    });
+    return;
+  }
   const spoken =
     api.transcript?.trim() ||
     (api.segments ?? []).map((segment) => segment.text).join(" ");
@@ -1002,16 +1061,20 @@ export async function completeCapture(
     useDesktopStore.getState();
   const settings = useDictationSettings.getState();
   // Not every engine tells which language it heard.
-  const language =
-    api.language ??
-    (sttLanguage === "auto" ? languageOf(spoken) : undefined) ??
-    sttLanguage;
+  const language = api.inEnglish
+    ? "en"
+    : (api.language ??
+      (sttLanguage === "auto" ? languageOf(spoken) : undefined) ??
+      sttLanguage);
+  // What is right in one language can be wrong in the other one: the rules
+  // look at the words then, as with a language that is not known.
+  const written = api.languages && !api.inEnglish ? "auto" : language;
   if (place?.ask) {
     // Only the rules and the dictionary: it is read by a text model next. A
     // snippet stays as it was said, for its text may be private.
     const options = {
       dictionary: dictionaryEntries,
-      language,
+      language: written,
       rules: settings.rules,
     };
     const question = composeDictation(
@@ -1031,10 +1094,13 @@ export async function completeCapture(
   const values = snippetValues(language);
   // Read before the paste, which goes through the clipboard itself.
   const wanted = asksForClipboard(
-    holdSnippets(meant(spoken, { language, rules }), snippets).bodies,
+    holdSnippets(meant(spoken, { language: written, rules }), snippets).bodies,
   );
   const copied = wanted ? await clipboardText() : undefined;
-  const cleanup = cleanupFrom(settings, app, cloudAllowed);
+  const how = cleanupFrom(settings, app, cloudAllowed, {
+    languages: api.languages,
+    inEnglish: api.inEnglish || speechModelTranslates(),
+  });
   const cleaned = await cleanUpDictation(
     spoken,
     withSpokenNames(
@@ -1042,7 +1108,7 @@ export async function completeCapture(
       {
         dictionary: dictionaryEntries,
         snippets,
-        language,
+        language: written,
         spokenEnter: settings.spokenEnter,
         spaceAfter: settings.spaceAfter,
         values: wanted ? { ...values, clipboard: copied ?? "" } : values,
@@ -1054,9 +1120,7 @@ export async function completeCapture(
       kindOfApp(app, settings.appStyles.apps) === "code",
     ),
     // No model and no program gets to see a password.
-    secret
-      ? { ...cleanup, level: "off", translateTo: "" }
-      : { ...cleanup, ready },
+    secret ? { ...how, level: "off", translateTo: "" } : { ...how, ready },
   );
   const { spoken: changed, problem } =
     place?.practice || secret
@@ -1072,7 +1136,7 @@ export async function completeCapture(
     ? getT()(OWN_PROBLEMS[problem.how])
     : wanted && !copied
       ? getT()("bubble.snippet.nothingCopied")
-      : cleanupNote(cleaned, settings.translateTo, getT());
+      : cleanupNote(cleaned, how.translateTo ?? "", getT());
   const shown = secret
     ? withoutText(outcome, api.partMissing === true, getT())
     : note && outcome.kind === "inserted"
@@ -1210,6 +1274,7 @@ const initialTranscriptSnapshot: TranscriptUndoSnapshot = restoredDraft
       transcriptSegments: restoredDraft.transcriptSegments,
       selectedSegmentIds: restoredDraft.selectedSegmentIds,
       openedVersion: restoredVersion,
+      translated: restoredDraft.translated ?? null,
     }
   : { transcript: "", transcriptSegments: [], selectedSegmentIds: [] };
 const transcriptUndoStack = createTranscriptUndoStack(
@@ -1260,7 +1325,11 @@ function undoFlags() {
 
 type UndoableState = Pick<
   DesktopState,
-  "transcript" | "transcriptSegments" | "selectedSegmentIds" | "openedVersion"
+  | "transcript"
+  | "transcriptSegments"
+  | "selectedSegmentIds"
+  | "openedVersion"
+  | "translated"
 >;
 
 function snapshotFromState(state: UndoableState): TranscriptUndoSnapshot {
@@ -1269,6 +1338,7 @@ function snapshotFromState(state: UndoableState): TranscriptUndoSnapshot {
     transcriptSegments: state.transcriptSegments,
     selectedSegmentIds: state.selectedSegmentIds,
     openedVersion: state.openedVersion,
+    translated: state.translated,
   };
 }
 
@@ -1294,16 +1364,26 @@ function withUndoSnapshot(
     "transcript" | "transcriptSegments" | "selectedSegmentIds"
   >,
   another?: OpenedVersion | null,
+  // Another text is no translation, and neither is what comes into an empty
+  // editor. As long as a part is left, a save knows the recording it is of.
+  translation: Translated | null = another === undefined
+    ? previous.translated
+    : null,
 ) {
   const openedVersion =
     another === undefined ? versionAfterEdit(previous, next) : another;
+  const translated =
+    next.transcriptSegments.length || next.transcript.trim()
+      ? translation
+      : null;
   transcriptUndoStack.push(snapshotFromState(previous));
   transcriptUndoStack.push({
     ...next,
     openedVersion,
+    translated,
     ...(another === undefined ? {} : { begins: true }),
   });
-  return { ...next, openedVersion, ...undoFlags() };
+  return { ...next, openedVersion, translated, ...undoFlags() };
 }
 
 /** What undo or redo brought back. */
@@ -1312,12 +1392,14 @@ const fromSnapshot = ({
   transcriptSegments,
   selectedSegmentIds,
   openedVersion,
+  translated,
 }: TranscriptUndoSnapshot) => ({
   transcript,
   transcriptSegments,
   selectedSegmentIds,
   // It can go back past opening a recording, or another version of it.
   openedVersion: openedVersion ?? null,
+  translated: translated ?? null,
   ...undoFlags(),
 });
 
@@ -1336,6 +1418,16 @@ export function addedNow({
       (captureId !== undefined && captureId === added.captureId),
   );
   return segments.length < transcriptSegments.length ? segments : [];
+}
+
+/** What was said, for a text that is now translated, perhaps once more. */
+function originalOf(state: UndoableState): Pick<Translated, "original"> {
+  if (state.translated) {
+    const { original } = state.translated;
+    return original ? { original } : {};
+  }
+  const { transcript, transcriptSegments, openedVersion } = state;
+  return { original: { transcript, transcriptSegments, openedVersion } };
 }
 
 function stopActiveStream() {
@@ -1374,6 +1466,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   transcriptSegments: initialTranscriptSnapshot.transcriptSegments,
   openedVersion: restoredVersion,
   added: undefined,
+  translated: restoredDraft?.translated ?? null,
   selectedSegmentIds: initialTranscriptSnapshot.selectedSegmentIds,
   canUndoTranscript: false,
   canRedoTranscript: false,
@@ -1382,6 +1475,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   voiceError: undefined,
   liveTranscript: "",
   liveOpen: "",
+  liveLanguage: undefined,
   dictionaryEntries: loadJsonArray<DictionaryEntry>(
     SETTINGS_KEYS.dictionaryEntries,
     normalizeDictionaryEntry,
@@ -1603,12 +1697,17 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       hearsLastWords: false,
       startedByHold: byHold,
       liveOpen: "",
+      liveLanguage: languageToldNow(),
     });
     // Live text that arrives after this recording was cancelled is dropped.
     const generation = captureGeneration;
-    const onPartial = (segments: TranscriptSegment[], liveOpen: string) => {
+    const onPartial = (
+      segments: TranscriptSegment[],
+      liveOpen: string,
+      liveLanguage = get().liveLanguage,
+    ) => {
       if (generation !== captureGeneration || get().dictationSecret) return;
-      set({ liveTranscript: joinPieces(segments), liveOpen });
+      set({ liveTranscript: joinPieces(segments), liveOpen, liveLanguage });
     };
 
     // The browser preview has no speech engine. Every way to start a
@@ -2078,7 +2177,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               status: "completed",
               transcript: result.text,
               segments: result.segments,
-              ...(result.language ? { language: result.language } : {}),
+              ...languagesHeard(result),
               ...(result.captureId ? { captureId: result.captureId } : {}),
               ...(result.notKept ? { notKept: true } : {}),
               ...(result.problem ? { partMissing: true } : {}),
@@ -2602,6 +2701,62 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       );
     }),
   clearSegmentSelection: () => set({ selectedSegmentIds: [] }),
+  setTranslation: (from, texts, to) => {
+    if (get().transcriptSegments !== from) return false;
+    set((state) => ({
+      ...withUndoSnapshot(
+        state,
+        syncSegments(
+          from.map((segment, index) => ({ ...segment, text: texts[index]! })),
+          state.selectedSegmentIds,
+        ),
+        undefined,
+        { to, ...originalOf(state) },
+      ),
+      // A new text with it would be saved over the words of its recording.
+      added: undefined,
+    }));
+    return true;
+  },
+  backToOriginal: () =>
+    set((state) => {
+      const original = state.translated?.original;
+      if (!original) return state;
+      const { transcript, transcriptSegments, openedVersion } = original;
+      const next = {
+        ...syncSegments(transcriptSegments, state.selectedSegmentIds),
+        transcript,
+      };
+      // A place in the library that the editor came to know since is where it
+      // belongs: with its version, or as the text of its own it was saved as.
+      const now = state.openedVersion;
+      const known = now
+        ? now.id === openedVersion?.id ||
+          now.id === homeOf({ transcriptSegments, openedVersion: now })
+        : !openedVersion;
+      return withUndoSnapshot(
+        state,
+        next,
+        known ? undefined : (openedVersion ?? null),
+        null,
+      );
+    }),
+  setTranslationSaved: ({ to, savedAs: before }, savedAs) =>
+    set(({ translated }) => {
+      const saved = (one: Translated | null | undefined) => {
+        if (one?.to !== to || one.savedAs !== before) return one ?? null;
+        const { savedAs: _, ...unsaved } = one;
+        return savedAs ? { ...unsaved, savedAs } : unsaved;
+      };
+      // Undo and redo within the translation lead to the same entry. One of
+      // another text has its own, and so has one into another language, which
+      // may be open by now.
+      transcriptUndoStack.rewriteText((snapshot) => ({
+        ...snapshot,
+        translated: saved(snapshot.translated),
+      }));
+      return { translated: saved(translated) };
+    }),
   setOpenedVersion: (id, hlc, own) =>
     set((state) => {
       const opened = { id, hlc, ...(own ? { own } : {}) };

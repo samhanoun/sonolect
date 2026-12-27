@@ -280,6 +280,10 @@ test.describe("First steps", () => {
     await page.keyboard.press("Tab");
     await expect(page.getByRole("radio", { name: "English" })).toBeFocused();
     await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("searchbox", { name: "Find a language" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Space");
     await expect(

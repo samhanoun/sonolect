@@ -35,6 +35,23 @@ describe("desktop transcript undo stack", () => {
     assert.equal(stack.canRedo(), false);
   });
 
+  it("knows which of the texts is a translation", () => {
+    const text = (transcript: string) => ({
+      transcript,
+      transcriptSegments: textToSegments(transcript),
+      selectedSegmentIds: [],
+    });
+    const stack = createTranscriptUndoStack(text("Bonjour."));
+    stack.push({ ...text("Hello."), translated: { to: "en" } });
+    stack.rewrite((snapshot) =>
+      snapshot.translated
+        ? { ...snapshot, translated: { to: "en", savedAs: "20-1" } }
+        : snapshot,
+    );
+    assert.equal(stack.undo()?.translated, undefined);
+    assert.deepEqual(stack.redo()?.translated, { to: "en", savedAs: "20-1" });
+  });
+
   it("tracks segment edits and clears redo after a new change", () => {
     const initialSegments = textToSegments("Alpha.\n\nBeta.");
     const stack = createTranscriptUndoStack({

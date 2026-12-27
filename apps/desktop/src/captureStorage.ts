@@ -68,6 +68,13 @@ export type SavedCapture = {
   ownNotes?: string;
   /** The event of the user's calendar that a call belongs to. */
   event?: CalendarEvent;
+  /**
+   * All languages of a recording with more than one, the main one first. That
+   * one is its `language`: a version that does not know this list reads it.
+   */
+  languages?: string[];
+  /** The speech model wrote down in English what was said in `language`. */
+  inEnglish?: boolean;
   /** The speech service did not answer, and the local model wrote it down. */
   tookOver?: boolean;
   /**

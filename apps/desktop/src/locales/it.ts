@@ -76,6 +76,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "La registrazione viene inviata al tuo servizio vocale. Il testo attuale viene conservato.",
   "studio.library.tookOver":
     "fatto su questo computer, il servizio vocale non ha risposto",
+  "studio.library.inEnglish": "tradotto dal modello vocale",
   "studio.library.transcribed": "Registrazione trascritta.",
   "studio.library.transcribedAgain":
     "Trascritta di nuovo. Il testo di prima si trova in «Prima».",
@@ -761,6 +762,10 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.speechModels.unheard": "Non riconosce: {languages}.",
   "studio.speechModels.unheardInUse":
     "Il modello vocale in uso non riconosce: {languages}. Un altro modello può farlo.",
+  "studio.speechModels.needsLarger":
+    "Il modello vocale in uso fa molti errori in: {languages}. Uno più grande ne fa molti meno.",
+  "studio.speechModels.weak":
+    "Anche i modelli vocali più grandi fanno molti errori in: {languages}.",
   "studio.speechModels.findsLanguage":
     "Il modello vocale in uso capisce la lingua da solo. Quello che scegli qui conta solo per ciò che si fa dopo con il testo.",
   "studio.settings.graphicsLabel": "Trascrivi con",
@@ -803,6 +808,14 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.interfaceLanguage": "Lingua dell’interfaccia",
   "studio.settings.dictationLanguage": "Lingua di dettatura",
   "studio.settings.languageAuto": "Rileva automaticamente",
+  "studio.languages.well": "Riconosciute bene",
+  "studio.languages.poorly": "Con molti errori",
+  "studio.languages.barely": "Riconosciute a malapena",
+  "studio.languages.unmeasured": "Non misurate",
+  "studio.languages.find": "Cerca una lingua",
+  "studio.languages.found.one": "{count} lingua trovata",
+  "studio.languages.found.other": "{count} lingue trovate",
+  "studio.languages.notFound": "Nessuna lingua ha questo nome.",
   "studio.settings.modeHint":
     "«Solo locale» impedisce l’elaborazione online di audio e testo. Consultare il catalogo dei modelli e scaricarli sono azioni separate.",
   "studio.settings.shortcutsTitle": "Scorciatoie e archiviazione",
@@ -1103,6 +1116,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "bubble.secret": "Campo password: non viene salvato nulla.",
   "bubble.secret.done": "Non è stato conservato nulla.",
   "bubble.secret.partly": "Manca una parte. Non è stato salvato nulla.",
+  "bubble.secret.translated":
+    "Campo password: il testo era tradotto e non è stato incollato. Dillo di nuovo in quel campo.",
   "bubble.askedNext": "La tua domanda segue subito questa dettatura.",
   "bubble.copiedDetail": "Copiato. Premi {key} per incollare.",
   "bubble.pasteFailed":
@@ -1330,6 +1345,13 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.inCall": "Sonolect: registrazione di una chiamata",
   "studio.shortcuts.recordCall.what":
     "Avvia la registrazione di una chiamata e la ferma.",
+  "studio.shortcuts.nextLanguage": "Prossima lingua di dettatura",
+  "studio.shortcuts.nextLanguage.what":
+    "Scorre le tue lingue e mostra quella nuova. Vale dalla prossima dettatura.",
+  "bubble.phase.language": "Lingua di dettatura",
+  "bubble.language.now": "Lingua di dettatura: {language}",
+  "bubble.language.next": "Dalla prossima dettatura: {language}",
+  "bubble.language.none": "Scegli prima le tue lingue nelle impostazioni.",
   "bubble.phase.call": "Chiamata",
   "bubble.phase.callEnding": "Trascrizione della chiamata",
   "bubble.phase.callNoticed": "Registrare questa chiamata?",
@@ -1389,6 +1411,13 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Nessuna scelta: viene riconosciuta qualsiasi lingua.",
   "studio.capture.languages.single":
     "Con una sola lingua la dettatura è più veloce: non c’è nulla da capire prima.",
+  "studio.capture.languages.several":
+    "Puoi passare dall’una all’altra mentre detti: Sonolect se ne accorge dopo una breve pausa.",
+  "studio.capture.languages.fixed":
+    "La lingua di dettatura è impostata su {language}: tutto quello che dici viene scritto in questa lingua.",
+  "studio.capture.languages.fixed.change":
+    "Per passare dall’una all’altra mentre detti, lascia che Sonolect rilevi la lingua.",
+  "studio.capture.languages.detect": "Rileva la lingua",
   "studio.capture.languages.full": "{count} lingue al massimo.",
   "studio.capture.keep": "Che cosa resta di una dettatura",
   "studio.capture.keep.effect":
@@ -2411,6 +2440,25 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Quando il tempo è scaduto, il testo viene incollato senza pulizia. Le dettature lunghe hanno un po’ più di tempo, quelle molto brevi non aspettano affatto.",
   "studio.cleanup.translate": "Traduci le mie dettature in",
   "studio.cleanup.translate.no": "Non tradurre",
+  "studio.cleanup.translate.needsModel":
+    "Senza un modello di testo non viene tradotto nulla.",
+  "studio.cleanup.translateWith": "Chi traduce",
+  "studio.cleanup.translateWith.text": "Il modello di testo",
+  "studio.cleanup.translateWith.speech": "Il modello vocale",
+  "studio.cleanup.translateWith.speech.effect":
+    "Scrive in inglese quello che dici, senza modello di testo. Sbaglia più spesso. «Trascrivi di nuovo», nella libreria, ti restituisce le tue parole.",
+  "studio.cleanup.translateWith.speech.notKept":
+    "Scrive in inglese quello che dici, senza modello di testo. Sbaglia più spesso. Le tue parole non restano, perché l’audio di una dettatura non viene conservato.",
+  "studio.cleanup.translateWith.unable":
+    "Il modello vocale in uso non può tradurre. Questi possono: {models}.",
+  "studio.cleanup.translateWith.untilThen":
+    "Fino ad allora traduce il modello di testo.",
+  "studio.cleanup.translateWith.nobody":
+    "Fino ad allora non viene tradotto nulla.",
+  "studio.cleanup.translateWith.service.text":
+    "Il servizio vocale in uso non traduce. Ci pensa il modello di testo.",
+  "studio.cleanup.translateWith.service.nobody":
+    "Il servizio vocale in uso non traduce. Serve un modello di testo o un modello vocale su questo computer.",
   "studio.cleanup.languages.all": "Lingue: tutte",
   "studio.cleanup.languages.some": "Lingue: {languages}",
   "studio.cleanup.languages.hint":
@@ -2577,6 +2625,24 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.summary.create": "Riassumi",
   "studio.summary.again": "Riassumi di nuovo",
   "studio.summary.part": "Parte {part} di {all}…",
+  "studio.translation.title": "Traduci la trascrizione",
+  "studio.translation.hint":
+    "Il modello di testo la traduce parte per parte. I tempi e i parlanti restano.",
+  "studio.translation.done": "Tradotto in {language}.",
+  "studio.translation.failed.one":
+    "{count} parte resta com’era: il modello non ci è riuscito.",
+  "studio.translation.failed.other":
+    "{count} parti restano com’erano: il modello non ci è riuscito.",
+  "studio.translation.already":
+    "Questa trascrizione è già in quella lingua: {language}.",
+  "studio.translation.stopped": "Interrotto. La trascrizione è com’era.",
+  "studio.translation.edited":
+    "Nel frattempo la trascrizione è cambiata, quindi la traduzione non è stata inserita. Avviala di nuovo.",
+  "studio.translation.original": "Torna all’originale",
+  "studio.translation.save": "Salva accanto all’originale",
+  "studio.translation.saved":
+    "La traduzione è nella tua libreria, accanto all’originale.",
+  "studio.translation.savedTitle": "{title} ({language})",
   "studio.summary.nothing":
     "In questa trascrizione non c’è nulla da riassumere.",
   "studio.summary.check":
@@ -2754,6 +2820,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.ownLanguage": "Lingua di Sonolect",
   "studio.words.languages":
     "multilingue, italiano, inglese, parlare, automatico",
+  "studio.words.translate":
+    "traduzione, lingua straniera, in inglese, modello vocale",
   "studio.words.silence":
     "arresto automatico, pausa, silenzio, limite di tempo",
   "studio.words.paste": "inserire, scrivere, appunti, copiare, campo di testo",
@@ -2843,7 +2911,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.language.single":
     "Sonolect riconosce solo {language}. È il modo più veloce e più affidabile.",
   "studio.firstRun.language.several":
-    "Sonolect capisce da solo quale di queste stai parlando.",
+    "Sonolect capisce da solo quale di queste lingue stai parlando, anche quando cambi dopo una breve pausa.",
   "studio.firstRun.language.none":
     "Nessuna scelta: Sonolect riconosce qualsiasi lingua. Fa meno errori quando conosce la tua.",
   "studio.firstRun.language.next":

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { LAUNCH_LOCALES, LOCALE_NAMES } from "../src/i18n";
 import { TEXTS } from "../scripts/locales";
 import { calendarOf, statesOfCalls, workFile } from "./support/calls";
+import { statesOfLanguages } from "./support/languages";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
 const PAGES = 12;
@@ -174,6 +175,21 @@ for (const locale of LAUNCH_LOCALES) {
         .locator(".studio-first")
         .evaluate((all) => all.scrollWidth - all.clientWidth);
       expect(wider).toBeLessThanOrEqual(1);
+    });
+
+    test("several languages fit a small window", async ({ context }) => {
+      test.setTimeout(60_000);
+      const newPage = async () => {
+        const page = await context.newPage();
+        await page.setViewportSize({ width: 900, height: 760 });
+        return page;
+      };
+      for await (const { page, state } of statesOfLanguages(newPage, {
+        locale,
+      })) {
+        expect.soft(await tooWide(page), state).toEqual([]);
+        expect.soft(await cutOff(page), state).toEqual([]);
+      }
     });
 
     test("every state of a call fits a small window", async ({ page }) => {

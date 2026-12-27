@@ -28,7 +28,7 @@ use super::{
     compact_audio,
     diagnostics::line,
     joining::{self, Before},
-    local_engine::Heard,
+    local_engine::{Change, Heard},
     local_history,
     resample::{Converter, PcmFormat, HIGH_RATE},
     speech::{self, LanguageClue},
@@ -70,13 +70,57 @@ const JOINED_CHUNK: usize = 389_120;
 const HEADER_SYNC_SAMPLES: u64 = 5 * SAMPLE_RATE;
 
 /// A stretch of the recording, ready to be transcribed on its own.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Chunk {
     pub start_sample: u64,
     pub samples: Vec<i16>,
     /// Nothing but silence, or a click in it: not worth sending to the
     /// engine, which tends to invent words for silent audio.
     pub silent: bool,
+    pub pauses: Pauses,
+}
+
+/// Where somebody who speaks several languages can have changed to another.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pauses {
+    /// Nobody spoke just before.
+    before: bool,
+    /// The samples at which pieces were joined that have a pause in between.
+    within: Vec<usize>,
+}
+
+impl Pauses {
+    /// Takes in those of what follows after so many samples.
+    fn join(&mut self, after: usize, next: &Self) {
+        self.within.extend(next.before.then_some(after));
+        self.within.extend(next.within.iter().map(|at| after + at));
+    }
+
+    fn change(&self) -> Change {
+        match self {
+            Self { within, .. } if !within.is_empty() => Change::Within,
+            Self { before: true, .. } => Change::AtStart,
+            _ => Change::Nowhere,
+        }
+    }
+}
+
+impl Chunk {
+    /// The pieces between the pauses at which this one was joined.
+    fn apart(&self) -> impl Iterator<Item = Self> + '_ {
+        let end = self.samples.len();
+        let starts = std::iter::once(0).chain(self.pauses.within.iter().copied());
+        let ends = self.pauses.within.iter().copied().chain([end]);
+        starts.zip(ends).map(|(from, to)| Self {
+            start_sample: self.start_sample + from as u64,
+            samples: self.samples[from..to].to_vec(),
+            silent: false,
+            pauses: Pauses {
+                before: from > 0 || self.pauses.before,
+                within: vec![],
+            },
+        })
+    }
 }
 
 /// The loudness of each whole 20 ms frame of `samples`, as an RMS of the
@@ -162,6 +206,8 @@ pub struct Chunker {
     start: u64,
     /// Frames under this level are silent.
     silence: f32,
+    /// Whether nobody spoke at the last cut.
+    paused: bool,
 }
 
 impl Default for Chunker {
@@ -170,6 +216,7 @@ impl Default for Chunker {
             pending: Vec::new(),
             start: 0,
             silence: SILENCE_RMS,
+            paused: true,
         }
     }
 }
@@ -179,8 +226,9 @@ impl Chunker {
     pub fn push(&mut self, samples: &[i16]) -> Vec<Chunk> {
         self.pending.extend_from_slice(samples);
         let mut chunks = vec![];
-        while let Some(cut) = self.cut_point() {
+        while let Some((cut, paused)) = self.cut_point() {
             chunks.push(self.take(cut));
+            self.paused = paused;
         }
         chunks
     }
@@ -196,12 +244,17 @@ impl Chunker {
             start_sample: self.start,
             silent: is_silent(&samples, self.silence),
             samples,
+            pauses: Pauses {
+                before: self.paused,
+                within: vec![],
+            },
         };
         self.start += cut as u64;
         chunk
     }
 
-    fn cut_point(&self) -> Option<usize> {
+    /// Where the next chunk ends, and whether nobody speaks there.
+    fn cut_point(&self) -> Option<(usize, bool)> {
         if self.pending.len() < MIN_CHUNK {
             return None;
         }
@@ -211,7 +264,7 @@ impl Chunker {
         let loudest = levels.iter().copied().fold(0.0, f32::max);
         if loudest < self.silence {
             // Only silence so far: hand it over so a long pause never piles up.
-            return Some(levels.len() * FRAME);
+            return Some((levels.len() * FRAME, true));
         }
         let quiet = pause_level(loudest, self.silence);
         let earliest = MIN_CHUNK / FRAME;
@@ -221,7 +274,7 @@ impl Chunker {
             if run >= PAUSE_FRAMES {
                 let middle = index + 1 - PAUSE_FRAMES / 2;
                 if middle >= earliest {
-                    return Some(middle * FRAME);
+                    return Some((middle * FRAME, true));
                 }
             }
         }
@@ -232,7 +285,7 @@ impl Chunker {
         let from = levels.len().saturating_sub(250);
         (from..levels.len())
             .min_by(|a, b| levels[*a].total_cmp(&levels[*b]))
-            .map(|frame| frame.max(1) * FRAME)
+            .map(|frame| (frame.max(1) * FRAME, false))
     }
 }
 
@@ -277,6 +330,7 @@ impl Pieces {
         }
         match &mut self.held {
             Some(held) if held.samples.len() + chunk.samples.len() <= JOINED_CHUNK => {
+                held.pauses.join(held.samples.len(), &chunk.pauses);
                 held.samples.extend(chunk.samples);
                 None
             }
@@ -362,8 +416,9 @@ impl From<usize> for Pace {
 /// How often a recording that gives way looks whether it can go on.
 pub const WAY_CHECK: Duration = Duration::from_millis(50);
 
-/// Told about the segments of each chunk as soon as it is transcribed.
-pub type PartialSink = Box<dyn Fn(&[WhisperSegment]) + Send>;
+/// Told about the segments of each chunk as soon as it is transcribed, and
+/// about their language, if it is known.
+pub type PartialSink = Box<dyn Fn(&[WhisperSegment], Option<&str>) + Send>;
 
 /// A piece that failed so soon is tried once more. After a longer wait, for an
 /// online model that does not answer, say, the user would wait twice.
@@ -401,6 +456,12 @@ thread_local! {
     /// service is not told: these are people out of a calendar, who agreed to
     /// nothing, and the user was only asked about the sound.
     static NAMES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// Where that piece can be in another language, for somebody who speaks
+    /// several.
+    static CHANGE: Cell<Change> = const { Cell::new(Change::Nowhere) };
+    /// The language that joined pieces sounded most like, while they are heard
+    /// one by one. A short one alone is easily taken for another.
+    static MOSTLY: RefCell<Option<String>> = const { RefCell::new(None) };
     /// The sample of the recording at which that piece begins.
     static PIECE_AT: Cell<u64> = const { Cell::new(0) };
 }
@@ -412,6 +473,12 @@ struct Transcript {
     said: Arc<Mutex<Said>>,
     segments: Vec<WhisperSegment>,
     language: Option<String>,
+    /// How much was said in each language, in letters.
+    letters: Vec<(String, usize)>,
+    /// A piece was translated into English.
+    translated: bool,
+    /// A piece is not in English, as when a service heard it.
+    others: bool,
     /// The first failure, which left a piece out.
     error: Option<String>,
     /// How many pieces in a row failed.
@@ -426,6 +493,9 @@ impl Transcript {
             said: Arc::default(),
             segments: vec![],
             language: None,
+            letters: vec![],
+            translated: false,
+            others: false,
             error: None,
             failed: 0,
         }
@@ -435,10 +505,14 @@ impl Transcript {
     /// moment only.
     fn transcribe_piece(&mut self, samples: &[i16]) -> Result<WhisperResult, String> {
         let started = Instant::now();
+        // The first try takes what is known about the piece.
+        let (before, change) = (BEFORE.with_borrow(Clone::clone), CHANGE.get());
         (self.transcribe)(samples).or_else(|error| {
             if self.failed > 0 || started.elapsed() > TRY_AGAIN_WITHIN {
                 return Err(error);
             }
+            BEFORE.set(before);
+            CHANGE.set(change);
             (self.transcribe)(samples).map_err(|_| error)
         })
     }
@@ -457,10 +531,15 @@ impl Transcript {
             .and_then(|said| said.before(chunk.start_sample, &chunk.samples));
         let follows = before.is_some();
         BEFORE.set(before);
+        CHANGE.set(chunk.pauses.change());
         PIECE_AT.set(chunk.start_sample);
         match self.transcribe_piece(&chunk.samples) {
+            Ok(result) if result.text.is_empty() && result.languages.len() > 1 => {
+                self.add_apart(chunk, result.languages.first());
+            }
             Ok(result) => {
                 self.failed = 0;
+                let (translated, english) = (result.in_english, result.reads_english());
                 let mut found = result.segments;
                 let text = result.text.trim();
                 if found.is_empty() && !text.is_empty() {
@@ -480,9 +559,15 @@ impl Transcript {
                     if let Some(last) = self.segments.last_mut().filter(|_| follows) {
                         joining::join(&mut last.text, &first.text);
                     }
+                    if let Some(language) = &result.language {
+                        let said = found.iter().map(|segment| letters(&segment.text));
+                        self.count(language, said.sum());
+                    }
                     // The first words may have been too few to tell.
                     self.language = result.language.or(self.language.take());
-                    (self.on_partial)(&found);
+                    self.translated |= translated;
+                    self.others |= !english;
+                    (self.on_partial)(&found, self.language.as_deref());
                     self.segments.extend(found);
                     self.remember(chunk);
                 }
@@ -491,6 +576,51 @@ impl Transcript {
                 self.failed += 1;
                 self.error.get_or_insert(error);
             }
+        }
+    }
+
+    /// Joined pieces that seem to be in several languages are heard one by one.
+    /// If they are all in the same one, they are better heard together after
+    /// all: Whisper makes fewer mistakes when it hears more of a text.
+    fn add_apart(&mut self, chunk: &Chunk, mostly: Option<&String>) {
+        let last = self.segments.last().cloned();
+        let (heard, language) = (self.segments.len(), self.language.clone());
+        let said = self.said.lock().ok().map(|said| said.clone());
+        let letters = std::mem::take(&mut self.letters);
+        let tell = std::mem::replace(&mut self.on_partial, Box::new(|_, _| ()));
+        MOSTLY.set(mostly.cloned());
+        chunk.apart().for_each(|piece| self.add(&piece));
+        MOSTLY.set(None);
+        self.on_partial = tell;
+        let found = std::mem::replace(&mut self.letters, letters);
+        if found.len() == 1 && self.failed == 0 {
+            self.segments.truncate(heard);
+            if let (Some(place), Some(last)) = (self.segments.last_mut(), last) {
+                *place = last;
+            }
+            self.language = language;
+            if let (Ok(mut now), Some(said)) = (self.said.lock(), said) {
+                *now = said;
+            }
+            self.add(&Chunk {
+                start_sample: chunk.start_sample,
+                samples: chunk.samples.clone(),
+                ..Default::default()
+            });
+            return;
+        }
+        for (language, letters) in found {
+            self.count(&language, letters);
+        }
+        if self.segments.len() > heard {
+            (self.on_partial)(&self.segments[heard..], self.language.as_deref());
+        }
+    }
+
+    fn count(&mut self, language: &str, letters: usize) {
+        match self.letters.iter_mut().find(|(code, _)| code == language) {
+            Some((_, sum)) => *sum += letters,
+            None => self.letters.push((language.to_owned(), letters)),
         }
     }
 
@@ -519,6 +649,8 @@ impl Transcript {
     }
 
     fn into_outcome(self, samples: u64) -> Outcome {
+        let main = most_said(&self.letters);
+        let languages = languages_by(self.letters);
         Outcome {
             text: self
                 .segments
@@ -527,11 +659,60 @@ impl Transcript {
                 .collect::<Vec<_>>()
                 .join(" "),
             segments: self.segments,
-            language: self.language,
+            language: main.or(self.language),
+            languages,
+            in_english: self.translated && !self.others,
             error: self.error,
             duration_ms: samples * 1000 / SAMPLE_RATE,
         }
     }
+}
+
+/// A short sentence. With fewer letters, a language can be a mistake, or be a
+/// "hello" in a text of another.
+const LETTERS_OF_A_LANGUAGE: usize = 20;
+
+/// How much text there is, in letters of an alphabet. A sign that stands for a
+/// syllable or a word counts as the letters it would take: a sentence of ten
+/// Chinese signs is no "hello".
+fn letters(text: &str) -> usize {
+    text.chars()
+        .filter(|sign| sign.is_alphabetic())
+        .map(|sign| match sign {
+            // Chinese signs, also in Japanese.
+            '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{20000}'..='\u{3ffff}' => 4,
+            // Korean.
+            '\u{ac00}'..='\u{d7a3}' => 3,
+            // Amharic, and the syllables of Japanese.
+            '\u{1200}'..='\u{137f}' | '\u{3040}'..='\u{30ff}' => 2,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// The language most was said in, however little that is: the last words can be
+/// a goodbye in another one.
+fn most_said(letters: &[(String, usize)]) -> Option<String> {
+    let counted = letters.iter().filter(|(_, letters)| *letters > 0);
+    // Of two with as much, the first one that was heard.
+    counted
+        .rev()
+        .max_by_key(|(_, letters)| *letters)
+        .map(|(language, _)| language.clone())
+}
+
+/// The languages of a recording by how much was said in each, the main one
+/// first. Nothing when it has only one.
+fn languages_by(mut letters: Vec<(String, usize)>) -> Vec<String> {
+    letters.retain(|(_, letters)| *letters >= LETTERS_OF_A_LANGUAGE);
+    if letters.len() < 2 {
+        return vec![];
+    }
+    letters.sort_by_key(|(_, letters)| std::cmp::Reverse(*letters));
+    letters.into_iter().map(|(language, _)| language).collect()
 }
 
 /// What a finished recording produced.
@@ -539,7 +720,12 @@ impl Transcript {
 pub struct Outcome {
     pub text: String,
     pub segments: Vec<WhisperSegment>,
+    /// The main one, if there are several.
     pub language: Option<String>,
+    /// All of them, when it has more than one.
+    pub languages: Vec<String>,
+    /// The text is what was said in them, in English.
+    pub in_english: bool,
     /// The first transcription failure. The audio is on disk either way.
     pub error: Option<String>,
     pub duration_ms: u64,
@@ -558,6 +744,7 @@ enum Sound {
 struct Job {
     start_sample: u64,
     samples: usize,
+    pauses: Pauses,
 }
 
 /// The next chunk to transcribe. When the engine has fallen behind, chunks
@@ -571,6 +758,7 @@ fn next_job(queue: &mpsc::Receiver<Job>, held: &mut Option<Job>, joined: usize) 
             *held = Some(next);
             break;
         }
+        job.pauses.join(job.samples, &next.pauses);
         job.samples += next.samples;
     }
     Some(job)
@@ -596,6 +784,7 @@ fn read_chunk(sound: &mut Sound, job: &Job) -> std::io::Result<Chunk> {
         start_sample: job.start_sample,
         samples,
         silent: false,
+        pauses: job.pauses.clone(),
     })
 }
 
@@ -618,6 +807,7 @@ pub struct Recorder {
 pub struct Open {
     pub start_sample: u64,
     pub samples: Vec<i16>,
+    pauses: Pauses,
 }
 
 /// Transcribes the open piece and shows its words, unless it is stopped.
@@ -687,6 +877,10 @@ impl Previews {
         let _ = self.open.send(Open {
             start_sample: chunker.start,
             samples: chunker.pending.clone(),
+            pauses: Pauses {
+                before: chunker.paused,
+                within: vec![],
+            },
         });
     }
 }
@@ -843,6 +1037,7 @@ impl Recorder {
             let _ = jobs.send(Job {
                 start_sample: chunk.start_sample,
                 samples: chunk.samples.len(),
+                pauses: chunk.pauses,
             });
         }
     }
@@ -1227,6 +1422,8 @@ pub struct DictationOptions {
     languages: Vec<String>,
     /// Whether the user whispers or speaks very softly.
     quiet_voice: bool,
+    /// Whether the speech model writes down in English what is said.
+    in_english: bool,
     keep: Keep,
     /// Frees the speech model after so many minutes without use; 0 for never.
     free_model_after: u32,
@@ -1428,6 +1625,8 @@ struct Live {
     hold: compact_audio::Hold,
     source: Source,
     keep: Keep,
+    /// The speech model is asked for what it means in English.
+    in_english: bool,
     took_over: TookOver,
 }
 
@@ -1479,17 +1678,20 @@ pub fn is_busy() -> bool {
 struct PartialEvent {
     capture_id: String,
     segments: Vec<WhisperSegment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 fn partial_sink(app: &tauri::AppHandle, id: &str) -> PartialSink {
     let app = app.clone();
     let capture_id = id.to_owned();
-    Box::new(move |segments| {
+    Box::new(move |segments, language| {
         let _ = app.emit(
             "capture-partial",
             PartialEvent {
                 capture_id: capture_id.clone(),
                 segments: segments.to_vec(),
+                language: language.map(str::to_owned),
             },
         );
     })
@@ -1511,6 +1713,7 @@ fn local_previewer(
     language: Option<String>,
     model_path: PathBuf,
     dictation: bool,
+    in_english: bool,
     show: impl Fn(u64, String) + Send + 'static,
 ) -> Previewer {
     let DictationOptions {
@@ -1519,7 +1722,9 @@ fn local_previewer(
         ..
     } = options();
     let quiet = quiet_voice && dictation;
+    let in_english = in_english && super::model_file::translates(&model_path);
     let chosen = SpokenLanguage::expect(language.filter(|l| l != "auto"), &languages, None).known;
+    let changes = chosen.is_none() && can_change(&languages, &model_path);
     Box::new(move |open, said, stop| {
         let mut audio = as_floats(&open.samples);
         if quiet {
@@ -1528,6 +1733,12 @@ fn local_previewer(
         let heard = Heard {
             language: chosen.clone().or_else(|| said.language.clone()),
             among: languages.clone(),
+            change: if changes {
+                open.pauses.change()
+            } else {
+                Change::Nowhere
+            },
+            in_english,
             quiet,
             before: said.before(open.start_sample, &open.samples),
             names: NAMES.take(),
@@ -1592,6 +1803,7 @@ fn transcriber(
     provider: Option<String>,
     model: Option<String>,
     said: Utterance,
+    in_english: bool,
 ) -> Result<(Transcriber, TookOver), String> {
     let language = language.filter(|l| !l.trim().is_empty() && l != "auto");
     let took_over = TookOver::default();
@@ -1599,7 +1811,10 @@ fn transcriber(
         let model_path = super::local_engine::resolve_model(app, model_path)?;
         // Loaded while the user speaks, should it not be yet.
         super::local_engine::warm(app, model_path.clone());
-        return Ok((local_transcriber(language, model_path, said), took_over));
+        return Ok((
+            local_transcriber(language, model_path, said, in_english),
+            took_over,
+        ));
     };
     let service = Service::choose(
         &provider,
@@ -1623,7 +1838,14 @@ fn transcriber(
         Arc::default()
     };
     let local = here.map(|model_path| -> LocalModel {
-        Box::new(move || Ok(local_transcriber(language, model_path, said)))
+        Box::new(move |all_english| {
+            Ok(local_transcriber(
+                language,
+                model_path,
+                said,
+                in_english && all_english,
+            ))
+        })
     });
     Ok((
         speech_services::transcriber(service, local, unreachable, took_over.clone()),
@@ -1661,11 +1883,13 @@ fn told_to(model: Option<&Path>, language: Option<String>) -> Option<String> {
 }
 
 /// Transcribes with a local model that was checked. In a dictation, a word or
-/// two are taken to be in the language of the one before.
+/// two are taken to be in the language of the one before. `in_english` writes
+/// down what it means, if the model can do that.
 fn local_transcriber(
     language: Option<String>,
     model_path: PathBuf,
     said: Utterance,
+    in_english: bool,
 ) -> Transcriber {
     let DictationOptions {
         languages,
@@ -1673,6 +1897,8 @@ fn local_transcriber(
         ..
     } = options();
     let quiet = quiet_voice && said.may_be_quiet();
+    let in_english = in_english && super::model_file::translates(&model_path);
+    let changes = language.is_none() && can_change(&languages, &model_path);
     // An engine that finds the language out by itself never says which one it
     // was, so a guess would never be put right.
     let guesses = said.is_in_a_row() && super::model_file::takes_hints(&model_path);
@@ -1683,24 +1909,40 @@ fn local_transcriber(
         if quiet {
             make_louder(&mut audio);
         }
+        let change = CHANGE.take();
         let clue = match spoken.known {
             Some(_) => LanguageClue::Clear,
             None => speech::language_clue(&speech::voiced_frames(&audio)),
         };
         let heard = Heard {
-            language: spoken.of_chunk(clue),
+            language: spoken
+                .of_chunk(clue)
+                .or_else(|| MOSTLY.with_borrow(Clone::clone)),
             among: languages.clone(),
+            change: if changes { change } else { Change::Nowhere },
+            in_english,
             quiet,
             before: BEFORE.take(),
             names: NAMES.take(),
             ..Default::default()
         };
         let result = super::local_engine::transcribe_samples(&model_path, &audio, &heard)?;
-        if spoken.learn(clue, &result) && said.is_in_a_row() {
+        let learned = if changes && spoken.known.is_some() {
+            spoken.change(&result)
+        } else {
+            spoken.learn(clue, &result)
+        };
+        if learned && said.is_in_a_row() {
             remember_language(spoken.known.clone().or(spoken.likely.clone()));
         }
         Ok(result)
     })
+}
+
+/// Whether somebody can go from one language to another in a recording: the
+/// user speaks several, and the model tells which one it hears.
+fn can_change(languages: &[String], model_path: &Path) -> bool {
+    languages.len() > 1 && super::model_file::takes_hints(model_path)
 }
 
 /// The language of a recording, found out while it is transcribed.
@@ -1734,6 +1976,17 @@ impl SpokenLanguage {
                 .then(|| self.likely.clone())
                 .flatten()
         })
+    }
+
+    /// Goes on in the language of a chunk that was clearly in another one.
+    fn change(&mut self, result: &WhisperResult) -> bool {
+        let changed = result.language.is_some()
+            && result.language != self.known
+            && !result.text.trim().is_empty();
+        if changed {
+            self.known.clone_from(&result.language);
+        }
+        changed
     }
 
     /// Takes in the language of a chunk. Tells whether what is known or likely
@@ -1789,6 +2042,8 @@ fn finished(
 ) -> Result<WhisperResult, String> {
     record.duration_ms = outcome.duration_ms;
     record.language = outcome.language.clone().or(record.language.take());
+    record.local.languages.clone_from(&outcome.languages);
+    record.local.in_english = outcome.in_english.then_some(true);
     record.local.in_progress = None;
     match outcome.error {
         Some(error) => {
@@ -1806,6 +2061,8 @@ fn finished(
                 text: outcome.text,
                 segments: outcome.segments,
                 language: outcome.language,
+                languages: outcome.languages,
+                in_english: outcome.in_english,
                 capture_id: Some(record.id.clone()),
             })
         }
@@ -1852,6 +2109,8 @@ fn finished_with_gaps(
         text: outcome.text.clone(),
         segments: outcome.segments.clone(),
         language: outcome.language.clone(),
+        languages: outcome.languages.clone(),
+        in_english: outcome.in_english,
         capture_id: Some(record.id.clone()),
     };
     match finished(record, outcome) {
@@ -1916,6 +2175,13 @@ pub(super) fn begun(
     }
 }
 
+/// Whether a recording is translated, should the user want that: a dictation
+/// into another app. A question to the assistant goes into none, and what
+/// goes into a password field from its start stays as it was said.
+fn is_translated(into_app: Option<bool>, forget: Option<bool>, secret: bool) -> bool {
+    into_app == Some(true) && forget != Some(true) && !secret
+}
+
 /// Starts a live recording and returns its ID. `quality` is "speech" (the
 /// default) or "high", which keeps a 48 kHz Opus copy of what is recorded.
 /// `dictation` tells somebody at the microphone from the sound of the
@@ -1962,6 +2228,9 @@ pub fn capture_begin(
         (None, Some(true)) => Source::Dictation,
         _ => Source::Device,
     };
+    // Only a dictation is translated, as with a text model. What the assistant
+    // is asked, and what is recorded in the Studio, stay as they were said.
+    let in_english = is_translated(into_app, forget, secret) && options().in_english;
     // An online model may give no timings: a longer chunk would blur them.
     let joined = if is_online(provider.as_deref()) {
         0
@@ -1993,6 +2262,7 @@ pub fn capture_begin(
         } else {
             Utterance::Recording
         },
+        in_english,
     )?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -2006,6 +2276,7 @@ pub fn capture_begin(
             language.clone(),
             model,
             source == Source::Dictation,
+            in_english,
             preview_sink(&app, &id),
         )
     });
@@ -2051,6 +2322,7 @@ pub fn capture_begin(
             hold,
             source,
             keep,
+            in_english,
             took_over,
         });
         previous
@@ -2235,6 +2507,8 @@ struct Finishing {
     id: String,
     source: Source,
     keep: Keep,
+    /// See `Live`: one that is brought back is written down in the same way.
+    in_english: bool,
     /// Ends its transcription.
     abandoned: Arc<AtomicBool>,
     stage: Stage,
@@ -2251,6 +2525,7 @@ impl Finishing {
             id: id.to_owned(),
             source,
             keep,
+            in_english: false,
             abandoned: Arc::clone(abandoned),
             stage: Stage::Transcribing,
             page_gone: false,
@@ -2278,7 +2553,10 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finishe
         let live = take_live(&id)?;
         if let Ok(mut finishing) = FINISHING.lock() {
             let abandoned = &live.audio.recorder.abandoned;
-            finishing.push(Finishing::new(&id, live.source, live.keep, abandoned));
+            finishing.push(Finishing {
+                in_english: live.in_english,
+                ..Finishing::new(&id, live.source, live.keep, abandoned)
+            });
         }
         let result = finish_live(&app, live);
         has_ended(&app, &id);
@@ -2333,6 +2611,7 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
         hold: _hold,
         source,
         keep,
+        in_english: _,
         took_over,
     } = live;
     let asked = Instant::now();
@@ -2525,7 +2804,7 @@ pub fn capture_cancel(
             }
             let kept = undo
                 && finishing.stage == Stage::Transcribing
-                && cancelled::keep(&app, &id, finishing.keep);
+                && cancelled::keep(&app, &id, finishing.keep, finishing.in_english);
             if kept {
                 finishing.stage = Stage::Cancelled;
             }
@@ -2537,7 +2816,10 @@ pub fn capture_cancel(
         }
     }
     let live = take_live(&id)?;
-    if undo && live.source == Source::Dictation && cancelled::keep(&app, &id, live.keep) {
+    if undo
+        && live.source == Source::Dictation
+        && cancelled::keep(&app, &id, live.keep, live.in_english)
+    {
         live.audio.abandon();
         return Ok(true);
     }
@@ -2612,8 +2894,15 @@ pub fn retranscribe(
         } else {
             (Utterance::Recording, SILENCE_RMS)
         };
-        let (transcribe, took_over) =
-            transcriber(app, language.clone(), model_path, provider, model, said)?;
+        let (transcribe, took_over) = transcriber(
+            app,
+            language.clone(),
+            model_path,
+            provider,
+            model,
+            said,
+            false,
+        )?;
         let outcome = transcribe_saved(&wav, silence, transcribe, partial_sink(app, id));
         (outcome, took_over)
     };
@@ -2693,7 +2982,7 @@ mod tests {
                     ..Default::default()
                 }],
                 language: Some("en".into()),
-                capture_id: None,
+                ..Default::default()
             })
         })
     }
@@ -2703,7 +2992,7 @@ mod tests {
         let sink = Arc::clone(&seen);
         (
             seen,
-            Box::new(move |segments| sink.lock().unwrap().extend_from_slice(segments)),
+            Box::new(move |segments, _| sink.lock().unwrap().extend_from_slice(segments)),
         )
     }
 
@@ -2790,7 +3079,7 @@ mod tests {
             text: text.into(),
             segments: vec![],
             language: Some(language.into()),
-            capture_id: None,
+            ..Default::default()
         };
         let mut spoken = SpokenLanguage {
             known: None,
@@ -2816,12 +3105,43 @@ mod tests {
     }
 
     #[test]
+    fn who_changes_the_language_goes_on_in_the_new_one() {
+        let heard = |text: &str, language: Option<&str>| WhisperResult {
+            text: text.into(),
+            language: language.map(str::to_owned),
+            ..Default::default()
+        };
+        let mut spoken = SpokenLanguage {
+            known: Some("fr".into()),
+            likely: None,
+        };
+        assert!(!spoken.change(&heard("Merci.", Some("fr"))));
+        assert!(!spoken.change(&heard("", Some("en"))), "nothing was said");
+        assert!(!spoken.change(&heard("Merci.", None)));
+        assert!(spoken.change(&heard("Call me back.", Some("en"))));
+        assert_eq!(spoken.of_chunk(LanguageClue::Weak).as_deref(), Some("en"));
+
+        let codes = |codes: &[&str]| codes.iter().map(|c| (*c).to_owned()).collect::<Vec<_>>();
+        let folder = tempfile::tempdir().unwrap();
+        use crate::model_file::{tests::looks_like, Kind};
+        let whisper = looks_like(Kind::Whisper, folder.path().join("whisper.bin"));
+        let parakeet = looks_like(Kind::Parakeet, folder.path().join("parakeet.bin"));
+        assert!(can_change(&codes(&["fr", "en"]), &whisper));
+        assert!(!can_change(&codes(&["fr"]), &whisper), "nothing to change");
+        assert!(!can_change(&[], &whisper), "any: as it was");
+        assert!(
+            !can_change(&codes(&["fr", "en"]), &parakeet),
+            "it never says"
+        );
+    }
+
+    #[test]
     fn one_slow_word_does_not_set_the_language_of_the_next_ones() {
         let heard = |text: &str, language: &str| WhisperResult {
             text: text.into(),
             segments: vec![],
             language: Some(language.into()),
-            capture_id: None,
+            ..Default::default()
         };
         let mut spoken = SpokenLanguage {
             known: None,
@@ -2833,6 +3153,179 @@ mod tests {
         assert!(spoken.learn(LanguageClue::Fair, &heard("Alo", "ar")));
         assert_eq!(spoken.known, None);
         assert_eq!(spoken.of_chunk(LanguageClue::Weak), None);
+    }
+
+    #[test]
+    fn a_language_changes_at_a_pause_and_never_without_one() {
+        let of = |chunks: Vec<Chunk>| -> Vec<_> {
+            let voiced = chunks.into_iter().filter(|chunk| !chunk.silent);
+            voiced.map(|chunk| chunk.pauses.change()).collect()
+        };
+        let mut chunker = Chunker::default();
+        // Somebody who talks for 40 seconds, pauses, and goes on.
+        let mut audio = speech(40.0);
+        audio.extend(silence(1.0));
+        audio.extend(speech(4.0));
+        let mut chunks = vec![];
+        for second in audio.chunks(16_000) {
+            chunks.extend(chunker.push(second));
+        }
+        chunks.extend(chunker.finish());
+        assert_eq!(
+            of(chunks),
+            [Change::AtStart, Change::Nowhere, Change::AtStart]
+        );
+
+        // Joined, they change where there was a pause.
+        let mut pieces = Pieces::new(SILENCE_RMS);
+        let mut audio = vec![];
+        for seconds in [4.0, 5.0, 6.0] {
+            audio.extend(speech(seconds));
+            audio.extend(silence(1.0));
+        }
+        let mut found = pieces.push(&audio);
+        found.extend(pieces.finish());
+        let [joined] = &found[..] else {
+            panic!("{} pieces", found.len());
+        };
+        assert_eq!(joined.pauses.change(), Change::Within);
+        let apart: Vec<_> = joined.apart().collect();
+        assert_eq!(apart.len(), 3);
+        let mut end = joined.start_sample;
+        for piece in &apart {
+            assert_eq!(piece.start_sample, end);
+            assert_eq!(piece.pauses.change(), Change::AtStart);
+            end += piece.samples.len() as u64;
+        }
+        assert_eq!(end, joined.start_sample + joined.samples.len() as u64);
+
+        // One that goes on without a pause stays with the one before.
+        let flowing = Pauses::default();
+        let mut pauses = Pauses {
+            before: true,
+            within: vec![],
+        };
+        pauses.join(100, &flowing);
+        assert_eq!(pauses.change(), Change::AtStart);
+    }
+
+    #[test]
+    fn joined_pieces_in_two_languages_are_heard_one_by_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let wav = folder.path().join("7-1.wav");
+        let mut audio = vec![];
+        for _ in 0..3 {
+            audio.extend(speech(5.0));
+            audio.extend(silence(1.0));
+        }
+        fs::write(&wav, wav_bytes(&audio)).unwrap();
+        let heard = Arc::new(TestMutex::new(vec![]));
+        let hears = Arc::clone(&heard);
+        let mut answers = [
+            ("Elle arrive demain matin.", "fr"),
+            ("She will be here tomorrow.", "en"),
+            ("On ira la chercher \u{e0} la gare.", "fr"),
+        ]
+        .into_iter();
+        let engine: Transcriber = Box::new(move |samples| {
+            let change = CHANGE.take();
+            let seconds = (samples.len() as u64 + SAMPLE_RATE / 2) / SAMPLE_RATE;
+            hears.lock().unwrap().push((change, seconds));
+            if change == Change::Within {
+                return Ok(WhisperResult {
+                    languages: vec!["fr".into(), "en".into()],
+                    ..Default::default()
+                });
+            }
+            let (text, language) = answers.next().unwrap();
+            Ok(WhisperResult {
+                text: text.into(),
+                language: Some(language.into()),
+                ..Default::default()
+            })
+        });
+        let told = Arc::new(TestMutex::new(vec![]));
+        let tell = Arc::clone(&told);
+        let sink: PartialSink = Box::new(move |_, language| {
+            tell.lock().unwrap().push(language.map(str::to_owned));
+        });
+        let outcome = transcribe_file(&wav, engine, sink).unwrap();
+        let changes: Vec<_> = heard.lock().unwrap().iter().map(|(it, _)| *it).collect();
+        assert_eq!(
+            changes,
+            [
+                Change::Within,
+                Change::AtStart,
+                Change::AtStart,
+                Change::AtStart
+            ]
+        );
+        let lengths: Vec<_> = heard.lock().unwrap().iter().map(|(_, it)| *it).collect();
+        assert_eq!(lengths[0], lengths[1..].iter().sum::<u64>());
+        assert_eq!(outcome.segments.len(), 3);
+        assert!(outcome.segments[1].start_ms > 5_000, "on the clock of all");
+        assert_eq!(outcome.languages, ["fr", "en"], "the main one first");
+        assert_eq!(outcome.language.as_deref(), Some("fr"));
+        let told: Vec<_> = told.lock().unwrap().iter().flatten().cloned().collect();
+        assert_eq!(told, ["fr"], "all of them at once");
+        assert!(outcome.error.is_none());
+    }
+
+    #[test]
+    fn joined_pieces_that_are_in_one_language_after_all_are_heard_together() {
+        let folder = tempfile::tempdir().unwrap();
+        let wav = folder.path().join("7-1.wav");
+        let audio = [speech(5.0), silence(1.0), speech(5.0), silence(1.0)].concat();
+        fs::write(&wav, wav_bytes(&audio)).unwrap();
+        let heard = Arc::new(TestMutex::new(vec![]));
+        let hears = Arc::clone(&heard);
+        let engine: Transcriber = Box::new(move |samples| {
+            let change = CHANGE.take();
+            let mostly = MOSTLY.with_borrow(Clone::clone);
+            let seconds = samples.len() as u64 / SAMPLE_RATE;
+            hears.lock().unwrap().push((change, mostly, seconds));
+            if change == Change::Within {
+                return Ok(WhisperResult {
+                    languages: vec!["fr".into(), "en".into()],
+                    ..Default::default()
+                });
+            }
+            Ok(WhisperResult {
+                text: format!("{seconds} secondes de texte en fran\u{e7}ais."),
+                language: Some("fr".into()),
+                ..Default::default()
+            })
+        });
+        let told = Arc::new(TestMutex::new(vec![]));
+        let tell = Arc::clone(&told);
+        let sink: PartialSink = Box::new(move |segments, _| {
+            tell.lock().unwrap().push(segments[0].text.clone());
+        });
+        let outcome = transcribe_file(&wav, engine, sink).unwrap();
+        let heard = heard.lock().unwrap();
+        let changes: Vec<_> = heard.iter().map(|(change, ..)| *change).collect();
+        use Change::{AtStart, Nowhere, Within};
+        assert_eq!(changes, [Within, AtStart, AtStart, Nowhere]);
+        let mostly: Vec<_> = heard.iter().map(|(_, it, _)| it.as_deref()).collect();
+        assert_eq!(mostly, [None, Some("fr"), Some("fr"), None]);
+        assert_eq!(heard[3].2, heard[0].2, "the whole of it");
+        // The text of the pieces is gone, and nobody was told of it.
+        assert_eq!(outcome.segments.len(), 1);
+        assert_eq!(*told.lock().unwrap(), [outcome.text.as_str()]);
+        assert_eq!(outcome.language.as_deref(), Some("fr"));
+        assert_eq!(outcome.languages, [""; 0]);
+    }
+
+    #[test]
+    fn a_word_of_another_language_does_not_count_as_one() {
+        let by = |letters: &[(&str, usize)]| {
+            let owned = letters.iter().map(|(code, sum)| ((*code).to_owned(), *sum));
+            languages_by(owned.collect())
+        };
+        assert_eq!(by(&[("en", 30), ("fr", 200)]), ["fr", "en"]);
+        assert_eq!(by(&[("en", 5), ("fr", 200)]), [""; 0]);
+        assert_eq!(by(&[("fr", 200)]), [""; 0]);
+        assert_eq!(by(&[]), [""; 0]);
     }
 
     #[test]
@@ -2849,11 +3342,11 @@ mod tests {
             text: text.into(),
             segments: vec![],
             language: Some(language.into()),
-            capture_id: None,
+            ..Default::default()
         });
         let engine: Transcriber = Box::new(move |_| answers.next().ok_or("too many".into()));
         let wav = folder.path().join("7-1.wav");
-        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_, _| {}), 0).unwrap();
         for _ in 0..4 {
             let mut audio = speech(4.0);
             audio.extend(silence(1.0));
@@ -2862,6 +3355,157 @@ mod tests {
         let outcome = recorder.finish().unwrap();
         assert_eq!(outcome.text, "Also Wir treffen uns.");
         assert_eq!(outcome.language.as_deref(), Some("de"));
+    }
+
+    #[test]
+    fn a_goodbye_in_another_language_does_not_name_the_recording() {
+        let outcome = what_comes_of(&[
+            ("Je vous envoie le compte rendu de la r\u{e9}union.", "fr"),
+            ("On se retrouve \u{e0} la gare \u{e0} huit heures.", "fr"),
+            ("See you tomorrow.", "en"),
+        ]);
+        assert_eq!(outcome.language.as_deref(), Some("fr"));
+        assert_eq!(outcome.languages, [""; 0], "it is no recording in two");
+        // Two words of each: the first ones, not the last.
+        let outcome = what_comes_of(&[("Merci.", "fr"), ("Hello.", "en")]);
+        assert_eq!(outcome.language.as_deref(), Some("fr"));
+        // No letters at all.
+        let outcome = what_comes_of(&[("12", "fr"), ("13", "en")]);
+        assert_eq!(outcome.language.as_deref(), Some("en"));
+    }
+
+    /// What becomes of a recording of pieces with these texts and languages.
+    fn what_comes_of(pieces: &[(&str, &str)]) -> Outcome {
+        what_comes_of_all(pieces.iter().map(|(text, language)| WhisperResult {
+            text: (*text).into(),
+            language: Some((*language).into()),
+            ..Default::default()
+        }))
+    }
+
+    fn what_comes_of_all(answers: impl Iterator<Item = WhisperResult>) -> Outcome {
+        let mut answers = answers.collect::<Vec<_>>().into_iter();
+        let count = answers.len() as u64;
+        let engine: Transcriber = Box::new(move |_| answers.next().ok_or("too many".into()));
+        let mut transcript = Transcript::new(engine, Box::new(|_, _| {}));
+        for place in 0..count {
+            transcript.add(&Chunk {
+                start_sample: place * 5 * SAMPLE_RATE,
+                samples: speech(4.0),
+                ..Default::default()
+            });
+        }
+        transcript.into_outcome(count * 5 * SAMPLE_RATE)
+    }
+
+    #[test]
+    fn a_short_sentence_counts_in_every_writing() {
+        let counts = |text: &str| letters(text) >= LETTERS_OF_A_LANGUAGE;
+        for sentence in [
+            "See you there tomorrow morning.",
+            "\u{41c}\u{44b} \u{432}\u{441}\u{442}\u{440}\u{435}\u{442}\u{438}\u{43c}\u{441}\u{44f} \u{437}\u{430}\u{432}\u{442}\u{440}\u{430} \u{443}\u{442}\u{440}\u{43e}\u{43c}.",
+            // "We meet at the station tomorrow at nine", in Chinese.
+            "\u{6211}\u{4eec}\u{660e}\u{5929}\u{4e5d}\u{70b9}\u{5728}\u{8f66}\u{7ad9}\u{89c1}\u{9762}\u{3002}",
+            // "Let us meet at nine tomorrow morning", in Japanese.
+            "\u{660e}\u{65e5}\u{306e}\u{671d}\u{4e5d}\u{6642}\u{306b}\u{4f1a}\u{3044}\u{307e}\u{3057}\u{3087}\u{3046}\u{3002}",
+            // "See you tomorrow morning", in Korean.
+            "\u{b0b4}\u{c77c} \u{c544}\u{ce68}\u{c5d0} \u{b9cc}\u{b098}\u{c694}.",
+        ] {
+            assert!(counts(sentence), "{sentence}: {}", letters(sentence));
+        }
+        for hello in [
+            "Hello there.",
+            "\u{4f60}\u{597d}\u{3002}",
+            "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}\u{3002}",
+            "\u{c548}\u{b155}\u{d558}\u{c138}\u{c694}.",
+            "2026, 27, 100 %",
+        ] {
+            assert!(!counts(hello), "{hello}: {}", letters(hello));
+        }
+        let outcome = what_comes_of(&[
+            ("Die Unterlagen schicke ich Ihnen heute noch.", "de"),
+            (
+                "\u{6211}\u{4eec}\u{660e}\u{5929}\u{4e5d}\u{70b9}\u{5728}\u{8f66}\u{7ad9}\u{89c1}\u{9762}\u{3002}",
+                "zh",
+            ),
+        ]);
+        assert_eq!(outcome.languages, ["zh", "de"]);
+    }
+
+    #[test]
+    fn a_dictation_is_in_english_only_when_all_of_it_is() {
+        let piece = |text: &str, language: Option<&str>, in_english: bool| WhisperResult {
+            text: text.into(),
+            language: language.map(str::to_owned),
+            in_english,
+            ..Default::default()
+        };
+        let translated = || piece("I will call you back.", Some("fr"), true);
+        let of = |pieces: Vec<WhisperResult>| what_comes_of_all(pieces.into_iter()).in_english;
+        assert!(of(vec![translated(), translated()]));
+        assert!(of(vec![
+            translated(),
+            piece("Thank you.", Some("en"), false)
+        ]));
+        assert!(of(vec![translated(), piece("", Some("nn"), false)]));
+        // The service wrote down the first half before it broke off.
+        let french = || piece("Je vous rappelle.", Some("fr"), false);
+        assert!(!of(vec![french(), translated()]));
+        assert!(!of(vec![
+            piece("Je vous rappelle.", None, false),
+            translated()
+        ]));
+        assert!(!of(vec![piece("Thank you.", Some("en"), false)]));
+        assert!(!of(vec![french()]));
+    }
+
+    #[test]
+    fn only_a_dictation_into_another_app_is_translated() {
+        assert!(is_translated(Some(true), None, false));
+        assert!(is_translated(Some(true), Some(false), false));
+        assert!(!is_translated(Some(true), Some(true), false), "a question");
+        assert!(!is_translated(Some(true), None, true), "a password");
+        assert!(!is_translated(Some(false), None, false), "in the Studio");
+        assert!(!is_translated(None, None, false));
+    }
+
+    #[test]
+    fn the_second_try_at_a_piece_knows_as_much_as_the_first() {
+        let shown = Arc::new(TestMutex::new(vec![]));
+        let show = Arc::clone(&shown);
+        let mut answers = [
+            Ok("Ich komme morgen,"),
+            Err("the card is busy"),
+            Ok("wenn der Zug f\u{e4}hrt."),
+        ]
+        .into_iter();
+        let engine: Transcriber = Box::new(move |_| {
+            let before = BEFORE.take().map(|before| before.text);
+            show.lock().unwrap().push((before, CHANGE.take()));
+            let text = answers.next().unwrap()?;
+            Ok(WhisperResult {
+                text: text.into(),
+                language: Some("de".into()),
+                ..Default::default()
+            })
+        });
+        let mut transcript = Transcript::new(engine, Box::new(|_, _| {}));
+        for place in 0..2 {
+            transcript.add(&Chunk {
+                start_sample: place * 4 * SAMPLE_RATE,
+                samples: speech(4.0),
+                pauses: Pauses {
+                    before: true,
+                    within: vec![],
+                },
+                ..Default::default()
+            });
+        }
+        let shown = shown.lock().unwrap();
+        assert_eq!(shown.len(), 3);
+        assert_eq!(shown[1].0.as_deref(), Some("Ich komme morgen,"));
+        assert_eq!(shown[1].1, Change::AtStart);
+        assert_eq!(shown[2], shown[1]);
     }
 
     /// Hears one of these texts after the other, and notes what it was shown.
@@ -2882,7 +3526,7 @@ mod tests {
                     ..Default::default()
                 }],
                 language: Some("en".into()),
-                capture_id: None,
+                ..Default::default()
             })
         })
     }
@@ -2901,7 +3545,7 @@ mod tests {
             ],
             &shown,
         );
-        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_, _| {}), 0).unwrap();
         for pause in [1.0, 1.0, 4.0, 1.0] {
             let mut audio = speech(4.0);
             audio.extend(silence(pause));
@@ -2929,7 +3573,7 @@ mod tests {
     fn the_open_piece_is_shown_while_it_grows() {
         let folder = tempfile::tempdir().unwrap();
         let wav = folder.path().join("9-2.wav");
-        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_, _| {}), 0).unwrap();
         let (seen, sees) = mpsc::channel();
         recorder.show_open_piece(Box::new(move |open, said, stop| {
             assert!(!stop());
@@ -2965,7 +3609,7 @@ mod tests {
     fn nobody_waits_for_a_preview_and_a_slow_card_shows_none() {
         let folder = tempfile::tempdir().unwrap();
         let wav = folder.path().join("9-3.wav");
-        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_, _| {}), 0).unwrap();
         let (began, begins) = mpsc::channel();
         let (stopped, stops) = mpsc::channel();
         recorder.show_open_piece(Box::new(move |_, _, stop| {
@@ -2982,7 +3626,7 @@ mod tests {
         stops.recv_timeout(Duration::from_secs(5)).unwrap();
 
         let wav = folder.path().join("9-4.wav");
-        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_, _| {}), 0).unwrap();
         let (began, begins) = mpsc::channel();
         recorder.show_open_piece(Box::new(move |_, _, _| {
             began.send(()).unwrap();
@@ -3001,6 +3645,7 @@ mod tests {
         let job = |start_sample, samples| Job {
             start_sample,
             samples,
+            pauses: Pauses::default(),
         };
         let taken = |joined| {
             let (jobs, queue) = mpsc::channel();
@@ -3014,6 +3659,21 @@ mod tests {
                 .map(|job| (job.start_sample, job.samples))
                 .collect::<Vec<_>>()
         };
+        let (jobs, queue) = mpsc::channel();
+        for (start_sample, before) in [(0, true), (100, true), (200, false)] {
+            let pauses = Pauses {
+                before,
+                within: vec![],
+            };
+            jobs.send(Job {
+                pauses,
+                ..job(start_sample, 100)
+            })
+            .unwrap();
+        }
+        let all = next_job(&queue, &mut None, 1000).unwrap();
+        assert_eq!((all.samples, all.pauses.within), (300, vec![100]));
+
         assert_eq!(taken(1000), [(0, 150), (300, 300)]);
         assert_eq!(taken(299), [(0, 150), (300, 100), (400, 200)]);
         assert_eq!(taken(0), [(0, 100), (100, 50), (300, 100), (400, 200)]);
@@ -3031,11 +3691,11 @@ mod tests {
                 text: "The start.".into(),
                 segments: vec![],
                 language: None,
-                capture_id: None,
+                ..Default::default()
             })
         });
         let wav = folder.path().join("6-1.wav");
-        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_, _| {}), 0).unwrap();
         for _ in 0..4 {
             let mut audio = speech(4.0);
             audio.extend(silence(1.0));
@@ -3074,7 +3734,8 @@ mod tests {
 
         // Cancelled while it waits: nothing is transcribed.
         let wav = folder.path().join("8-1.wav");
-        let mut recorder = Recorder::begin(&wav, fake_engine(), Box::new(|_| {}), pace()).unwrap();
+        let mut recorder =
+            Recorder::begin(&wav, fake_engine(), Box::new(|_, _| {}), pace()).unwrap();
         recorder.append(&pcm(&audio)).unwrap();
         recorder.abandoned.store(true, Ordering::SeqCst);
         let outcome = recorder.finish().unwrap();
@@ -3082,7 +3743,7 @@ mod tests {
 
         let wav = folder.path().join("8-2.wav");
         let (heard, hears) = mpsc::channel();
-        let sink: PartialSink = Box::new(move |_| heard.send(()).unwrap());
+        let sink: PartialSink = Box::new(move |_, _| heard.send(()).unwrap());
         let mut recorder = Recorder::begin(&wav, fake_engine(), sink, pace()).unwrap();
         recorder.append(&pcm(&audio)).unwrap();
         assert!(hears.recv_timeout(Duration::from_millis(200)).is_err());
@@ -3099,7 +3760,7 @@ mod tests {
                 in_memory: true,
                 ..Pace::from(0)
             };
-            let sink: PartialSink = Box::new(|_| {});
+            let sink: PartialSink = Box::new(|_, _| {});
             LiveAudio::begin(
                 folder.path(),
                 "13-1",
@@ -3242,6 +3903,8 @@ mod tests {
             text: text.into(),
             segments: vec![],
             language: None,
+            languages: vec![],
+            in_english: false,
             error: None,
             duration_ms: 4_000,
         };
@@ -3354,12 +4017,13 @@ mod tests {
 
     /// What is understood of `pieces` seconds of speech, one piece each.
     fn understood(pieces: u64, engine: Transcriber) -> Outcome {
-        let mut transcript = Transcript::new(engine, Box::new(|_| {}));
+        let mut transcript = Transcript::new(engine, Box::new(|_, _| {}));
         for piece in 0..pieces {
             transcript.add(&Chunk {
                 start_sample: piece * SAMPLE_RATE,
                 samples: speech(1.0),
                 silent: false,
+                pauses: Pauses::default(),
             });
         }
         transcript.into_outcome(pieces * SAMPLE_RATE)
@@ -3525,7 +4189,7 @@ mod tests {
             calls += 1;
             Err(format!("failure {calls}"))
         });
-        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_, _| {}), 0).unwrap();
         for _ in 0..3 {
             let mut audio = speech(4.0);
             audio.extend(silence(1.0));
@@ -3543,7 +4207,7 @@ mod tests {
         let mut recorder = Recorder::begin(
             &folder.path().join("3-1.wav"),
             fake_engine(),
-            Box::new(|_| {}),
+            Box::new(|_, _| {}),
             0,
         )
         .unwrap();
@@ -3567,10 +4231,10 @@ mod tests {
                 text: " online text ".into(),
                 segments: vec![],
                 language: None,
-                capture_id: None,
+                ..Default::default()
             })
         });
-        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_| {}), 0).unwrap();
+        let mut recorder = Recorder::begin(&wav, engine, Box::new(|_, _| {}), 0).unwrap();
         recorder.append(&pcm(&silence(3.0))).unwrap();
         recorder.append(&pcm(&speech(2.0))).unwrap();
         let outcome = recorder.finish().unwrap();
@@ -3603,7 +4267,7 @@ mod tests {
 
         fs::write(&wav, wav_bytes(&[])).unwrap();
         assert_eq!(
-            transcribe_file(&wav, fake_engine(), Box::new(|_| {})).unwrap_err(),
+            transcribe_file(&wav, fake_engine(), Box::new(|_, _| {})).unwrap_err(),
             "No audio was recorded."
         );
     }
@@ -3684,7 +4348,8 @@ mod tests {
     fn a_recording_cut_off_by_a_crash_is_transcribed_to_its_end() {
         let folder = tempfile::tempdir().unwrap();
         let recording = folder.path().join("7-1.wav");
-        let mut recorder = Recorder::begin(&recording, fake_engine(), Box::new(|_| {}), 0).unwrap();
+        let mut recorder =
+            Recorder::begin(&recording, fake_engine(), Box::new(|_, _| {}), 0).unwrap();
         let mut audio = speech(5.0);
         audio.extend(silence(1.0));
         audio.extend(speech(3.5));
@@ -3698,7 +4363,7 @@ mod tests {
         recorder.abandon();
         assert_eq!(hound::WavReader::open(&wav).unwrap().duration(), 5 * 16_000);
 
-        let outcome = transcribe_file(&wav, fake_engine(), Box::new(|_| {})).unwrap();
+        let outcome = transcribe_file(&wav, fake_engine(), Box::new(|_, _| {})).unwrap();
         assert_eq!(outcome.duration_ms, 9_500);
         assert_eq!(outcome.segments.last().unwrap().end_ms, 9_500);
         // And the file now says so too.
@@ -3729,7 +4394,7 @@ mod tests {
 
         fs::write(&opus, b"not audio").unwrap();
         assert_eq!(
-            transcribe_file(&opus, fake_engine(), Box::new(|_| {})).unwrap_err(),
+            transcribe_file(&opus, fake_engine(), Box::new(|_, _| {})).unwrap_err(),
             "Invalid compressed audio."
         );
     }
@@ -3762,7 +4427,7 @@ mod tests {
     }
 
     fn live(folder: &Path, id: &str, quality: Quality) -> LiveAudio {
-        LiveAudio::begin(folder, id, quality, fake_engine(), Box::new(|_| {}), 0).unwrap()
+        LiveAudio::begin(folder, id, quality, fake_engine(), Box::new(|_, _| {}), 0).unwrap()
     }
 
     #[test]
@@ -3799,7 +4464,7 @@ mod tests {
         assert_eq!((bytes[28 + 9], &bytes[28..36]), (2, &b"OpusHead"[..]));
         assert_eq!(compact_audio::open(&opus).unwrap().count(), 12 * 16_000);
         // And it is transcribed again like any recording.
-        let again = transcribe_file(&opus, fake_engine(), Box::new(|_| {})).unwrap();
+        let again = transcribe_file(&opus, fake_engine(), Box::new(|_, _| {})).unwrap();
         assert_eq!(again.duration_ms, 12_000);
         assert_eq!(again.segments.len(), 2);
     }
@@ -4096,8 +4761,9 @@ mod tests {
 
     /// Measures dictations with the real engine. `LAB_DICTATIONS` is a folder
     /// of 16 kHz WAV files with a `list.json` ([{name, lang}]), `LAB_MODEL` a
-    /// model, and `LAB_ONLY` a part of the names. `SONOLECT_GRAPHICS_CARD`
-    /// names the card, and `SONOLECT_SPEECH_PROGRAM` the program whose
+    /// model, and `LAB_ONLY` a part of the names. `LAB_LANGUAGES` are those the
+    /// user speaks, with commas; with `LAB_JOINED`, the pieces are joined as
+    /// for a saved recording. `SONOLECT_GRAPHICS_CARD` names the card, and `SONOLECT_SPEECH_PROGRAM` the program whose
     /// `--speech-worker` is measured instead of the engine in this process.
     #[test]
     #[ignore = "needs a model and recordings"]
@@ -4108,6 +4774,15 @@ mod tests {
         let started = Instant::now();
         super::super::local_engine::load_now(&model).unwrap();
         println!("LOADED {} ms", started.elapsed().as_millis());
+        *OPTIONS.lock().unwrap() = Some(DictationOptions {
+            languages: known_languages(
+                &var("LAB_LANGUAGES")
+                    .split(',')
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+            ),
+            ..Default::default()
+        });
         let list: Vec<serde_json::Value> =
             serde_json::from_slice(&fs::read(folder.join("list.json")).unwrap()).unwrap();
         for entry in list {
@@ -4121,7 +4796,7 @@ mod tests {
                 .map(Result::unwrap)
                 .collect();
             let language = entry["lang"].as_str().map(str::to_owned);
-            let mut hears = local_transcriber(language, model.clone(), Utterance::Recording);
+            let mut hears = local_transcriber(language, model.clone(), Utterance::Recording, false);
             let times = Arc::new(TestMutex::new(vec![]));
             let took = Arc::clone(&times);
             let no_context = !var("LAB_NO_CONTEXT").is_empty();
@@ -4135,14 +4810,19 @@ mod tests {
                 result
             });
             let (pieces, sink) = collector();
-            let mut transcript = Transcript::new(timed, sink);
-            let mut chunker = Chunker::default();
-            let mut chunks = chunker.push(&samples);
-            chunks.extend(chunker.finish());
-            for chunk in &chunks {
-                transcript.add(chunk);
-            }
-            let outcome = transcript.into_outcome(samples.len() as u64);
+            let outcome = if var("LAB_JOINED").is_empty() {
+                let mut transcript = Transcript::new(timed, sink);
+                let mut chunker = Chunker::default();
+                let mut chunks = chunker.push(&samples);
+                chunks.extend(chunker.finish());
+                for chunk in &chunks {
+                    transcript.add(chunk);
+                }
+                transcript.into_outcome(samples.len() as u64)
+            } else {
+                let samples = samples.iter().map(|sample| Ok(*sample));
+                transcribe_samples(samples, Pieces::new(SILENCE_RMS), timed, sink).unwrap()
+            };
             assert_eq!(outcome.error, None);
             let pieces: Vec<_> = pieces
                 .lock()
@@ -4157,6 +4837,7 @@ mod tests {
                     "ms": *times.lock().unwrap(),
                     "pieces": pieces,
                     "text": outcome.text,
+                    "language": outcome.language,
                 })
             );
         }
@@ -4179,8 +4860,8 @@ mod tests {
             let wav = folder.path().join("lab.wav");
             let started = Instant::now();
             let now = move || started.elapsed().as_millis();
-            let hears = local_transcriber(None, model.clone(), Utterance::Dictation);
-            let sink: PartialSink = Box::new(move |segments| {
+            let hears = local_transcriber(None, model.clone(), Utterance::Dictation, false);
+            let sink: PartialSink = Box::new(move |segments, _| {
                 println!("{:6} FINAL   {}", now(), segments[0].text);
             });
             let mut recorder = Recorder::begin(&wav, hears, sink, 0).unwrap();
@@ -4189,6 +4870,7 @@ mod tests {
                     None,
                     model.clone(),
                     true,
+                    false,
                     move |start, text| println!("{:6} preview {start}: {text}", now()),
                 ));
             }

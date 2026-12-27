@@ -12,6 +12,7 @@
  * headers that say so, and the native side converts them.
  */
 import {
+  languagesHeard,
   normalizeWhisperSegments,
   type DesktopWhisperResult,
   type DesktopWhisperSegmentPayload,
@@ -59,6 +60,8 @@ export type DictationOptions = {
   languages: string[];
   /** Whispered or very soft speech. */
   quietVoice: boolean;
+  /** The speech model writes down in English what is said, if it can. */
+  inEnglish?: boolean;
   keep: KeepDictation;
   /** Minutes without use after which the model is freed; 0 for never. */
   freeModelAfter: number;
@@ -72,6 +75,8 @@ export type PcmFormat = { rate: number; channels: number };
 export type LivePartialEvent = {
   captureId: string;
   segments: DesktopWhisperSegmentPayload[];
+  /** The language of these, when the speech model tells it. */
+  language?: string;
 };
 
 /** What the piece that is still being spoken says so far. */
@@ -86,6 +91,8 @@ export type LiveCaptureNativeResult = {
   text: string;
   segments?: DesktopWhisperSegmentPayload[];
   language?: string;
+  languages?: string[];
+  inEnglish?: boolean;
   captureId?: string;
   /** Why a part of it is missing: that part could not be transcribed. */
   problem?: string;
@@ -127,9 +134,14 @@ export type LiveCaptureTransport = {
 export type LiveCaptureHandlers = {
   /**
    * Everything understood so far, each time a new stretch is transcribed, and
-   * the words after it that are still being spoken.
+   * the words after it that are still being spoken. The language is that of
+   * the last stretch, when it is known.
    */
-  onPartial?: (segments: TranscriptSegment[], open: string) => void;
+  onPartial?: (
+    segments: TranscriptSegment[],
+    open: string,
+    language?: string,
+  ) => void;
   /** Loudness from 0 to 1, about fifteen times a second. */
   onLevel?: (level: number) => void;
   /**
@@ -146,7 +158,7 @@ export function asLiveResult(
   return {
     text: result.text.trim(),
     segments: normalizeWhisperSegments(result.segments ?? []),
-    ...(result.language ? { language: result.language } : {}),
+    ...languagesHeard(result),
     // The native side leaves the id out when the user deleted the note
     // while its last words were transcribed: there is nothing to open.
     ...(result.captureId ? { captureId: result.captureId } : {}),
@@ -169,6 +181,8 @@ export class LiveCaptureSession {
   private queue: Promise<void> = Promise.resolve();
   private waiting = 0;
   private stalled: string | undefined;
+  /** The language heard last. */
+  private language: string | undefined;
   /** No more audio is taken. */
   private closed = false;
   /** The recording is over; late events are ignored. */
@@ -242,6 +256,7 @@ export class LiveCaptureSession {
     if (this.ended || event.captureId !== this.captureId) return;
     this.heard.push(...event.segments);
     if (this.open && this.isFinal(this.open)) this.open = undefined;
+    this.language = event.language ?? this.language;
     this.tell();
   }
 
@@ -260,7 +275,11 @@ export class LiveCaptureSession {
   }
 
   private tell() {
-    this.handlers.onPartial?.(this.partialSegments, this.open?.text ?? "");
+    this.handlers.onPartial?.(
+      this.partialSegments,
+      this.open?.text ?? "",
+      this.language,
+    );
   }
 
   /**

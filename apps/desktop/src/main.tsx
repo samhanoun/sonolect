@@ -33,6 +33,7 @@ import { useDesktopStore } from "./store/appStore";
 import { nativeProviderCall, useProviderStore } from "./providerSettings";
 import { goesToService } from "./speechServices";
 import { vocabularyOf } from "./dictationText";
+import { asksSpeechModel } from "./cleanup";
 import { useDictationSettings } from "./dictationSettings";
 import { sendDictationOptions } from "./liveCaptureNative";
 import { followMicrophonePermission, lookForLocalModel } from "./preflight";
@@ -53,6 +54,7 @@ function App() {
     (state) => state.selectedSegmentIds,
   );
   const openedVersion = useDesktopStore((state) => state.openedVersion);
+  const translated = useDesktopStore((state) => state.translated);
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const shortcutsSuspended = useDesktopStore(
     (state) => state.shortcutsSuspended,
@@ -91,18 +93,28 @@ function App() {
   }, [modelPath, transcribesLocally]);
 
   // How dictations work, for the native side and the microphone.
+  const settings = useDictationSettings();
   const { languages, quietVoice, keepDictations, freeModelAfter, bubbleText } =
-    useDictationSettings();
+    settings;
+  const inEnglish = asksSpeechModel(settings);
   useEffect(() => {
     if (!isTauriRuntime()) return;
     void sendDictationOptions({
       languages,
       quietVoice,
+      inEnglish,
       keep: keepDictations,
       freeModelAfter,
       hidesWords: bubbleText === "off",
     }).catch(() => undefined);
-  }, [languages, quietVoice, keepDictations, freeModelAfter, bubbleText]);
+  }, [
+    languages,
+    quietVoice,
+    inEnglish,
+    keepDictations,
+    freeModelAfter,
+    bubbleText,
+  ]);
   const micReadySeconds = useDictationSettings(
     (state) => state.micReadySeconds,
   );
@@ -212,6 +224,7 @@ function App() {
       selectedSegmentIds,
       savedAt: new Date().toISOString(),
       openedVersion,
+      translated,
     });
   }, [
     activeSessionId,
@@ -219,6 +232,7 @@ function App() {
     transcriptSegments,
     selectedSegmentIds,
     openedVersion,
+    translated,
   ]);
 
   return (
