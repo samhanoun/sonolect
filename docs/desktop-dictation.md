@@ -123,7 +123,9 @@ On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,
   kind of app: `target.rs` knows the usual terminals, editors and remote
   desktops, and takes an unknown program with a telling name for a terminal.
   The user can choose for an app, and have Enter pressed after each dictation
-  there.
+  there. Keys that a program reserved as a shortcut for the whole system never
+  reach the app, and the shortcut can be our own (Ctrl+Shift+V was the hold key
+  once): then Shift+Insert pastes, or the text stays on the clipboard.
 - **Terminals.** Several lines become one, unless the terminal asks before it
   runs them (Windows Terminal, mintty). An automatic Enter never goes to a
   terminal; one that was said does.
