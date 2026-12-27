@@ -5,11 +5,10 @@ import {
   changeDictationSettings,
   useDictationSettings,
 } from "../dictationSettings";
-import { languageName, useT, type LocaleKeys } from "../i18n";
+import { useT, type LocaleKeys } from "../i18n";
 import { copyText } from "../pasteTarget";
 import { SETTINGS_KEYS } from "../persistence";
 import { useDesktopStore } from "../store/appStore";
-import { STT_LANGUAGES } from "../sttLanguages";
 import { cancelTextTask, textModelFrom, textRunner } from "../textEngine";
 import {
   LONGEST_NAME,
@@ -26,6 +25,7 @@ import {
   type ReadyTransform,
   type TransformId,
 } from "../transforms";
+import { WrittenLanguageOptions } from "./StudioLanguages";
 
 const EFFECTS: Record<ReadyTransform, LocaleKeys> = {
   polish: "studio.transforms.polish.effect",
@@ -147,13 +147,7 @@ function Choice({
               changeDictationSettings({ transformLanguage: event.target.value })
             }
           >
-            {STT_LANGUAGES.filter(({ code }) => code !== "auto").map(
-              ({ code, name }) => (
-                <option key={code} value={code}>
-                  {languageName(code, t.locale, name)}
-                </option>
-              ),
-            )}
+            <WrittenLanguageOptions chosen={transformLanguage} />
           </select>
         </label>
       )}

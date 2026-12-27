@@ -1,7 +1,11 @@
 import { languageName, useT, type Translator } from "../i18n";
 import { unheard } from "../localModel";
 import { askForSetting } from "../settingsPage";
-import { getLanguageByCode } from "../sttLanguages";
+import {
+  getLanguageByCode,
+  needsLargerModel,
+  understood,
+} from "../sttLanguages";
 import { useDesktopStore } from "../store/appStore";
 import { useModelThatHears } from "./useSpeechModel";
 
@@ -24,7 +28,6 @@ export function UnheardNotice({
 }) {
   const t = useT();
   const model = useModelThatHears();
-  const setActiveView = useDesktopStore((state) => state.setActiveView);
   const others = model ? unheard(model, languages) : [];
   if (!others.length) return null;
   return (
@@ -32,19 +35,63 @@ export function UnheardNotice({
       {t("studio.speechModels.unheardInUse", {
         languages: languageList(others, t),
       })}{" "}
-      {choose && (
-        <button
-          type="button"
-          className="studio-link"
-          onClick={() => {
-            askForSetting("model");
-            setActiveView("settings");
-          }}
-        >
-          {t("notice.action.chooseOnlineModel")}
-        </button>
-      )}
+      {choose && <ChooseModel />}
     </p>
+  );
+}
+
+/** Leads to the speech models. */
+function ChooseModel() {
+  const t = useT();
+  const setActiveView = useDesktopStore((state) => state.setActiveView);
+  return (
+    <button
+      type="button"
+      className="studio-link"
+      onClick={() => {
+        askForSetting("model");
+        setActiveView("settings");
+      }}
+    >
+      {t("notice.action.chooseOnlineModel")}
+    </button>
+  );
+}
+
+/**
+ * Says how well some languages are understood, where that is not well. The
+ * numbers are those of OpenAI, so it is only said of Whisper.
+ */
+export function WeakLanguages({
+  languages,
+  choose = true,
+}: {
+  languages: readonly string[];
+  choose?: boolean;
+}) {
+  const t = useT();
+  const model = useModelThatHears();
+  if (!model || model.languages || !model.layers) return null;
+  const { layers } = model;
+  const larger = languages.filter((code) => needsLargerModel(code, layers));
+  const weak = languages.filter((code) => understood(code) !== "well");
+  if (!larger.length && !weak.length) return null;
+  return (
+    <div role="status">
+      {larger.length > 0 && (
+        <p className="studio-muted">
+          {t("studio.speechModels.needsLarger", {
+            languages: languageList(larger, t),
+          })}{" "}
+          {choose && <ChooseModel />}
+        </p>
+      )}
+      {weak.length > 0 && (
+        <p className="studio-muted">
+          {t("studio.speechModels.weak", { languages: languageList(weak, t) })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -59,5 +106,10 @@ export function LanguageHint({ languages }: { languages: readonly string[] }) {
     return (
       <p className="studio-muted">{t("studio.speechModels.findsLanguage")}</p>
     );
-  return <UnheardNotice languages={languages} />;
+  return (
+    <>
+      <UnheardNotice languages={languages} />
+      <WeakLanguages languages={languages} />
+    </>
+  );
 }

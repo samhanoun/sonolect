@@ -56,6 +56,7 @@ import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
+import { LanguageOptions } from "./StudioLanguages";
 import { LanguageHint } from "./StudioModelHints";
 import { homeOf, sameWords, saveOpenText } from "../studioSave";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
@@ -70,7 +71,6 @@ import {
   type CaptureFormat,
   type SavedCapture,
 } from "../captureStorage";
-import { STT_LANGUAGES } from "../sttLanguages";
 import { learnFromTranscript } from "../wordLearning";
 import { loadBubbleVisibility, saveBubbleVisibility } from "../bubbleBridge";
 import {
@@ -93,11 +93,9 @@ import { syncActionErrorText } from "../sync/syncMessages";
 import {
   LAUNCH_LOCALES,
   LOCALE_NAMES,
-  languageName,
   useT,
   type LaunchLocale,
   type LocaleKeys,
-  type SupportedLocale,
 } from "../i18n";
 
 const EXPORT_FORMATS: { id: TranscriptExportFormat; label: LocaleKeys }[] = [
@@ -739,13 +737,10 @@ export function StudioTranscribe({
                 value={state.sttLanguage}
                 onChange={(event) => state.setSttLanguage(event.target.value)}
               >
-                {STT_LANGUAGES.map((language) => (
-                  <option key={language.code} value={language.code}>
-                    {language.code === "auto"
-                      ? t("studio.settings.languageAuto")
-                      : language.nativeName}
-                  </option>
-                ))}
+                <option value="auto">
+                  {t("studio.settings.languageAuto")}
+                </option>
+                <LanguageOptions />
               </select>
             </label>
             <LanguageHint
@@ -818,18 +813,6 @@ export function StudioTranscribe({
       )}
     </div>
   );
-}
-
-/** "Deutsch (German)" in English, "Deutsch (allemand)" in French. */
-export function dictationLanguageLabel(
-  language: (typeof STT_LANGUAGES)[number],
-  locale: SupportedLocale,
-) {
-  const translated = languageName(language.code, locale, language.name);
-  return translated.toLocaleLowerCase(locale) ===
-    language.nativeName.toLocaleLowerCase(locale)
-    ? language.nativeName
-    : `${language.nativeName} (${translated})`;
 }
 
 /** `onLibraryChanged` reloads the library list once recordings were deleted. */
@@ -1042,13 +1025,8 @@ export function StudioSettings({
           value={state.sttLanguage}
           onChange={(e) => state.setSttLanguage(e.target.value)}
         >
-          {STT_LANGUAGES.map((language) => (
-            <option value={language.code} key={language.code}>
-              {language.code === "auto"
-                ? t("studio.settings.languageAuto")
-                : dictationLanguageLabel(language, t.locale)}
-            </option>
-          ))}
+          <option value="auto">{t("studio.settings.languageAuto")}</option>
+          <LanguageOptions own />
         </select>
       </label>
       <LanguageHint

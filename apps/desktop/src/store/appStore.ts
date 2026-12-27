@@ -139,6 +139,7 @@ import {
   type DictationOutcome,
   type DictationSource,
 } from "../dictationBubble";
+import { languagesHeard } from "../desktopWhisper";
 import {
   nativeProviderCall,
   useProviderStore,
@@ -2078,7 +2079,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
               status: "completed",
               transcript: result.text,
               segments: result.segments,
-              ...(result.language ? { language: result.language } : {}),
+              ...languagesHeard(result),
               ...(result.captureId ? { captureId: result.captureId } : {}),
               ...(result.notKept ? { notKept: true } : {}),
               ...(result.problem ? { partMissing: true } : {}),

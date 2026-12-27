@@ -42,7 +42,9 @@ export function preflight(facts: PreflightFacts): PreflightAnswer {
 
 /** What the native side says of a model. */
 type ModelStatus = Pick<LocalModel, "ready"> &
-  Partial<Pick<LocalModel, "languages" | "takesHints">>;
+  Partial<
+    Pick<LocalModel, "languages" | "takesHints" | "translates" | "layers">
+  >;
 
 let microphone: PermissionStatus | undefined;
 
@@ -73,6 +75,8 @@ export async function lookForLocalModel(
         ready: status.ready,
         languages: status.languages ?? null,
         takesHints: status.takesHints ?? true,
+        translates: status.translates ?? false,
+        layers: status.layers ?? 0,
       },
     });
   } catch {

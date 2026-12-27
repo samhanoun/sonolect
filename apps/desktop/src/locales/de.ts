@@ -76,6 +76,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Die Aufnahme wird an Ihren Erkennungsdienst gesendet. Der jetzige Text bleibt erhalten.",
   "studio.library.tookOver":
     "auf diesem Computer erledigt, der Erkennungsdienst hat nicht geantwortet",
+  "studio.library.inEnglish": "vom Erkennungsmodell übersetzt",
   "studio.library.transcribed": "Aufnahme transkribiert.",
   "studio.library.transcribedAgain":
     "Erneut transkribiert. Der frühere Text steht unter „Vorher“.",
@@ -772,6 +773,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.speechModels.unheard": "Es erkennt nicht: {languages}.",
   "studio.speechModels.unheardInUse":
     "Das verwendete Erkennungsmodell erkennt nicht: {languages}. Ein anderes Modell kann es.",
+  "studio.speechModels.needsLarger":
+    "Das verwendete Erkennungsmodell macht viele Fehler in: {languages}. Ein größeres macht deutlich weniger.",
+  "studio.speechModels.weak":
+    "Selbst die größten Erkennungsmodelle machen viele Fehler in: {languages}.",
   "studio.speechModels.findsLanguage":
     "Das verwendete Erkennungsmodell findet die Sprache selbst heraus. Ihre Wahl gilt hier nur für das, was danach mit dem Text geschieht.",
   "studio.settings.graphicsLabel": "Transkribieren mit",
@@ -814,6 +819,13 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.interfaceLanguage": "Sprache der Oberfläche",
   "studio.settings.dictationLanguage": "Diktatsprache",
   "studio.settings.languageAuto": "Automatisch erkennen",
+  "studio.languages.well": "Gut erkannt",
+  "studio.languages.poorly": "Mit vielen Fehlern",
+  "studio.languages.barely": "Kaum erkannt",
+  "studio.languages.find": "Sprache suchen",
+  "studio.languages.found.one": "{count} Sprache gefunden",
+  "studio.languages.found.other": "{count} Sprachen gefunden",
+  "studio.languages.notFound": "Keine Sprache heißt so.",
   "studio.settings.modeHint":
     "„Nur lokal“ verhindert, dass Audio und Text online verarbeitet werden. Modelllisten abrufen und Modelle herunterladen sind getrennte Aktionen.",
   "studio.settings.shortcutsTitle": "Tastenkürzel & Speicher",
@@ -1409,6 +1421,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.capture.languages.any": "Keine gewählt: Jede Sprache wird erkannt.",
   "studio.capture.languages.single":
     "Mit nur einer Sprache geht das Diktieren schneller: Es gibt nichts herauszufinden.",
+  "studio.capture.languages.several":
+    "Sie können beim Diktieren zwischen ihnen wechseln: Sonolect hört es nach einer kurzen Pause.",
   "studio.capture.languages.full": "Höchstens {count} Sprachen.",
   "studio.capture.keep": "Was von einem Diktat bleibt",
   "studio.capture.keep.effect":
@@ -2863,7 +2877,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.language.single":
     "Sonolect achtet nur auf diese Sprache: {language}. So geht es am schnellsten und am zuverlässigsten.",
   "studio.firstRun.language.several":
-    "Sonolect findet selbst heraus, welche dieser Sprachen Sie gerade sprechen.",
+    "Sonolect findet selbst heraus, welche dieser Sprachen Sie gerade sprechen, auch wenn Sie nach einer kurzen Pause wechseln.",
   "studio.firstRun.language.none":
     "Keine gewählt: Sonolect erkennt jede Sprache. Es macht weniger Fehler, wenn es Ihre kennt.",
   "studio.firstRun.language.next":

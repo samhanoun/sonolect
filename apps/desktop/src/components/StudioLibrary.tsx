@@ -37,7 +37,7 @@ import {
   type SavedCapture,
 } from "../captureStorage";
 import { isTauriRuntime } from "../desktopNative";
-import { getT, languageName, useT, type LocaleKeys } from "../i18n";
+import { getT, useT, type LocaleKeys } from "../i18n";
 import { unheard, useLocalModel } from "../localModel";
 import {
   JOINT_FORMATS,
@@ -67,13 +67,14 @@ import {
 import { saveTextFile } from "../saveTextFile";
 import { formatTimestamp, segmentsFromCapture } from "../segmentEditor";
 import { useDesktopStore } from "../store/appStore";
-import { STT_LANGUAGES } from "../sttLanguages";
+import { languagesOf } from "../sttLanguages";
 import { getSyncController } from "../sync/useSync";
 import {
   exportTranscript,
   type TranscriptExportFormat,
 } from "../transcriptExport";
 import { Highlighted, StudioCaptureText, type Say } from "./StudioCaptureText";
+import { LanguageOptions } from "./StudioLanguages";
 import { languageList } from "./StudioModelHints";
 import { useCapturePlayer } from "./StudioSegments";
 import { useTranscriptImport } from "./StudioTranscriptImport";
@@ -323,8 +324,8 @@ function RetryForm({
   }, []);
   const mine = useLanguagesInUse();
   // The language of this recording says more than those of the user.
-  const known = capture.language?.split("-")[0]?.toLowerCase();
-  const spoken = known && known !== "auto" ? [known] : mine;
+  const known = languagesOf(capture);
+  const spoken = known.length ? known : mine;
   const inUse = useLocalModel((state) => state.model);
   const others = models.filter(
     (one) => one.path !== usual && !unheard(one, spoken).length,
@@ -345,8 +346,8 @@ function RetryForm({
   const missed = chosen ? unheard(chosen, spoken) : [];
   const told = asksLanguage
     ? language
-    : known && !missed.length
-      ? known
+    : known.length === 1 && !missed.length
+      ? known[0]!
       : "auto";
   // The recording leaves the computer then: only where that is allowed.
   const mayGoOnline = usesSpeechService(cloud) && Boolean(online.model);
@@ -406,13 +407,8 @@ function RetryForm({
             value={language}
             onChange={(event) => setLanguage(event.target.value)}
           >
-            {STT_LANGUAGES.map(({ code, name }) => (
-              <option key={code} value={code}>
-                {code === "auto"
-                  ? t("studio.settings.languageAuto")
-                  : languageName(code, t.locale, name)}
-              </option>
-            ))}
+            <option value="auto">{t("studio.settings.languageAuto")}</option>
+            <LanguageOptions />
           </select>
         </label>
       )}
@@ -699,6 +695,10 @@ const CaptureCard = memo(function CaptureCard({
               <Highlighted text={capture.app} terms={terms} />
             </>
           )}
+          {capture.languages &&
+            capture.languages.length > 1 &&
+            ` · ${languageList(capture.languages, t)}`}
+          {capture.inEnglish && ` · ${t("studio.library.inEnglish")}`}
           {capture.tookOver && ` · ${t("studio.library.tookOver")}`}
         </span>
         <span

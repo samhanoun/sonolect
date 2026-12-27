@@ -75,6 +75,7 @@ export const fr: Record<LocaleKeys, string> = {
     "L’enregistrement est envoyé à votre service vocal. Le texte actuel est conservé.",
   "studio.library.tookOver":
     "fait sur cet ordinateur, le service vocal n’a pas répondu",
+  "studio.library.inEnglish": "traduit par le modèle vocal",
   "studio.library.transcribed": "Enregistrement transcrit.",
   "studio.library.transcribedAgain":
     "Transcription refaite. L’ancien texte se trouve sous « Avant ».",
@@ -777,6 +778,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.speechModels.unheard": "Il ne reconnaît pas\u00a0: {languages}.",
   "studio.speechModels.unheardInUse":
     "Le modèle vocal utilisé ne reconnaît pas\u00a0: {languages}. Un autre modèle le peut.",
+  "studio.speechModels.needsLarger":
+    "Le modèle vocal utilisé fait beaucoup d’erreurs dans ces langues\u00a0: {languages}. Un modèle plus grand en fait bien moins.",
+  "studio.speechModels.weak":
+    "Même les plus grands modèles vocaux font beaucoup d’erreurs dans ces langues\u00a0: {languages}.",
   "studio.speechModels.findsLanguage":
     "Le modèle vocal utilisé détermine lui-même la langue. Votre choix ne compte ici que pour le traitement du texte ensuite.",
   "studio.settings.graphicsLabel": "Transcrire avec",
@@ -819,6 +824,13 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.settings.interfaceLanguage": "Langue de l'interface",
   "studio.settings.dictationLanguage": "Langue de dictée",
   "studio.settings.languageAuto": "Détection automatique",
+  "studio.languages.well": "Bien reconnues",
+  "studio.languages.poorly": "Avec beaucoup d’erreurs",
+  "studio.languages.barely": "À peine reconnues",
+  "studio.languages.find": "Chercher une langue",
+  "studio.languages.found.one": "{count} langue trouvée",
+  "studio.languages.found.other": "{count} langues trouvées",
+  "studio.languages.notFound": "Aucune langue ne porte ce nom.",
   "studio.settings.modeHint":
     "Le mode Local uniquement bloque tout traitement en ligne de l'audio et du texte. La consultation du catalogue et le téléchargement de modèles sont des actions distinctes.",
   "studio.settings.shortcutsTitle": "Raccourcis et stockage",
@@ -1415,6 +1427,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Aucune choisie : toutes les langues sont reconnues.",
   "studio.capture.languages.single":
     "Avec une seule langue, la dictée est plus rapide : il n’y a rien à deviner.",
+  "studio.capture.languages.several":
+    "Vous pouvez passer de l’une à l’autre pendant une dictée\u00a0: Sonolect l’entend après une courte pause.",
   "studio.capture.languages.full": "{count} langues au maximum.",
   "studio.capture.keep": "Ce qui reste d’une dictée",
   "studio.capture.keep.effect":
@@ -2878,7 +2892,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.firstRun.language.single":
     "Sonolect écoute seulement cette langue\u00a0: {language}. C’est le plus rapide et le plus fiable.",
   "studio.firstRun.language.several":
-    "Sonolect trouve tout seul laquelle de ces langues vous parlez.",
+    "Sonolect trouve tout seul laquelle de ces langues vous parlez, même quand vous en changez après une courte pause.",
   "studio.firstRun.language.none":
     "Aucune choisie\u00a0: Sonolect reconnaît toutes les langues. Il se trompe moins quand il connaît les vôtres.",
   "studio.firstRun.language.next":

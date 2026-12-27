@@ -11,9 +11,9 @@ import {
   type KeepDictation,
 } from "../liveCapture";
 import { nativeProviderCall } from "../providerSettings";
-import { STT_LANGUAGES } from "../sttLanguages";
 import "../styles/capture.css";
-import { UnheardNotice } from "./StudioModelHints";
+import { LanguagePicker } from "./StudioLanguages";
+import { UnheardNotice, WeakLanguages } from "./StudioModelHints";
 import { StudioOption } from "./StudioOption";
 import { useModelThatHears } from "./useSpeechModel";
 
@@ -148,12 +148,6 @@ export function MyLanguages() {
   // Some models find the language out by themselves, whatever is ticked.
   const chooses = useModelThatHears()?.takesHints === false;
   const full = languages.length >= MOST_LANGUAGES;
-  const change = (code: string, spoken: boolean) =>
-    changeDictationSettings({
-      languages: spoken
-        ? [...languages, code]
-        : languages.filter((other) => other !== code),
-    });
   return (
     <section className="studio-card" aria-labelledby="capture-languages">
       <h3 id="capture-languages">{t("studio.capture.languages")}</h3>
@@ -164,26 +158,12 @@ export function MyLanguages() {
             : "studio.capture.languages.effect",
         )}
       </p>
-      <div
-        className="studio-capture-languages"
-        role="group"
-        aria-labelledby="capture-languages"
-        aria-describedby="capture-languages-effect"
-      >
-        {STT_LANGUAGES.filter(({ code }) => code !== "auto").map(
-          ({ code, nativeName }) => (
-            <label key={code} lang={code}>
-              <input
-                type="checkbox"
-                checked={languages.includes(code)}
-                disabled={full && !languages.includes(code)}
-                onChange={(event) => change(code, event.target.checked)}
-              />
-              <span>{nativeName}</span>
-            </label>
-          ),
-        )}
-      </div>
+      <LanguagePicker
+        chosen={languages}
+        onChange={(languages) => changeDictationSettings({ languages })}
+        labelledBy="capture-languages"
+        describedBy="capture-languages-effect"
+      />
       <p className="studio-muted" role="status">
         {full
           ? t("studio.capture.languages.full", { count: MOST_LANGUAGES })
@@ -191,11 +171,14 @@ export function MyLanguages() {
             ? ""
             : languages.length === 0
               ? t("studio.capture.languages.any")
-              : languages.length === 1
-                ? t("studio.capture.languages.single")
-                : ""}
+              : t(
+                  languages.length === 1
+                    ? "studio.capture.languages.single"
+                    : "studio.capture.languages.several",
+                )}
       </p>
       <UnheardNotice languages={languages} />
+      <WeakLanguages languages={languages} />
     </section>
   );
 }

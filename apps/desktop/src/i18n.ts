@@ -191,6 +191,9 @@ export function inEveryLocale(key: LocaleKeys, params?: Params): string[] {
   ];
 }
 
+/** To make one takes longer than to ask it for all languages. */
+const languageNames = new Map<SupportedLocale, Intl.DisplayNames>();
+
 /** The language's own name in the given locale, e.g. "allemand" for de/fr. */
 export function languageName(
   code: string,
@@ -198,7 +201,12 @@ export function languageName(
   fallback: string,
 ): string {
   try {
-    const name = new Intl.DisplayNames([locale], { type: "language" }).of(code);
+    let names = languageNames.get(locale);
+    if (!names) {
+      names = new Intl.DisplayNames([locale], { type: "language" });
+      languageNames.set(locale, names);
+    }
+    const name = names.of(code);
     return name && name !== code ? name : fallback;
   } catch {
     return fallback;

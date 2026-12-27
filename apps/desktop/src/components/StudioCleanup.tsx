@@ -31,7 +31,6 @@ import {
   useProviderStore,
 } from "../providerSettings";
 import { useDesktopStore } from "../store/appStore";
-import { STT_LANGUAGES } from "../sttLanguages";
 import {
   KEEP_MINUTES,
   SUGGESTED_MODELS,
@@ -49,7 +48,9 @@ import {
   type TextSource,
 } from "../textEngine";
 import { useServerStatus } from "../useServerStatus";
+import { shortList } from "../languageList";
 import { ServerAddress } from "./ServerAddress";
+import { WrittenLanguageOptions } from "./StudioLanguages";
 import { StudioOption } from "./StudioOption";
 
 const LEVELS: Record<
@@ -112,8 +113,6 @@ const TONE_NAMES: Record<Tone, LocaleKeys> = {
   neutral: "studio.styles.tone.neutral",
   formal: "studio.styles.tone.formal",
 };
-
-const LANGUAGES = STT_LANGUAGES.filter(({ code }) => code !== "auto");
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -662,8 +661,9 @@ function Suggestions({
 
 function TimeAndLanguages() {
   const t = useT();
-  const { cleanupSeconds, cleanupLanguages, translateTo } =
+  const { cleanupSeconds, cleanupLanguages, translateTo, ...settings } =
     useDictationSettings();
+  const mine = settings.languages;
   const named = (code: string, name: string) =>
     languageName(code, t.locale, name);
   return (
@@ -697,11 +697,7 @@ function TimeAndLanguages() {
             }
           >
             <option value="">{t("studio.cleanup.translate.no")}</option>
-            {LANGUAGES.map(({ code, name }) => (
-              <option key={code} value={code}>
-                {named(code, name)}
-              </option>
-            ))}
+            <WrittenLanguageOptions chosen={translateTo} />
           </select>
         </label>
       </div>
@@ -720,7 +716,7 @@ function TimeAndLanguages() {
         </summary>
         <fieldset className="studio-textai-languages">
           <legend>{t("studio.cleanup.languages.hint")}</legend>
-          {LANGUAGES.map(({ code, name }) => (
+          {shortList([...mine, ...cleanupLanguages]).map(({ code, name }) => (
             <label key={code}>
               <input
                 type="checkbox"

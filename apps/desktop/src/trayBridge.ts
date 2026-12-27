@@ -37,7 +37,11 @@ import {
   shortcutTroubleSeen,
   useShortcutTrouble,
 } from "./shortcutTrouble";
-import { STT_LANGUAGES, type STTLanguage } from "./sttLanguages";
+import {
+  COMMON_LANGUAGES,
+  STT_LANGUAGES,
+  type STTLanguage,
+} from "./sttLanguages";
 import { useDesktopStore } from "./store/appStore";
 import { mayRestartNow, restartForUpdate, useUpdates } from "./updates";
 
@@ -325,6 +329,10 @@ function stateNow(): TrayState {
   }
 }
 
+/** A menu with a hundred languages would be of no use. */
+const isCommon = (code: string) =>
+  COMMON_LANGUAGES.some((common) => common.code === code);
+
 let itemsNow: (() => TrayItem[]) | undefined;
 
 /** The menu of the bubble as things are now, while the tray bridge runs. */
@@ -332,7 +340,7 @@ export const bubbleMenu = (): TrayItem[] => itemsNow?.() ?? [];
 
 /**
  * Keeps the tray in sync, from the main window. `last` can be given by
- * whoever keeps the dictations; `languages` are those offered in the menu.
+ * whoever keeps the dictations; `languages` are those there are.
  * Returns what stops it.
  */
 export function startTrayBridge({
@@ -401,12 +409,12 @@ export function startTrayBridge({
         hasLast: Boolean(lastDictation.text()),
         microphones,
         micDeviceId,
-        languages: mine.length
-          ? languages.filter(
-              ({ code }) =>
-                code === "auto" || code === sttLanguage || mine.includes(code),
-            )
-          : languages,
+        languages: languages.filter(
+          ({ code }) =>
+            code === "auto" ||
+            code === sttLanguage ||
+            (mine.length ? mine.includes(code) : isCommon(code)),
+        ),
         language: sttLanguage,
         cleanupLevel,
         bubbleHidden: useBubblePlace.getState().hiddenUntil !== undefined,

@@ -116,7 +116,7 @@ export const SETTINGS: readonly SettingEntry[] = [
     { choose: ["studio.settings.dictationLanguage"] },
   ),
   ...card("dictation", "languages", "studio.capture.languages", {
-    words: ["studio.words.languages"],
+    words: ["studio.words.languages", "studio.languages.find"],
   }),
   ...card(
     "dictation",

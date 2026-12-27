@@ -73,6 +73,7 @@ export const en = {
     "The recording is sent to your speech service. The text you have now is kept.",
   "studio.library.tookOver":
     "done on this computer, the speech service did not answer",
+  "studio.library.inEnglish": "translated by the speech model",
   "studio.library.transcribed": "Recording transcribed.",
   "studio.library.transcribedAgain":
     "Transcribed again. The text from before is under “Before”.",
@@ -750,6 +751,10 @@ export const en = {
   "studio.speechModels.unheard": "It does not hear: {languages}.",
   "studio.speechModels.unheardInUse":
     "The speech model in use does not hear: {languages}. Another model does.",
+  "studio.speechModels.needsLarger":
+    "The speech model in use makes many mistakes in: {languages}. A larger one makes far fewer.",
+  "studio.speechModels.weak":
+    "Even the largest speech models make many mistakes in: {languages}.",
   "studio.speechModels.findsLanguage":
     "The speech model in use finds the language out by itself. What you choose here only counts for what is done with the text afterwards.",
   "studio.settings.graphicsLabel": "Transcribe with",
@@ -792,6 +797,13 @@ export const en = {
   "studio.settings.interfaceLanguage": "Interface language",
   "studio.settings.dictationLanguage": "Dictation language",
   "studio.settings.languageAuto": "Auto-detect",
+  "studio.languages.well": "Recognized well",
+  "studio.languages.poorly": "With many mistakes",
+  "studio.languages.barely": "Hardly recognized",
+  "studio.languages.find": "Find a language",
+  "studio.languages.found.one": "{count} language found",
+  "studio.languages.found.other": "{count} languages found",
+  "studio.languages.notFound": "No language has that name.",
   "studio.settings.modeHint":
     "Local only blocks online audio and text processing. Model catalog lookups and downloads are separate actions.",
   "studio.settings.shortcutsTitle": "Shortcuts & storage",
@@ -1351,6 +1363,8 @@ export const en = {
   "studio.capture.languages.any": "None chosen: any language is recognized.",
   "studio.capture.languages.single":
     "With a single language, dictation is faster: there is nothing to find out.",
+  "studio.capture.languages.several":
+    "You can change from one to another while you dictate: Sonolect hears it after a short pause.",
   "studio.capture.languages.full": "{count} languages at most.",
   "studio.capture.keep": "What stays of a dictation",
   "studio.capture.keep.effect":
@@ -2713,7 +2727,7 @@ export const en = {
   "studio.firstRun.language.single":
     "Sonolect only listens for {language}. That is the fastest and the most reliable.",
   "studio.firstRun.language.several":
-    "Sonolect finds out by itself which of these you are speaking.",
+    "Sonolect finds out by itself which of these you are speaking, also when you change after a short pause.",
   "studio.firstRun.language.none":
     "None chosen: Sonolect recognizes any language. It makes fewer mistakes when it knows yours.",
   "studio.firstRun.language.next":
