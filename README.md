@@ -47,7 +47,7 @@ pnpm --filter @sonolect/desktop tauri build
 
 The installers are written to `apps/desktop/src-tauri/target/release/bundle/`.
 
-The speech engine is built in. Its models are not: the app downloads the one you choose, or uses a Whisper model file (GGML) of your own. See [docs/release.md](docs/release.md#downloadable-models) to serve the speaker model from a mirror.
+The speech engine is built in. Its models are not: the app downloads the one you choose, or uses a model file (GGML, of Whisper or Parakeet) of your own. See [docs/release.md](docs/release.md#downloadable-models) to serve the speaker model from a mirror.
 
 ### Desktop browser preview
 

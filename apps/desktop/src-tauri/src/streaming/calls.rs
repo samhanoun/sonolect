@@ -858,18 +858,47 @@ pub fn call_in_progress() -> Option<CallInProgress> {
 #[tauri::command]
 pub async fn call_finish(app: tauri::AppHandle, id: String) -> Result<Finished, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let ending = Ending::begin(&id)?;
-        let call = take_call(&id, is_finishing)?;
-        let result = finish_call(&app, call, ending);
-        if let Ok(mut finishing) = FINISHING.lock() {
-            finishing.retain(|finishing| finishing.id != id);
-        }
-        // Nobody waits for this.
-        thread::spawn(move || tidy(&app));
-        result
+        let (call, ending) = stop(&id)?;
+        write_down(app, call, ending)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Ends the call that is recorded although nobody asks for it: its page is
+/// gone for good. Its last words are written down in the background. Returns
+/// whether there was one.
+pub fn end_without_page(app: &tauri::AppHandle) -> bool {
+    let recorded = call().as_ref().map(|call| call.record.id.clone());
+    let Some((call, ending)) = recorded.and_then(|id| stop(&id).ok()) else {
+        return false;
+    };
+    line("call ends without its page").write();
+    let app = app.clone();
+    thread::spawn(move || {
+        if let Err(error) = write_down(app, call, ending) {
+            line("problem").error(&error).write();
+        }
+    });
+    true
+}
+
+/// Nothing more is recorded of the call from now on.
+fn stop(id: &str) -> Result<(Call, Ending), String> {
+    let ending = Ending::begin(id)?;
+    Ok((take_call(id, is_finishing)?, ending))
+}
+
+/// Waits for the last words of a call that was stopped, and saves it.
+fn write_down(app: tauri::AppHandle, call: Call, ending: Ending) -> Result<Finished, String> {
+    let id = call.record.id.clone();
+    let result = finish_call(&app, call, ending);
+    if let Ok(mut finishing) = FINISHING.lock() {
+        finishing.retain(|finishing| finishing.id != id);
+    }
+    // Nobody waits for this.
+    thread::spawn(move || tidy(&app));
+    result
 }
 
 /// Its last words are written down from now on.

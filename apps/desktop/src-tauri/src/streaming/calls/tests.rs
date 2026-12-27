@@ -848,8 +848,10 @@ fn what_is_understood_after_stop_is_saved_until_the_note_is_finished() {
     let folder = folder.path();
     let heard = recorded(folder, "19-1");
     let record = || local_history::read_record(folder, "19-1").unwrap();
-    let ending = Ending::begin("19-1").unwrap();
-    let call = take_call("19-1", is_finishing).unwrap();
+    let (call, ending) = stop("19-1").unwrap();
+    // Another can begin, and nobody can stop this one twice.
+    assert!(!is_on() && stop("19-1").is_err());
+    assert!(ids().iter().any(|id| id == "19-1"));
     // The next pieces are understood while the user waits.
     insert(&heard, &[sentence(2_000, "And one more.")]);
     assert!(is_ending("19-1"));

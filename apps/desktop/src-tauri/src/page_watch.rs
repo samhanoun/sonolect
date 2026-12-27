@@ -279,6 +279,9 @@ fn clean_up_after(app: &AppHandle) {
     let _ = crate::bubble::bubble_hide(app.clone());
     note(Lost {
         recording,
+        // The one that is read goes on, but those that waited were a list of
+        // the page.
+        files: crate::file_import::is_busy(),
         ..Lost::default()
     });
 }
@@ -289,12 +292,24 @@ fn note(more: Lost) {
     *lost = Some(lost.unwrap_or_default().and(more));
 }
 
+/// The page stays away until the user opens the window. A call would go on
+/// with nobody to see it, or to end it: it ends here, with its text.
+fn give_up(app: &AppHandle) {
+    line("page given up").write();
+    note(Lost {
+        call: crate::streaming::calls::end_without_page(app),
+        ..Lost::default()
+    });
+    crate::tray::page_is_dead(app);
+}
+
 /// Loads a page again, unless that was tried enough.
 fn bring_back(app: &AppHandle, label: &str, reloads: &mut Reloads) -> bool {
     let Some(wait) = reloads.next(Instant::now()) else {
-        line("page given up").write();
         if label == MAIN_LABEL {
-            crate::tray::page_is_dead(app);
+            give_up(app);
+        } else {
+            line("small window given up").write();
         }
         return false;
     };
@@ -362,8 +377,7 @@ fn watch(app: &AppHandle, news: &Receiver<News>) {
                 line("web view ended").write();
                 clean_up_after(app);
                 if started_again().is_some() {
-                    line("page given up").write();
-                    crate::tray::page_is_dead(app);
+                    give_up(app);
                 } else {
                     start_again(app);
                 }
@@ -391,12 +405,11 @@ fn start_again(app: &AppHandle) {
         return;
     }
     STARTS_AGAIN.store(true, Ordering::SeqCst);
-    // These went on without the page, and end with this copy. No window is
-    // left to ask first, so the next one says it.
+    // It went on without the page, and ends with this copy. No window is left
+    // to ask first, so the next one says it.
     note(Lost {
-        recording: false,
         call: crate::streaming::calls::is_on(),
-        files: crate::file_import::is_busy(),
+        ..Lost::default()
     });
     // Should the end of the windows wait for a process that is gone.
     let _ = std::thread::Builder::new()
