@@ -165,6 +165,7 @@ import { useNotesChanged } from "../notesChanged";
 import { OWN_PROBLEMS, throughOwnProgram } from "../ownProgram";
 import { noteForDictation } from "../scratchpad";
 import { homeOf } from "../studioSave";
+import { countDictation } from "../usage";
 
 export type PrivacyLevel = "local" | "cloud";
 export type RecordingState =
@@ -923,6 +924,7 @@ async function deliverDictation(
  */
 async function keepResult(
   captureId: string,
+  said: string,
   { by, kept: text }: CleanedDictation,
   pasted: DictationOutcome,
   place: DictationPlace | undefined,
@@ -941,6 +943,12 @@ async function keepResult(
     outcome,
     { app, writing: by === "model" ? cleanupLevel : "rules" },
   );
+  // The numbers stay when the recording goes. They are no reason to fail.
+  await countDictation(nativeProviderCall, captureId, {
+    said,
+    written: kept && "text" in outcome ? outcome.text : undefined,
+    app: outcome.kind === "inserted" ? app : undefined,
+  }).catch(() => undefined);
   // The library was read when the recording ended: once more, with the text.
   if (kept) useNotesChanged.getState().bump();
 }
@@ -1128,7 +1136,7 @@ export async function completeCapture(
       : await throughOwnProgram(cleaned, { language, app: app?.exe });
   const outcome = await deliverDictation(changed, place, secret);
   if (api.captureId && !secret)
-    void keepResult(api.captureId, cleaned, outcome, place);
+    void keepResult(api.captureId, spoken, cleaned, outcome, place);
   // Without a word, they still say why.
   if (outcome.kind !== "empty") clearNotice("muted", "silent");
   // How the paste went matters more than why the text is as it was said.
@@ -1203,11 +1211,14 @@ function syncSegments(
 }
 
 /** What the variables of a snippet stand for now, in the language spoken. */
-function snippetValues(spoken: string | undefined): SnippetValues {
+export function snippetValues(
+  spoken: string | undefined,
+  now = new Date(),
+): SnippetValues {
   const { name, email } = useDictationSettings.getState();
   const { locale } = useI18nStore.getState();
   return {
-    now: new Date(),
+    now,
     language: spoken && spoken !== "auto" ? spoken : locale,
     name,
     email,

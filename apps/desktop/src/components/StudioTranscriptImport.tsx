@@ -168,6 +168,8 @@ export function useTranscriptImport(
     work(async () => {
       const kept = await nativeProviderCall<string[]>("delete_local_captures", {
         ids: added,
+        // Its file is still there: it does not have to go to the trash.
+        forGood: true,
       });
       setAdded(kept);
       if (kept.length) setMessage(t("studio.library.notDeleted"));

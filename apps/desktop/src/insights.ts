@@ -1,4 +1,4 @@
-/** The numbers of the user's dictations, counted from the library as it is. */
+/** The numbers of the user's dictations. They stay when recordings go. */
 import type { SavedCapture } from "./captureStorage";
 import { captureTexts } from "./libraryView";
 
@@ -67,6 +67,29 @@ export function speakingMs(capture: SavedCapture): number {
 
 export type Share = { name: string; words: number; dictations: number };
 
+type Count = { dictations: number; words: number };
+
+/** What was dictated on one day. There is no text in it, and no title. */
+export type DayCounts = Count & {
+  /** Words as they were said, before the clean-up. */
+  said: number;
+  speakingMs: number;
+  apps: Record<string, Count>;
+  languages: Record<string, Count>;
+  /** Words by the hour, "0" to "23". */
+  hours: Record<string, number>;
+};
+
+/**
+ * The numbers that stay when recordings are deleted, as the native side keeps
+ * them (`local_history/usage.rs`): by "2026-03-01", in the user's own days.
+ */
+export type Usage = {
+  /** When the user removed the numbers before these. */
+  sinceMs?: number;
+  days: Record<string, DayCounts>;
+};
+
 export type InsightDay = {
   atMs: number;
   words: number;
@@ -92,11 +115,25 @@ export type Insights = {
   weekdays: number[];
   /** Words by hour of the day. */
   hours: number[];
+  /** As far as it is still in the library. */
   longest?: SavedCapture;
+  /** As many days before the period, when something was dictated then. */
+  before?: Count;
 };
 
 const startOfDay = (date: Date, daysBefore = 0) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysBefore);
+
+/** A day as the numbers name it: "2026-03-01". They sort by themselves. */
+export function dayKey(date: Date): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${String(date.getFullYear()).padStart(4, "0")}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+function dayOf(key: string): Date {
+  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
 
 /** Where a period starts, in the user's own days. */
 export function periodStart(period: InsightPeriod, now: Date): number {
@@ -115,74 +152,144 @@ function shares(byName: Map<string, Share>): Share[] {
   );
 }
 
-function addShare(
-  byName: Map<string, Share>,
+function addTo(
+  counts: Record<string, Count>,
   name: string | null | undefined,
   words: number,
 ) {
   if (!name) return;
-  const share = byName.get(name) ?? { name, words: 0, dictations: 0 };
-  share.words += words;
-  share.dictations += 1;
-  byName.set(name, share);
+  const count = (counts[name] ??= { dictations: 0, words: 0 });
+  count.dictations += 1;
+  count.words += words;
 }
 
+/** Counts the dictations in the library, day by day. */
+export function countDays(
+  captures: readonly SavedCapture[],
+): Record<string, DayCounts> {
+  const days: Record<string, DayCounts> = {};
+  for (const capture of captures) {
+    if (!isDictated(capture)) continue;
+    const date = new Date(capture.createdAtMs);
+    const words = wordsWritten(capture);
+    const day = (days[dayKey(date)] ??= {
+      dictations: 0,
+      words: 0,
+      said: 0,
+      speakingMs: 0,
+      // A name can be anything, also "constructor".
+      apps: Object.create(null) as Record<string, Count>,
+      languages: Object.create(null) as Record<string, Count>,
+      hours: {},
+    });
+    day.dictations += 1;
+    day.words += words;
+    day.said += countWords(capture.transcript ?? "");
+    day.speakingMs += speakingMs(capture);
+    const hour = date.getHours();
+    day.hours[hour] = (day.hours[hour] ?? 0) + words;
+    addTo(day.apps, capture.app, words);
+    addTo(
+      day.languages,
+      capture.language === "auto" ? undefined : capture.language,
+      words,
+    );
+  }
+  return days;
+}
+
+function addShares(
+  byName: Map<string, Share>,
+  counts: Record<string, Count> = {},
+) {
+  for (const [name, { words, dictations }] of Object.entries(counts)) {
+    const share = byName.get(name) ?? { name, words: 0, dictations: 0 };
+    share.words += words;
+    share.dictations += dictations;
+    byName.set(name, share);
+  }
+}
+
+/**
+ * The numbers of a period: those that were counted when each dictation ended
+ * (`usage`), or else those of the recordings that are still there.
+ */
 export function buildInsights(
   captures: readonly SavedCapture[],
   {
     period = 0,
     now = new Date(),
     typingSpeed = USUAL_TYPING_SPEED,
-  }: { period?: InsightPeriod; now?: Date; typingSpeed?: number } = {},
+    usage,
+  }: {
+    period?: InsightPeriod;
+    now?: Date;
+    typingSpeed?: number;
+    usage?: Usage | undefined;
+  } = {},
 ): Insights {
   const from = periodStart(period, now);
-  const chosen = captures.filter(
-    (capture) =>
-      capture.createdAtMs >= from &&
-      capture.createdAtMs <= now.getTime() &&
-      isDictated(capture),
+  const today = dayKey(now);
+  const firstDay = period ? dayKey(new Date(from)) : "";
+  const counted = Object.entries(usage?.days ?? countDays(captures)).filter(
+    ([key]) => key <= today,
   );
-  const byDay = new Map<number, InsightDay>();
+  const chosen = counted.filter(([key]) => key >= firstDay);
+  const byDay = new Map(chosen);
   const apps = new Map<string, Share>();
   const languages = new Map<string, Share>();
   const weekdays = Array<number>(7).fill(0);
   const hours = Array<number>(24).fill(0);
+  let dictations = 0;
   let words = 0;
   let said = 0;
   let spoken = 0;
-  let longest: SavedCapture | undefined;
-  let first = now.getTime();
-  for (const capture of chosen) {
-    const date = new Date(capture.createdAtMs);
-    const written = wordsWritten(capture);
-    words += written;
-    said += countWords(capture.transcript ?? "");
-    spoken += speakingMs(capture);
-    first = Math.min(first, capture.createdAtMs);
-    if (!longest || capture.durationMs > longest.durationMs) longest = capture;
-    const atMs = startOfDay(date).getTime();
-    const day = byDay.get(atMs) ?? { atMs, words: 0, dictations: 0 };
-    day.words += written;
-    day.dictations += 1;
-    byDay.set(atMs, day);
-    weekdays[(date.getDay() + 6) % 7]! += written;
-    hours[date.getHours()]! += written;
-    addShare(apps, capture.app, written);
-    addShare(
-      languages,
-      capture.language === "auto" ? undefined : capture.language,
-      written,
-    );
+  for (const [key, day] of chosen) {
+    dictations += day.dictations;
+    words += day.words;
+    said += day.said;
+    spoken += day.speakingMs;
+    weekdays[(dayOf(key).getDay() + 6) % 7]! += day.words;
+    for (const [hour, some] of Object.entries(day.hours ?? {}))
+      if (Number(hour) in hours) hours[Number(hour)]! += some;
+    addShares(apps, day.apps);
+    addShares(languages, day.languages);
   }
+  let longest: SavedCapture | undefined;
+  for (const capture of captures)
+    if (
+      capture.createdAtMs >= from &&
+      capture.createdAtMs <= now.getTime() &&
+      capture.durationMs > (longest?.durationMs ?? -1) &&
+      isDictated(capture)
+    )
+      longest = capture;
   const days: InsightDay[] = [];
-  const start = period ? from : startOfDay(new Date(first)).getTime();
+  const start =
+    firstDay ||
+    chosen.reduce((first, [key]) => (key < first ? key : first), today);
   for (let before = 0; before < MOST_DAYS; before += 1) {
-    const atMs = startOfDay(now, before).getTime();
-    if (atMs < start) break;
-    days.unshift(byDay.get(atMs) ?? { atMs, words: 0, dictations: 0 });
+    const day = startOfDay(now, before);
+    const key = dayKey(day);
+    if (key < start) break;
+    const count = byDay.get(key);
+    days.unshift({
+      atMs: day.getTime(),
+      words: count?.words ?? 0,
+      dictations: count?.dictations ?? 0,
+    });
+  }
+  const earlier = { dictations: 0, words: 0 };
+  if (period) {
+    const start = dayKey(startOfDay(now, 2 * period - 1));
+    for (const [key, day] of counted)
+      if (key >= start && key < firstDay) {
+        earlier.dictations += day.dictations;
+        earlier.words += day.words;
+      }
   }
   return {
-    dictations: chosen.length,
+    dictations,
     words,
     speakingMs: spoken,
     ...(spoken >= ENOUGH_SPEECH_MS
@@ -195,6 +302,7 @@ export function buildInsights(
     weekdays,
     hours,
     ...(longest ? { longest } : {}),
+    ...(earlier.dictations ? { before: earlier } : {}),
   };
 }
 
@@ -204,11 +312,12 @@ export type Streak = { current: number; longest: number };
 export function dictationStreak(
   captures: readonly SavedCapture[],
   now = new Date(),
+  usage?: Usage,
 ): Streak {
   const days = new Set(
-    captures
-      .filter(isDictated)
-      .map((capture) => startOfDay(new Date(capture.createdAtMs)).getTime()),
+    Object.entries(usage?.days ?? countDays(captures))
+      .filter(([, { dictations }]) => dictations > 0)
+      .map(([key]) => dayOf(key).getTime()),
   );
   // One day at a time by the calendar: a day is not always 24 hours.
   const before = (atMs: number) => startOfDay(new Date(atMs), 1).getTime();
