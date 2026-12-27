@@ -248,7 +248,9 @@ pub mod tests {
         loads(&mut started(folder, 1), model, &[1])
     }
 
-    /// How often the rest was begun for this model without an end.
+    /// How often the rest was begun for this model without an end. For the
+    /// test with a real engine, which only Windows has.
+    #[cfg(target_os = "windows")]
     pub fn attempts(file: &Path, model: Model) -> u32 {
         let bytes = fs::read(file).unwrap_or_default();
         let (notes, _) = unpacked(&bytes).unwrap_or_default();

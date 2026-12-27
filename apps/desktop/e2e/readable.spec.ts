@@ -763,6 +763,23 @@ test("the first picture has the theme that was chosen", async ({ page }) => {
   await expect(root).toHaveAttribute("data-text-size", "110");
 });
 
+/** Not every computer has the narrow font of Windows. */
+const WIDE_FONT = 'Verdana, "DejaVu Sans"';
+
+test("everything has its place with a wide font", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 900, height: 760 });
+  await openWith(page, { textSize: "150", locale: "fr" });
+  await page.addStyleTag({
+    content: `* { font-family: ${WIDE_FONT} !important; }`,
+  });
+  for (let position = 0; position < PAGES; position++) {
+    await pageButton(page, position).click();
+    const name = `page ${position + 1}`;
+    expect.soft(await sticksOut(page), name).toEqual([]);
+  }
+});
+
 for (const [width, textSize, locale] of [
   [900, "125", "fr"],
   [900, "150", "fr"],

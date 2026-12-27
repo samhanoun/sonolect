@@ -447,7 +447,10 @@ test.describe("The problem report", () => {
 
   test("says how long the last dictation took, and what the bubble said", async ({
     page,
+    context,
   }) => {
+    // Else the bubble asks for the microphone first, and that is in the list.
+    await context.grantPermissions(["microphone"]);
     await installMicrophone(page);
     await installMockTauri(page, []);
     await page.goto("/");

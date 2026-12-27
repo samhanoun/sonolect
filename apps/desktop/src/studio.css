@@ -1431,6 +1431,25 @@ button.studio-chip:hover {
     font-size: 36px;
   }
 }
+/* Large texts in a small window: three numbers do not fit side by side. */
+@container studio (max-width: 700px) {
+  .studio-stat-grid {
+    grid-template-columns: 1fr;
+  }
+  .studio-stat-grid > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    align-items: center;
+    padding: 14px 25px;
+    border-right: 0;
+    border-bottom: 1px solid var(--n-line);
+  }
+  .studio-stat-grid strong {
+    grid-area: 1 / 2 / span 2;
+    margin: 0;
+  }
+}
 @container studio (max-width: 920px) {
   .studio-sidebar {
     width: 190px;

@@ -7,6 +7,8 @@
 //! None of them does more than a shortcut or the tray can: any program of the
 //! same user may send them. What only reads lists (`--list-models`) is done
 //! by the second start itself.
+//!
+//! Only Windows has a second start that asks the first one (`startup`).
 
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
@@ -23,6 +25,7 @@ pub const HIDDEN: &str = "--hidden";
 const WAIT_FOR_PAGE: Duration = Duration::from_secs(15);
 /// How long the page may take to say what becomes of a word. The second start
 /// waits a little longer than that (`startup`).
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 const WAIT_FOR_ANSWER: Duration = Duration::from_millis(2500);
 /// The longest name after a word: more is no name.
 const LONGEST_NAME: usize = 120;
@@ -124,6 +127,7 @@ pub struct Wish {
 }
 
 /// The longest wish as it goes from one copy to the other, in bytes.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub const LONGEST_WISH: usize = 16 + 4 * LONGEST_NAME;
 
 impl Wish {
@@ -144,6 +148,7 @@ impl Wish {
     }
 
     /// Reads "language:fr", as `text` writes it.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub fn read(text: &str) -> Option<Wish> {
         let (word, name) = text.split_once(':').unwrap_or((text, ""));
         Wish::new(Word::parse(word)?, name)
@@ -171,11 +176,13 @@ pub enum Answer {
     Done = 0,
     Failed = 1,
     NotKnown = 2,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     Silent = 3,
     Nothing = 4,
 }
 
 impl Answer {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     const ALL: [Answer; 5] = [
         Answer::Done,
         Answer::Failed,
@@ -184,6 +191,7 @@ impl Answer {
         Answer::Nothing,
     ];
 
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub fn from_code(code: i32) -> Option<Answer> {
         Answer::ALL
             .into_iter()
@@ -201,6 +209,7 @@ impl Answer {
     }
 
     /// What the second start prints, if anything.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub fn message(self, wish: &Wish) -> Option<&'static str> {
         Some(match self {
             Answer::Done => return None,
@@ -309,6 +318,7 @@ pub fn page_gone() {
 
 /// Who waits for the page to say what became of a wish, by its number.
 struct Waiting {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     last: u64,
     one: Option<(u64, mpsc::Sender<Answer>)>,
 }
@@ -320,6 +330,7 @@ fn waiting() -> std::sync::MutexGuard<'static, Waiting> {
 }
 
 impl Waiting {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     fn ask(&mut self) -> (u64, mpsc::Receiver<Answer>) {
         let (sender, receiver) = mpsc::channel();
         self.last += 1;
@@ -344,6 +355,7 @@ pub fn command_answer(window: tauri::WebviewWindow, number: u64, answer: String)
 }
 
 #[derive(Clone, serde::Serialize)]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 struct Question {
     action: String,
     number: u64,
@@ -357,6 +369,7 @@ pub fn obey<R: Runtime>(app: &AppHandle<R>, wish: &Wish) {
 /// Carries out the wish of a second start and says what became of it, or
 /// nothing when there is no window or page yet that could. Not to be called
 /// on the main thread, which the page needs for its answer.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn answer<R: Runtime>(app: &AppHandle<R>, wish: &Wish) -> Option<Answer> {
     if wish.word == Word::Show {
         return crate::bubble::show_main(app)
