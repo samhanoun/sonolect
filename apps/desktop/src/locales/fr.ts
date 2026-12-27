@@ -2799,6 +2799,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.firstRun.card": "Premiers pas",
   "studio.firstRun.card.hint":
     "Langue, modèle vocal, micro et raccourci, l’un après l’autre, puis une première dictée pour les essayer.",
+  "studio.firstRun.waits": "Les premiers pas ne sont pas encore terminés.",
   "studio.palette.last": "Utilisé récemment",
   "studio.palette.actions": "Actions",
   "studio.palette.pages": "Pages",
@@ -2839,7 +2840,6 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.firstRun.next": "Continuer",
   "studio.firstRun.skip": "Passer pour l’instant",
   "studio.firstRun.finish": "Commencer à utiliser Sonolect",
-  "studio.firstRun.finishWithout": "Terminer sans essayer",
   "studio.firstRun.open": "Suivre les premiers pas",
   "studio.firstRun.again": "Recommencer les premiers pas",
   "studio.firstRun.resume": "Reprendre ({done} sur {all} terminés)",
@@ -2932,6 +2932,10 @@ export const fr: Record<LocaleKeys, string> = {
     "Dans les autres applications, le texte apparaît là où se trouve votre curseur.",
   "studio.firstRun.practice.kept":
     "Cette dictée est dans votre bibliothèque, comme toutes les autres.",
+  "studio.firstRun.options.name": "Préférences",
+  "studio.firstRun.options.title": "Comme vous l’aimez",
+  "studio.firstRun.options.text":
+    "Vous n’avez rien à changer ici. Tout se trouve aussi dans les réglages.",
   "studio.firstRun.practice.nothing":
     "Rien n’a été entendu. Réessayez, un peu plus fort.",
   "studio.firstRun.practice.wait":

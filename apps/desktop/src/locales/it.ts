@@ -2763,6 +2763,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.card": "Primi passi",
   "studio.firstRun.card.hint":
     "Lingua, modello vocale, microfono e scorciatoia, uno dopo l’altro, e una prima dettatura per provarli.",
+  "studio.firstRun.waits": "I primi passi non sono ancora completati.",
   "studio.palette.last": "Usati per ultimi",
   "studio.palette.actions": "Azioni",
   "studio.palette.pages": "Pagine",
@@ -2803,7 +2804,6 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.next": "Continua",
   "studio.firstRun.skip": "Salta per ora",
   "studio.firstRun.finish": "Inizia a usare Sonolect",
-  "studio.firstRun.finishWithout": "Finisci senza provare",
   "studio.firstRun.open": "Segui i primi passi",
   "studio.firstRun.again": "Seguili di nuovo",
   "studio.firstRun.resume": "Continua ({done} di {all} completati)",
@@ -2895,6 +2895,10 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "In ogni altra app il testo compare dove si trova il cursore.",
   "studio.firstRun.practice.kept":
     "Questa dettatura è nella tua libreria, come tutte le altre.",
+  "studio.firstRun.options.name": "Preferenze",
+  "studio.firstRun.options.title": "Come piace a te",
+  "studio.firstRun.options.text":
+    "Qui non devi cambiare nulla. Trovi tutto anche nelle impostazioni.",
   "studio.firstRun.practice.nothing":
     "Non si è sentito nulla. Riprova, un po’ più forte.",
   "studio.firstRun.practice.wait":

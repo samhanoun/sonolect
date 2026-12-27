@@ -216,12 +216,15 @@ async function* firstSteps(page: Page) {
     .getByRole("button", { name: "Go through the first steps" })
     .click();
   const steps = page.locator(".studio-first ol button");
-  await expect(steps).toHaveCount(5);
-  for (let position = 0; position < 5; position++) {
+  await expect(steps).toHaveCount(6);
+  for (let position = 0; position < 6; position++) {
     await steps.nth(position).click();
     await page.waitForTimeout(250);
     yield `step ${position + 1}`;
   }
+  await page.getByRole("button", { name: "Finish later" }).click();
+  await expect(page.locator(".studio-first-waits")).toBeVisible();
+  yield "the first steps wait on Home";
 }
 
 /** How far the studio is wider than its window, or a text than its card. */
@@ -301,7 +304,7 @@ test("the first steps fit a small window with large texts", async ({
   await openWith(page, { textSize: "125", locale: "en" });
   for await (const step of firstSteps(page)) {
     const wider = await page
-      .locator(".studio-first")
+      .locator(".studio-first, .studio-main")
       .evaluate((all) => all.scrollWidth - all.clientWidth);
     expect(wider, step).toBeLessThanOrEqual(1);
   }

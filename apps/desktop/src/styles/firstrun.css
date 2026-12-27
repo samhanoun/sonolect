@@ -33,6 +33,7 @@
 /* Where the user is. */
 .studio-first ol {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
   margin: 0;
@@ -385,8 +386,14 @@
   border-color: var(--n-accent);
 }
 
+@container studio (max-width: 960px) {
+  .studio-first li button {
+    padding-inline: 6px;
+  }
+}
+
 /* The names of the other steps are still read out. */
-@container studio (max-width: 760px) {
+@container studio (max-width: 820px) {
   .studio-first li button:not([aria-current]) > span {
     position: absolute;
     width: 1px;
@@ -426,4 +433,39 @@
   .studio-first-body > footer {
     padding-bottom: 16px;
   }
+}
+
+/* The last step: what the settings have too. */
+.studio-first-options {
+  display: grid;
+  gap: 16px;
+}
+
+.studio-first-options small,
+.studio-first-step .studio-choice small {
+  font-weight: 400;
+}
+
+.studio-shell .studio-first-options .studio-option,
+.studio-shell .studio-first-step .studio-shell-question {
+  margin: 0;
+}
+
+/* On Home: the first steps wait. One line, no card that asks for something. */
+.studio-first-waits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 20px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--n-line);
+  border-radius: 10px;
+}
+
+.studio-shell .studio-first-waits p {
+  flex: 1 1 200px;
+  margin: 0;
+  color: var(--n-text-2);
+  font-size: 13px;
 }

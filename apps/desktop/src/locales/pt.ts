@@ -2707,6 +2707,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.card": "Primeiros passos",
   "studio.firstRun.card.hint":
     "Idioma, modelo de fala, microfone e atalho, um depois do outro, e um primeiro ditado para testar tudo.",
+  "studio.firstRun.waits": "Os primeiros passos ainda não terminaram.",
   "studio.palette.last": "Usados por último",
   "studio.palette.actions": "Ações",
   "studio.palette.pages": "Páginas",
@@ -2746,7 +2747,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.next": "Continuar",
   "studio.firstRun.skip": "Pular por enquanto",
   "studio.firstRun.finish": "Começar a usar o Sonolect",
-  "studio.firstRun.finishWithout": "Terminar sem testar",
   "studio.firstRun.open": "Seguir os primeiros passos",
   "studio.firstRun.again": "Seguir de novo",
   "studio.firstRun.resume": "Continuar ({done} de {all} feitos)",
@@ -2836,6 +2836,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Em todos os outros apps, o texto aparece onde está o cursor.",
   "studio.firstRun.practice.kept":
     "Este ditado está na sua biblioteca, como todos os outros.",
+  "studio.firstRun.options.name": "Preferências",
+  "studio.firstRun.options.title": "Do jeito que você gosta",
+  "studio.firstRun.options.text":
+    "Não é preciso mudar nada aqui. Tudo também está nas configurações.",
   "studio.firstRun.practice.nothing":
     "Nada foi ouvido. Tente de novo, um pouco mais alto.",
   "studio.firstRun.practice.wait":

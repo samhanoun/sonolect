@@ -117,6 +117,27 @@ test.describe("First steps", () => {
     // Nothing is pasted into another app.
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
 
+    // What can be chosen is as it was, and nothing turns itself on.
+    await go(page, "Continue");
+    await expect(title(page)).toHaveText("The way you like it");
+    const option = (name: RegExp) => page.getByRole("checkbox", { name });
+    await expect(option(/^Start with Windows/)).toBeEnabled();
+    await expect(option(/^Start with Windows/)).not.toBeChecked();
+    await expect(option(/^Play sounds/)).toBeChecked();
+    await expect(
+      page.getByRole("radio", { name: /^Leave them/ }),
+    ).toBeChecked();
+    await expect(page.getByLabel("Keep recordings")).toHaveValue("0");
+    expect(await nativeCalls(page, "start_with_windows")).toEqual([]);
+    await option(/^Play sounds/).uncheck();
+    await page.getByLabel("Keep recordings").selectOption("30");
+    await expect(page.getByText(/older than 30 days/)).toBeVisible();
+    expect(await saved(page, "captureRetentionDays")).toBe("30");
+    expect(JSON.parse((await saved(page, "dictation.v1"))!)).toMatchObject({
+      sounds: false,
+      mediaWhileDictating: "off",
+    });
+
     await go(page, "Start using Sonolect");
     await expect(title(page)).toHaveText("Make room for your thoughts");
     await expect(page.locator(".studio-recording-dock")).toHaveCount(0);
@@ -143,8 +164,26 @@ test.describe("First steps", () => {
       .getByRole("navigation")
       .getByRole("button", { name: "Settings" })
       .click();
-    await go(page, "Go on (1 of 5 done)");
+    await go(page, "Go on (1 of 6 done)");
     await expect(current(page)).toContainText("Speech model");
+  });
+
+  test("wait on Home for whoever left them, until that is dismissed", async ({
+    page,
+  }) => {
+    await openNew(page);
+    await go(page, "Continue");
+    await go(page, "Finish later");
+    const line = page.getByRole("group", { name: "First steps" });
+    await expect(line).toContainText("The first steps are not finished yet.");
+    await line.getByRole("button", { name: "Go on (1 of 6 done)" }).click();
+    await expect(current(page)).toContainText("Speech model");
+    await go(page, "Finish later");
+    await line.getByRole("button", { name: "Dismiss" }).click();
+    await expect(line).toHaveCount(0);
+    await page.reload();
+    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(line).toHaveCount(0);
   });
 
   test("go on at the same step after a restart", async ({ page }) => {

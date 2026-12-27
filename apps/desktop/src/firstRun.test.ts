@@ -9,6 +9,7 @@ import {
   parseFirstRun,
   recommendedModel,
   stepFrom,
+  waitsAtHome,
   type FirstRun,
 } from "./firstRun";
 
@@ -17,6 +18,7 @@ const BEGUN: FirstRun = {
   done: ["language", "model"],
   left: false,
   finished: false,
+  dismissed: false,
 };
 
 describe("when the first steps open by themselves", () => {
@@ -67,8 +69,25 @@ describe("what is saved of the first steps", () => {
     assert.equal(parseFirstRun('{"step":"payment"}'), null);
     assert.deepEqual(
       parseFirstRun('{"step":"model","done":["payment","model"],"left":1}'),
-      { step: "model", done: ["model"], left: false, finished: false },
+      { ...BEGUN, step: "model", done: ["model"] },
     );
+  });
+
+  it("is read from before Home could say that they wait", () => {
+    const { dismissed: _, ...before } = BEGUN;
+    assert.deepEqual(parseFirstRun(JSON.stringify(before)), BEGUN);
+  });
+});
+
+describe("the line on Home", () => {
+  it("is there for whoever left early, until it is dismissed", () => {
+    assert.equal(waitsAtHome(BEGUN, 0), false);
+    const left = { ...BEGUN, left: true };
+    assert.equal(waitsAtHome(left, 0), true);
+    assert.equal(waitsAtHome({ ...left, dismissed: true }, 0), false);
+    assert.equal(waitsAtHome({ ...left, finished: true }, 0), false);
+    // Sonolect works for them all the same.
+    assert.equal(waitsAtHome(left, 3), false);
   });
 });
 

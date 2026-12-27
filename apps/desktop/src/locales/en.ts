@@ -2635,6 +2635,7 @@ export const en = {
   "studio.firstRun.card": "First steps",
   "studio.firstRun.card.hint":
     "Language, speech model, microphone and shortcut, one after the other, and a first dictation to try them.",
+  "studio.firstRun.waits": "The first steps are not finished yet.",
   "studio.palette.last": "Used last",
   "studio.palette.actions": "Actions",
   "studio.palette.pages": "Pages",
@@ -2674,7 +2675,6 @@ export const en = {
   "studio.firstRun.next": "Continue",
   "studio.firstRun.skip": "Skip for now",
   "studio.firstRun.finish": "Start using Sonolect",
-  "studio.firstRun.finishWithout": "Finish without trying",
   "studio.firstRun.open": "Go through the first steps",
   "studio.firstRun.again": "Go through them again",
   "studio.firstRun.resume": "Go on ({done} of {all} done)",
@@ -2762,6 +2762,10 @@ export const en = {
     "In every other app, the text appears where your cursor is.",
   "studio.firstRun.practice.kept":
     "This dictation is in your library, like all others.",
+  "studio.firstRun.options.name": "Preferences",
+  "studio.firstRun.options.title": "The way you like it",
+  "studio.firstRun.options.text":
+    "Nothing has to be changed here. All of it is in the settings too.",
   "studio.firstRun.practice.nothing":
     "Nothing was heard. Try again, a little louder.",
   "studio.firstRun.practice.wait":

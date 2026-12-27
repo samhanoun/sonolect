@@ -41,7 +41,7 @@ import { StudioSoundSettings } from "./StudioSoundSettings";
 import { StudioAppearance } from "./StudioAppearance";
 import { StudioBubblePlace } from "./StudioBubblePlace";
 import { StudioDiagnostics } from "./StudioDiagnostics";
-import { FirstStepsCard } from "./StudioFirstRun";
+import { FirstStepsCard, FirstStepsReminder } from "./StudioFirstRun";
 import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
@@ -49,6 +49,7 @@ import { StudioCallSettings } from "./StudioCallSettings";
 import { StudioCleanup } from "./StudioCleanup";
 import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
+import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
 import { StudioUpdates, UpdateQuestion } from "./StudioUpdates";
 import { StudioModelSelector } from "./StudioModels";
@@ -83,16 +84,7 @@ import {
 } from "../transcriptExport";
 import { saveTextFile } from "../saveTextFile";
 import { stopSaving } from "../persistence";
-import {
-  RETENTION_DAY_CHOICES,
-  applyCaptureRetention,
-  countExpiredCaptures,
-  deleteAllLocalData,
-  loadCaptureRetentionDays,
-  retentionLabel,
-  saveCaptureRetentionDays,
-  type RetentionDays,
-} from "../privacyControls";
+import { deleteAllLocalData } from "../privacyControls";
 import { clearFiles } from "../fileQueue";
 import { StudioFileQueue } from "./StudioFileQueue";
 import { listSavedCaptures } from "./StudioLibrary";
@@ -208,6 +200,7 @@ export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
         <span className="studio-chip">{t("studio.overview.chip")}</span>
       </div>
       <UpdateQuestion recordings={captures.length} />
+      <FirstStepsReminder recordings={captures.length} />
       <div className="studio-hero">
         <div>
           <span className="studio-eyebrow">
@@ -838,9 +831,6 @@ function PrivacyControls({
 }) {
   const recordingState = useDesktopStore((s) => s.recordingState);
   const t = useT();
-  const [retention, setRetention] = useState<RetentionDays>(() =>
-    loadCaptureRetentionDays(),
-  );
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const native = isTauriRuntime();
@@ -848,62 +838,6 @@ function PrivacyControls({
     recordingState === "recording" ||
     recordingState === "uploading" ||
     recordingState === "requesting-permission";
-  // One question at a time: on Windows each arrow key on the closed list
-  // is a change.
-  const askingRetention = useRef(false);
-  const changeRetention = async (days: RetentionDays) => {
-    if (askingRetention.current) return;
-    if (native && days !== 0) {
-      // A period shorter than the recordings deletes them now, for good, so
-      // it is asked first. Declined, the list keeps the old choice.
-      askingRetention.current = true;
-      try {
-        let expired: number | undefined;
-        try {
-          expired = countExpiredCaptures(await listSavedCaptures(), days);
-        } catch {
-          expired = undefined;
-        }
-        const period = retentionLabel(days);
-        if (
-          expired !== 0 &&
-          !window.confirm(
-            expired === undefined
-              ? t("studio.privacy.confirmRetentionUnknown", { period })
-              : t.count("studio.privacy.confirmRetention", expired, {
-                  period,
-                }),
-          )
-        )
-          return;
-      } finally {
-        askingRetention.current = false;
-      }
-    }
-    setRetention(days);
-    saveCaptureRetentionDays(days);
-    if (!native || days === 0) {
-      setMessage(
-        days === 0
-          ? t("studio.privacy.keptForever")
-          : t("studio.privacy.savedPreview"),
-      );
-      return;
-    }
-    try {
-      const removed = await applyCaptureRetention(nativeProviderCall, days);
-      if (removed) void onLibraryChanged?.();
-      setMessage(
-        removed
-          ? t.count("studio.privacy.savedDeleted", removed, {
-              period: retentionLabel(days),
-            })
-          : t("studio.privacy.savedAuto", { period: retentionLabel(days) }),
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  };
   const [format, setFormat] = useState<CaptureFormat>(() =>
     loadCaptureFormat(),
   );
@@ -999,21 +933,7 @@ function PrivacyControls({
         </div>
       </div>
       <div className="studio-privacy-actions">
-        <label>
-          {t("studio.privacy.keep")}
-          <select
-            value={retention}
-            onChange={(event) =>
-              void changeRetention(Number(event.target.value) as RetentionDays)
-            }
-          >
-            {RETENTION_DAY_CHOICES.map((days) => (
-              <option key={days} value={days}>
-                {retentionLabel(days)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <RetentionChoice onMessage={setMessage} onRemoved={onLibraryChanged} />
         <label className="studio-storage-format">
           {t("studio.storage.format")}
           <select
