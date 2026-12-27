@@ -1108,6 +1108,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "bubble.secret": "Contraseña: no se guarda nada.",
   "bubble.secret.done": "No se ha guardado nada.",
   "bubble.secret.partly": "Falta una parte. No se ha guardado nada.",
+  "bubble.secret.translated":
+    "Contraseña: el texto estaba traducido y no se ha pegado. Dígalo otra vez en ese campo.",
   "bubble.askedNext": "Su pregunta va justo después de este dictado.",
   "bubble.copiedDetail": "Copiado. Pulse {key} para pegar.",
   "bubble.pasteFailed": "No se pudo pegar. Su texto está guardado en Sonolect.",

@@ -2176,8 +2176,8 @@ pub(super) fn begun(
 }
 
 /// Whether a recording is translated, should the user want that: a dictation
-/// into another app. A question to the assistant goes into none, and a
-/// password is what was said.
+/// into another app. A question to the assistant goes into none, and what
+/// goes into a password field from its start stays as it was said.
 fn is_translated(into_app: Option<bool>, forget: Option<bool>, secret: bool) -> bool {
     into_app == Some(true) && forget != Some(true) && !secret
 }

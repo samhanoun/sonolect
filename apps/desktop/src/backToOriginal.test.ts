@@ -81,9 +81,9 @@ describe("back to the original", () => {
   it("means what was said, not the translation before", () => {
     edit("Bonjour Ada.");
     translate("Good morning Ada.", "en");
-    store().setTranslationSaved("60-1");
+    store().setTranslationSaved({ to: "en" }, "60-1");
     assert.equal(store().translated?.savedAs, "60-1");
-    store().setTranslationSaved(undefined);
+    store().setTranslationSaved({ to: "en", savedAs: "60-1" }, undefined);
     assert.ok(!("savedAs" in store().translated!));
     translate("Guten Morgen Ada.", "de");
     // The editor learned of the version of the recording meanwhile.
@@ -124,6 +124,44 @@ describe("back to the original", () => {
     assert.equal(store().openedVersion?.id, "70-1");
   });
 
+  it("goes to its own entry, also when another one is open by then", () => {
+    store().openCapture({
+      id: "50-1",
+      durationMs: 2000,
+      transcript: "Bonjour.",
+      segments: [],
+    });
+    translate("Good morning.", "en");
+    // While that one is saved, the text is translated into German.
+    translate("Guten Morgen.", "de");
+    store().setTranslationSaved({ to: "en" }, "62-1");
+    assert.equal(store().translated?.to, "de");
+    assert.equal(store().translated?.savedAs, undefined, "it is not in there");
+    store().undoTranscriptEdit();
+    assert.equal(store().transcript, "Good morning.");
+    assert.equal(store().translated?.savedAs, "62-1", "it is not saved twice");
+  });
+
+  it("stays a translation when its only part is written anew", () => {
+    store().openCapture({
+      id: "50-1",
+      durationMs: 2000,
+      transcript: "Mes notes.",
+      segments: [],
+    });
+    translate("My nodes.", "en");
+    edit("");
+    assert.equal(store().translated?.to, "en");
+    edit("My notes.");
+    assert.equal(store().translated?.to, "en", "or it is saved over the notes");
+    store().backToOriginal();
+    assert.equal(store().transcript, "Mes notes.");
+    // Nothing is left of it: what comes next is another text.
+    translate("My notes.", "en");
+    store().setTranscript("");
+    assert.equal(store().translated, null);
+  });
+
   it("is saved beside its own recording only", () => {
     const open = (id: string, transcript: string) =>
       store().openCapture({ id, durationMs: 2000, transcript, segments: [] });
@@ -131,7 +169,7 @@ describe("back to the original", () => {
     translate("Good morning.", "en");
     open("52-1", "Merci.");
     translate("Thank you.", "en");
-    store().setTranslationSaved("61-1");
+    store().setTranslationSaved({ to: "en" }, "61-1");
     assert.equal(store().translated?.savedAs, "61-1");
     // Back in the first text, its translation was never saved.
     while (store().transcript !== "Good morning.") store().undoTranscriptEdit();

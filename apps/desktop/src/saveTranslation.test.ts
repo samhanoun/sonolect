@@ -15,6 +15,7 @@ describe("saving a translation", () => {
   const editor = {
     transcript: "Good morning.",
     openedVersion: null,
+    setOpenedVersion: () => assert.fail("the recording is there already"),
     transcriptSegments: [
       {
         id: "seg-1",
@@ -42,7 +43,8 @@ describe("saving a translation", () => {
     }) as Parameters<typeof saveTranslation>[4];
     const state = {
       ...editor,
-      setTranslationSaved: (id: string | undefined) => void saved.push(id),
+      setTranslationSaved: (_: object, id: string | undefined) =>
+        void saved.push(id),
     };
     await saveTranslation(state, { to: "en" }, original, t, call);
     assert.deepEqual(saved, ["20-1"]);
@@ -59,6 +61,8 @@ describe("saving a translation", () => {
           segments: [
             { startMs: 0, endMs: 1500, text: "Good morning.", speaker: "Ada" },
           ],
+          // Made in the Studio, and not from a file.
+          composed: true,
         },
       ],
     });
@@ -112,6 +116,54 @@ describe("saving a translation", () => {
     }
   });
 
+  it("saves the original too when it is not in the library yet", async () => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const call = (async (name: string, args: Record<string, unknown>) => {
+      calls.push([name, args]);
+      return name === "add_local_transcripts" ? [`30-${calls.length}`] : null;
+    }) as Parameters<typeof saveTranslation>[4];
+    const [first] = editor.transcriptSegments;
+    const parts = [first!, { ...first!, id: "seg-2", captureId: "18-1" }];
+    const said = {
+      transcript: "Bonjour.\n\nMerci.",
+      transcriptSegments: parts.map((part, index) => ({
+        ...part,
+        text: ["Bonjour.", "Merci."][index]!,
+      })),
+      openedVersion: null,
+    };
+    const places: unknown[][] = [];
+    const save = (openedVersion: { id: string; hlc: null; own: true } | null) =>
+      saveTranslation(
+        {
+          ...editor,
+          transcriptSegments: parts,
+          openedVersion,
+          setOpenedVersion: (...place) => void places.push(place),
+          setTranslationSaved: () => undefined,
+        },
+        { to: "en", original: said },
+        undefined,
+        t,
+        call,
+      );
+    await save(null);
+    const texts = () =>
+      calls
+        .splice(0)
+        .filter(([name]) => name === "add_local_transcripts")
+        .map(
+          ([, args]) =>
+            (args.transcripts as { transcript: string }[])[0]!.transcript,
+        );
+    assert.deepEqual(texts(), ["Bonjour.\n\nMerci.", "Good morning."]);
+    assert.deepEqual(places.splice(0), [["30-1", null, true]]);
+    // It has its place now.
+    await save({ id: "30-1", hlc: null, own: true });
+    assert.deepEqual(texts(), ["Good morning."]);
+    assert.deepEqual(places, []);
+  });
+
   it("makes a new entry when the first one was deleted", async () => {
     const calls: string[] = [];
     const saved: (string | undefined)[] = [];
@@ -124,7 +176,8 @@ describe("saving a translation", () => {
     }) as Parameters<typeof saveTranslation>[4];
     const state = {
       ...editor,
-      setTranslationSaved: (id: string | undefined) => void saved.push(id),
+      setTranslationSaved: (_: object, id: string | undefined) =>
+        void saved.push(id),
     };
     const save = () =>
       saveTranslation(state, { to: "en", savedAs: "20-1" }, original, t, call);

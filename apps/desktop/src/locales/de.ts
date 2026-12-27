@@ -1132,6 +1132,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "bubble.secret": "Passwortfeld: Es wird nichts aufbewahrt.",
   "bubble.secret.done": "Davon wurde nichts aufbewahrt.",
   "bubble.secret.partly": "Ein Teil fehlt. Es wurde nichts aufbewahrt.",
+  "bubble.secret.translated":
+    "Passwortfeld: Der Text war übersetzt und wurde nicht eingefügt. Sagen Sie es dort noch einmal.",
   "bubble.askedNext": "Ihre Frage folgt gleich auf dieses Diktat.",
   "bubble.copiedDetail": "Kopiert. Mit {key} einfügen.",
   "bubble.pasteFailed":

@@ -1135,6 +1135,8 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.secret": "Mot de passe : rien n’est conservé.",
   "bubble.secret.done": "Rien n’en a été conservé.",
   "bubble.secret.partly": "Il manque une partie. Rien n’est conservé.",
+  "bubble.secret.translated":
+    "Mot de passe : le texte était traduit, il n’a pas été collé. Redites-le dans ce champ.",
   "bubble.askedNext": "Votre question suit cette dictée.",
   "bubble.copiedDetail": "Copié. Appuyez sur {key} pour coller.",
   "bubble.pasteFailed":

@@ -1090,6 +1090,8 @@ export const en = {
   "bubble.secret": "Password field: nothing is kept.",
   "bubble.secret.done": "Nothing of it was kept.",
   "bubble.secret.partly": "A part is missing. Nothing was kept.",
+  "bubble.secret.translated":
+    "Password field: this was translated, so it was not pasted. Say it again there.",
   "bubble.askedNext": "Your question comes right after this dictation.",
   "bubble.copiedDetail": "Copied. Press {key} to paste.",
   "bubble.pasteFailed": "Couldn't paste. Your words are saved in Sonolect.",

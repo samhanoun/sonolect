@@ -449,11 +449,11 @@ export type DesktopState = {
     texts: readonly string[],
     to: string,
   ) => boolean;
-  /**
-   * The translation in the editor has its own entry in the library now, or
-   * none any more.
-   */
-  setTranslationSaved: (id: string | undefined) => void;
+  /** This translation has its own entry in the library now, or none any more. */
+  setTranslationSaved: (
+    translation: Pick<Translated, "to" | "savedAs">,
+    id: string | undefined,
+  ) => void;
   /** Puts what was said in the place of its translation, as one undo step. */
   backToOriginal: () => void;
   /** The saved recording `id` now has this version (after a save, say). */
@@ -1043,6 +1043,17 @@ export async function completeCapture(
     });
     return;
   }
+  if (secret && api.inEnglish) {
+    // The user went into the field while they spoke, and the speech model has
+    // translated already. A password is what was said.
+    useDesktopStore.setState({
+      dictationOutcome: {
+        kind: "error",
+        message: getT()("bubble.secret.translated"),
+      },
+    });
+    return;
+  }
   const spoken =
     api.transcript?.trim() ||
     (api.segments ?? []).map((segment) => segment.text).join(" ");
@@ -1354,14 +1365,17 @@ function withUndoSnapshot(
   >,
   another?: OpenedVersion | null,
   // Another text is no translation, and neither is what comes into an empty
-  // editor.
+  // editor. As long as a part is left, a save knows the recording it is of.
   translation: Translated | null = another === undefined
     ? previous.translated
     : null,
 ) {
   const openedVersion =
     another === undefined ? versionAfterEdit(previous, next) : another;
-  const translated = next.transcript.trim() ? translation : null;
+  const translated =
+    next.transcriptSegments.length || next.transcript.trim()
+      ? translation
+      : null;
   transcriptUndoStack.push(snapshotFromState(previous));
   transcriptUndoStack.push({
     ...next,
@@ -2689,8 +2703,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   clearSegmentSelection: () => set({ selectedSegmentIds: [] }),
   setTranslation: (from, texts, to) => {
     if (get().transcriptSegments !== from) return false;
-    set((state) =>
-      withUndoSnapshot(
+    set((state) => ({
+      ...withUndoSnapshot(
         state,
         syncSegments(
           from.map((segment, index) => ({ ...segment, text: texts[index]! })),
@@ -2699,7 +2713,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         undefined,
         { to, ...originalOf(state) },
       ),
-    );
+      // A new text with it would be saved over the words of its recording.
+      added: undefined,
+    }));
     return true;
   },
   backToOriginal: () =>
@@ -2725,21 +2741,21 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         null,
       );
     }),
-  setTranslationSaved: (savedAs) =>
-    set((state) => {
-      const { translated } = state;
-      if (!translated) return state;
-      const { savedAs: _before, ...unsaved } = translated;
-      const saved = savedAs ? { ...unsaved, savedAs } : unsaved;
+  setTranslationSaved: ({ to, savedAs: before }, savedAs) =>
+    set(({ translated }) => {
+      const saved = (one: Translated | null | undefined) => {
+        if (one?.to !== to || one.savedAs !== before) return one ?? null;
+        const { savedAs: _, ...unsaved } = one;
+        return savedAs ? { ...unsaved, savedAs } : unsaved;
+      };
       // Undo and redo within the translation lead to the same entry. One of
-      // another text has its own.
-      transcriptUndoStack.rewriteText((snapshot) =>
-        snapshot.translated?.to === translated.to &&
-        snapshot.translated.savedAs === translated.savedAs
-          ? { ...snapshot, translated: saved }
-          : snapshot,
-      );
-      return { translated: saved };
+      // another text has its own, and so has one into another language, which
+      // may be open by now.
+      transcriptUndoStack.rewriteText((snapshot) => ({
+        ...snapshot,
+        translated: saved(snapshot.translated),
+      }));
+      return { translated: saved(translated) };
     }),
   setOpenedVersion: (id, hlc, own) =>
     set((state) => {

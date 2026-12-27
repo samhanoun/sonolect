@@ -5,12 +5,16 @@ import { languageTitle } from "./languageList";
 import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
 import type { useDesktopStore } from "./store/appStore";
-import { partsToSave } from "./studioSave";
+import { homeOf, partsToSave, saveOpenText } from "./studioSave";
 import type { Translated } from "./translation";
 
 type Editor = Pick<
   ReturnType<typeof useDesktopStore.getState>,
-  "transcript" | "transcriptSegments" | "openedVersion" | "setTranslationSaved"
+  | "transcript"
+  | "transcriptSegments"
+  | "openedVersion"
+  | "setOpenedVersion"
+  | "setTranslationSaved"
 >;
 
 /** How much of a text names a recording that has no name. */
@@ -18,21 +22,32 @@ const FIRST_WORDS = 60;
 
 /**
  * The first time as a new entry of the library, on the day of its recording.
- * After that, the same entry is changed, unless it was deleted meanwhile.
+ * After that, the same entry is changed, unless it was deleted meanwhile. A
+ * text of several recordings, or a typed one, may not be in the library yet:
+ * it is saved too.
  */
 export async function saveTranslation(
   {
     transcript,
     transcriptSegments,
     openedVersion,
+    setOpenedVersion,
     setTranslationSaved,
   }: Editor,
-  { to, savedAs }: Translated,
+  { to, savedAs, original: said }: Translated,
   original: SavedCapture | undefined,
   t: Translator,
   call: typeof nativeProviderCall = nativeProviderCall,
 ): Promise<void> {
   const segments = partsToSave({ transcriptSegments, openedVersion });
+  if (said) {
+    const known = openedVersion?.own ? openedVersion : said.openedVersion;
+    const { transcriptSegments: parts } = said;
+    if (!homeOf({ transcriptSegments: parts, openedVersion: known ?? null })) {
+      const saved = await saveOpenText(call, { ...said, openedVersion: null });
+      setOpenedVersion(saved.id, saved.hlc, saved.own);
+    }
+  }
   if (savedAs) {
     try {
       await call("update_local_capture", { id: savedAs, transcript, segments });
@@ -44,7 +59,7 @@ export async function saveTranslation(
         localizeNativeMessage("This recording is no longer in your library.")
       )
         throw error;
-      setTranslationSaved(undefined);
+      setTranslationSaved({ to, savedAs }, undefined);
     }
   }
   const [id] = await call<string[]>("add_local_transcripts", {
@@ -61,8 +76,9 @@ export async function saveTranslation(
         language: to,
         transcript,
         segments,
+        composed: true,
       },
     ],
   });
-  if (id) setTranslationSaved(id);
+  if (id) setTranslationSaved({ to }, id);
 }

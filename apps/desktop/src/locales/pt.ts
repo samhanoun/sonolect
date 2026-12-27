@@ -1100,6 +1100,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.secret": "Campo de senha: nada é guardado.",
   "bubble.secret.done": "Nada foi guardado.",
   "bubble.secret.partly": "Falta uma parte. Nada foi guardado.",
+  "bubble.secret.translated":
+    "Campo de senha: o texto estava traduzido e não foi colado. Diga de novo nesse campo.",
   "bubble.askedNext": "Sua pergunta vem logo depois deste ditado.",
   "bubble.copiedDetail": "Copiado. Pressione {key} para colar.",
   "bubble.pasteFailed":
