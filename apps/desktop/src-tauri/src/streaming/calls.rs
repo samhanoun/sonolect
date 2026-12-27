@@ -1043,6 +1043,7 @@ pub fn after_crash(app: &tauri::AppHandle) {
 }
 
 /// Transcribes both sides of a saved call once more.
+#[allow(clippy::too_many_arguments)] // They are the choices of the user.
 pub(super) fn transcribe_again(
     app: &tauri::AppHandle,
     directory: &Path,
@@ -1051,6 +1052,7 @@ pub(super) fn transcribe_again(
     model_path: Option<String>,
     provider: Option<String>,
     model: Option<String>,
+    mut watch: attempt::Watch,
 ) -> Result<(Result<Outcome, String>, TookOver), String> {
     let saved = local_history::read_record(directory, id)
         .map(|record| record.local)
@@ -1083,7 +1085,9 @@ pub(super) fn transcribe_again(
     };
     let (you, your_help) = ear(Side::You, &names.you)?;
     let (others, their_help) = ear(Side::Others, &names.others)?;
-    let outcome = sides::transcribe_saved_sides(directory, id, you, others, &names);
+    let outcome = sides::transcribe_saved_sides(directory, id, you, others, &names, &mut |read| {
+        watch.at(read)
+    });
     let took_over = if your_help.happened() {
         your_help
     } else {
