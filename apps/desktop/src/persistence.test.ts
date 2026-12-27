@@ -96,7 +96,11 @@ describe("persistence", () => {
       hlc: null,
     });
     // A translation stays one: a save must not take the original's place.
-    const translated = { to: "en", savedAs: "20-1" };
+    const translated = {
+      to: "en",
+      savedAs: "20-1",
+      savedVersion: version.hlc,
+    };
     saveTranscriptDraft({ ...draft, translated });
     assert.deepEqual(loadTranscriptDraft()?.translated, translated);
     // What was said comes back with it, for the way back.

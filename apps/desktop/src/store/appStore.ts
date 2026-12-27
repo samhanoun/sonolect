@@ -470,8 +470,15 @@ export type DesktopState = {
     texts: readonly string[],
     to: string,
   ) => boolean;
-  /** The translation with this `textNumber` is this entry of the library now. */
-  setTranslationSaved: (textNumber: number, id: string) => void;
+  /**
+   * The translation with this `textNumber` is this entry of the library now,
+   * at this version, when that is known.
+   */
+  setTranslationSaved: (
+    textNumber: number,
+    id: string,
+    version?: CaptureVersion | null,
+  ) => void;
   /** Puts what was said in the place of its translation, as one undo step. */
   backToOriginal: () => void;
   /**
@@ -1059,6 +1066,7 @@ export async function completeCapture(
       ...withUndoSnapshot(state, next, another),
     };
   });
+  if (api.captureId && !pending && !apart) learnOpenedVersion(api.captureId);
   if (dictationSource === "app" && api.transcript?.trim())
     clearNotice("muted", "silent");
   if (dictationSource === "app" || api.status === "offline") return;
@@ -1295,6 +1303,34 @@ const newText = () => (lastText += 1);
 /** Every text that is opened from now on has a higher `textNumber`. */
 export const newestText = () => lastText;
 
+/**
+ * The versions of what the editor has that may be needed without a step that
+ * holds them: of the recordings that were added, and of texts of their own.
+ */
+const learned = new Map<string, CaptureVersion | null>();
+/** Which text (`textNumber`) was saved as which text of its own. */
+const savedTexts = new Map<number, string>();
+
+/**
+ * A recording came into the editor right after it was transcribed: reads the
+ * version it was saved with, so that a save keeps what sync wrote meanwhile
+ * as a conflict copy. Until then, and when it cannot be read, a save
+ * overwrites.
+ */
+export function learnOpenedVersion(id: string): void {
+  const from = { transcriptSegments: [], newest: newestText() };
+  void nativeProviderCall<{ hlc?: CaptureVersion } | null>("read_sync_note", {
+    id,
+  })
+    .then((note) => {
+      if (!note) return;
+      const version = note.hlc ?? null;
+      learned.set(id, version);
+      useDesktopStore.getState().setOpenedVersion(id, version, undefined, from);
+    })
+    .catch(() => undefined);
+}
+
 const restoredDraft = loadTranscriptDraft();
 // The version the draft's recording was opened at, kept as it was then: a
 // version sync wrote since is then kept as a conflict copy by a save.
@@ -1432,7 +1468,10 @@ const isTyped = ({
   transcriptSegments,
   openedVersion,
   translated,
-}: UndoableState) =>
+}: Pick<
+  UndoableState,
+  "transcriptSegments" | "openedVersion" | "translated"
+>) =>
   !translated &&
   !openedVersion?.own &&
   !transcriptSegments.some(({ captureId }) => captureId);
@@ -1440,12 +1479,18 @@ const isTyped = ({
 /**
  * The version the editor has open after an edit. Nothing is left of a text
  * that was emptied: what comes next is not written over it in the library.
+ * When others are taken out, a recording that was added is what is left.
  */
-const versionAfterEdit = (
+function versionAfterEdit(
   { openedVersion }: UndoableState,
   { transcriptSegments }: Pick<TranscriptUndoSnapshot, "transcriptSegments">,
-): OpenedVersion | null =>
-  openedVersion?.own && !transcriptSegments.length ? null : openedVersion;
+): OpenedVersion | null {
+  if (openedVersion?.own)
+    return transcriptSegments.length ? openedVersion : null;
+  const id = singleCaptureId(transcriptSegments);
+  const hlc = id === openedVersion?.id ? undefined : learned.get(id ?? "");
+  return id && hlc !== undefined ? { id, hlc } : openedVersion;
+}
 
 /**
  * Makes `next` an undo step after `previous`. It keeps the version the
@@ -1467,7 +1512,7 @@ function withUndoSnapshot(
   /** Known when a text comes back, or when a translation begins. */
   text?: number,
 ) {
-  const openedVersion =
+  let openedVersion =
     another === undefined ? versionAfterEdit(previous, next) : another;
   const translated = isEmpty(next) ? null : translation;
   transcriptUndoStack.push(snapshotFromState(previous));
@@ -1476,26 +1521,33 @@ function withUndoSnapshot(
     openedVersion,
     translated,
   });
-  const sameText = (): number | undefined => {
-    if (another !== undefined) return undefined;
-    // What is recorded into a typed text is added to it.
-    if (!isEmpty(previous))
-      return placeOf(previous) === place || isTyped(previous)
-        ? previous.textNumber
-        : undefined;
-    // What comes into an empty editor is another text, unless it was only cut.
-    const last = transcriptUndoStack.lastText();
-    return last?.transcript === next.transcript &&
-      place ===
-        placeOf({
-          transcriptSegments: last.transcriptSegments,
-          openedVersion: last.openedVersion ?? null,
-          translated: last.translated ?? null,
-        })
-      ? last.textNumber
+  // What comes into an empty editor is another text (but see `wasCut`). What
+  // is recorded into a typed one is added to it, and can be taken out again.
+  const isTypedNow =
+    !isEmpty(next) && isTyped({ ...next, openedVersion, translated });
+  const isSame =
+    another === undefined &&
+    !isEmpty(previous) &&
+    (placeOf(previous) === place || isTyped(previous) || isTypedNow);
+  // With two recordings it was another text. What is left is the typed one.
+  const typed =
+    isSame && isTypedNow && !isTyped(previous)
+      ? transcriptUndoStack.last(
+          (step) =>
+            !isEmpty(step) &&
+            step.openedAs === previous.openedAs &&
+            isTyped({
+              transcriptSegments: step.transcriptSegments,
+              openedVersion: null,
+              translated: step.translated ?? null,
+            }),
+        )
       : undefined;
-  };
-  const textNumber = text ?? sameText() ?? newText();
+  const textNumber =
+    text ?? (isSame ? (typed ?? previous).textNumber : undefined) ?? newText();
+  // Without the recording it can have been saved before, and undone since.
+  const id = isSame && isTypedNow && savedTexts.get(textNumber);
+  if (id) openedVersion = { id, hlc: learned.get(id) ?? null, own: true };
   const openedAs =
     another === undefined || text !== undefined
       ? previous.openedAs
@@ -1515,6 +1567,22 @@ function withUndoSnapshot(
     openedAs,
     ...undoFlags(),
   };
+}
+
+/**
+ * The text that `value` puts back into the editor that it was cut from. It is
+ * what it was then, with its times, its speakers and its place in the
+ * library. One letter is no text: somebody begins to write another one.
+ */
+function wasCut(
+  state: UndoableState,
+  value: string,
+): TranscriptUndoSnapshot | undefined {
+  if (!isEmpty(state) || value.trim().length < 2) return undefined;
+  const last = transcriptUndoStack.last((step) => !isEmpty(step));
+  return last?.transcript === value && last.openedAs === state.openedAs
+    ? last
+    : undefined;
 }
 
 /** What undo or redo brought back. */
@@ -2638,12 +2706,22 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     }));
   },
   setTranscript: (value) =>
-    set((state) => ({
-      ...withUndoSnapshot(
+    set((state) => {
+      const cut = wasCut(state, value);
+      if (!cut)
+        return withUndoSnapshot(
+          state,
+          syncTranscriptText(value, state.transcriptSegments),
+        );
+      const { transcript, transcriptSegments } = cut;
+      return withUndoSnapshot(
         state,
-        syncTranscriptText(value, state.transcriptSegments),
-      ),
-    })),
+        { transcript, transcriptSegments, selectedSegmentIds: [] },
+        cut.openedVersion ?? null,
+        cut.translated ?? null,
+        cut.textNumber,
+      );
+    }),
   applyPolishedPreview: () =>
     set((state) => {
       const polished = polishedForState(state);
@@ -2882,14 +2960,19 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         original.textNumber,
       );
     }),
-  setTranslationSaved: (textNumber, savedAs) =>
+  setTranslationSaved: (textNumber, savedAs, savedVersion) =>
     set((state) => {
       const saved = (
         one: Pick<TranscriptUndoSnapshot, "translated" | "textNumber">,
       ): Translated | null => {
         if (one.textNumber !== textNumber || !one.translated)
           return one.translated ?? null;
-        return { ...one.translated, savedAs };
+        const { savedVersion: _, ...translated } = one.translated;
+        return {
+          ...translated,
+          savedAs,
+          ...(savedVersion !== undefined ? { savedVersion } : {}),
+        };
       };
       // Every step within this translation leads to the same entry, also when
       // another text is open by now. Another translation has its own.
@@ -2899,15 +2982,19 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       }));
       return { translated: saved(state) };
     }),
-  setOpenedVersion: (id, hlc, own, from) =>
+  setOpenedVersion: (id, hlc, own, from) => {
+    if (own || learned.has(id)) learned.set(id, hlc);
     set((state) => {
       const opened = { id, hlc, ...(own ? { own } : {}) };
       const saved: SavedFrom = from ?? state;
+      if (own && saved.textNumber !== undefined)
+        savedTexts.set(saved.textNumber, id);
       if (own && saved.openedVersion?.id !== id) {
         // All steps of this text go there from now on: one that undo brings
         // back would be saved as a second text otherwise. So do those of its
-        // translations, whatever is left of them. Another text of this chain
-        // of edits, or one with a place of its own, would be saved over it.
+        // translations, whatever is left of them, and what was typed before a
+        // recording came in. Another text of this chain of edits, or a step
+        // with a place of its own, would be saved over it.
         const homeIn = ({ transcriptSegments, openedVersion }: SavedFrom) =>
           homeOf({ transcriptSegments, openedVersion: openedVersion ?? null });
         const home = homeIn(saved);
@@ -2924,7 +3011,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             said !== undefined &&
             !isEmpty(one) &&
             said.textNumber === saved.textNumber &&
-            homeIn(said) === home
+            [home, undefined].includes(homeIn(said))
           );
         };
         transcriptUndoStack.rewrite((snapshot) =>
@@ -2932,9 +3019,10 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         );
         return isOfIt(state) ? { openedVersion: opened } : state;
       }
-      // The version can have been read while the text was being saved.
+      // The version can have been read while the text was being saved. After
+      // an undo, the text can also be back before it was in the library.
       const now =
-        state.textNumber === saved.textNumber
+        state.textNumber === saved.textNumber && state.openedVersion?.id === id
           ? state.openedVersion
           : saved.openedVersion;
       const was = now?.id === id ? now : null;
@@ -2953,18 +3041,34 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         (was
           ? sameVersion(openedVersion, was)
           : openedVersion?.id !== id &&
+            !openedVersion?.own &&
             singleCaptureId(transcriptSegments) === id);
+      // A text of its own stays one: it has no other place to go. The same
+      // entry opened from the library is none, or what is recorded into it
+      // would be saved over it.
       const moved = ({ openedVersion }: SavedFrom) =>
-        // A text of several recordings has no other place to go.
-        was && openedVersion?.own ? { ...opened, own: true as const } : opened;
-      transcriptUndoStack.rewrite((snapshot) =>
-        isBasedOnIt(snapshot)
-          ? { ...snapshot, openedVersion: moved(snapshot) }
-          : snapshot,
-      );
+        openedVersion?.own ? { id, hlc, own: true as const } : { id, hlc };
+      // A translation that is this entry was changed as a text of its own.
+      const movedIn = ({ translated, openedAs = 0 }: TranscriptUndoSnapshot) =>
+        was &&
+        translated?.savedAs === id &&
+        openedAs <= (saved.newest ?? openedAs) &&
+        translated.savedVersion !== undefined &&
+        sameVersion({ id, hlc: translated.savedVersion }, was)
+          ? { ...translated, savedVersion: hlc }
+          : (translated ?? null);
+      transcriptUndoStack.rewrite((snapshot) => ({
+        ...snapshot,
+        ...(isBasedOnIt(snapshot) ? { openedVersion: moved(snapshot) } : {}),
+        translated: movedIn(snapshot),
+      }));
       if (!from) return { openedVersion: opened };
-      return isBasedOnIt(state) ? { openedVersion: moved(state) } : state;
-    }),
+      return {
+        ...(isBasedOnIt(state) ? { openedVersion: moved(state) } : {}),
+        translated: movedIn(state),
+      };
+    });
+  },
   openCapture: (capture) =>
     set((state) => {
       const next = syncSegments(segmentsFromCapture(capture), []);

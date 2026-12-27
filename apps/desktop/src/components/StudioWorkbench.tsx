@@ -477,25 +477,31 @@ export function StudioTranscribe({
   const { translated } = state;
   const summaryId = translated ? translated.savedAs : libraryCaptureId;
   const summarised = captures.find(({ id }) => id === summaryId);
+  const isHere = useRef(false);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
   const saveToLibrary = async () => {
     useTextSave.setState({ isSaving: true });
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
     const newest = newestText();
     keepFromDeletion(summaryId);
-    if (translated) {
-      try {
-        await saveTranslation(state, translated, before, t);
-        setMessage(t("studio.translation.saved"));
-        await onSaved();
-      } catch (error) {
-        setMessage(error instanceof Error ? error.message : String(error));
-      } finally {
-        useTextSave.setState({ isSaving: false });
-      }
-      return;
-    }
     try {
+      if (translated) {
+        const saved = await saveTranslation(state, translated, before, t);
+        setMessage(
+          t(
+            saved.conflictCopy
+              ? "studio.segments.savedWithCopy"
+              : "studio.translation.saved",
+          ),
+        );
+        return;
+      }
       const saved = await saveOpenText(nativeProviderCall, state);
       // Another text can be open by now: it is not the saved one.
       const from = { ...state, newest };
@@ -525,11 +531,16 @@ export function StudioTranscribe({
             segments: state.transcriptSegments,
           }),
         );
-      await onSaved();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      const problem = error instanceof Error ? error.message : String(error);
+      // The page can be left by now. The text is not in the library, though.
+      if (isHere.current) setMessage(problem);
+      else state.addToast(problem);
     } finally {
+      // The text knows its place: it can be changed and saved again, however
+      // long the library takes to be read.
       useTextSave.setState({ isSaving: false });
+      void onSaved();
     }
   };
   const download = () => {

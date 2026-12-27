@@ -157,3 +157,5 @@ tauri-build = { version = "2", features = [] }
 # first one with Parakeet. See whisper-rs-sys/README.md.
 [patch.crates-io]
 whisper-rs-sys = { path = "whisper-rs-sys" }
+# Named by keyring, never built: keeps zbus 4 out of Cargo.lock. See the file there.
+secret-service = { path = "secret-service-unused" }

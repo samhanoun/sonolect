@@ -53,6 +53,12 @@ test("a summary says how it was made, and comes back as it was", () => {
   assert.equal(templateOf(back!), "meeting");
 });
 
+test("a new summary is later than the one it replaces", () => {
+  const ahead = { ...save(), madeAtMs: 900 };
+  assert.equal(save(ahead).madeAtMs, 901);
+  assert.equal(save({ ...ahead, madeAtMs: 3 }).madeAtMs, 5);
+});
+
 test("what another version wrote is read as far as it can be", () => {
   const read = (summary: unknown) => savedSummary({ extra: { summary } });
   assert.equal(read(undefined), undefined);

@@ -122,7 +122,9 @@ export function toSave(
       : { template: template.name, own: true as const }),
     language,
     model,
-    madeAtMs: now,
+    // Later than the one it replaces, also when that comes from a device whose
+    // clock is ahead.
+    madeAtMs: Math.max(now, (before?.madeAtMs ?? 0) + 1),
     of: textMark(text),
     parts,
     done: before?.done.filter((task) => tasks.includes(task)) ?? [],

@@ -48,12 +48,17 @@ export type TranscriptDraft = {
 
 function parseTranslated(value: unknown): Translated | null {
   if (!value || typeof value !== "object") return null;
-  const { to, savedAs, original } = value as Record<string, unknown>;
+  const { to, savedAs, savedVersion, original } = value as Record<
+    string,
+    unknown
+  >;
   if (typeof to !== "string" || !to) return null;
   const said = parseOriginal(original);
+  const saved = parseOpenedVersion({ id: savedAs, hlc: savedVersion });
   return {
     to,
     ...(typeof savedAs === "string" ? { savedAs } : {}),
+    ...(saved ? { savedVersion: saved.hlc } : {}),
     ...(said ? { original: said } : {}),
   };
 }

@@ -1,0 +1,20 @@
+# An empty stand-in for secret-service 4, which Sonolect never builds.
+#
+# On Linux the keys go through dbus-secret-service. The feature "crypto-rust" of
+# keyring, which that one needs, also names secret-service, and Cargo then writes
+# secret-service and all that it needs into Cargo.lock, though nothing uses it
+# (rust-lang/cargo#10801). One of those is zbus 4, which has a known weakness
+# (RUSTSEC-2026-0724) and gets no correction. With this in its place, they are
+# not in Cargo.lock at all.
+#
+# It can go when keyring no longer names secret-service 4.
+[package]
+name = "secret-service"
+version = "4.0.0"
+edition = "2021"
+publish = false
+
+# keyring names these two.
+[features]
+crypto-openssl = []
+crypto-rust = []

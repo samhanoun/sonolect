@@ -225,8 +225,8 @@ export function useSavedCaptures() {
     [listed, hidden],
   );
   useEffect(() => {
-    if (loaded) libraryIsListed(captures);
-  }, [loaded, captures]);
+    if (loaded) libraryIsListed(listed, hidden);
+  }, [loaded, listed, hidden]);
   return { captures, loaded, refresh, error };
 }
 

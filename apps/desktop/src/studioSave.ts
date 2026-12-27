@@ -73,6 +73,13 @@ export function partsToSave(
 
 export type SavedText = OpenedVersion & { conflictCopy?: string };
 
+/** The version of an entry that was just added, unless it cannot be read. */
+export const versionOf = (call: NativeCall, id: string | undefined) =>
+  call<{ hlc?: CaptureVersion } | null>("read_sync_note", { id }).then(
+    (note) => note?.hlc ?? null,
+    () => undefined,
+  );
+
 /**
  * Saves the open text to the library: to where it came from, or as a text of
  * its own when it has no place there, or none any more.
@@ -121,8 +128,5 @@ export async function saveOpenText(
       },
     ],
   });
-  const note = await call<{ hlc?: CaptureVersion } | null>("read_sync_note", {
-    id,
-  }).catch(() => null);
-  return { id: id!, hlc: note?.hlc ?? null, own: true };
+  return { id: id!, hlc: (await versionOf(call, id)) ?? null, own: true };
 }
