@@ -18,6 +18,12 @@ export const RETENTION_DAY_CHOICES = [0, 1, 7, 30, 90] as const;
 export type RetentionDays = (typeof RETENTION_DAY_CHOICES)[number];
 
 export const CAPTURE_RETENTION_KEY = "sonolect.captureRetentionDays";
+
+/**
+ * How long the sound of a recording stays, when that is not as long as its
+ * text. 0 is "as long as the text", and what every version before did.
+ */
+export const SOUND_RETENTION_SETTING = "sonolect.soundRetentionDays";
 const STORAGE_PREFIX = "sonolect.";
 /** What the native side says when the system keeps no keys. */
 const NO_KEYRING = "OS credential storage is unavailable.";
@@ -70,6 +76,38 @@ export function saveCaptureRetentionDays(
   }
 }
 
+/** The choices for the sound: those that end before the text does. */
+export const soundChoices = (text: RetentionDays): readonly RetentionDays[] =>
+  RETENTION_DAY_CHOICES.filter(
+    (days) => days === 0 || text === 0 || days < text,
+  );
+
+/** 0 when the sound stays as long as the text. */
+export function loadSoundRetentionDays(
+  text: RetentionDays = loadCaptureRetentionDays(),
+  storage: StorageLike | undefined = browserStorage(),
+): RetentionDays {
+  try {
+    const value = Number(storage?.getItem(SOUND_RETENTION_SETTING));
+    return (soundChoices(text) as readonly number[]).includes(value)
+      ? (value as RetentionDays)
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveSoundRetentionDays(
+  days: RetentionDays,
+  storage: StorageLike | undefined = browserStorage(),
+) {
+  try {
+    storage?.setItem(SOUND_RETENTION_SETTING, String(days));
+  } catch {
+    // As with the recordings: the sound stays then.
+  }
+}
+
 const DAY_MS = 86_400_000;
 
 /**
@@ -96,13 +134,37 @@ export function countExpiredCaptures(
   ).length;
 }
 
-/** Deletes recordings older than the retention setting. Returns the count. */
+/** How many of these recordings lose their sound now, and keep their text. */
+export const countExpiredSounds = (
+  captures: readonly {
+    createdAtMs: number;
+    addedAtMs?: number | undefined;
+    pinned?: boolean | undefined;
+    hasAudio?: boolean | undefined;
+  }[],
+  days: RetentionDays,
+  nowMs = Date.now(),
+): number =>
+  countExpiredCaptures(
+    captures.filter(({ hasAudio }) => hasAudio !== false),
+    days,
+    nowMs,
+  );
+
+/**
+ * Deletes recordings older than the user keeps them, and the sound of those
+ * whose text stays longer. Returns how many recordings went.
+ */
 export async function applyCaptureRetention(
   call: NativeCall,
   days: RetentionDays = loadCaptureRetentionDays(),
+  soundDays: RetentionDays = loadSoundRetentionDays(days),
 ): Promise<number> {
-  if (days === 0) return 0;
-  return call<number>("purge_local_captures", { olderThanDays: days });
+  const removed = days
+    ? await call<number>("purge_local_captures", { olderThanDays: days })
+    : 0;
+  if (soundDays) await call("purge_local_sounds", { olderThanDays: soundDays });
+  return removed;
 }
 
 export type DeleteAllResult = {
