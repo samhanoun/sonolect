@@ -677,7 +677,11 @@ const CaptureCard = memo(function CaptureCard({
             (capture.durationMs > 0 || !imported) &&
               timeSpan(capture.durationMs, t.locale),
             imported
-              ? t("studio.library.kindImported")
+              ? t(
+                  capture.composed
+                    ? "studio.library.kindComposed"
+                    : "studio.library.kindImported",
+                )
               : (capture.kind || capture.extra?.dictated) &&
                 t(KIND_NAMES[captureKind(capture)]),
           ]

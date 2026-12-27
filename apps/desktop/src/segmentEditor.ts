@@ -311,7 +311,7 @@ function trackOf(segments: TranscriptSegment[]): CallTrack | undefined {
  * Whether these segments were spoken in more than one recording. Typed text
  * has no recording and does not count.
  */
-function fromSeveralRecordings(segments: TranscriptSegment[]): boolean {
+export function fromSeveralRecordings(segments: TranscriptSegment[]): boolean {
   const ids = new Set(
     segments.map((segment) => segment.captureId).filter(Boolean),
   );

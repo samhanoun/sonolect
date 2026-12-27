@@ -79,6 +79,10 @@ pub struct Local {
     /// older, and is kept as long as what was recorded here on that day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added_at_ms: Option<u64>,
+    /// A text that was put together in the Studio from several recordings, or
+    /// typed there. It never had a sound of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composed: Option<bool>,
     /// The text as it left Sonolect: after the rules, the dictionary, the
     /// snippets and the clean-up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1167,6 +1171,9 @@ pub struct Transcript {
     transcript: String,
     #[serde(default)]
     segments: Vec<super::WhisperSegment>,
+    /// Put together in the Studio, and not from a file.
+    #[serde(default)]
+    composed: bool,
 }
 
 /// How many files are taken in at once.
@@ -1189,6 +1196,10 @@ fn add_transcripts(library: &Library, added: Vec<Transcript>) -> Result<Vec<Stri
         let mut begun =
             super::streaming::begun(&id, added.created_at_ms, added.language, Some(""), None);
         begun.local.added_at_ms = Some(now.as_millis() as u64);
+        if added.composed {
+            begun.local.kind = Some("recording".into());
+            begun.local.composed = Some(true);
+        }
         // Another app may have made it from a dictation, and nobody can tell.
         begun.extra.remove("dictated");
         records.push(Capture {
@@ -1819,6 +1830,7 @@ mod tests {
         assert_eq!(saved.segments[0].speaker.as_deref(), Some("Ada"));
         assert_eq!(saved.error, None);
         assert_eq!(saved.local.kind.as_deref(), Some("file"));
+        assert_eq!(saved.local.composed, None);
         // AI tools get it only with the dictations.
         assert!(!saved.extra.contains_key("dictated"));
         let listed = list_directory(folder.path(), &[], &mut Shelf::default()).unwrap();
@@ -1830,6 +1842,32 @@ mod tests {
         let keep = |now| purge_directory(folder.path(), Some(30), now, &mut Shelf::default());
         assert_eq!(keep(now + 29 * day), Ok(0));
         assert_eq!(keep(now + 31 * day), Ok(2));
+    }
+
+    #[test]
+    fn a_text_of_several_recordings_is_kept_as_one_of_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        let text = serde_json::from_value(serde_json::json!({
+            "title": "",
+            "createdAtMs": 5_000,
+            "durationMs": 3_000,
+            "transcript": "One.\n\nTwo.",
+            "segments": [
+                { "text": "One.", "startMs": 0, "endMs": 2_000, "approx": true },
+                { "text": "Two.", "startMs": 2_000, "endMs": 3_000, "approx": true },
+            ],
+            "composed": true,
+        }))
+        .unwrap();
+        let id = add_transcripts(&notes, vec![text]).unwrap().remove(0);
+        let saved = read_record(folder.path(), &id).unwrap();
+        assert_eq!((saved.title, saved.error), (None, None));
+        assert_eq!(saved.local.kind.as_deref(), Some("recording"));
+        assert_eq!(saved.local.composed, Some(true));
+        // The version before knows it as a transcript that came in.
+        assert!(saved.local.added_at_ms.is_some());
+        assert_eq!(saved.segments.len(), 2);
     }
 
     #[test]

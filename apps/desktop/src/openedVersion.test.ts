@@ -147,6 +147,35 @@ describe("the version the editor opened", () => {
     assert.deepEqual(store().openedVersion, { id: "91-1", hlc: learned });
   });
 
+  it("stays with a text of several recordings that was saved as its own", () => {
+    open("92-1", "The first.", v1);
+    const [first] = store().transcriptSegments;
+    const second = {
+      ...first!,
+      id: "93",
+      captureId: "93-1",
+      text: "And more.",
+    };
+    useDesktopStore.setState({
+      transcriptSegments: [first!, second],
+      transcript: "The first.\n\nAnd more.",
+    });
+    store().updateSegmentText("93", "And the second.");
+    store().setOpenedVersion("94-1", v1, true);
+    const own = { id: "94-1", hlc: v1, own: true };
+    assert.deepEqual(store().openedVersion, own);
+    edit("The very first.");
+    assert.deepEqual(store().openedVersion, own);
+    store().undoTranscriptEdit();
+    assert.deepEqual(store().openedVersion, own, "as it was saved");
+    // From before it was saved it is another text again, and never written
+    // over the recording it began with.
+    store().undoTranscriptEdit();
+    assert.equal(store().openedVersion?.own, undefined);
+    store().clearActiveSession();
+    assert.equal(store().openedVersion, null);
+  });
+
   it("is unknown for text that is not one saved recording", () => {
     store().clearActiveSession();
     store().setTranscript("Typed by hand.");

@@ -4,6 +4,7 @@ import type { TranscriptSegment } from "./segmentEditor";
 export type SnapshotVersion = {
   id: string;
   hlc: { t: number; c: number; d: string } | null;
+  own?: true;
 };
 
 export type TranscriptUndoSnapshot = {
@@ -110,7 +111,7 @@ function cloneSnapshot(
     ...(openedVersion !== undefined
       ? {
           openedVersion: openedVersion && {
-            id: openedVersion.id,
+            ...openedVersion,
             hlc: openedVersion.hlc && { ...openedVersion.hlc },
           },
         }

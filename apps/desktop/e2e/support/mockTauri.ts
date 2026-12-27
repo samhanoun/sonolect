@@ -33,6 +33,7 @@ export type MockCapture = {
   /** The event of the calendar that a call belongs to. */
   event?: CalendarEvent;
   addedAtMs?: number;
+  composed?: boolean;
   finalText?: string;
   finalIsOlder?: boolean;
   app?: string;
@@ -1055,7 +1056,7 @@ export async function installMockTauri(
                       error: null,
                       language: null,
                       ...transcript,
-                      kind: "file",
+                      kind: transcript.composed ? "recording" : "file",
                       addedAtMs: Date.now(),
                       hasAudio: false,
                       id,

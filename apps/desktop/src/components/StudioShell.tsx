@@ -222,6 +222,7 @@ function RecordingDock() {
     captureSource,
     dictationSource,
     startCancelled,
+    added,
   } = useDesktopStore(
     useShallow((state) => ({
       recordingState: state.recordingState,
@@ -231,6 +232,7 @@ function RecordingDock() {
       captureSource: state.captureSource,
       dictationSource: state.dictationSource,
       startCancelled: state.startCancelled,
+      added: state.recordingState === "completed" && Boolean(state.added),
     })),
   );
   const {
@@ -238,6 +240,7 @@ function RecordingDock() {
     cancelVoiceCapture,
     resetVoiceCapture,
     setActiveView,
+    startTextWithAdded,
   } = useDesktopStore.getState();
   const notice = noticeInBar(
     useDictationNotice((state) => state.notice),
@@ -289,6 +292,7 @@ function RecordingDock() {
           )}
         </span>
         {voiceError && <small>{t.message(voiceError)}</small>}
+        {added && <small>{t("studio.dock.added")}</small>}
         {notice && (
           <small className="studio-dock-notice">{noticeText(notice, t)}</small>
         )}
@@ -314,6 +318,17 @@ function RecordingDock() {
           }
         >
           {noticeActionLabel(notice, t)}
+        </button>
+      )}
+      {added && (
+        <button
+          className="studio-dock-help"
+          onClick={() => {
+            startTextWithAdded();
+            setActiveView("transcribe");
+          }}
+        >
+          {t("studio.dock.newText")}
         </button>
       )}
       {recordingState === "recording" ? (

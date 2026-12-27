@@ -31,6 +31,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.kindRecording": "Enregistrement",
   "studio.library.kindFile": "Fichier",
   "studio.library.kindImported": "Transcription importée",
+  "studio.library.kindComposed": "Texte de l’éditeur",
   "studio.library.today": "Aujourd’hui",
   "studio.library.yesterday": "Hier",
   "studio.library.showMore": "Afficher la suite",
@@ -220,6 +221,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.dock.processing": "Traitement en cours…",
   "studio.dock.error": "L'enregistrement demande votre attention",
   "studio.dock.ready": "Votre texte est prêt",
+  "studio.dock.added": "Ajouté au texte ouvert.",
+  "studio.dock.newText": "En faire un nouveau texte",
   "studio.dock.stop": "Arrêter",
   "studio.dock.cancel": "Annuler",
   "studio.dock.dismiss": "Fermer",
@@ -1567,6 +1570,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.segments.approx": "Horodatage estimé",
   "studio.segments.saveToLibrary": "Enregistrer dans la bibliothèque",
   "studio.segments.saved": "Enregistré dans votre bibliothèque.",
+  "studio.segments.savedAsText":
+    "Enregistré dans votre bibliothèque comme un texte à part. Les enregistrements restent tels quels.",
   "studio.segments.learned.one":
     "{words} est maintenant dans votre dictionnaire.",
   "studio.segments.learned.other":
@@ -1706,6 +1711,8 @@ export const fr: Record<LocaleKeys, string> = {
   "native.syncInvalidNote": "Note synchronisée non valide.",
   // Speaker detection
   "studio.speakers.detect": "Détecter les intervenants",
+  "studio.speakers.oneRecording":
+    "Les intervenants ne se détectent que dans un texte issu d’un seul enregistrement.",
   "studio.speakers.count": "Intervenants",
   "studio.speakers.auto": "Auto",
   "studio.speakers.label": "Intervenant {number}",

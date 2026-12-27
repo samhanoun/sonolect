@@ -29,6 +29,7 @@ export const en = {
   "studio.library.kindRecording": "Recording",
   "studio.library.kindFile": "File",
   "studio.library.kindImported": "Imported transcript",
+  "studio.library.kindComposed": "Text from the editor",
   "studio.library.today": "Today",
   "studio.library.yesterday": "Yesterday",
   "studio.library.showMore": "Show more",
@@ -211,6 +212,8 @@ export const en = {
   "studio.dock.processing": "Processing…",
   "studio.dock.error": "Recording needs attention",
   "studio.dock.ready": "Your words are ready",
+  "studio.dock.added": "Added to the open text.",
+  "studio.dock.newText": "Start a new text with it",
   "studio.dock.stop": "Stop",
   "studio.dock.cancel": "Cancel",
   "studio.dock.dismiss": "Dismiss",
@@ -1483,6 +1486,8 @@ export const en = {
   "studio.segments.approx": "Estimated time",
   "studio.segments.saveToLibrary": "Save to library",
   "studio.segments.saved": "Saved to your library.",
+  "studio.segments.savedAsText":
+    "Saved to your library as a text of its own. The recordings stay as they are.",
   "studio.segments.learned.one": "{words} is in your dictionary now.",
   "studio.segments.learned.other": "In your dictionary now: {words}.",
   "studio.segments.savedWithCopy":
@@ -1601,6 +1606,8 @@ export const en = {
   "native.syncInvalidNote": "Invalid synced note.",
   // Speaker detection
   "studio.speakers.detect": "Detect speakers",
+  "studio.speakers.oneRecording":
+    "Speakers can only be detected in a text from one recording.",
   "studio.speakers.count": "Speakers",
   "studio.speakers.auto": "Auto",
   "studio.speakers.label": "Speaker {number}",

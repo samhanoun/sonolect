@@ -83,6 +83,8 @@ export const ar: Partial<Record<LocaleKeys, string>> = {
   "native.syncInvalidNote": "ملاحظة متزامنة غير صالحة.",
   // Speaker detection
   "studio.speakers.detect": "اكتشاف المتحدثين",
+  "studio.speakers.oneRecording":
+    "لا يمكن التعرّف على المتحدثين إلا في نص من تسجيل واحد.",
   "studio.speakers.count": "المتحدثون",
   "studio.speakers.auto": "تلقائي",
   "studio.speakers.label": "المتحدث {number}",

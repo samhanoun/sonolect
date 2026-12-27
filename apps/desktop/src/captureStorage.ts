@@ -51,6 +51,8 @@ export type SavedCapture = {
   kind?: CaptureKind;
   /** A transcript from a file, and when it came in: it never had a sound. */
   addedAtMs?: number;
+  /** Put together or typed in the Studio: it never had a sound either. */
+  composed?: boolean;
   /** The text as it was pasted or copied. */
   finalText?: string;
   /** The transcript was changed after `finalText` was made from it. */

@@ -26,6 +26,8 @@ export const SETTINGS_KEYS = {
 export type DraftOpenedVersion = {
   id: string;
   hlc: { t: number; c: number; d: string } | null;
+  /** The text is one of its own there, made of several recordings. */
+  own?: true;
 };
 
 export type TranscriptDraft = {
@@ -43,13 +45,14 @@ export type TranscriptDraft = {
 
 function parseOpenedVersion(value: unknown): DraftOpenedVersion | null {
   if (!value || typeof value !== "object") return null;
-  const { id, hlc } = value as { id?: unknown; hlc?: unknown };
+  const { id, hlc, own } = value as Record<string, unknown>;
   if (typeof id !== "string" || !id) return null;
-  if (hlc === null) return { id, hlc: null };
+  const itsOwn = own === true ? { own: true as const } : {};
+  if (hlc === null) return { id, hlc: null, ...itsOwn };
   if (!hlc || typeof hlc !== "object") return null;
   const { t, c, d } = hlc as { t?: unknown; c?: unknown; d?: unknown };
   return typeof t === "number" && typeof c === "number" && typeof d === "string"
-    ? { id, hlc: { t, c, d } }
+    ? { id, hlc: { t, c, d }, ...itsOwn }
     : null;
 }
 

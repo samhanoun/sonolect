@@ -32,6 +32,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindRecording": "Aufnahme",
   "studio.library.kindFile": "Datei",
   "studio.library.kindImported": "Importiertes Transkript",
+  "studio.library.kindComposed": "Text aus dem Editor",
   "studio.library.today": "Heute",
   "studio.library.yesterday": "Gestern",
   "studio.library.showMore": "Mehr anzeigen",
@@ -223,6 +224,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.dock.processing": "Wird verarbeitet…",
   "studio.dock.error": "Bei der Aufnahme gab es ein Problem",
   "studio.dock.ready": "Ihr Text ist fertig",
+  "studio.dock.added": "Zum offenen Text hinzugefügt.",
+  "studio.dock.newText": "Neuen Text damit beginnen",
   "studio.dock.stop": "Stopp",
   "studio.dock.cancel": "Abbrechen",
   "studio.dock.dismiss": "Schließen",
@@ -1560,6 +1563,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.segments.approx": "Geschätzte Zeit",
   "studio.segments.saveToLibrary": "In der Bibliothek speichern",
   "studio.segments.saved": "In Ihrer Bibliothek gespeichert.",
+  "studio.segments.savedAsText":
+    "Als eigener Text in Ihrer Bibliothek gespeichert. Die Aufnahmen bleiben, wie sie sind.",
   "studio.segments.learned.one": "{words} steht jetzt in Ihrem Wörterbuch.",
   "studio.segments.learned.other": "Jetzt in Ihrem Wörterbuch: {words}.",
   "studio.segments.savedWithCopy":
@@ -1695,6 +1700,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "native.syncInvalidNote": "Ungültige synchronisierte Notiz.",
   // Speaker detection
   "studio.speakers.detect": "Sprecher erkennen",
+  "studio.speakers.oneRecording":
+    "Sprecher lassen sich nur in einem Text aus einer einzigen Aufnahme erkennen.",
   "studio.speakers.count": "Sprecher",
   "studio.speakers.auto": "Automatisch",
   "studio.speakers.label": "Sprecher {number}",

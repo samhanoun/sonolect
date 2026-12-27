@@ -193,7 +193,18 @@ export type Toast = { id: string; message: string };
 
 /** A saved recording's version for sync (sync-core's `Hlc`). */
 export type CaptureVersion = { t: number; c: number; d: string };
-export type OpenedVersion = { id: string; hlc: CaptureVersion | null };
+export type OpenedVersion = {
+  id: string;
+  hlc: CaptureVersion | null;
+  /**
+   * The text was made of several recordings, or typed, and was saved as a
+   * text of its own: none of its parts belongs to it.
+   */
+  own?: true;
+};
+
+/** The parts of a recording that was added to the open text. */
+type AddedToText = { captureId: string | undefined; ids: string[] };
 
 export type SpeakerDetectionResult =
   /** The segments are labelled; `speakers` voices were found. */
@@ -221,6 +232,8 @@ export type DesktopState = {
    * meanwhile instead of overwriting it.
    */
   openedVersion: OpenedVersion | null;
+  /** What the last recording added to a text that was open, if it did. */
+  added: AddedToText | undefined;
   selectedSegmentIds: string[];
   canUndoTranscript: boolean;
   canRedoTranscript: boolean;
@@ -337,6 +350,8 @@ export type DesktopState = {
   setPrivacyLevel: (level: PrivacyLevel) => void;
   /** Starts an empty transcript. Undo brings the last one back. */
   clearActiveSession: () => void;
+  /** Makes what the last recording added a new text, without the one before. */
+  startTextWithAdded: () => void;
   setTranscript: (value: string) => void;
   applyPolishedPreview: () => void;
   /** Adds an entry, or changes the one with this `id`. */
@@ -398,7 +413,11 @@ export type DesktopState = {
     hlc?: CaptureVersion | null;
   }) => void;
   /** The saved recording `id` now has this version (after a save, say). */
-  setOpenedVersion: (id: string, hlc: CaptureVersion | null) => void;
+  setOpenedVersion: (
+    id: string,
+    hlc: CaptureVersion | null,
+    own?: true,
+  ) => void;
   addToast: (message: string) => void;
 };
 
@@ -926,6 +945,12 @@ export async function completeCapture(
       return {
         ...nextBaseState,
         ...withUndoSnapshot(state, next),
+        added: state.transcript.trim()
+          ? {
+              captureId: api.captureId,
+              ids: captureSegments.map(({ id }) => id),
+            }
+          : undefined,
       };
     }
     const next = syncTranscriptText(
@@ -1154,8 +1179,9 @@ const restoredDraft = loadTranscriptDraft();
 // version sync wrote since is then kept as a conflict copy by a save.
 const restoredVersion: OpenedVersion | null =
   restoredDraft?.openedVersion &&
-  restoredDraft.openedVersion.id ===
-    singleCaptureId(restoredDraft.transcriptSegments)
+  (restoredDraft.openedVersion.own ||
+    restoredDraft.openedVersion.id ===
+      singleCaptureId(restoredDraft.transcriptSegments))
     ? restoredDraft.openedVersion
     : null;
 const initialTranscriptSnapshot: TranscriptUndoSnapshot = restoredDraft
@@ -1271,6 +1297,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   transcript: initialTranscriptSnapshot.transcript,
   transcriptSegments: initialTranscriptSnapshot.transcriptSegments,
   openedVersion: restoredVersion,
+  added: undefined,
   selectedSegmentIds: initialTranscriptSnapshot.selectedSegmentIds,
   canUndoTranscript: false,
   canRedoTranscript: false,
@@ -1490,6 +1517,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       dictationSource: source,
       dictationAsks: Boolean(dictationPlace?.ask),
       dictationSecret: false,
+      added: undefined,
       dictationOutcome: undefined,
       queuedCapture: undefined,
       queuedAsks: false,
@@ -2154,6 +2182,24 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         null,
       ),
       draftRestored: false,
+      added: undefined,
+    }));
+  },
+  startTextWithAdded: () => {
+    const { added, transcriptSegments } = get();
+    const segments = transcriptSegments.filter(
+      ({ id, captureId }) =>
+        added?.ids.includes(id) ||
+        (captureId !== undefined && captureId === added?.captureId),
+    );
+    if (!segments.length) return set({ added: undefined });
+    set((state) => ({
+      transcriptNumber: state.transcriptNumber + 1,
+      activeSessionId: null,
+      // As with "New": undo brings back the text it was added to.
+      ...withUndoSnapshot(state, syncSegments(segments, []), null),
+      draftRestored: false,
+      added: undefined,
     }));
   },
   setTranscript: (value) =>
@@ -2370,9 +2416,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       );
     }),
   clearSegmentSelection: () => set({ selectedSegmentIds: [] }),
-  setOpenedVersion: (id, hlc) =>
+  setOpenedVersion: (id, hlc, own) =>
     set((state) => {
-      const opened = { id, hlc };
+      const opened = { id, hlc, ...(own ? { own } : {}) };
+      const isOpenText = (snapshot: TranscriptUndoSnapshot) =>
+        snapshot.transcript === state.transcript &&
+        JSON.stringify(snapshot.transcriptSegments) ===
+          JSON.stringify(state.transcriptSegments);
       const was = state.openedVersion?.id === id ? state.openedVersion : null;
       // The editor itself took the recording from `was` to this version: it
       // saved it, or read the version of one it did not know. The text that
@@ -2383,8 +2433,10 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         (
           was
             ? sameVersion(snapshot.openedVersion, was)
-            : snapshot.openedVersion?.id !== id &&
-              singleCaptureId(snapshot.transcriptSegments) === id
+            : own
+              ? isOpenText(snapshot)
+              : snapshot.openedVersion?.id !== id &&
+                singleCaptureId(snapshot.transcriptSegments) === id
         )
           ? { ...snapshot, openedVersion: opened }
           : snapshot,
@@ -2404,6 +2456,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         ),
         transcriptNumber: state.transcriptNumber + 1,
         activeSessionId: null,
+        added: undefined,
       };
     }),
   addToast: (message) => {

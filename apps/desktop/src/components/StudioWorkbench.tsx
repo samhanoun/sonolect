@@ -15,11 +15,7 @@ import {
   Upload,
   WandSparkles,
 } from "lucide-react";
-import {
-  type CaptureVersion,
-  subscribeMicLevel,
-  useDesktopStore,
-} from "../store/appStore";
+import { subscribeMicLevel, useDesktopStore } from "../store/appStore";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { shortcutKeyNames } from "../shortcuts";
 import {
@@ -59,7 +55,7 @@ import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageHint } from "./StudioModelHints";
-import { segmentsToSave, singleCaptureId } from "../segmentEditor";
+import { homeOf, saveOpenText } from "../studioSave";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
@@ -450,39 +446,31 @@ export function StudioTranscribe({
   const [learned, setLearned] =
     useState<ReturnType<typeof learnFromTranscript>>();
   useEffect(() => setLearned(undefined), [state.transcriptNumber]);
-  // An edited transcript can go back to the one recording it came from.
-  const libraryCaptureId = isTauriRuntime()
-    ? singleCaptureId(state.transcriptSegments)
-    : undefined;
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    // What was just recorded is at the end.
+    if (state.added && editor.current)
+      editor.current.scrollTop = editor.current.scrollHeight;
+  }, [state.added]);
+  // An edited transcript goes back to the one recording it came from, and a
+  // text of several becomes one of its own.
+  const libraryCaptureId = isTauriRuntime() ? homeOf(state) : undefined;
   const libraryTitle = captures.find(
     ({ id }) => id === libraryCaptureId,
   )?.title;
   const saveToLibrary = async () => {
-    if (!libraryCaptureId) return;
     setBusy(true);
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
     try {
-      // The version the editor opened: if sync changed the recording since,
-      // the save keeps that version as a conflict copy.
-      const opened =
-        state.openedVersion?.id === libraryCaptureId
-          ? state.openedVersion
-          : null;
-      const saved = await nativeProviderCall<{
-        hlc?: CaptureVersion;
-        conflictCopy?: string;
-      } | null>("update_local_capture", {
-        ...(opened ? { base: { hlc: opened.hlc } } : {}),
-        id: libraryCaptureId,
-        transcript: state.transcript,
-        segments: segmentsToSave(state.transcriptSegments),
-      });
-      state.setOpenedVersion(libraryCaptureId, saved?.hlc ?? null);
+      const saved = await saveOpenText(nativeProviderCall, state);
+      state.setOpenedVersion(saved.id, saved.hlc, saved.own);
       setMessage(
-        saved?.conflictCopy
+        saved.conflictCopy
           ? t("studio.segments.savedWithCopy")
-          : t("studio.segments.saved"),
+          : saved.id !== libraryCaptureId
+            ? t("studio.segments.savedAsText")
+            : t("studio.segments.saved"),
       );
       if (before)
         setLearned(
@@ -588,6 +576,7 @@ export function StudioTranscribe({
           </div>
           {view === "text" ? (
             <textarea
+              ref={editor}
               data-transcript-editor
               aria-label={t("studio.transcribe.editorLabel")}
               placeholder={t("studio.transcribe.placeholder")}
@@ -668,7 +657,7 @@ export function StudioTranscribe({
             >
               <Download size={17} />
             </button>
-            {libraryCaptureId && (
+            {isTauriRuntime() && (
               <button
                 className="studio-button secondary"
                 disabled={busy || !state.transcript.trim()}

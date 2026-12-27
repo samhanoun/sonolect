@@ -72,7 +72,11 @@ describe("desktop segment editor UI wiring", () => {
       assert.match(tools, /<option value="8">8<\/option>/);
       // Typed text has no recording, and two recordings have no single one.
       assert.equal(render(textToSegments("Typed. Text.")), "");
-      assert.equal(render([...recorded, ...other]), "");
+      // It does not disappear without a word when a recording was added.
+      assert.match(
+        render([...recorded, ...other]),
+        /only be detected in a text from one recording/,
+      );
     } finally {
       delete globals.__TAURI_INTERNALS__;
       delete globals.window;
