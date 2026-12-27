@@ -15,7 +15,7 @@ import { foldWord, vocabularyOf, type SpokenText } from "./dictationText";
 import type { LocaleKeys } from "./i18n";
 import { fillSnippet, takeCursor } from "./snippetVariables";
 import { numbersAsDigits } from "./spokenNumbers";
-import { getLanguageByCode } from "./sttLanguages";
+import { getLanguageByCode, languagesOf } from "./sttLanguages";
 import {
   isOnlineSource,
   plainAnswer,
@@ -58,6 +58,8 @@ export type CleanupOptions = {
   languages?: readonly string[];
   /** The language to write in. Empty: the one that was spoken. */
   translateTo?: string;
+  /** The languages of the dictation, when it has more than one. */
+  spokenIn?: readonly string[] | undefined;
   /** How long a short dictation may wait. Longer ones may wait longer. */
   budgetMs: number;
   run: TextRunner;
@@ -78,20 +80,43 @@ export type CleanupSettings = TextModelSettings & {
   cleanupSeconds: number;
   cleanupLanguages: readonly string[];
   translateTo: string;
+  translateWith: TranslateWith;
   appStyles: AppStyles;
 };
 
-/** What the settings mean for a dictation into this app. */
+/**
+ * Who translates a dictation. Some models of Whisper write down in English
+ * what is said in any language, at once and without a text model.
+ */
+export const TRANSLATE_WITH = ["text", "speech"] as const;
+export type TranslateWith = (typeof TRANSLATE_WITH)[number];
+
+/** Whether a speech model is asked to translate, if it can. */
+export const asksSpeechModel = ({
+  translateTo,
+  translateWith,
+}: Pick<CleanupSettings, "translateTo" | "translateWith">): boolean =>
+  translateTo === "en" && translateWith === "speech";
+
+/**
+ * What the settings mean for a dictation into this app, once a speech model
+ * has heard it: in several languages, or in English already.
+ */
 export function cleanupFrom(
   settings: CleanupSettings,
   app: AppInFront | null | undefined,
   cloudAllowed: () => boolean,
+  heard: {
+    languages?: readonly string[] | undefined;
+    inEnglish?: boolean | undefined;
+  } = {},
 ): CleanupOptions {
   // Without a model there is nobody to ask, which is no failure.
   const chosen = Boolean(settings.textModel);
   return {
     level: chosen ? settings.cleanupLevel : "off",
-    translateTo: chosen ? settings.translateTo : "",
+    translateTo: chosen && !heard.inEnglish ? settings.translateTo : "",
+    spokenIn: heard.inEnglish ? undefined : heard.languages,
     style: styleFor(app, settings.appStyles),
     languages: settings.cleanupLanguages,
     budgetMs: settings.cleanupSeconds * 1000,
@@ -238,15 +263,18 @@ const wordsOf = (text: string) =>
 /** Whether cleaning up is worth the wait. */
 function worthwhile(
   text: string,
-  { level, style, languages, translateTo }: CleanupOptions,
-  spoken: string | undefined,
+  { level, style, languages, translateTo, spokenIn }: CleanupOptions,
+  language: string | undefined,
 ): boolean {
-  const language = spoken?.toLowerCase().split("-")[0];
+  const spoken = spokenIn ?? languagesOf({ language });
   if (tokensOf(text) > MOST_TOKENS) return false;
-  if (translateTo) return translateTo !== language && /\p{L}/u.test(text);
+  if (translateTo) {
+    const there = spoken.length > 0 && spoken.every((it) => it === translateTo);
+    return !there && /\p{L}/u.test(text);
+  }
   if (level === "off" || style?.cleanup === false) return false;
-  if (languages?.length && language && language !== "auto")
-    if (!languages.includes(language)) return false;
+  if (languages?.length && spoken.length)
+    if (!spoken.some((one) => languages.includes(one))) return false;
   return (
     tokensOf(text) >= 5 &&
     (wordsOf(text).length >= FEWEST_WORDS || isDense(text))
@@ -258,6 +286,20 @@ const isDense = (text: string) =>
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(
     text,
   );
+
+/**
+ * Said beside a dictation in more than one language, for a model that would
+ * rather write all of it in one. Not in its instructions: those it has read
+ * before, and here it is read in no time.
+ */
+function severalLanguages({
+  spokenIn = [],
+  translateTo,
+}: Pick<CleanupOptions, "spokenIn" | "translateTo">): string {
+  if (translateTo || spokenIn.length < 2) return "";
+  const names = spokenIn.map((code) => getLanguageByCode(code)?.name ?? code);
+  return `The speaker changes between ${names.join(" and ")}. Write each sentence in the language it was said in.\n`;
+}
 
 /** Holds the place of a snippet: letters and digits a model copies. */
 const mark = (index: number) => `[[${index + 1}]]`;
@@ -350,7 +392,7 @@ export async function cleanUpDictation(
     const { text, complete } = await how.run({
       job: CLEANUP_JOB,
       system: promptFor(options, how),
-      text: wrapDictation(input),
+      text: severalLanguages(how) + wrapDictation(input),
       maxTokens: Math.ceil(tokensOf(input) * 1.6) + 40,
       budgetMs: cleanupBudget(input, how.budgetMs),
     });

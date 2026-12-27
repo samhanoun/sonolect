@@ -123,6 +123,7 @@ import {
 import { useDictationSettings } from "../dictationSettings";
 import {
   CLEANUP_JOB,
+  asksSpeechModel,
   cleanUpDictation,
   cleanupFrom,
   cleanupNote,
@@ -816,6 +817,12 @@ function stopLevelMeter() {
 
 const cloudAllowed = () => useDesktopStore.getState().privacyLevel === "cloud";
 
+/** Whether dictations come in English from the speech model on this computer. */
+const speechModelTranslates = () =>
+  asksSpeechModel(useDictationSettings.getState()) &&
+  !usesSpeechService(cloudAllowed()) &&
+  useLocalModel.getState().model?.translates === true;
+
 /**
  * The language of a dictation that starts, when it is one to begin with: the
  * chosen one, or the only one the user speaks. Undefined as well for a model
@@ -846,7 +853,9 @@ async function warmDictationModel({
   const app = (await target)?.app;
   return await warmCleanup(
     { dictionary: useDesktopStore.getState().dictionaryEntries },
-    cleanupFrom(useDictationSettings.getState(), app, cloudAllowed),
+    cleanupFrom(useDictationSettings.getState(), app, cloudAllowed, {
+      inEnglish: speechModelTranslates(),
+    }),
   );
 }
 
@@ -1022,16 +1031,20 @@ export async function completeCapture(
     useDesktopStore.getState();
   const settings = useDictationSettings.getState();
   // Not every engine tells which language it heard.
-  const language =
-    api.language ??
-    (sttLanguage === "auto" ? languageOf(spoken) : undefined) ??
-    sttLanguage;
+  const language = api.inEnglish
+    ? "en"
+    : (api.language ??
+      (sttLanguage === "auto" ? languageOf(spoken) : undefined) ??
+      sttLanguage);
+  // What is right in one language can be wrong in the other one: the rules
+  // look at the words then, as with a language that is not known.
+  const written = api.languages && !api.inEnglish ? "auto" : language;
   if (place?.ask) {
     // Only the rules and the dictionary: it is read by a text model next. A
     // snippet stays as it was said, for its text may be private.
     const options = {
       dictionary: dictionaryEntries,
-      language,
+      language: written,
       rules: settings.rules,
     };
     const question = composeDictation(
@@ -1051,10 +1064,13 @@ export async function completeCapture(
   const values = snippetValues(language);
   // Read before the paste, which goes through the clipboard itself.
   const wanted = asksForClipboard(
-    holdSnippets(meant(spoken, { language, rules }), snippets).bodies,
+    holdSnippets(meant(spoken, { language: written, rules }), snippets).bodies,
   );
   const copied = wanted ? await clipboardText() : undefined;
-  const cleanup = cleanupFrom(settings, app, cloudAllowed);
+  const how = cleanupFrom(settings, app, cloudAllowed, {
+    languages: api.languages,
+    inEnglish: api.inEnglish || speechModelTranslates(),
+  });
   const cleaned = await cleanUpDictation(
     spoken,
     withSpokenNames(
@@ -1062,7 +1078,7 @@ export async function completeCapture(
       {
         dictionary: dictionaryEntries,
         snippets,
-        language,
+        language: written,
         spokenEnter: settings.spokenEnter,
         spaceAfter: settings.spaceAfter,
         values: wanted ? { ...values, clipboard: copied ?? "" } : values,
@@ -1074,9 +1090,7 @@ export async function completeCapture(
       kindOfApp(app, settings.appStyles.apps) === "code",
     ),
     // No model and no program gets to see a password.
-    secret
-      ? { ...cleanup, level: "off", translateTo: "" }
-      : { ...cleanup, ready },
+    secret ? { ...how, level: "off", translateTo: "" } : { ...how, ready },
   );
   const { spoken: changed, problem } =
     place?.practice || secret
@@ -1092,7 +1106,7 @@ export async function completeCapture(
     ? getT()(OWN_PROBLEMS[problem.how])
     : wanted && !copied
       ? getT()("bubble.snippet.nothingCopied")
-      : cleanupNote(cleaned, settings.translateTo, getT());
+      : cleanupNote(cleaned, how.translateTo ?? "", getT());
   const shown = secret
     ? withoutText(outcome, api.partMissing === true, getT())
     : note && outcome.kind === "inserted"

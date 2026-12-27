@@ -2404,6 +2404,18 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Cuando se acaba el tiempo, el texto se pega sin corregir. Los dictados largos tienen un poco más de tiempo y los muy cortos no esperan.",
   "studio.cleanup.translate": "Traducir mis dictados al",
   "studio.cleanup.translate.no": "No traducir",
+  "studio.cleanup.translate.needsModel":
+    "Sin un modelo de texto no se traduce nada.",
+  "studio.cleanup.translateWith": "Quién traduce",
+  "studio.cleanup.translateWith.text": "El modelo de texto",
+  "studio.cleanup.translateWith.speech": "El modelo de voz",
+  "studio.cleanup.translateWith.speech.effect":
+    "Escribe en inglés lo que usted dice, sin modelo de texto. Se equivoca más que uno. «Transcribir de nuevo», en la biblioteca, le devuelve sus propias palabras.",
+  "studio.cleanup.translateWith.unable":
+    "El modelo de voz en uso no puede traducir. Estos sí: {models}.",
+  "studio.cleanup.translateWith.untilThen":
+    "Hasta entonces traduce el modelo de texto.",
+  "studio.cleanup.translateWith.nobody": "Hasta entonces no se traduce nada.",
   "studio.cleanup.languages.all": "Idiomas: todos",
   "studio.cleanup.languages.some": "Idiomas: {languages}",
   "studio.cleanup.languages.hint":
@@ -2740,6 +2752,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.onlineTitle": "En este equipo o en línea",
   "studio.settings.ownLanguage": "Idioma de Sonolect",
   "studio.words.languages": "multilingüe, español, inglés, hablar, automático",
+  "studio.words.translate":
+    "traducción, idioma extranjero, al inglés, modelo de voz",
   "studio.words.silence":
     "detener automáticamente, pausa, silencio, tiempo límite",
   "studio.words.paste":

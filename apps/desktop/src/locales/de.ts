@@ -2461,6 +2461,18 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Ist die Zeit um, wird der Text ohne Bereinigung eingefügt. Lange Diktate bekommen etwas mehr Zeit, und sehr kurze warten gar nicht.",
   "studio.cleanup.translate": "Meine Diktate übersetzen in",
   "studio.cleanup.translate.no": "Nicht übersetzen",
+  "studio.cleanup.translate.needsModel":
+    "Ohne Textmodell wird nichts übersetzt.",
+  "studio.cleanup.translateWith": "Wer übersetzt",
+  "studio.cleanup.translateWith.text": "Das Textmodell",
+  "studio.cleanup.translateWith.speech": "Das Erkennungsmodell",
+  "studio.cleanup.translateWith.speech.effect":
+    "Es schreibt auf Englisch auf, was Sie sagen, ohne Textmodell. Es macht mehr Fehler als eines. „Erneut transkribieren“ in der Bibliothek gibt Ihnen Ihre eigenen Worte.",
+  "studio.cleanup.translateWith.unable":
+    "Das verwendete Erkennungsmodell kann nicht übersetzen. Diese können es: {models}.",
+  "studio.cleanup.translateWith.untilThen":
+    "Bis dahin übersetzt das Textmodell.",
+  "studio.cleanup.translateWith.nobody": "Bis dahin wird nichts übersetzt.",
   "studio.cleanup.languages.all": "Sprachen: alle",
   "studio.cleanup.languages.some": "Sprachen: {languages}",
   "studio.cleanup.languages.hint":
@@ -2803,6 +2815,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.ownLanguage": "Sprache von Sonolect",
   "studio.words.languages":
     "mehrsprachig, Deutsch, Englisch, sprechen, automatisch",
+  "studio.words.translate":
+    "Übersetzung, Fremdsprache, ins Englische, Erkennungsmodell",
   "studio.words.silence": "automatisch beenden, Pause, Stille, Zeitlimit",
   "studio.words.paste": "einfügen, tippen, Zwischenablage, kopieren, Textfeld",
   "studio.words.appRules": "Ausnahmen, Terminal, Editor, je App",

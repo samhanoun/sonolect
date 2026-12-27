@@ -352,7 +352,10 @@ export const SETTINGS: readonly SettingEntry[] = [
         "studio.cleanup.seconds",
         { words: ["studio.cleanup.seconds.hint"] },
       ],
-      translate: ["studio.cleanup.translate"],
+      translate: [
+        "studio.cleanup.translate",
+        { words: ["studio.cleanup.translateWith", "studio.words.translate"] },
+      ],
       languages: ["studio.cleanup.languages.hint"],
     },
   ),

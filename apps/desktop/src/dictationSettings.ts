@@ -5,6 +5,7 @@ import { DEFAULT_APP_STYLES, parseAppStyles } from "./appStyles";
 import {
   CLEANUP_LEVELS,
   CLEANUP_SECONDS,
+  TRANSLATE_WITH,
   type CleanupSettings,
 } from "./cleanup";
 import { BUBBLE_TEXTS, type BubbleText } from "./dictationBubble";
@@ -124,6 +125,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   cleanupSeconds: 2.5,
   cleanupLanguages: [],
   translateTo: "",
+  translateWith: "text",
   appStyles: DEFAULT_APP_STYLES,
   textSource: "ollama",
   textAddress: "",
@@ -152,6 +154,7 @@ const CHOICES: Record<string, readonly unknown[] | undefined> = {
   typingSpeed: TYPING_SPEEDS,
   cleanupLevel: CLEANUP_LEVELS,
   cleanupSeconds: CLEANUP_SECONDS,
+  translateWith: TRANSLATE_WITH,
   textSource: TEXT_SOURCES,
   textKeepMinutes: KEEP_MINUTES,
   mediaWhileDictating: ["off", "pause", "mute"] satisfies MediaWhileDictating[],

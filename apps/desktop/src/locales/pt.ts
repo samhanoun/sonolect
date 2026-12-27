@@ -2390,6 +2390,17 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Quando o tempo acaba, o texto é colado sem revisão. Ditados longos têm um pouco mais de tempo, e os muito curtos não esperam nada.",
   "studio.cleanup.translate": "Traduzir meus ditados para",
   "studio.cleanup.translate.no": "Não traduzir",
+  "studio.cleanup.translate.needsModel":
+    "Sem um modelo de texto, nada é traduzido.",
+  "studio.cleanup.translateWith": "Quem traduz",
+  "studio.cleanup.translateWith.text": "O modelo de texto",
+  "studio.cleanup.translateWith.speech": "O modelo de fala",
+  "studio.cleanup.translateWith.speech.effect":
+    "Ele escreve em inglês o que você diz, sem modelo de texto. Erra mais do que um. “Transcrever de novo”, na biblioteca, devolve as suas próprias palavras.",
+  "studio.cleanup.translateWith.unable":
+    "O modelo de fala em uso não consegue traduzir. Estes conseguem: {models}.",
+  "studio.cleanup.translateWith.untilThen": "Até lá, o modelo de texto traduz.",
+  "studio.cleanup.translateWith.nobody": "Até lá, nada é traduzido.",
   "studio.cleanup.languages.all": "Idiomas: todos",
   "studio.cleanup.languages.some": "Idiomas: {languages}",
   "studio.cleanup.languages.hint":
@@ -2720,6 +2731,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.onlineTitle": "Neste computador ou online",
   "studio.settings.ownLanguage": "Idioma do Sonolect",
   "studio.words.languages": "multilíngue, português, inglês, falar, automático",
+  "studio.words.translate":
+    "tradução, idioma estrangeiro, para o inglês, modelo de fala",
   "studio.words.silence": "parada automática, pausa, silêncio, tempo limite",
   "studio.words.paste":
     "inserir, digitar, área de transferência, copiar, campo de texto",

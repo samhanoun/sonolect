@@ -2432,6 +2432,19 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Quando il tempo è scaduto, il testo viene incollato senza pulizia. Le dettature lunghe hanno un po’ più di tempo, quelle molto brevi non aspettano affatto.",
   "studio.cleanup.translate": "Traduci le mie dettature in",
   "studio.cleanup.translate.no": "Non tradurre",
+  "studio.cleanup.translate.needsModel":
+    "Senza un modello di testo non viene tradotto nulla.",
+  "studio.cleanup.translateWith": "Chi traduce",
+  "studio.cleanup.translateWith.text": "Il modello di testo",
+  "studio.cleanup.translateWith.speech": "Il modello vocale",
+  "studio.cleanup.translateWith.speech.effect":
+    "Scrive in inglese quello che dici, senza modello di testo. Sbaglia più spesso. «Trascrivi di nuovo», nella libreria, ti restituisce le tue parole.",
+  "studio.cleanup.translateWith.unable":
+    "Il modello vocale in uso non può tradurre. Questi possono: {models}.",
+  "studio.cleanup.translateWith.untilThen":
+    "Fino ad allora traduce il modello di testo.",
+  "studio.cleanup.translateWith.nobody":
+    "Fino ad allora non viene tradotto nulla.",
   "studio.cleanup.languages.all": "Lingue: tutte",
   "studio.cleanup.languages.some": "Lingue: {languages}",
   "studio.cleanup.languages.hint":
@@ -2775,6 +2788,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.settings.ownLanguage": "Lingua di Sonolect",
   "studio.words.languages":
     "multilingue, italiano, inglese, parlare, automatico",
+  "studio.words.translate":
+    "traduzione, lingua straniera, in inglese, modello vocale",
   "studio.words.silence":
     "arresto automatico, pausa, silenzio, limite di tempo",
   "studio.words.paste": "inserire, scrivere, appunti, copiare, campo di testo",

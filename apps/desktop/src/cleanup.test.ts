@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_APP_STYLES } from "./appStyles";
 import {
+  asksSpeechModel,
   canBeIn,
   cleanUpDictation,
   cleanupBudget,
@@ -145,6 +146,7 @@ test("settings without a model ask nobody", async () => {
     cleanupSeconds: 2.5,
     cleanupLanguages: [],
     translateTo: "en",
+    translateWith: "text",
     appStyles: DEFAULT_APP_STYLES,
   } as const;
   const none = cleanupFrom(settings, { exe: "slack.exe" }, () => false);
@@ -153,6 +155,83 @@ test("settings without a model ask nobody", async () => {
   assert.equal(none.style?.tone, "casual");
   const some = cleanupFrom({ ...settings, textModel: "x" }, null, () => false);
   assert.deepEqual([some.level, some.translateTo], ["medium", "en"]);
+});
+
+test("what a speech model translated is not translated again", async () => {
+  const settings = {
+    textSource: "ollama",
+    textAddress: "",
+    textModel: "x",
+    textKeepMinutes: 10,
+    cleanupLevel: "medium",
+    cleanupSeconds: 2.5,
+    cleanupLanguages: [],
+    translateTo: "en",
+    translateWith: "speech",
+    appStyles: DEFAULT_APP_STYLES,
+  } as const;
+  assert.equal(asksSpeechModel(settings), true);
+  assert.equal(asksSpeechModel({ ...settings, translateTo: "de" }), false);
+  assert.equal(asksSpeechModel({ ...settings, translateWith: "text" }), false);
+  const heard = { languages: ["fr", "en"], inEnglish: true };
+  const done = cleanupFrom(settings, null, () => false, heard);
+  assert.deepEqual([done.translateTo, done.spokenIn], ["", undefined]);
+  // A model that cannot do it leaves it to the text model.
+  const not = cleanupFrom(settings, null, () => false, { inEnglish: false });
+  assert.equal(not.translateTo, "en");
+});
+
+test("a dictation in two languages is cleaned up in both", async () => {
+  const said =
+    "euh je pense que la réunion est à dix heures the client wants the slides before that";
+  const asked: TextTask[] = [];
+  const options = {
+    level: "medium" as const,
+    budgetMs: 2500,
+    spokenIn: ["fr", "en"],
+    run: async (task: TextTask) => {
+      asked.push(task);
+      return {
+        text: "Je pense que la réunion est à dix heures. The client wants the slides before that.",
+        complete: true,
+        ms: 1,
+      };
+    },
+  };
+  const both = await cleanUpDictation(said, { language: "auto" }, options);
+  assert.equal(both.by, "model");
+  assert.match(asked[0]!.text, /changes between French and English/);
+  // It is no part of what a model reads ahead.
+  assert.doesNotMatch(asked[0]!.system, /changes between/);
+
+  await cleanUpDictation(
+    said,
+    { language: "fr" },
+    { ...options, spokenIn: ["fr"] },
+  );
+  assert.doesNotMatch(asked[1]!.text, /changes between/);
+
+  // One of them is enough, for the clean-up and for a translation.
+  const only = await cleanUpDictation(
+    said,
+    { language: "auto" },
+    { ...options, languages: ["en"] },
+  );
+  assert.equal(only.by, "model");
+  const none = await cleanUpDictation(
+    said,
+    { language: "auto" },
+    { ...options, languages: ["de"] },
+  );
+  assert.notEqual(none.by, "model");
+  const before = asked.length;
+  await cleanUpDictation(
+    said,
+    { language: "auto" },
+    { ...options, translateTo: "en" },
+  );
+  assert.equal(asked.length, before + 1);
+  assert.doesNotMatch(asked.at(-1)!.text, /changes between/);
 });
 
 test("the user hears why a text is not cleaned up", () => {

@@ -2333,6 +2333,18 @@ export const en = {
     "When the time is up, the text is pasted without the clean-up. Long dictations get a little more time, and very short ones do not wait at all.",
   "studio.cleanup.translate": "Translate my dictations into",
   "studio.cleanup.translate.no": "Do not translate",
+  "studio.cleanup.translate.needsModel":
+    "Without a text model, nothing is translated.",
+  "studio.cleanup.translateWith": "Who translates",
+  "studio.cleanup.translateWith.text": "The text model",
+  "studio.cleanup.translateWith.speech": "The speech model",
+  "studio.cleanup.translateWith.speech.effect":
+    "It writes in English what you say, without a text model. It makes more mistakes than one. “Transcribe again” in the library gives you your own words.",
+  "studio.cleanup.translateWith.unable":
+    "The speech model in use cannot translate. These can: {models}.",
+  "studio.cleanup.translateWith.untilThen":
+    "Until then, the text model translates.",
+  "studio.cleanup.translateWith.nobody": "Until then, nothing is translated.",
   "studio.cleanup.languages.all": "Languages: all of them",
   "studio.cleanup.languages.some": "Languages: {languages}",
   "studio.cleanup.languages.hint":
@@ -2656,6 +2668,8 @@ export const en = {
   "studio.settings.onlineTitle": "On this computer or online",
   "studio.settings.ownLanguage": "Language of Sonolect",
   "studio.words.languages": "multilingual, French, English, speak, auto",
+  "studio.words.translate":
+    "translation, foreign language, into English, speech model",
   "studio.words.silence": "automatic stop, pause, timeout",
   "studio.words.paste": "insert, type, clipboard, copy, text field",
   "studio.words.appRules": "exceptions, terminal, editor, per app",
