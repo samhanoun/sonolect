@@ -307,6 +307,9 @@ pub fn rule_for<'a>(rules: &'a [Rule], exe: Option<&str>) -> Option<&'a Rule> {
 #[derive(Debug, PartialEq)]
 pub struct Plan<'a> {
     pub method: Method,
+    /// What pastes there too, for when the keys of `method` are a shortcut of
+    /// the whole system. `None` when no other way is as safe for this text.
+    pub instead: Option<Method>,
     pub text: Cow<'a, str>,
     /// Line breaks became spaces, so that they run nothing.
     pub joined: bool,
@@ -384,8 +387,15 @@ pub fn plan<'a>(traits: Traits, rule: Option<&Rule>, text: &'a str, spoken: bool
         Cow::Borrowed(text)
     };
     let remote = traits.kind == Kind::Remote;
+    let instead = match method {
+        // Its terminal would run several lines without a question.
+        _ if traits.kind == Kind::Editor && text.contains(is_break) => None,
+        Method::CtrlV | Method::CtrlShiftV => Some(Method::ShiftInsert),
+        Method::ShiftInsert | Method::Type | Method::Copy => None,
+    };
     Plan {
         method,
+        instead,
         joined,
         enter,
         enter_held_back: automatic.is_some() && terminal && !spoken,
@@ -1091,6 +1101,7 @@ mod tests {
         let notes = of("Notes", "notes.exe");
         let plan = plan(notes, None, "one\n\n  two\n", false);
         assert_eq!(plan.method, Method::CtrlV);
+        assert_eq!(plan.instead, Some(Method::ShiftInsert));
         assert_eq!(plan.text, "one\n\n  two\n");
         assert_eq!((plan.joined, plan.enter), (false, None));
     }
@@ -1133,6 +1144,20 @@ mod tests {
         // Several lines: only this way does it check them.
         let several = plan(code, None, "one\ntwo", false);
         assert_eq!((several.method, several.joined), (Method::CtrlV, false));
+        let terminal = of("CASCADIA_HOSTING_WINDOW_CLASS", "WindowsTerminal.exe");
+        let there = plan(terminal, None, "one", false);
+        assert_eq!(
+            (there.method, there.instead),
+            (Method::CtrlShiftV, Some(Method::ShiftInsert))
+        );
+        // Nothing else may take its place here, also where the user chose it.
+        assert_eq!(several.instead, None);
+        for method in [Method::CtrlV, Method::CtrlShiftV] {
+            let chosen = rule("Cursor.exe", Some(method), None);
+            let instead = |text| plan(code, Some(&chosen), text, false).instead;
+            assert_eq!(instead("one\ntwo"), None);
+            assert_eq!(instead("one"), Some(Method::ShiftInsert));
+        }
         // One line with a break at its end would run without a question.
         let one = plan(code, None, "git status\n", false);
         assert_eq!((one.text.as_ref(), one.joined), ("git status", false));

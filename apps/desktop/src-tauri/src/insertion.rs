@@ -415,6 +415,21 @@ fn paste_keys(method: Method, held: impl Fn(u16) -> bool) -> Vec<Stroke> {
     }
 }
 
+/// The way to paste whose keys reach the app. Keys that a program reserved as a
+/// shortcut for the whole system never do, and the shortcut can be Sonolect's
+/// own: Ctrl+Shift+V would start the next recording in place of a paste into a
+/// terminal. `None` when nothing else may paste this text there.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn free_method(
+    method: Method,
+    instead: Option<Method>,
+    is_reserved: impl Fn(Method) -> bool,
+) -> Option<Method> {
+    std::iter::once(method)
+        .chain(instead)
+        .find(|way| !is_reserved(*way))
+}
+
 /// Ctrl+Insert copies wherever Ctrl+C does. In a terminal it does not stop the
 /// program that runs, and an app with nothing selected does not beep at it.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -541,9 +556,11 @@ mod platform {
     use crate::target::{self, Enter, Kind, Lost, Method, Plan, Window};
     use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::Duration;
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_HOTKEY_ALREADY_REGISTERED};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+        GetAsyncKeyState, MapVirtualKeyW, RegisterHotKey, SendInput, UnregisterHotKey, INPUT,
+        INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+        KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
     };
 
     /// What an app gets between two groups of typed characters.
@@ -624,6 +641,38 @@ mod platform {
             Ok(())
         } else {
             Err(Reason::KeysRefused)
+        }
+    }
+
+    /// Whether a program, this one or another, has these keys as a shortcut for
+    /// the whole system. Windows only tells by refusing to give them twice.
+    pub(super) fn is_shortcut(modifiers: u32, key: u16) -> bool {
+        /// Any number that this thread uses for nothing else.
+        const ASKING: i32 = 0x534E;
+        // SAFETY: without a window the shortcut belongs to this thread, and it
+        // is given back at once.
+        unsafe {
+            if RegisterHotKey(
+                std::ptr::null_mut(),
+                ASKING,
+                modifiers | MOD_NOREPEAT,
+                key.into(),
+            ) == 0
+            {
+                return GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED;
+            }
+            UnregisterHotKey(std::ptr::null_mut(), ASKING);
+        }
+        false
+    }
+
+    fn is_reserved(method: Method) -> bool {
+        use super::vk;
+        match method {
+            Method::CtrlV => is_shortcut(MOD_CONTROL, vk::V),
+            Method::CtrlShiftV => is_shortcut(MOD_CONTROL | MOD_SHIFT, vk::V),
+            Method::ShiftInsert => is_shortcut(MOD_SHIFT, vk::INSERT),
+            Method::Type | Method::Copy => false,
         }
     }
 
@@ -766,12 +815,14 @@ mod platform {
         clipboard_win::offer(&plan.text, window.processes.clone())
             .map_err(|error| Report::from(Outcome::Failed(error)))?;
         std::thread::sleep(plan.settle);
-        let pressed = if window.is_in_front() {
-            let keys = super::paste_keys(plan.method, is_down);
-            clipboard_win::keys_go_out();
-            send(keys)
-        } else {
-            Err(Reason::Switched)
+        let pressed = match super::free_method(plan.method, plan.instead, is_reserved) {
+            None => Err(Reason::NotTaken),
+            Some(_) if !window.is_in_front() => Err(Reason::Switched),
+            Some(method) => {
+                let keys = super::paste_keys(method, is_down);
+                clipboard_win::keys_go_out();
+                send(keys)
+            }
         };
         let taken = pressed.map(|()| clipboard_win::wait_taken(plan.patience));
         let reason = match taken {
@@ -1191,6 +1242,44 @@ mod tests {
                 (vk::SHIFT, LIFT),
             ]
         );
+    }
+
+    #[test]
+    fn keys_that_are_a_shortcut_of_the_system_paste_nothing() {
+        let (first, other) = (Method::CtrlShiftV, Method::ShiftInsert);
+        let free = |instead, reserved: &[Method]| {
+            free_method(first, instead, |one| reserved.contains(&one))
+        };
+        assert_eq!(free(Some(other), &[]), Some(first));
+        // Someone who holds Ctrl+Shift+V to talk dictates into a terminal.
+        assert_eq!(free(Some(other), &[first]), Some(other));
+        // Better no keys at all than ones that start something else.
+        assert_eq!(free(Some(other), &[first, other]), None);
+        assert_eq!(free(None, &[first]), None);
+    }
+
+    /// Not with the others: the tests of the clipboard take the whole process
+    /// to a desktop of its own, and Windows gives no shortcuts there.
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[ignore = "needs the desktop of a user, and to run alone"]
+    fn windows_tells_which_keys_are_a_shortcut() {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_SHIFT, VK_F23,
+        };
+        // Keys that no keyboard has.
+        let odd = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
+        assert!(!platform::is_shortcut(odd, VK_F23));
+        // SAFETY: without a window the shortcut belongs to this thread.
+        let reserved = unsafe { RegisterHotKey(std::ptr::null_mut(), 1, odd, VK_F23.into()) };
+        assert_ne!(reserved, 0);
+        let asked = std::thread::spawn(move || platform::is_shortcut(odd, VK_F23))
+            .join()
+            .unwrap();
+        // SAFETY: gives back what this thread reserved above.
+        unsafe { UnregisterHotKey(std::ptr::null_mut(), 1) };
+        assert!(asked);
+        assert!(!platform::is_shortcut(odd, VK_F23));
     }
 
     #[test]
