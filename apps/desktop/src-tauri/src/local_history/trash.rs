@@ -16,6 +16,7 @@
 //! recording that is restored goes back to them as a change made later than
 //! the delete, which wins on every device.
 use super::*;
+use std::time::Duration;
 
 /// How long something stays here.
 pub const DAYS: u64 = 7;
@@ -457,13 +458,28 @@ fn list(trash: &Path) -> Vec<InTrash> {
     all
 }
 
-/// Looks after the trash at the start.
-pub fn after_crash(app: &tauri::AppHandle) {
+/// The app often runs for weeks, and nobody has to open the trash.
+const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
+
+/// Looks at once, and then again and again, as long as `look` wants to.
+fn keep_looking(every: Duration, mut look: impl FnMut() -> bool) {
+    while look() {
+        std::thread::sleep(every);
+    }
+}
+
+/// Looks after the trash from the start on: what a crash cut short is ended,
+/// and what has been there for seven days goes, also while the app only waits
+/// in the background.
+pub fn look_after(app: &tauri::AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Ok(library) = Library::open(&app) {
-            library.tidy_trash(crate::sync::now_ms());
-        }
+        keep_looking(LOOK_EVERY, || {
+            if let Ok(library) = Library::open(&app) {
+                library.tidy_trash(crate::sync::now_ms());
+            }
+            true
+        });
     });
 }
 

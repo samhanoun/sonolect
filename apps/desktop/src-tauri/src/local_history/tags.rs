@@ -73,16 +73,30 @@ fn renamed(tags: &[String], tag: &str, to: Option<&str>) -> Vec<String> {
     renamed
 }
 
+/// Whether `tags` got all of `wanted`: more than so many do not fit.
+fn has_all(tags: &[String], wanted: &[String]) -> bool {
+    wanted
+        .iter()
+        .filter_map(|tag| tidy(tag))
+        .all(|tag| has(tags, &tag))
+}
+
 impl Library {
+    /// An error also when one of `add` did not fit any more, so that nobody
+    /// looks for it there later.
     fn change_tags(&self, id: &str, add: &[String], remove: &[String]) -> Result<(), String> {
         valid_id(id)?;
-        self.change(
-            id,
-            || None,
-            |record| set(record, changed(of(record), add, remove)),
-        )?
-        .map(drop)
-        .ok_or_else(|| NOT_IN_LIBRARY.into())
+        let give = |record: &mut Capture| {
+            let tags = changed(of(record), add, remove);
+            let fits = has_all(&tags, add);
+            set(record, tags);
+            fits
+        };
+        match self.change(id, || None, give)? {
+            Some((true, _)) => Ok(()),
+            Some((false, _)) => Err("No more tags fit here.".into()),
+            None => Err(NOT_IN_LIBRARY.into()),
+        }
     }
 
     /// Renames a tag on every recording, those in the trash included, or takes
@@ -256,6 +270,22 @@ mod tests {
             fs::read(library.captures.join("3-1.json")).unwrap(),
             untouched
         );
+    }
+
+    #[test]
+    fn a_recording_a_tag_does_not_fit_on_says_so() {
+        let folder = tempfile::tempdir().unwrap();
+        let library = library(folder.path());
+        let many: Vec<String> = (0..MOST_TAGS).map(|number| number.to_string()).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        recording(&library, "1-1", &many);
+        assert!(library.change_tags("1-1", &words(&["work"]), &[]).is_err());
+        assert_eq!(tags_of(&library, "1-1"), words(&many));
+        // One that it has already, or in the place of another.
+        assert_eq!(library.change_tags("1-1", &words(&["7"]), &[]), Ok(()));
+        let swapped = library.change_tags("1-1", &words(&["work"]), &words(&["7"]));
+        assert_eq!(swapped, Ok(()));
+        assert_eq!(tags_of(&library, "1-1").last().unwrap(), "work");
     }
 
     #[test]

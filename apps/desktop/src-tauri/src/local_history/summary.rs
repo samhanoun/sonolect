@@ -15,6 +15,10 @@ fn keep(record: &mut Capture, summary: Option<Value>) {
     };
 }
 
+pub(super) fn is_kept(record: &Capture) -> bool {
+    record.extra.contains_key(FIELD)
+}
+
 fn checked(summary: Value) -> Result<Value, String> {
     if !summary.is_object() {
         return Err("This is no summary.".into());

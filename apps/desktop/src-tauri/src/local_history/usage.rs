@@ -167,8 +167,21 @@ impl Usage {
     }
 }
 
+/// What the page counts as a dictation too (`isDictated` in insights.ts):
+/// one in which nothing was said, or a second copy of one, is none. Both have
+/// to say the same, or the numbers never begin.
+fn counts(capture: &Capture) -> bool {
+    capture.is_dictation()
+        && capture.conflict_of.is_none()
+        && capture
+            .transcript
+            .as_deref()
+            .is_some_and(|text| !text.trim().is_empty())
+}
+
 /// Counts a dictation that is in the library. Before the numbers have begun
-/// there is nothing to do: they begin with it.
+/// there is nothing to do: they begin with it. One without a word is not
+/// remembered either: transcribed again, it can still have some.
 fn count(path: &Path, captures: &Path, id: &str, ended: Ended) -> Result<(), String> {
     if !is_day(&ended.day) || ended.hour > 23 {
         return Err("Invalid day.".into());
@@ -178,7 +191,7 @@ fn count(path: &Path, captures: &Path, id: &str, ended: Ended) -> Result<(), Str
         return Ok(());
     };
     // Gone already: the user keeps nothing of it.
-    let Some(capture) = read_record(captures, id).filter(Capture::is_dictation) else {
+    let Some(capture) = read_record(captures, id).filter(counts) else {
         return Ok(());
     };
     if usage.add(&capture, ended) {
@@ -207,7 +220,7 @@ fn begin(
     let known: HashSet<&str> = seen.iter().map(String::as_str).collect();
     let more = with_shelf(|shelf| list_directory(captures, live, shelf))?
         .iter()
-        .any(|one| one.capture.is_dictation() && !known.contains(one.capture.id.as_str()));
+        .any(|one| counts(&one.capture) && !known.contains(one.capture.id.as_str()));
     if more {
         return Ok(false);
     }
@@ -352,6 +365,52 @@ mod tests {
             ..ended(1)
         };
         assert!(count(&path, folder.path(), "8-1", wrong).is_err());
+    }
+
+    #[test]
+    fn what_the_page_does_not_count_does_not_keep_the_numbers_from_beginning() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("usage.json");
+        let change = |id: &str, change: fn(&mut Capture)| {
+            dictated(folder.path(), id);
+            let mut capture = read_record(folder.path(), id).unwrap();
+            change(&mut capture);
+            store(folder.path(), &capture).unwrap();
+        };
+        dictated(folder.path(), "1-1");
+        change("2-1", |silent| silent.transcript = Some("  ".into()));
+        change("3-1", |failed| {
+            failed.transcript = None;
+            failed.error = Some("The model is missing.".into());
+        });
+        change("4-1", |copy| copy.conflict_of = Some("1-1".into()));
+        let begin = |seen: &[&str]| {
+            let seen = seen.iter().map(|&id| id.to_owned()).collect();
+            begin(&path, folder.path(), &[], BTreeMap::new(), seen)
+        };
+        // Without the one that has words it is still too early.
+        assert_eq!(begin(&["2-1", "3-1", "4-1"]), Ok(false));
+        assert_eq!(begin(&["1-1"]), Ok(true));
+    }
+
+    #[test]
+    fn a_dictation_without_a_word_is_counted_once_it_has_some() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("usage.json");
+        begin(&path, folder.path(), &[], BTreeMap::new(), vec![]).unwrap();
+        dictated(folder.path(), "2-1");
+        let mut silent = read_record(folder.path(), "2-1").unwrap();
+        let heard = silent.transcript.replace(String::new());
+        store(folder.path(), &silent).unwrap();
+        count(&path, folder.path(), "2-1", ended(0)).unwrap();
+        assert!(read(&path).unwrap().days.is_empty());
+
+        // Transcribed again, with a better model.
+        silent.transcript = heard;
+        store(folder.path(), &silent).unwrap();
+        count(&path, folder.path(), "2-1", ended(4)).unwrap();
+        let day = read(&path).unwrap().days["2026-03-01"].clone();
+        assert_eq!((day.dictations, day.words), (1, 4));
     }
 
     #[test]

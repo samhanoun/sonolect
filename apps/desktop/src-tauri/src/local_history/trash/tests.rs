@@ -110,6 +110,86 @@ fn after_seven_days_it_is_gone_for_good() {
 }
 
 #[test]
+fn the_seven_days_end_while_the_app_goes_on_running() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = Library::at(folder.path());
+    recording(&library, "1-1");
+    library.throw_away("1-1", NOW).unwrap();
+    // Once a day here, for ten days in which nobody opens the trash.
+    let mut left = vec![];
+    keep_looking(Duration::ZERO, || {
+        library.tidy_trash(NOW + left.len() as u64 * DAY);
+        left.push(names(&library.trash).len());
+        left.len() < 10
+    });
+    assert_eq!(left, [[2; 7].as_slice(), &[0; 3]].concat());
+}
+
+#[test]
+fn a_text_that_can_be_put_back_or_a_summary_is_worth_keeping() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = Library::at(folder.path());
+    let change = |id: &str, change: fn(&mut Capture)| {
+        let mut capture = recording(&library, id);
+        capture.transcript = Some(String::new());
+        change(&mut capture);
+        store(folder.path(), &capture).unwrap();
+    };
+    let before = |text: &str| Previous {
+        transcript: text.into(),
+        ..Default::default()
+    };
+    let nothing = before(" ");
+    assert!(nothing.says_nothing());
+    // Transcribed again, and not a word was heard then.
+    change("1-1", |capture| {
+        capture.local.previous = Some(Previous {
+            older: Some(Box::new(Previous {
+                refined_text: Some("Meet Ada.".into()),
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+    });
+    change("2-1", |capture| {
+        capture.extra.insert("summary".into(), Value::Null);
+    });
+    change("3-1", |capture| capture.refined_text = Some("Hi.".into()));
+    change("4-1", |capture| {
+        capture.local.previous = Some(Previous::default());
+    });
+    assert_eq!(library.purge_sounds(0, NOW + DAY, &[]), Ok(4));
+    assert_eq!(names(folder.path()), ["1-1.json", "2-1.json", "3-1.json"]);
+    library.throw_away("1-1", NOW).unwrap();
+    assert_eq!(names(&library.trash), ["1-1.json"]);
+    library.limit_trashed_sounds(cutoff(0, NOW + DAY)).unwrap();
+    assert_eq!(names(&library.trash), ["1-1.json"]);
+}
+
+#[test]
+fn a_failed_dictation_that_has_a_text_since_goes_there_without_its_sound() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = Library::at(folder.path());
+    let mut failed = recording(&library, "2-1");
+    failed.transcript = None;
+    failed.error = Some("The model is missing.".into());
+    store(folder.path(), &failed).unwrap();
+    for id in ["1-1", "3-1"] {
+        recording(&library, id);
+    }
+    let stays = |record: Option<&Capture>| match record {
+        Some(record) if record.id == "3-1" => Stays::Everything,
+        Some(record) if record.error.is_none() => Stays::Text,
+        _ => Stays::Nothing,
+    };
+    for id in ["1-1", "2-1", "3-1"] {
+        library.delete_waiting(id, stays, NOW).unwrap();
+    }
+    assert!(names(folder.path()).is_empty());
+    assert_eq!(names(&library.trash), ["1-1.json", "3-1.json", "3-1.opus"]);
+}
+
+#[test]
 fn the_users_own_limits_hold_in_the_trash() {
     let folder = tempfile::tempdir().unwrap();
     let library = Library::at(folder.path());

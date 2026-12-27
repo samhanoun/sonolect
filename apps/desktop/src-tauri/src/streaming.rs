@@ -1616,8 +1616,14 @@ fn remove_sound(directory: &Path, id: &str) {
     let _ = local_history::remove_sound(directory, id);
 }
 
+/// What stays of one of `waiting_to_go` that the user deletes: as much as
+/// would once its time is over.
+pub fn stays_of_waiting(record: Option<&local_history::Capture>) -> Stays {
+    stays_when_over(record, options().keep)
+}
+
 /// The recordings that only stay for a retry: the user keeps no sound of a
-/// dictation, or nothing at all. Deleted, they are gone at once.
+/// dictation, or nothing at all.
 pub fn waiting_to_go(app: &tauri::AppHandle) -> Vec<String> {
     let Ok(_one_at_a_time) = WAITING.lock() else {
         return vec![];
@@ -2682,7 +2688,7 @@ fn keep_by_now(id: &str, keep: Keep) -> (Keep, bool) {
 
 /// What becomes of a recording that has ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stays {
+pub enum Stays {
     Everything,
     /// The text, without the sound.
     Text,
