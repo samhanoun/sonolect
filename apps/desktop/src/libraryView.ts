@@ -4,6 +4,7 @@ import { bestFirst, rarity } from "./ranking";
 import { transcriptClipboard } from "./richClipboard";
 import { languagesOf } from "./sttLanguages";
 import { sameTag, tagsOf } from "./tags";
+import { plainHeadings } from "./transcriptExport";
 
 export const LIBRARY_FILTERS = [
   "all",
@@ -456,9 +457,6 @@ export function excerpt(
     cut: true,
   };
 }
-
-/** A summary without the signs of Markdown before its headings. */
-export const plainHeadings = (summary: string) => summary.replace(/^#+ /gm, "");
 
 /** The forms several recordings can be written to one file in. */
 export const JOINT_FORMATS = ["txt", "md", "json"] as const;

@@ -1,4 +1,3 @@
-import { plainHeadings } from "./libraryView";
 import type { TranscriptSegment } from "./segmentEditor";
 
 export type TranscriptExportFormat = "txt" | "md" | "srt" | "vtt" | "json";
@@ -21,6 +20,9 @@ export type TranscriptExportResult = {
   filename: string;
   mimeType: string;
 };
+
+/** A summary without the signs of Markdown before its headings. */
+export const plainHeadings = (summary: string) => summary.replace(/^#+ /gm, "");
 
 const MIME_BY_FORMAT: Record<TranscriptExportFormat, string> = {
   txt: "text/plain;charset=utf-8",
