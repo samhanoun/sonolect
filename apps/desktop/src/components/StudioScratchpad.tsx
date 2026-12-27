@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Copy,
   FileDown,
@@ -6,10 +6,12 @@ import {
   NotebookPen,
   Plus,
   Square,
+  Tag,
   Trash2,
 } from "lucide-react";
 import { useT } from "../i18n";
 import { countWords } from "../insights";
+import { loadLibraryTags, useLibraryTags } from "../libraryTags";
 import { localizeNativeMessage } from "../nativeMessages";
 import { copyText } from "../pasteTarget";
 import { saveTextFile } from "../saveTextFile";
@@ -21,6 +23,8 @@ import {
   type Note,
 } from "../scratchpad";
 import { useDesktopStore } from "../store/appStore";
+import { sameTag, tagCounts, tagsOf } from "../tags";
+import { TagField } from "./StudioTags";
 
 /** Notes to write or dictate into, kept on this computer. */
 export function StudioScratchpad() {
@@ -32,6 +36,13 @@ export function StudioScratchpad() {
   /** Set when a note was asked for: the user wants to write in it. */
   const focusNext = useRef(false);
   const note = notes.find(({ id }) => id === open);
+  /** Only the notes with this tag are listed. */
+  const [onlyTag, setOnlyTag] = useState<string>();
+  const tags = tagCounts(notes);
+  const only = tags.find(({ tag }) => onlyTag && sameTag(tag, onlyTag))?.tag;
+  const listed = only
+    ? notes.filter((one) => tagsOf(one).some((tag) => sameTag(tag, only)))
+    : notes;
 
   useEffect(() => {
     void load();
@@ -63,7 +74,10 @@ export function StudioScratchpad() {
         <button
           type="button"
           className="studio-button"
-          onClick={() => choose(add())}
+          onClick={() => {
+            setOnlyTag(undefined);
+            choose(add());
+          }}
         >
           <Plus size={15} aria-hidden="true" />
           {t("studio.notes.new")}
@@ -96,8 +110,38 @@ export function StudioScratchpad() {
       {note ? (
         <div className="studio-library-notes">
           <nav aria-label={t("studio.notes.list")}>
+            {tags.length > 0 && (
+              <div
+                className="studio-tag-pills studio-notes-tags"
+                role="group"
+                aria-label={t("studio.tags.title")}
+              >
+                {tags.map(({ tag }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={tag === only}
+                    onClick={() => {
+                      const next = tag === only ? undefined : tag;
+                      setOnlyTag(next);
+                      const first = notes.find((one) =>
+                        tagsOf(one).some((own) => next && sameTag(own, next)),
+                      );
+                      // The open note is one of those that are listed.
+                      if (
+                        first &&
+                        !tagsOf(note).some((own) => sameTag(own, tag))
+                      )
+                        select(first.id);
+                    }}
+                  >
+                    <span dir="auto">{tag}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <ul>
-              {notes.map((one) => (
+              {listed.map((one) => (
                 <li key={one.id}>
                   <button
                     type="button"
@@ -141,6 +185,57 @@ export function StudioScratchpad() {
           </div>
         )
       )}
+    </div>
+  );
+}
+
+/** The tags of a note, and where they are written. */
+function NoteTags({ note }: { note: Note }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const notes = useScratchpad((state) => state.notes);
+  const captures = useLibraryTags((state) => state.captures);
+  useEffect(() => {
+    if (open) void loadLibraryTags();
+  }, [open]);
+  const all = useMemo(() => tagCounts(notes, captures), [notes, captures]);
+  const tags = tagsOf(note);
+  const { tag } = useScratchpad.getState();
+  if (open)
+    return (
+      <TagField
+        have={tags}
+        all={all}
+        onAdd={(one) => void tag(note.id, [...tags, one])}
+        onRemove={(one) =>
+          void tag(
+            note.id,
+            tags.filter((own) => !sameTag(own, one)),
+          )
+        }
+        onClose={() => {
+          setOpen(false);
+          requestAnimationFrame(() => button.current?.focus());
+        }}
+      />
+    );
+  return (
+    <div className="studio-notes-own-tags">
+      {tags.map((one) => (
+        <span key={one} className="studio-tag-plain" dir="auto">
+          #{one}
+        </span>
+      ))}
+      <button
+        ref={button}
+        type="button"
+        className="studio-link muted"
+        onClick={() => setOpen(true)}
+      >
+        <Tag size={13} aria-hidden="true" />
+        {t(tags.length ? "studio.tags.change" : "studio.tags.addFirst")}
+      </button>
     </div>
   );
 }
@@ -322,6 +417,7 @@ function NoteEditor({
         </button>
         <span>{t.count("studio.notes.words", countWords(text))}</span>
       </div>
+      <NoteTags note={note} />
       <p className="studio-library-editor-hint">{t("studio.notes.kept")}</p>
     </section>
   );
