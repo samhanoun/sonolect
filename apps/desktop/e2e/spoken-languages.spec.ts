@@ -454,7 +454,10 @@ test.describe("The translation of a transcript", () => {
     page.getByRole("region", { name: "Translate the transcript" });
   const editor = (page: Page) => page.getByLabel("Transcript editor");
 
-  const openRecording = async (page: Page, options: Options = {}) => {
+  const openRecording = async (
+    page: Page,
+    { typed, ...options }: Parameters<typeof open>[1] & { typed?: string } = {},
+  ) => {
     await open(page, {
       dictation: { textModel: "llama3.2", transformLanguage: "en" },
       textModels: [{ id: "llama3.2" }],
@@ -462,6 +465,10 @@ test.describe("The translation of a transcript", () => {
       captures: [recording],
       ...options,
     });
+    if (typed) {
+      await nav(page, "Transcribe").click();
+      return editor(page).fill(typed);
+    }
     await nav(page, "Library").click();
     await page
       .getByRole("button", { name: /^Open editor/ })
@@ -570,7 +577,10 @@ test.describe("The translation of a transcript", () => {
   });
 
   test("changes nothing when it is stopped", async ({ page }) => {
-    await openRecording(page, { hold: ["text_engine_run"] });
+    await openRecording(page, {
+      hold: ["text_engine_run"],
+      answersAnyway: true,
+    });
     await translate(page);
     await card(page).getByRole("button", { name: "Cancel" }).click();
     await expect(card(page).getByRole("status")).toHaveText(
@@ -650,6 +660,142 @@ test.describe("The translation of a transcript", () => {
     await expect(panel).toContainText("Le budget d’abord.");
     expect(await nativeCalls(page, "save_summary")).toHaveLength(1);
   });
+
+  /** Enough words for a summary. */
+  const LONGER =
+    "Bonjour à tous et merci d’être venus ce matin. On commence avec le budget de l’année, puis on parle de l’imprimante et de l’atelier du mois de mars avec toute l’équipe.";
+  const LONGER_IN_ENGLISH =
+    "[1] Good morning everyone, and thank you for coming this morning.\n[2] We start with the budget of the year, then we talk about the printer and the workshop in March with the whole team.";
+  const summaryPanel = (page: Page) =>
+    page.getByRole("region", { name: "Summary" });
+  const sumUp = (page: Page) =>
+    summaryPanel(page)
+      .getByRole("button", { name: "Sum up", exact: true })
+      .click();
+  const saveBeside = async (page: Page) => {
+    await page
+      .getByRole("button", { name: "Save beside the original" })
+      .click();
+    await expect(
+      page.getByText(/^The translation is in your library/).first(),
+    ).toBeVisible();
+  };
+  const back = (page: Page) =>
+    card(page).getByRole("button", { name: "Back to the original" }).click();
+
+  test("is saved while it is still summed up, and its summary with it", async ({
+    page,
+  }) => {
+    await openRecording(page, {
+      hold: ["text_engine_run"],
+      textAnswer: [NUMBERED, "# Summary\nThe budget comes first."],
+    });
+    await translate(page);
+    await releaseNative(page, "text_engine_run");
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    await sumUp(page);
+    await saveBeside(page);
+    expect(await nativeCalls(page, "save_summary")).toEqual([]);
+    await releaseNative(page, "text_engine_run");
+    await expect(summaryPanel(page)).toContainText("The budget comes first.");
+    await expect
+      .poll(async () => (await nativeCalls(page, "save_summary")).length)
+      .toBe(1);
+    const [saved] = await nativeCalls(page, "save_summary");
+    expect(saved!.args).toMatchObject({
+      id: expect.stringMatching(/^1700000000002-/),
+      summary: { parts: [{ lines: ["The budget comes first."] }] },
+    });
+    // It is there again when the page is.
+    await nav(page, "Library").click();
+    await nav(page, "Transcribe").click();
+    await expect(summaryPanel(page)).toContainText("The budget comes first.");
+  });
+
+  test("leaves the summary of a typed text for when it is saved", async ({
+    page,
+  }) => {
+    await openRecording(page, {
+      captures: [],
+      textAnswer: ["# Summary\nOn commence avec le budget.", LONGER_IN_ENGLISH],
+      typed: LONGER,
+    });
+    await sumUp(page);
+    await expect(summaryPanel(page)).toContainText(
+      "On commence avec le budget.",
+    );
+    await expect(summaryPanel(page)).toContainText(
+      "Save the text to your library",
+    );
+    await translate(page);
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    await expect(summaryPanel(page)).not.toContainText("On commence");
+    // The text that was typed is saved too, and its summary with it.
+    await saveBeside(page);
+    await expect
+      .poll(async () => (await nativeCalls(page, "save_summary")).length)
+      .toBe(1);
+    await back(page);
+    await expect(summaryPanel(page)).toContainText(
+      "On commence avec le budget.",
+    );
+    await expect(summaryPanel(page)).not.toContainText(
+      "Save the text to your library",
+    );
+    // With the text it was made from, not with the translation.
+    await nav(page, "Library").click();
+    const entry = page
+      .locator("[data-row]")
+      .filter({ hasText: "Bonjour à tous" });
+    await expect(entry.first()).toContainText("with a summary");
+    expect(await nativeCalls(page, "save_summary")).toHaveLength(1);
+  });
+
+  test("lets a summary of the original go on", async ({ page }) => {
+    await openRecording(page, {
+      hold: ["text_engine_run"],
+      textAnswer: [LONGER_IN_ENGLISH, "# Summary\nOn commence avec le budget."],
+      captures: [{ ...recording, transcript: LONGER, segments: [] }],
+    });
+    await sumUp(page);
+    await translate(page);
+    await releaseNative(page, "text_engine_run", "translate-transcript");
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    expect(await nativeCalls(page, "text_engine_cancel")).toEqual([]);
+    await releaseNative(page, "text_engine_run", "summary");
+    await expect
+      .poll(async () => (await nativeCalls(page, "save_summary")).length)
+      .toBe(1);
+    expect((await nativeCalls(page, "save_summary"))[0]!.args).toMatchObject({
+      id: recording.id,
+      summary: { parts: [{ lines: ["On commence avec le budget."] }] },
+    });
+    await expect(summaryPanel(page)).not.toContainText("On commence");
+    await back(page);
+    await expect(summaryPanel(page)).toContainText(
+      "On commence avec le budget.",
+    );
+  });
+
+  test("still has its summary after undo and redo", async ({ page }) => {
+    await openRecording(page, {
+      textAnswer: [NUMBERED, "# Summary\nThe budget comes first."],
+    });
+    await translate(page);
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    await sumUp(page);
+    await expect(summaryPanel(page)).toContainText("The budget comes first.");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(editor(page)).toHaveValue(/^Bonjour à tous/);
+    await expect(summaryPanel(page)).not.toContainText("The budget");
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await expect(summaryPanel(page)).toContainText("The budget comes first.");
+    expect(await nativeCalls(page, "save_summary")).toEqual([]);
+    await saveBeside(page);
+    await expect
+      .poll(async () => (await nativeCalls(page, "save_summary")).length)
+      .toBe(1);
+  });
 });
 
 test("a dictation in two languages is transcribed again in both", async ({
@@ -679,7 +825,8 @@ test("a dictation in two languages is transcribed again in both", async ({
   await expect
     .poll(async () => (await nativeCalls(page, "save_text_again")).length)
     .toBe(1);
-  const [asked] = await nativeCalls(page, "text_engine_run");
+  // The first call only has the model read its instructions.
+  const asked = (await nativeCalls(page, "text_engine_run")).at(-1);
   const request = JSON.stringify(asked!.args);
   expect(request).toContain("The speaker changes between French and English.");
   expect(request).not.toContain("into English");

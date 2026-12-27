@@ -198,7 +198,6 @@ export async function* statesOfLanguages(
   // The colour of the button changes over a moment.
   await page.waitForTimeout(250);
   yield { page, state: "a translation that was stopped" };
-  await releaseNative(page, "text_engine_run");
   await translate.click();
   await page.waitForTimeout(100);
   await releaseNative(page, "text_engine_run");

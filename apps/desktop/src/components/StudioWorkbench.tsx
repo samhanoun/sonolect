@@ -767,7 +767,7 @@ export function StudioTranscribe({
         </section>
         <aside className="studio-editor-tools">
           <StudioSummary
-            key={`${state.transcriptNumber} ${translated?.to ?? ""}`}
+            key={state.transcriptNumber}
             title={libraryTitle}
             // With the names, it can say who does what.
             transcript={
@@ -775,7 +775,9 @@ export function StudioTranscribe({
                 .text
             }
             said={state.transcript}
+            version={translated?.to}
             capture={summarised}
+            original={inLibrary}
             onPlay={
               inLibrary && inLibrary.hasAudio !== false
                 ? (atMs) => void player.play(inLibrary.id, atMs)

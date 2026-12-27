@@ -55,8 +55,23 @@ const TEMPLATE_NAMES: Record<SummaryTemplate, LocaleKeys> = {
   tasks: "studio.summary.template.tasks",
 };
 
-const JOB = "summary";
+/** A translation is another job: both can be at work at the same time. */
+const jobOf = (version: string) => (version ? `summary-${version}` : "summary");
 const OWN = "own:";
+
+/** What the panel holds for one version of the text. */
+type Held = {
+  /** What was just made or changed, until the library has it. */
+  here?: SavedSummary | null | undefined;
+  choice?: string;
+  language?: string;
+  progress?: { done: number; all: number } | undefined;
+  message?: string;
+  inserted?: boolean;
+  /** Stands for the text with the summary in it: that is no other text. */
+  withIt?: string | undefined;
+};
+const NOTHING: Held = {};
 
 /** The choice that stands for a template in the list. */
 function choiceOf(
@@ -79,13 +94,17 @@ const templateFor = (
  * Sums up one transcript. Give it the number of the transcript as `key`:
  * another one starts anew. With `capture`, the summary is kept with that
  * recording and shown again. `onInsert` puts it in the transcript, and answers
- * the text that this makes.
+ * the text that this makes. What was said and its translation are two versions
+ * of one transcript. Each has a summary of its own, which is made to its end
+ * and kept also while the other one is shown.
  */
 export function StudioSummary({
   title,
   transcript,
   said = transcript,
+  version = "",
   capture,
+  original,
   onPlay,
   onInsert,
   children,
@@ -95,8 +114,12 @@ export function StudioSummary({
   transcript: string;
   /** Its words alone, to know whether they have changed since. */
   said?: string;
+  /** The language it was translated into. Empty: it is what was said. */
+  version?: string | undefined;
   /** The recording in the library, once it is there. */
   capture?: SavedCapture | undefined;
+  /** For a translation, the recording it is of. */
+  original?: SavedCapture | undefined;
   /** Plays the recording from a moment on. */
   onPlay?: ((atMs: number) => void) | undefined;
   onInsert?: (text: string) => string;
@@ -106,76 +129,112 @@ export function StudioSummary({
   const t = useT();
   const { textModel, summaryTemplates } = useDictationSettings();
   const kept = useMemo(() => savedSummary(capture), [capture]);
-  /** What was just made or changed, until the library has it. */
-  const [here, setHere] = useState<SavedSummary | null>();
+  const [held, setHeld] = useState<Readonly<Record<string, Held>>>({});
+  const hold = (version: string, change: Held | ((now: Held) => Held)) =>
+    setHeld((all) => {
+      const now = all[version] ?? NOTHING;
+      const next = typeof change === "function" ? change(now) : change;
+      return next === now ? all : { ...all, [version]: { ...now, ...next } };
+    });
+  const {
+    here,
+    choice,
+    language,
+    progress,
+    message = "",
+    inserted = false,
+    withIt,
+  } = held[version] ?? NOTHING;
+  const setMessage = (message: string) => hold(version, { message });
   const shown = here === undefined ? kept : (here ?? undefined);
-  /** Those of now: a task can be ticked while a new one is made. */
-  const latest = useRef(shown);
-  const [choice, setChoice] = useState<string>();
   const template = choice ?? choiceOf(kept, summaryTemplates);
-  const [language, setLanguage] = useState<string>();
   const spoken = language ?? kept?.language ?? "";
-  const [progress, setProgress] = useState<{ done: number; all: number }>();
-  const [message, setMessage] = useState("");
-  const [inserted, setInserted] = useState(false);
-  /** Stands for the text with the summary in it: that is no other text. */
-  const [withIt, setWithIt] = useState<string>();
-  /** Counts the runs: only the last one may show its result. */
-  const run = useRef(0);
+  const placeOf = (of: string) =>
+    of === version ? capture : of ? undefined : original;
+  const summaryNow = (of: string) => {
+    const here = held[of]?.here;
+    return here === undefined ? savedSummary(placeOf(of)) : (here ?? undefined);
+  };
+  /** That of now: a task can be ticked while a new one is made. */
+  const latest = useRef(summaryNow);
+  useEffect(() => {
+    latest.current = summaryNow;
+  });
+  /** Counts the runs of each version: only the last one may show its result. */
+  const runs = useRef(new Map<string, number>());
+  const nextRun = (of: string) => {
+    const run = (runs.current.get(of) ?? 0) + 1;
+    runs.current.set(of, run);
+    return run;
+  };
   const make = useRef<HTMLButtonElement>(null);
   useEffect(
     () => () => {
-      run.current += 1;
-      void cancelTextTask(JOB);
+      for (const of of runs.current.keys()) {
+        nextRun(of);
+        void cancelTextTask(jobOf(of));
+      }
     },
     [],
   );
-  const id = isTauriRuntime() ? capture?.id : undefined;
+  const idOf = (of: string) => (isTauriRuntime() ? placeOf(of)?.id : undefined);
+  const id = idOf(version);
 
+  const save = (here: SavedSummary | null, of = version) => hold(of, { here });
   /** One after the other: two ticks quickly are both kept. */
   const saving = useRef<Promise<void>>(Promise.resolve());
-  const save = (summary: SavedSummary | null) => {
-    setHere(summary);
-    if (!id) return;
+  /** What is on its way to the library, and to which recording. */
+  const sent = useRef(
+    new Map<string, { id: string; summary: SavedSummary | null }>(),
+  );
+  const send = (of: string, id: string, summary: SavedSummary | null) => {
+    sent.current.set(of, { id, summary });
     saving.current = saving.current.then(async () => {
       try {
         await saveSummary(nativeProviderCall, id, summary);
       } catch (error) {
-        setMessage(
-          localizeNativeMessage(
+        hold(of, {
+          message: localizeNativeMessage(
             error instanceof Error ? error.message : String(error),
             t,
           ),
-        );
+        });
       }
       await reloadLibrary().catch(() => undefined);
       // The library has it now, or still has the one from before.
-      setHere((now) => (now === summary ? undefined : now));
+      hold(of, (now) => (now.here === summary ? { here: undefined } : now));
     });
   };
+  // At once, or as soon as the text is in the library. That can be while the
+  // summary is made, or while the other version is shown.
+  const places = Object.keys(held).map(idOf).join();
   useEffect(() => {
-    latest.current = shown;
-  });
-  // The text was not in the library when its summary was made. Now it is.
-  useEffect(() => {
-    if (id && here) save(here);
-  }, [id]);
+    for (const [of, { here }] of Object.entries(held)) {
+      const id = idOf(of);
+      if (!id || here === undefined) continue;
+      const last = sent.current.get(of);
+      if (last?.id !== id || last.summary !== here) send(of, id, here);
+    }
+  }, [held, places]);
   const isOf = shown?.of;
   const saved = capture?.transcript;
   // Kept with the summary in it, the text of the library is the one it is of.
   useEffect(() => {
     if (!withIt || !shown || !saved || textMark(saved) !== withIt) return;
-    setWithIt(undefined);
+    hold(version, { withIt: undefined });
     if (isOf !== withIt) save({ ...shown, of: withIt });
-  }, [saved, withIt, isOf]);
+  }, [version, saved, withIt, isOf]);
 
   const start = async () => {
-    const own = ++run.current;
+    const own = nextRun(version);
+    const isLast = () => own === runs.current.get(version);
     const chosen = templateFor(template, summaryTemplates);
-    setInserted(false);
-    setWithIt(undefined);
-    setMessage("");
-    setProgress({ done: 0, all: 1 });
+    hold(version, {
+      inserted: false,
+      withIt: undefined,
+      message: "",
+      progress: { done: 0, all: 1 },
+    });
     try {
       const { textModel: model } = useDictationSettings.getState();
       const found = await summarize(
@@ -183,19 +242,19 @@ export function StudioSummary({
         {
           template: chosen,
           language: spoken,
-          job: JOB,
+          job: jobOf(version),
           run: textRunner(
             textModelFrom(useDictationSettings.getState()),
             () => useDesktopStore.getState().privacyLevel === "cloud",
           ),
           onProgress: (done, all) => {
             // Cancelled between two parts: the next one is not asked for.
-            if (own !== run.current) throw new TransformError("empty");
-            setProgress({ done, all });
+            if (!isLast()) throw new TransformError("empty");
+            hold(version, { progress: { done, all } });
           },
         },
       );
-      if (own !== run.current) return;
+      if (!isLast()) return;
       if (isEmptySummary(found)) setMessage(t("studio.summary.nothing"));
       else
         save(
@@ -204,11 +263,11 @@ export function StudioSummary({
             language: spoken,
             model,
             text: said,
-            before: latest.current,
+            before: latest.current(version),
           }),
         );
     } catch (error) {
-      if (own === run.current)
+      if (isLast())
         setMessage(
           error instanceof TransformError
             ? t(TRANSFORM_FAULTS[error.fault])
@@ -217,13 +276,13 @@ export function StudioSummary({
               : String(error),
         );
     } finally {
-      if (own === run.current) setProgress(undefined);
+      if (isLast()) hold(version, { progress: undefined });
     }
   };
   const stop = () => {
-    run.current += 1;
-    setProgress(undefined);
-    void cancelTextTask(JOB);
+    nextRun(version);
+    hold(version, { progress: undefined });
+    void cancelTextTask(jobOf(version));
   };
   const asText = () =>
     shown ? summaryAsText(summaryOf(shown), t, shown.done) : "";
@@ -268,9 +327,11 @@ export function StudioSummary({
                 disabled={inserted}
                 onClick={() => {
                   const text = textMark(onInsert(asText()));
-                  if (shown.of === mark) setWithIt(text);
-                  setInserted(true);
-                  setMessage(t("studio.summary.inserted"));
+                  hold(version, {
+                    ...(shown.of === mark ? { withIt: text } : {}),
+                    inserted: true,
+                    message: t("studio.summary.inserted"),
+                  });
                 }}
               >
                 <FileInput size={15} aria-hidden="true" />
@@ -300,7 +361,9 @@ export function StudioSummary({
             {t("studio.summary.template")}
             <select
               value={template}
-              onChange={(event) => setChoice(event.target.value)}
+              onChange={(event) =>
+                hold(version, { choice: event.target.value })
+              }
             >
               {(Object.keys(SUMMARY_TEMPLATES) as SummaryTemplate[]).map(
                 (name) => (
@@ -324,7 +387,9 @@ export function StudioSummary({
             {t("studio.common.language")}
             <select
               value={spoken}
-              onChange={(event) => setLanguage(event.target.value)}
+              onChange={(event) =>
+                hold(version, { language: event.target.value })
+              }
             >
               <option value="">{t("studio.summary.sameLanguage")}</option>
               <WrittenLanguageOptions chosen={spoken} />

@@ -361,6 +361,8 @@ export async function installMockTauri(
     speechFails?: string;
     /** What is heard in a recording that is transcribed again. */
     heardAgain?: string;
+    /** The text model does not stop when it is told to. */
+    answersAnyway?: boolean;
     /** The languages it hears then, when there are several. */
     heardLanguages?: string[];
     notes?: MockNote[];
@@ -421,6 +423,7 @@ export async function installMockTauri(
       speechFails,
       heardAgain,
       heardLanguages,
+      answersAnyway,
       notes: writtenNotes,
       trash: trashed,
       usage: counted,
@@ -638,15 +641,26 @@ export async function installMockTauri(
       /** The jobs of the text model that were given up. */
       const cancelledRuns = new Set<string>();
       /** Held commands that wait halfway, with what lets each one finish. */
-      const waiting = new Map<string, () => void>();
+      const waiting = new Map<string, { job: unknown; go: () => void }[]>();
       let selectionRound = 0;
-      const halfway = (command: string) =>
+      const halfway = (command: string, job?: unknown) =>
         hold.includes(command as (typeof hold)[number])
-          ? new Promise<void>((resolve) => waiting.set(command, resolve))
+          ? new Promise<void>((go) =>
+              waiting.set(command, [
+                ...(waiting.get(command) ?? []),
+                { job, go },
+              ]),
+            )
           : undefined;
-      const release = (command: string) => {
-        waiting.get(command)?.();
-        waiting.delete(command);
+      /** Those of one job, or all of them. */
+      const release = (command: string, job?: unknown) => {
+        const held = waiting.get(command) ?? [];
+        const others = held.filter(
+          (one) => job !== undefined && one.job !== job,
+        );
+        if (others.length) waiting.set(command, others);
+        else waiting.delete(command);
+        for (const one of held) if (!others.includes(one)) one.go();
       };
       // The reader (reader_books.rs and reader_voices.rs).
       const readerCancelled = { speech: 0, download: false, export: false };
@@ -854,7 +868,10 @@ export async function installMockTauri(
         // The user adds one in the settings of the system.
         __sonolectE2eAddVoice: (voice: ReaderVoice) =>
           void reader.voices.push(voice),
-        __sonolectE2eWaiting: (command: string) => waiting.has(command),
+        __sonolectE2eWaiting: (command: string, job?: string) =>
+          !!waiting
+            .get(command)
+            ?.some((one) => job === undefined || one.job === job),
         __sonolectE2eRelease: release,
         __sonolectE2eListening: (event: string) =>
           [...listeners.values()].some((listener) => listener.event === event),
@@ -1365,7 +1382,7 @@ export async function installMockTauri(
                 };
               case "text_engine_run":
                 cancelledRuns.delete(args.job as string);
-                await halfway(command);
+                await halfway(command, args.job);
                 if (cancelledRuns.has(args.job as string)) throw "Cancelled.";
                 return {
                   text:
@@ -1398,8 +1415,9 @@ export async function installMockTauri(
               }
               case "text_engine_cancel":
                 if (args.job === "assistant") cancelChat();
+                if (answersAnyway) return null;
                 cancelledRuns.add(args.job as string);
-                release("text_engine_run");
+                release("text_engine_run", args.job);
                 return null;
               case "assistant_library":
                 return found[args.tool as string] ?? { recordings: [] };
@@ -2196,6 +2214,7 @@ export async function installMockTauri(
       speechFails: options.speechFails ?? "",
       heardAgain: options.heardAgain ?? "Transcribed again.",
       heardLanguages: options.heardLanguages ?? [],
+      answersAnyway: options.answersAnyway ?? false,
       notes: options.notes ?? [],
       trash: options.trash ?? [],
       usage: options.usage ?? null,
@@ -2343,20 +2362,28 @@ export async function emitNativeEvent(
   );
 }
 
-/** Lets a command held with the `hold` option finish, once it is waiting. */
-export async function releaseNative(page: Page, command: HeldCommand) {
+/**
+ * Lets a command held with the `hold` option finish, once it is waiting, and
+ * every other call of it that waits by then. With `job`, only that job of
+ * the text model.
+ */
+export async function releaseNative(
+  page: Page,
+  command: HeldCommand,
+  job?: string,
+) {
   type Hooks = {
-    __sonolectE2eWaiting: (command: string) => boolean;
-    __sonolectE2eRelease: (command: string) => void;
+    __sonolectE2eWaiting: (command: string, job?: string) => boolean;
+    __sonolectE2eRelease: (command: string, job?: string) => void;
   };
   await page.waitForFunction(
-    (command) =>
-      (window as typeof window & Hooks).__sonolectE2eWaiting(command),
-    command,
+    ({ command, job }) =>
+      (window as typeof window & Hooks).__sonolectE2eWaiting(command, job),
+    { command, job },
   );
   await page.evaluate(
-    (command) =>
-      (window as typeof window & Hooks).__sonolectE2eRelease(command),
-    command,
+    ({ command, job }) =>
+      (window as typeof window & Hooks).__sonolectE2eRelease(command, job),
+    { command, job },
   );
 }

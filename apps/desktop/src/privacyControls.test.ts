@@ -259,7 +259,10 @@ describe("how long the sound stays", () => {
     // The text goes sooner now, and the sound goes with it.
     assert.equal(loadSoundRetentionDays(7, storage), 0);
     assert.equal(
-      loadSoundRetentionDays(0, memoryStorage({ [SOUND_RETENTION_SETTING]: "5" })),
+      loadSoundRetentionDays(
+        0,
+        memoryStorage({ [SOUND_RETENTION_SETTING]: "5" }),
+      ),
       0,
     );
     // The setting of the recordings is another one, and stays as it was.
