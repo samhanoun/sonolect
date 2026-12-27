@@ -19,9 +19,12 @@ import {
   extraFields,
   isPastRetention,
   noteFingerprint,
+  noteMark,
   parseNotePayload,
   parseSyncNote,
   syncNote,
+  textOfMark,
+  withAdded,
 } from "./payload";
 import { qrMatrix } from "./qr";
 import { checkSyncServerUrl } from "./server-url";
@@ -405,6 +408,35 @@ describe("payload", () => {
         segments: [{ startMs: 0, endMs: 10, text: "hello", speaker: "A" }],
       }),
     );
+  });
+
+  it("marks the tags and the summary of a version behind its text", () => {
+    const base = note("hello");
+    // A state from before that holds the same for a note without them.
+    assert.equal(noteMark(base), noteFingerprint(base));
+    const tagged = { ...base, tags: ["Work"], summary: { of: "a", done: [] } };
+    assert.equal(textOfMark(noteMark(tagged)), noteFingerprint(base));
+    assert.notEqual(noteMark(tagged), noteMark(base));
+    assert.notEqual(noteMark(tagged), noteMark({ ...tagged, tags: ["Home"] }));
+    // A store may give the keys back in another order.
+    assert.equal(
+      noteMark(tagged),
+      noteMark({ ...tagged, summary: { done: [], of: "a" } }),
+    );
+  });
+
+  it("gives up no tag or summary when nobody knows what came before", () => {
+    const [one, other] = [note("hello"), note("hello")];
+    one.tags = ["Work"];
+    other.tags = ["Home"];
+    other.summary = { of: "a" };
+    const { note: both, lost } = withAdded(one, other, undefined);
+    assert.deepEqual(both.tags, ["Work", "Home"]);
+    assert.deepEqual(both.summary, { of: "a" });
+    assert.equal(lost, false);
+    // What is taken away on one side only is gone.
+    const without = withAdded(note("hello"), one, noteMark(one)).note;
+    assert.equal("tags" in without, false);
   });
 
   it("names conflict copies deterministically, within the id limit", () => {
