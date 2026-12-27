@@ -226,15 +226,30 @@ test.describe("note sync", () => {
     };
 
     // Sync is off: the note goes from this device only.
-    await deleteAndUndo("1 recording deleted from this device.");
+    await deleteAndUndo("1 recording moved to the trash.");
+    const others = page.getByText(
+      "Your other devices delete it right away. If you restore it here, it comes back there too.",
+    );
+    const openTrash = async () => {
+      await page.getByRole("button", { name: "Trash", exact: true }).click();
+      await expect(
+        page.getByRole("heading", { name: "Trash", exact: true }),
+      ).toBeVisible();
+    };
+    await openTrash();
+    await expect(others).toHaveCount(0);
 
     await nav(page, "Settings").click();
     await syncCard(page).getByRole("button", { name: "Turn on sync" }).click();
     await expect(syncCard(page).getByText("Sync is on.")).toBeVisible();
-    await deleteAndUndo("1 recording deleted from all your devices.");
+    await deleteAndUndo(
+      "1 recording moved to the trash here and deleted from your other devices.",
+    );
     // Taken back both times: nothing was deleted.
     expect(await nativeCalls(page, "delete_local_captures")).toEqual([]);
     await expect(page.getByText("Recorded on this desktop.")).toBeVisible();
+    await openTrash();
+    await expect(others).toBeVisible();
   });
 
   test("joining with a code brings the other device's notes, without their audio", async ({

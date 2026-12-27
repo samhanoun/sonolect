@@ -96,7 +96,9 @@ test.describe("library", () => {
     await expect(card).toContainText("the budget is late um");
 
     await card.getByRole("button", { name: "Transcribe again" }).click();
-    await expect(card.getByLabel("Model", { exact: true })).toBeFocused();
+    // The language of the recording comes first, and is known.
+    await expect(card.getByLabel("Language")).toBeFocused();
+    await expect(card.getByLabel("Language")).toHaveValue("en");
     await card.getByLabel("Language").selectOption("fr");
     await card.getByRole("button", { name: "Transcribe", exact: true }).click();
     await expect(card).toContainText("Transcribed again.");
@@ -110,12 +112,14 @@ test.describe("library", () => {
     await card.getByRole("button", { name: "Transcribe again" }).click();
     await card.getByRole("button", { name: "Transcribe", exact: true }).click();
     await expect(page.getByText("The text is the same.")).toBeVisible();
+    // As it was pasted, for that is what comes back.
     await card.getByRole("button", { name: "Before" }).click();
-    await expect(card).toContainText("the budget is late um");
+    const shown = card.locator(".studio-transcript-preview");
+    await expect(shown).toHaveText("The budget is late.");
     await card.getByRole("button", { name: "Use this text again" }).click();
-    await expect(card.locator(".studio-transcript-preview")).toHaveText(
-      "the budget is late um",
-    );
+    await expect(shown).toHaveText("The budget is late.");
+    await card.getByRole("button", { name: "As said" }).click();
+    await expect(shown).toHaveText("the budget is late um");
   });
 
   test("a text refined on the phone comes back after an edit", async ({
@@ -180,10 +184,13 @@ test.describe("library", () => {
     expect((await download).suggestedFilename()).toBe("sonolect-recordings.md");
     await page.getByRole("button", { name: "Delete selected" }).click();
     await expect(cards(page)).toHaveCount(0);
-    await expect(page.getByText("3 recordings deleted")).toBeVisible();
-    // Counted nowhere any more, and back everywhere.
+    await expect(
+      page.getByText("3 recordings moved to the trash."),
+    ).toBeVisible();
+    // The numbers stay, the texts do not.
     await nav(page, "Insights").click();
-    await expect(page.getByText("No dictations yet.")).toBeVisible();
+    await expect(page.getByText("in 1 dictation")).toBeVisible();
+    await expect(page.getByText("The budget is late.")).toHaveCount(0);
     await nav(page, "Library").click();
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(cards(page)).toHaveCount(3);

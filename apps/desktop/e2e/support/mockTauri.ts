@@ -46,8 +46,30 @@ export type MockCapture = {
    * translation of them by the speech model. */
   languages?: string[];
   inEnglish?: boolean;
-  previous?: { transcript: string; refinedText?: string };
+  previous?: {
+    transcript: string;
+    refinedText?: string;
+    finalIsOlder?: boolean;
+    final?: { text?: string; writing?: string; words?: number };
+  };
+  /** Its tags and its summary, among what syncs. */
+  extra?: { dictated?: boolean; tags?: string[]; summary?: unknown };
 };
+
+/** A note of the page "Notes". */
+export type MockNote = {
+  id: string;
+  text: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  tags?: string[];
+};
+
+/** Something in the trash, and when it was deleted. */
+export type MockTrashed = { deletedAtMs: number } & (
+  | { capture: MockCapture; note?: undefined }
+  | { note: MockNote; capture?: undefined }
+);
 
 /** The speech services, and the user's own server among them. */
 export type MockSpeechServices = {
@@ -81,6 +103,7 @@ export type HeldCommand =
   | "capture_finish"
   | "call_finish"
   | "calendar_read"
+  | "retry_local_capture"
   | "transcribe_audio"
   | "audio_file_transcribe"
   | "reader_save_book"
@@ -259,6 +282,13 @@ const toneOpus = readFileSync(
  * gets one answer of `chat` after the other, and the last one again and
  * again; its tools get what `library` has for them.
  *
+ * Transcribing a recording again reports half of its progress. Held, it waits
+ * there until it is released or stopped. It gives `heardAgain`.
+ *
+ * What is deleted goes to the trash, which begins with `trash`; `usage` are
+ * the numbers that were counted before. Without it they begin with the
+ * library.
+ *
  * With `models`, only these speech models are on this computer: an empty list
  * is a computer where Sonolect was never used. A download reports its
  * progress. With `keepSettings`, the settings survive a reload of the page.
@@ -329,6 +359,11 @@ export async function installMockTauri(
     partMissing?: boolean;
     /** Why a dictation cannot be transcribed. Its recording is kept. */
     speechFails?: string;
+    /** What is heard in a recording that is transcribed again. */
+    heardAgain?: string;
+    notes?: MockNote[];
+    trash?: MockTrashed[];
+    usage?: unknown;
     /** What was copied last, as a snippet may ask for it. Nothing by default. */
     copied?: string;
     speechServices?: MockSpeechServices;
@@ -382,6 +417,10 @@ export async function installMockTauri(
       selectionFails,
       partMissing,
       speechFails,
+      heardAgain,
+      notes: writtenNotes,
+      trash: trashed,
+      usage: counted,
       copied,
       speechServices,
       placesWindows,
@@ -433,12 +472,41 @@ export async function installMockTauri(
       const keyName = ({ provider, address }: Record<string, unknown>) =>
         [provider, address].filter(Boolean).join(" ");
       const library = structuredClone(captures);
-      const notes: {
-        id: string;
-        text: string;
-        createdAtMs: number;
-        updatedAtMs: number;
-      }[] = [];
+      const notes = structuredClone(writtenNotes);
+      const trash = structuredClone(trashed);
+      /** The numbers that stay, as usage.rs keeps them. */
+      let usage = counted as {
+        sinceMs?: number;
+        days: Record<
+          string,
+          {
+            dictations: number;
+            words: number;
+            said: number;
+            speakingMs: number;
+            apps: Record<string, { dictations: number; words: number }>;
+            languages: Record<string, { dictations: number; words: number }>;
+            hours: Record<string, number>;
+          }
+        >;
+      } | null;
+      const countedIds = new Set<string>();
+      const stoppedAttempts = new Set<string>();
+      /** Recordings and notes that have tags, also in the trash. */
+      const tagged = () => [
+        ...library.map((item) => {
+          item.extra ??= {};
+          return item.extra;
+        }),
+        ...notes,
+        ...trash.map(({ capture, note }) => {
+          if (note) return note;
+          capture.extra ??= {};
+          return capture.extra;
+        }),
+      ];
+      const same = (one: string, other: string) =>
+        one.toLowerCase() === other.toLowerCase();
       // What the native side keeps for sync: the key, the state files. The
       // app's own data survives a reload, so they are kept in the tab's
       // session storage (the page's localStorage is cleared above).
@@ -1414,7 +1482,24 @@ export async function installMockTauri(
                 gone.forEach((item) =>
                   library.splice(library.indexOf(item), 1),
                 );
+                if (days === null) {
+                  trash.length = 0;
+                  usage = null;
+                  countedIds.clear();
+                }
                 return gone.length;
+              }
+              case "purge_local_sounds": {
+                const days = args.olderThanDays as number;
+                const cutoff = Date.now() - days * 86_400_000;
+                const silent = library.filter(
+                  (item) =>
+                    item.hasAudio !== false &&
+                    !item.pinned &&
+                    item.createdAtMs < cutoff,
+                );
+                for (const item of silent) item.hasAudio = false;
+                return silent.length;
               }
               case "delete_local_capture": {
                 const index = library.findIndex((item) => item.id === args.id);
@@ -1424,9 +1509,166 @@ export async function installMockTauri(
               case "delete_local_captures": {
                 for (const id of args.ids as string[]) {
                   const index = library.findIndex((item) => item.id === id);
-                  if (index !== -1) library.splice(index, 1);
+                  if (index === -1) continue;
+                  const [capture] = library.splice(index, 1);
+                  if (!args.forGood)
+                    trash.unshift({
+                      deletedAtMs: Date.now(),
+                      capture: capture!,
+                    });
                 }
                 return [];
+              }
+              case "list_trash":
+                return trash.map(({ deletedAtMs, capture, note }) =>
+                  note
+                    ? {
+                        id: note.id,
+                        kind: "note",
+                        deletedAtMs,
+                        createdAtMs: note.createdAtMs,
+                        pinned: false,
+                        durationMs: 0,
+                        text: note.text.slice(0, 300),
+                        hasAudio: false,
+                        bytes: note.text.length,
+                      }
+                    : {
+                        id: capture.id,
+                        ...(capture.kind ? { kind: capture.kind } : {}),
+                        deletedAtMs,
+                        createdAtMs: capture.createdAtMs,
+                        pinned: capture.pinned === true,
+                        durationMs: capture.durationMs,
+                        ...(capture.title ? { title: capture.title } : {}),
+                        ...(capture.app ? { app: capture.app } : {}),
+                        text: (
+                          capture.finalText ??
+                          capture.transcript ??
+                          ""
+                        ).slice(0, 300),
+                        hasAudio: capture.hasAudio !== false,
+                        bytes: capture.durationMs * 32,
+                      },
+                );
+              case "restore_from_trash":
+              case "delete_from_trash": {
+                const ids = [
+                  ...(args.recordings as string[]),
+                  ...(args.notes as string[]),
+                ];
+                for (const id of ids) {
+                  const index = trash.findIndex(
+                    ({ capture, note }) => (capture ?? note).id === id,
+                  );
+                  if (index === -1) continue;
+                  const [{ capture, note }] = trash.splice(index, 1) as [
+                    (typeof trash)[number],
+                  ];
+                  if (command === "delete_from_trash") continue;
+                  if (note) notes.unshift(note);
+                  else {
+                    library.push(capture);
+                    library.sort((a, b) => b.createdAtMs - a.createdAtMs);
+                  }
+                }
+                return [];
+              }
+              case "empty_trash":
+                trash.length = 0;
+                return null;
+              case "change_tags": {
+                const add = args.add as string[];
+                const remove = args.remove as string[];
+                const change = (tags: string[] = []) => [
+                  ...tags.filter(
+                    (tag) => !remove.some((one) => same(one, tag)),
+                  ),
+                  ...add.filter((tag) => !tags.some((one) => same(one, tag))),
+                ];
+                for (const item of library)
+                  if ((args.recordings as string[]).includes(item.id))
+                    item.extra = {
+                      ...item.extra,
+                      tags: change(item.extra?.tags),
+                    };
+                for (const note of notes)
+                  if ((args.notes as string[]).includes(note.id))
+                    note.tags = change(note.tags);
+                return [];
+              }
+              case "rename_tag": {
+                const tag = args.tag as string;
+                const to = args.to as string | null;
+                let changed = 0;
+                for (const one of tagged()) {
+                  if (!one.tags?.some((had) => same(had, tag))) continue;
+                  changed += 1;
+                  one.tags = [
+                    ...one.tags.filter(
+                      (had) => !same(had, tag) && !(to && same(had, to)),
+                    ),
+                    ...(to ? [to] : []),
+                  ];
+                }
+                return changed;
+              }
+              case "save_summary": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                capture.extra = { ...capture.extra, summary: args.summary };
+                if (args.summary === null) delete capture.extra.summary;
+                return null;
+              }
+              case "usage_counts":
+                return structuredClone(usage);
+              case "usage_begin":
+                usage ??= {
+                  days: args.days as NonNullable<typeof usage>["days"],
+                };
+                for (const id of args.seen as string[]) countedIds.add(id);
+                return true;
+              case "usage_forget":
+                usage = { sinceMs: Date.now(), days: {} };
+                return null;
+              case "count_dictation": {
+                const id = args.id as string;
+                const capture = library.find((item) => item.id === id);
+                if (!usage || !capture || countedIds.has(id)) return null;
+                countedIds.add(id);
+                const { day, hour, words, said, app } = args.ended as {
+                  day: string;
+                  hour: number;
+                  words: number;
+                  said: number;
+                  app: string | null;
+                };
+                const count = (usage.days[day] ??= {
+                  dictations: 0,
+                  words: 0,
+                  said: 0,
+                  speakingMs: 0,
+                  apps: {},
+                  languages: {},
+                  hours: {},
+                });
+                count.dictations += 1;
+                count.words += words;
+                count.said += said;
+                count.speakingMs += capture.durationMs;
+                count.hours[hour] = (count.hours[hour] ?? 0) + words;
+                const names: [typeof count.apps, string | null][] = [
+                  [count.apps, app],
+                  [count.languages, capture.language],
+                ];
+                for (const [shares, name] of names) {
+                  if (!name) continue;
+                  const share = (shares[name] ??= { dictations: 0, words: 0 });
+                  share.dictations += 1;
+                  share.words += words;
+                }
+                return null;
               }
               case "update_capture_details": {
                 const capture = library.find((item) => item.id === args.id);
@@ -1462,11 +1704,21 @@ export async function installMockTauri(
                 const capture = library.find((item) => item.id === args.id);
                 if (!capture)
                   throw "This recording is no longer in your library.";
-                const text = "Transcribed again.";
+                emit("capture-attempt", {
+                  captureId: capture.id,
+                  percent: 50,
+                  waits: false,
+                });
+                stoppedAttempts.delete(capture.id);
+                await halfway(command);
+                if (stoppedAttempts.has(capture.id))
+                  throw "This was stopped. The text stays as it was.";
+                const text = heardAgain;
                 if (capture.transcript && capture.transcript !== text) {
                   capture.previous = {
                     transcript: capture.transcript,
                     refinedText: capture.refinedText,
+                    ...(capture.finalIsOlder ? { finalIsOlder: true } : {}),
                   };
                   delete capture.refinedText;
                   if (capture.finalText) capture.finalIsOlder = true;
@@ -1475,17 +1727,59 @@ export async function installMockTauri(
                 capture.error = null;
                 return { text, segments: [] };
               }
+              case "stop_attempt":
+                stoppedAttempts.add(args.id as string);
+                release("retry_local_capture");
+                return true;
+              case "save_text_again": {
+                const capture = library.find((item) => item.id === args.id);
+                if (!capture)
+                  throw "This recording is no longer in your library.";
+                // The text from before stays with the words it was made from.
+                if (
+                  capture.finalText !== undefined &&
+                  capture.finalText !== args.text
+                ) {
+                  capture.previous ??= {
+                    transcript: capture.transcript ?? "",
+                  };
+                  capture.previous.final = {
+                    text: capture.finalText,
+                    ...(capture.writing ? { writing: capture.writing } : {}),
+                    ...(capture.words ? { words: capture.words } : {}),
+                  };
+                }
+                capture.finalText = args.text as string;
+                capture.writing = args.writing as string;
+                capture.words = args.words as number;
+                delete capture.finalIsOlder;
+                return null;
+              }
               case "restore_previous_text": {
                 const capture = library.find((item) => item.id === args.id);
                 if (!capture?.previous)
                   throw "There is no earlier text for this recording.";
-                const { transcript, refinedText } = capture.previous;
+                const { transcript, refinedText, final } = capture.previous;
                 capture.previous = {
                   transcript: capture.transcript ?? "",
                   refinedText: capture.refinedText,
+                  ...(final
+                    ? {
+                        final: {
+                          text: capture.finalText,
+                          writing: capture.writing,
+                          words: capture.words,
+                        },
+                      }
+                    : {}),
                 };
                 capture.transcript = transcript;
                 capture.refinedText = refinedText;
+                if (final) {
+                  capture.finalText = final.text;
+                  capture.writing = final.writing;
+                  capture.words = final.words;
+                }
                 return null;
               }
               case "list_notes":
@@ -1495,11 +1789,17 @@ export async function installMockTauri(
                 const index = notes.findIndex((item) => item.id === note.id);
                 if (index === -1) notes.push(note);
                 else notes[index] = note;
+                const deleted = trash.findIndex(
+                  (item) => item.note?.id === note.id,
+                );
+                if (deleted !== -1) trash.splice(deleted, 1);
                 return null;
               }
               case "delete_note": {
                 const index = notes.findIndex((item) => item.id === args.id);
-                if (index !== -1) notes.splice(index, 1);
+                if (index === -1) return null;
+                const [note] = notes.splice(index, 1);
+                trash.unshift({ deletedAtMs: Date.now(), note: note! });
                 return null;
               }
               case "compress_local_captures": {
@@ -1756,7 +2056,10 @@ export async function installMockTauri(
                   )
                 )
                   return "changed";
-                if (existing) library.splice(library.indexOf(existing), 1);
+                if (existing) {
+                  library.splice(library.indexOf(existing), 1);
+                  trash.unshift({ deletedAtMs: Date.now(), capture: existing });
+                }
                 return "written";
               }
               case "sync_request": {
@@ -1847,6 +2150,10 @@ export async function installMockTauri(
       selectionFails: options.selectionFails ?? "",
       partMissing: options.partMissing ?? false,
       speechFails: options.speechFails ?? "",
+      heardAgain: options.heardAgain ?? "Transcribed again.",
+      notes: options.notes ?? [],
+      trash: options.trash ?? [],
+      usage: options.usage ?? null,
       copied: options.copied ?? null,
       speechServices: options.speechServices ?? {},
       placesWindows: options.placesWindows ?? true,

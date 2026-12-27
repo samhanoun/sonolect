@@ -277,6 +277,24 @@ export async function* assistantStates(
   yield { state: "a library that was not read", answers: answers! };
   await close();
 
+  await open({ chat: [{ text: ANSWER, withoutTools: true }] });
+  await studio!.locator(".studio-nav-group nav button").nth(1).click();
+  await studio!
+    .locator("textarea.studio-textarea, textarea")
+    .first()
+    .fill("The printer costs more than planned. ".repeat(1500));
+  await studio!
+    .locator(".studio-editor-tools button")
+    .filter({ has: studio!.locator("svg.lucide-message-circle-question-mark") })
+    .click();
+  await seen(".assistant-about");
+  yield { state: "one long text of the library", answers: answers! };
+  await answers!.locator("textarea").fill("What does the printer cost?");
+  await answers!.keyboard.press("Enter");
+  await seen(".assistant-turn small, .assistant-about small");
+  yield { state: "an answer about one text", answers: answers! };
+  await close();
+
   await open(CHANGES_A_WORD, BOTH_ON, { dictionaryEntries: DICTIONARY });
   await openEmpty();
   await ask();
