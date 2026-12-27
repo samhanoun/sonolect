@@ -589,6 +589,11 @@ test("a translation is checked for its language, numbers and links", () => {
     translationFault(input, good.replace("ada", "bob"), "en"),
     "links",
   );
+  assert.equal(
+    translationFault(input, `${good} See https://example.org/a.`, "en"),
+    "links",
+    "nobody said that one",
+  );
   const french = "Je pense que nous devons partir demain avec la voiture.";
   assert.equal(translationFault(french, french, "en"), "language");
   assert.equal(translationFault(french, french, "ja"), "language");

@@ -47,6 +47,22 @@ describe("the translation of a transcript", () => {
     assert.deepEqual(seen, [[0, 3]]);
   });
 
+  it("takes no link that the model made up", async () => {
+    const more = " More at https://example.org/a";
+    // In an answer for several lines: each of them is asked for alone.
+    const once = model((answer, { text }) =>
+      text.includes("[2]") ? answer.replace(/$/, more) : answer,
+    );
+    const done = await translateTexts(FRENCH, once.options);
+    assert.deepEqual(done.texts, Object.values(LINES));
+    assert.equal(once.asked.length, 1 + FRENCH.length);
+    // And always: the text stays as it was said.
+    const always = model((answer) => answer + more);
+    const none = await translateTexts([FRENCH[0]!], always.options);
+    assert.deepEqual(none.texts, [FRENCH[0]]);
+    assert.deepEqual([none.changed, none.failed], [0, 1]);
+  });
+
   it("leaves what is in that language already", async () => {
     const { asked, options } = model();
     const english = "We can do that in the morning, and then we have lunch.";

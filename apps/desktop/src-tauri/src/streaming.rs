@@ -3903,6 +3903,8 @@ mod tests {
             text: text.into(),
             segments: vec![],
             language: None,
+            languages: vec![],
+            in_english: false,
             error: None,
             duration_ms: 4_000,
         };

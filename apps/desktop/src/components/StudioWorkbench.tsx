@@ -465,7 +465,20 @@ export function StudioTranscribe({
     const { translated } = state;
     if (translated) {
       try {
-        await saveTranslation(state, translated, before, t);
+        await saveTranslation(
+          {
+            ...state,
+            // Unless another text was started meanwhile: it is not that one.
+            setTranslationSaved: (id) => {
+              const { transcriptNumber } = useDesktopStore.getState();
+              if (transcriptNumber === state.transcriptNumber)
+                state.setTranslationSaved(id);
+            },
+          },
+          translated,
+          before,
+          t,
+        );
         setMessage(t("studio.translation.saved"));
         await onSaved();
       } catch (error) {

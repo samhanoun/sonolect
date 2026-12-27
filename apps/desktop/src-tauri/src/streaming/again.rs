@@ -176,6 +176,8 @@ mod tests {
             text: text.into(),
             segments: vec![],
             language: Some("en".into()),
+            languages: vec![],
+            in_english: false,
             error: error.map(Into::into),
             duration_ms: 2_000,
         }

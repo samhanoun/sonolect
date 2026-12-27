@@ -4,13 +4,13 @@ import type { Translator } from "./i18n";
 import { languageTitle } from "./languageList";
 import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
-import { segmentsToSave } from "./segmentEditor";
 import type { useDesktopStore } from "./store/appStore";
+import { partsToSave } from "./studioSave";
 import type { Translated } from "./translation";
 
 type Editor = Pick<
   ReturnType<typeof useDesktopStore.getState>,
-  "transcript" | "transcriptSegments" | "setTranslationSaved"
+  "transcript" | "transcriptSegments" | "openedVersion" | "setTranslationSaved"
 >;
 
 /** How much of a text names a recording that has no name. */
@@ -21,13 +21,18 @@ const FIRST_WORDS = 60;
  * After that, the same entry is changed, unless it was deleted meanwhile.
  */
 export async function saveTranslation(
-  { transcript, transcriptSegments, setTranslationSaved }: Editor,
+  {
+    transcript,
+    transcriptSegments,
+    openedVersion,
+    setTranslationSaved,
+  }: Editor,
   { to, savedAs }: Translated,
   original: SavedCapture | undefined,
   t: Translator,
   call: typeof nativeProviderCall = nativeProviderCall,
 ): Promise<void> {
-  const segments = segmentsToSave(transcriptSegments);
+  const segments = partsToSave({ transcriptSegments, openedVersion });
   if (savedAs) {
     try {
       await call("update_local_capture", { id: savedAs, transcript, segments });
@@ -52,7 +57,7 @@ export async function saveTranslation(
           language: languageTitle(to, t),
         }),
         createdAtMs: original?.createdAtMs ?? Date.now(),
-        durationMs: original?.durationMs ?? 0,
+        durationMs: original?.durationMs ?? segments.at(-1)?.endMs ?? 0,
         language: to,
         transcript,
         segments,

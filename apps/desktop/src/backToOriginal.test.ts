@@ -95,4 +95,47 @@ describe("back to the original", () => {
     store().backToOriginal();
     assert.equal(store().transcript, "Bonjour Ada.");
   });
+
+  it("knows that a text of several recordings was saved meanwhile", () => {
+    store().clearActiveSession();
+    useDesktopStore.setState({
+      transcript: "Bonjour.\n\nMerci.",
+      transcriptSegments: [
+        segment("Bonjour."),
+        { ...segment("Merci."), id: "capture-51-1-1", captureId: "51-1" },
+      ],
+    });
+    const segments = store().transcriptSegments;
+    assert.ok(store().setTranslation(segments, ["Hello.", "Thanks."], "en"));
+    store().undoTranscriptEdit();
+    assert.equal(store().openedVersion, null);
+    store().setOpenedVersion("70-1", v1, true);
+    store().redoTranscriptEdit();
+    assert.equal(store().translated?.to, "en");
+    store().backToOriginal();
+    assert.equal(store().transcriptSegments.length, 2);
+    const own = { id: "70-1", hlc: v1, own: true };
+    assert.deepEqual(store().openedVersion, own, "it is not saved twice");
+    // One text all along: a later save reaches all of its steps.
+    store().setOpenedVersion("70-1", v2, true);
+    store().undoTranscriptEdit();
+    store().undoTranscriptEdit();
+    assert.equal(store().translated, null);
+    assert.equal(store().openedVersion?.id, "70-1");
+  });
+
+  it("is saved beside its own recording only", () => {
+    const open = (id: string, transcript: string) =>
+      store().openCapture({ id, durationMs: 2000, transcript, segments: [] });
+    open("50-1", "Bonjour.");
+    translate("Good morning.", "en");
+    open("52-1", "Merci.");
+    translate("Thank you.", "en");
+    store().setTranslationSaved("61-1");
+    assert.equal(store().translated?.savedAs, "61-1");
+    // Back in the first text, its translation was never saved.
+    while (store().transcript !== "Good morning.") store().undoTranscriptEdit();
+    assert.equal(store().translated?.to, "en");
+    assert.equal(store().translated?.savedAs, undefined);
+  });
 });

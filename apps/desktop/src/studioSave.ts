@@ -52,6 +52,21 @@ export function oneAfterTheOther(
   });
 }
 
+/**
+ * The parts of the open text as they are saved. Opened from the library, a
+ * text of its own has its times already. In the editor it still has those of
+ * the recordings it was made of.
+ */
+export function partsToSave(
+  text: Omit<OpenText, "transcript">,
+): SegmentToSave[] {
+  const home = homeOf(text);
+  const parts = segmentsToSave(text.transcriptSegments);
+  return home && singleCaptureId(text.transcriptSegments) === home
+    ? parts
+    : oneAfterTheOther(parts);
+}
+
 export type SavedText = OpenedVersion & { conflictCopy?: string };
 
 /**
@@ -63,11 +78,6 @@ export async function saveOpenText(
   { transcript, transcriptSegments, openedVersion }: OpenText,
 ): Promise<SavedText> {
   const home = homeOf({ transcriptSegments, openedVersion });
-  // Opened from the library, a text of its own has its times already. In the
-  // editor it still has those of the recordings it was made of.
-  const laidOut = singleCaptureId(transcriptSegments) === home;
-  const parts = segmentsToSave(transcriptSegments);
-  const segments = laidOut && home ? parts : oneAfterTheOther(parts);
   if (home)
     try {
       // The version the editor opened: if sync changed the recording since,
@@ -80,7 +90,7 @@ export async function saveOpenText(
         ...(opened ? { base: { hlc: opened.hlc } } : {}),
         id: home,
         transcript,
-        segments,
+        segments: partsToSave({ transcriptSegments, openedVersion }),
       });
       return {
         id: home,
@@ -94,7 +104,7 @@ export async function saveOpenText(
       if (message !== localizeNativeMessage(NOT_IN_LIBRARY, getT()))
         throw error;
     }
-  const own = oneAfterTheOther(parts);
+  const own = oneAfterTheOther(segmentsToSave(transcriptSegments));
   const [id] = await call<string[]>("add_local_transcripts", {
     transcripts: [
       {

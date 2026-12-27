@@ -14,6 +14,7 @@ const t = Object.assign(
 describe("saving a translation", () => {
   const editor = {
     transcript: "Good morning.",
+    openedVersion: null,
     transcriptSegments: [
       {
         id: "seg-1",
@@ -70,6 +71,45 @@ describe("saving a translation", () => {
     );
     assert.equal(calls[1]![0], "update_local_capture");
     assert.equal(calls[1]![1]!.id, "20-1", "never the recording itself");
+  });
+
+  it("puts the parts of several recordings one after the other", async () => {
+    let saved: Record<string, unknown> | undefined;
+    const call = (async (_: string, args?: Record<string, unknown>) => {
+      [saved] = args!.transcripts as Record<string, unknown>[];
+      return ["22-1"];
+    }) as Parameters<typeof saveTranslation>[4];
+    const [first] = editor.transcriptSegments;
+    const parts = [
+      first!,
+      { ...first!, id: "seg-2", captureId: "18-1", startMs: 500 },
+    ];
+    // Saved as a text of its own before, or not saved yet.
+    for (const openedVersion of [
+      null,
+      { id: "19-1", hlc: null, own: true as const },
+    ]) {
+      await saveTranslation(
+        {
+          ...editor,
+          openedVersion,
+          transcriptSegments: parts,
+          setTranslationSaved: () => undefined,
+        },
+        { to: "en" },
+        undefined,
+        t,
+        call,
+      );
+      const times = (
+        saved!.segments as { startMs: number; endMs: number }[]
+      ).map(({ startMs, endMs }) => [startMs, endMs]);
+      assert.deepEqual(times, [
+        [0, 1500],
+        [1500, 2500],
+      ]);
+      assert.equal(saved!.durationMs, 2500);
+    }
   });
 
   it("makes a new entry when the first one was deleted", async () => {

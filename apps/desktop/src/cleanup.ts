@@ -873,7 +873,10 @@ export function translationFault(
   const [said, written] = [tokensOf(input), tokensOf(output)];
   if (written > said * 2.5 + 20) return "longer";
   if (written < said * 0.25) return "shorter";
-  if (missing(linksOf(input), linksOf(output)).length) return "links";
+  // None is lost, and none is there that nobody said.
+  const [links, linksWritten] = [linksOf(input), linksOf(output)];
+  if (missing(links, linksWritten).length) return "links";
+  if (missing(linksWritten, links).length) return "links";
   const numbers = numbersOf(output);
   const lost = (input.match(/\d+/g) ?? []).filter((number) => {
     const hour = Number(number) - 12;
