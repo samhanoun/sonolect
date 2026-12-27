@@ -86,7 +86,7 @@ import { useDesktopStore } from "../store/appStore";
 import { readsHere, textModelFrom } from "../textEngine";
 import { LiveWords } from "./LiveWords";
 import { StudioCallEvent } from "./StudioCallEvent";
-import { SpeakerField } from "./StudioSegments";
+import { SpeakerField, useCapturePlayer } from "./StudioSegments";
 import { modelSize } from "./StudioSpeakers";
 import { StudioOption } from "./StudioOption";
 import { StudioSummary } from "./StudioSummary";
@@ -952,6 +952,8 @@ function Summary({ captures }: { captures: SavedCapture[] }) {
   const [chosen, setChosen] = useState<boolean>();
   const withNotes = chosen ?? here === true;
   const written = notes.trim();
+  const capture = captures.find(({ id }) => id === captureId);
+  const player = useCapturePlayer();
   const named = useMemo(() => {
     // As the page shows it: who has no name goes by the side.
     const told = segments.map((segment) =>
@@ -968,8 +970,15 @@ function Summary({ captures }: { captures: SavedCapture[] }) {
   return (
     <StudioSummary
       key={captureId}
-      title={captures.find(({ id }) => id === captureId)?.title}
+      title={capture?.title}
       transcript={named}
+      said={segmentsToText(segments)}
+      capture={capture}
+      onPlay={
+        capture && capture.hasAudio !== false
+          ? (atMs) => void player.play(capture.id, atMs)
+          : undefined
+      }
     >
       {written && (
         <StudioOption
@@ -982,6 +991,11 @@ function Summary({ captures }: { captures: SavedCapture[] }) {
           checked={withNotes}
           onChange={setChosen}
         />
+      )}
+      {player.error && (
+        <p className="studio-notice" role="status">
+          {player.error}
+        </p>
       )}
     </StudioSummary>
   );

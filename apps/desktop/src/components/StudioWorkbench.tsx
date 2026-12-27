@@ -51,6 +51,7 @@ import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
 import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
+import { StudioSummaryTemplates } from "./StudioSummaryTemplates";
 import { StudioTranslation } from "./StudioTranslation";
 import { saveTranslation } from "../saveTranslation";
 import { StudioUpdates, UpdateQuestion } from "./StudioUpdates";
@@ -60,7 +61,9 @@ import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageOptions } from "./StudioLanguages";
 import { LanguageHint } from "./StudioModelHints";
+import { savedSummary, summaryOf } from "../savedSummary";
 import { homeOf, sameWords, saveOpenText } from "../studioSave";
+import { summaryAsText } from "../summaries";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
@@ -455,9 +458,8 @@ export function StudioTranscribe({
   // An edited transcript goes back to the one recording it came from, and a
   // text of several becomes one of its own.
   const libraryCaptureId = isTauriRuntime() ? homeOf(state) : undefined;
-  const libraryTitle = captures.find(
-    ({ id }) => id === libraryCaptureId,
-  )?.title;
+  const inLibrary = captures.find(({ id }) => id === libraryCaptureId);
+  const libraryTitle = inLibrary?.title;
   const saveToLibrary = async () => {
     setBusy(true);
     setLearned(undefined);
@@ -525,7 +527,16 @@ export function StudioTranscribe({
     }
   };
   const download = () => {
+    const summary = savedSummary(inLibrary);
     const file = exportTranscript({
+      ...(summary
+        ? {
+            summary: {
+              heading: t("studio.summary.title"),
+              text: summaryAsText(summaryOf(summary), t, summary.done),
+            },
+          }
+        : {}),
       format: exportFormat,
       transcript: state.transcript,
       segments: state.transcriptSegments,
@@ -759,6 +770,13 @@ export function StudioTranscribe({
               transcriptClipboard(state.transcript, state.transcriptSegments)
                 .text
             }
+            said={state.transcript}
+            capture={inLibrary}
+            onPlay={
+              inLibrary && inLibrary.hasAudio !== false
+                ? (atMs) => void player.play(inLibrary.id, atMs)
+                : undefined
+            }
             onInsert={(summary) => {
               const { transcript, setTranscript } = useDesktopStore.getState();
               setTranscript(`${summary}\n\n${transcript}`);
@@ -962,7 +980,11 @@ function PrivacyControls({
         </div>
       </div>
       <div className="studio-privacy-actions">
-        <RetentionChoice onMessage={setMessage} onRemoved={onLibraryChanged} />
+        <RetentionChoice
+          withSound
+          onMessage={setMessage}
+          onRemoved={onLibraryChanged}
+        />
         <label className="studio-storage-format">
           {t("studio.storage.format")}
           <select
@@ -1151,6 +1173,7 @@ export function StudioSettings({
             <>
               <StudioWritingRules />
               <StudioCleanup />
+              <StudioSummaryTemplates />
               <StudioOwnProgram />
             </>
           ),
