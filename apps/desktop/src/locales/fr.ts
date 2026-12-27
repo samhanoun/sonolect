@@ -2651,6 +2651,24 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.summary.create": "Résumer",
   "studio.summary.again": "Résumer à nouveau",
   "studio.summary.part": "Partie {part} sur {all}…",
+  "studio.translation.title": "Traduire la transcription",
+  "studio.translation.hint":
+    "Le modèle de texte la traduit partie par partie. Les temps et les intervenants restent.",
+  "studio.translation.done": "Traduit en {language}.",
+  "studio.translation.failed.one":
+    "{count} partie reste telle quelle\u00a0: le modèle n’y est pas arrivé.",
+  "studio.translation.failed.other":
+    "{count} parties restent telles quelles\u00a0: le modèle n’y est pas arrivé.",
+  "studio.translation.already":
+    "Cette transcription est déjà dans cette langue\u00a0: {language}.",
+  "studio.translation.stopped": "Arrêté. La transcription n’a pas changé.",
+  "studio.translation.edited":
+    "La transcription a changé entre-temps, et la traduction n’a pas été insérée. Relancez-la.",
+  "studio.translation.original": "Revenir à l’original",
+  "studio.translation.save": "Enregistrer à côté de l’original",
+  "studio.translation.saved":
+    "La traduction est dans votre bibliothèque, à côté de l’original.",
+  "studio.translation.savedTitle": "{title} ({language})",
   "studio.summary.nothing": "Il n’y a rien à résumer dans cette transcription.",
   "studio.summary.check":
     "Écrit par un modèle de texte. Vérifiez les noms, les chiffres et les décisions dans la transcription.",

@@ -1,4 +1,5 @@
 import type { TranscriptSegment } from "./segmentEditor";
+import type { Translated } from "./translation";
 
 /**
  * Settings persistence helpers using localStorage.
@@ -41,7 +42,16 @@ export type TranscriptDraft = {
    * wrote meanwhile, as a conflict copy.
    */
   openedVersion?: DraftOpenedVersion | null;
+  /** Kept so that a translation does not take the place of the original. */
+  translated?: Translated | null;
 };
+
+function parseTranslated(value: unknown): Translated | null {
+  if (!value || typeof value !== "object") return null;
+  const { to, savedAs } = value as { to?: unknown; savedAs?: unknown };
+  if (typeof to !== "string" || !to) return null;
+  return { to, ...(typeof savedAs === "string" ? { savedAs } : {}) };
+}
 
 function parseOpenedVersion(value: unknown): DraftOpenedVersion | null {
   if (!value || typeof value !== "object") return null;
@@ -137,6 +147,7 @@ export function loadTranscriptDraft(): TranscriptDraft | null {
       return null;
     }
     const openedVersion = parseOpenedVersion(draft.openedVersion);
+    const translated = parseTranslated(draft.translated);
     return {
       activeSessionId:
         typeof draft.activeSessionId === "string"
@@ -149,6 +160,7 @@ export function loadTranscriptDraft(): TranscriptDraft | null {
       ),
       savedAt: draft.savedAt,
       ...(openedVersion ? { openedVersion } : {}),
+      ...(translated ? { translated } : {}),
     };
   } catch {
     return null;

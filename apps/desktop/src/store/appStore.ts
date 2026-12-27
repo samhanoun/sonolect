@@ -93,6 +93,7 @@ import {
   createTranscriptUndoStack,
   type TranscriptUndoSnapshot,
 } from "../transcriptUndo";
+import type { Translated } from "../translation";
 import {
   composeDictation,
   meant,
@@ -241,6 +242,8 @@ export type DesktopState = {
   openedVersion: OpenedVersion | null;
   /** What the last recording added to a text that was open, if it did. */
   added: AddedToText | undefined;
+  /** The transcript is a translation. Saving it leaves the original alone. */
+  translated: Translated | null;
   selectedSegmentIds: string[];
   canUndoTranscript: boolean;
   canRedoTranscript: boolean;
@@ -437,6 +440,17 @@ export type DesktopState = {
     segments?: SavedCaptureSegment[] | null;
     hlc?: CaptureVersion | null;
   }) => void;
+  /**
+   * Puts translated texts in the segments they were made from, as one undo
+   * step. Whether it did: not when the transcript has changed since.
+   */
+  setTranslation: (
+    from: readonly TranscriptSegment[],
+    texts: readonly string[],
+    to: string,
+  ) => boolean;
+  /** The translation in the editor has its own entry in the library now. */
+  setTranslationSaved: (id: string) => void;
   /** The saved recording `id` now has this version (after a save, say). */
   setOpenedVersion: (
     id: string,
@@ -1244,6 +1258,7 @@ const initialTranscriptSnapshot: TranscriptUndoSnapshot = restoredDraft
       transcriptSegments: restoredDraft.transcriptSegments,
       selectedSegmentIds: restoredDraft.selectedSegmentIds,
       openedVersion: restoredVersion,
+      translated: restoredDraft.translated ?? null,
     }
   : { transcript: "", transcriptSegments: [], selectedSegmentIds: [] };
 const transcriptUndoStack = createTranscriptUndoStack(
@@ -1294,7 +1309,11 @@ function undoFlags() {
 
 type UndoableState = Pick<
   DesktopState,
-  "transcript" | "transcriptSegments" | "selectedSegmentIds" | "openedVersion"
+  | "transcript"
+  | "transcriptSegments"
+  | "selectedSegmentIds"
+  | "openedVersion"
+  | "translated"
 >;
 
 function snapshotFromState(state: UndoableState): TranscriptUndoSnapshot {
@@ -1303,6 +1322,7 @@ function snapshotFromState(state: UndoableState): TranscriptUndoSnapshot {
     transcriptSegments: state.transcriptSegments,
     selectedSegmentIds: state.selectedSegmentIds,
     openedVersion: state.openedVersion,
+    translated: state.translated,
   };
 }
 
@@ -1328,16 +1348,23 @@ function withUndoSnapshot(
     "transcript" | "transcriptSegments" | "selectedSegmentIds"
   >,
   another?: OpenedVersion | null,
+  // Another text is no translation, and neither is what comes into an empty
+  // editor.
+  translation: Translated | null = another === undefined
+    ? previous.translated
+    : null,
 ) {
   const openedVersion =
     another === undefined ? versionAfterEdit(previous, next) : another;
+  const translated = next.transcript.trim() ? translation : null;
   transcriptUndoStack.push(snapshotFromState(previous));
   transcriptUndoStack.push({
     ...next,
     openedVersion,
+    translated,
     ...(another === undefined ? {} : { begins: true }),
   });
-  return { ...next, openedVersion, ...undoFlags() };
+  return { ...next, openedVersion, translated, ...undoFlags() };
 }
 
 /** What undo or redo brought back. */
@@ -1346,12 +1373,14 @@ const fromSnapshot = ({
   transcriptSegments,
   selectedSegmentIds,
   openedVersion,
+  translated,
 }: TranscriptUndoSnapshot) => ({
   transcript,
   transcriptSegments,
   selectedSegmentIds,
   // It can go back past opening a recording, or another version of it.
   openedVersion: openedVersion ?? null,
+  translated: translated ?? null,
   ...undoFlags(),
 });
 
@@ -1408,6 +1437,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   transcriptSegments: initialTranscriptSnapshot.transcriptSegments,
   openedVersion: restoredVersion,
   added: undefined,
+  translated: restoredDraft?.translated ?? null,
   selectedSegmentIds: initialTranscriptSnapshot.selectedSegmentIds,
   canUndoTranscript: false,
   canRedoTranscript: false,
@@ -2642,6 +2672,36 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       );
     }),
   clearSegmentSelection: () => set({ selectedSegmentIds: [] }),
+  setTranslation: (from, texts, to) => {
+    if (get().transcriptSegments !== from) return false;
+    set((state) =>
+      withUndoSnapshot(
+        state,
+        syncSegments(
+          from.map((segment, index) => ({ ...segment, text: texts[index]! })),
+          state.selectedSegmentIds,
+        ),
+        undefined,
+        { to },
+      ),
+    );
+    return true;
+  },
+  setTranslationSaved: (savedAs) =>
+    set((state) => {
+      const { translated } = state;
+      if (!translated) return state;
+      const saved = { ...translated, savedAs };
+      // Undo and redo within the translation lead to the same entry. One of
+      // another text has its own.
+      transcriptUndoStack.rewriteText((snapshot) =>
+        snapshot.translated?.to === translated.to &&
+        snapshot.translated.savedAs === translated.savedAs
+          ? { ...snapshot, translated: saved }
+          : snapshot,
+      );
+      return { translated: saved };
+    }),
   setOpenedVersion: (id, hlc, own) =>
     set((state) => {
       const opened = { id, hlc, ...(own ? { own } : {}) };

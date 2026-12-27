@@ -2504,6 +2504,24 @@ export const en = {
   "studio.summary.create": "Sum up",
   "studio.summary.again": "Sum up again",
   "studio.summary.part": "Part {part} of {all}…",
+  "studio.translation.title": "Translate the transcript",
+  "studio.translation.hint":
+    "The text model translates it part by part. Times and speakers stay.",
+  "studio.translation.done": "Translated into {language}.",
+  "studio.translation.failed.one":
+    "{count} part stays as it was: the model failed at it.",
+  "studio.translation.failed.other":
+    "{count} parts stay as they were: the model failed at them.",
+  "studio.translation.already":
+    "This transcript is in that language already: {language}.",
+  "studio.translation.stopped": "Stopped. The transcript is as it was.",
+  "studio.translation.edited":
+    "The transcript has changed meanwhile, so the translation was not put in. Start it again.",
+  "studio.translation.original": "Back to the original",
+  "studio.translation.save": "Save beside the original",
+  "studio.translation.saved":
+    "The translation is in your library, beside the original.",
+  "studio.translation.savedTitle": "{title} ({language})",
   "studio.summary.nothing": "There is nothing to sum up in this transcript.",
   "studio.summary.check":
     "Written by a text model. Check names, numbers and decisions against the transcript.",

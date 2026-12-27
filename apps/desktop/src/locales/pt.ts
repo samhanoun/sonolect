@@ -2566,6 +2566,24 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.summary.create": "Resumir",
   "studio.summary.again": "Resumir de novo",
   "studio.summary.part": "Parte {part} de {all}…",
+  "studio.translation.title": "Traduzir a transcrição",
+  "studio.translation.hint":
+    "O modelo de texto traduz parte por parte. Os tempos e os falantes ficam.",
+  "studio.translation.done": "Traduzido para o {language}.",
+  "studio.translation.failed.one":
+    "{count} parte fica como estava: o modelo não conseguiu.",
+  "studio.translation.failed.other":
+    "{count} partes ficam como estavam: o modelo não conseguiu.",
+  "studio.translation.already":
+    "Esta transcrição já está nesse idioma: {language}.",
+  "studio.translation.stopped": "Interrompido. A transcrição está como estava.",
+  "studio.translation.edited":
+    "A transcrição mudou nesse meio-tempo, e a tradução não foi inserida. Comece de novo.",
+  "studio.translation.original": "Voltar ao original",
+  "studio.translation.save": "Salvar ao lado do original",
+  "studio.translation.saved":
+    "A tradução está na sua biblioteca, ao lado do original.",
+  "studio.translation.savedTitle": "{title} ({language})",
   "studio.summary.nothing": "Não há nada para resumir nesta transcrição.",
   "studio.summary.check":
     "Escrito por um modelo de texto. Confira nomes, números e decisões com a transcrição.",

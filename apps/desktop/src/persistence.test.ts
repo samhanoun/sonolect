@@ -95,6 +95,12 @@ describe("persistence", () => {
       id: "50-1",
       hlc: null,
     });
+    // A translation stays one: a save must not take the original's place.
+    const translated = { to: "en", savedAs: "20-1" };
+    saveTranscriptDraft({ ...draft, translated });
+    assert.deepEqual(loadTranscriptDraft()?.translated, translated);
+    saveTranscriptDraft({ ...draft, translated: null });
+    assert.deepEqual(loadTranscriptDraft(), draft);
     // None, or one that is not a version, is left out.
     saveTranscriptDraft({ ...draft, openedVersion: null });
     assert.deepEqual(loadTranscriptDraft(), draft);

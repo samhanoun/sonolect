@@ -54,6 +54,7 @@ function App() {
     (state) => state.selectedSegmentIds,
   );
   const openedVersion = useDesktopStore((state) => state.openedVersion);
+  const translated = useDesktopStore((state) => state.translated);
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const shortcutsSuspended = useDesktopStore(
     (state) => state.shortcutsSuspended,
@@ -223,6 +224,7 @@ function App() {
       selectedSegmentIds,
       savedAt: new Date().toISOString(),
       openedVersion,
+      translated,
     });
   }, [
     activeSessionId,
@@ -230,6 +232,7 @@ function App() {
     transcriptSegments,
     selectedSegmentIds,
     openedVersion,
+    translated,
   ]);
 
   return (

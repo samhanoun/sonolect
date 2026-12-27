@@ -1437,6 +1437,9 @@ button.studio-chip:hover {
   .studio-editor-tools {
     grid-template-columns: 1fr 1fr;
   }
+  .studio-shell .studio-editor-tools > .studio-card {
+    margin-top: 0;
+  }
   .studio-page h1 {
     font-size: 28px;
   }

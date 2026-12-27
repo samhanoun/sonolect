@@ -2581,6 +2581,24 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.summary.create": "Resumir",
   "studio.summary.again": "Resumir de nuevo",
   "studio.summary.part": "Parte {part} de {all}…",
+  "studio.translation.title": "Traducir la transcripción",
+  "studio.translation.hint":
+    "El modelo de texto la traduce parte por parte. Los tiempos y los hablantes se conservan.",
+  "studio.translation.done": "Traducido al {language}.",
+  "studio.translation.failed.one":
+    "{count} parte se queda como estaba: el modelo no pudo con ella.",
+  "studio.translation.failed.other":
+    "{count} partes se quedan como estaban: el modelo no pudo con ellas.",
+  "studio.translation.already":
+    "Esta transcripción ya está en ese idioma: {language}.",
+  "studio.translation.stopped": "Detenido. La transcripción está como estaba.",
+  "studio.translation.edited":
+    "La transcripción ha cambiado entretanto y la traducción no se ha insertado. Vuelva a empezar.",
+  "studio.translation.original": "Volver al original",
+  "studio.translation.save": "Guardar junto al original",
+  "studio.translation.saved":
+    "La traducción está en su biblioteca, junto al original.",
+  "studio.translation.savedTitle": "{title} ({language})",
   "studio.summary.nothing": "No hay nada que resumir en esta transcripción.",
   "studio.summary.check":
     "Escrito por un modelo de texto. Compare los nombres, las cifras y las decisiones con la transcripción.",

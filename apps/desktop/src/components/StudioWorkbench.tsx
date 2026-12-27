@@ -51,6 +51,8 @@ import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
 import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
+import { StudioTranslation } from "./StudioTranslation";
+import { saveTranslation } from "../saveTranslation";
 import { StudioUpdates, UpdateQuestion } from "./StudioUpdates";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
@@ -460,6 +462,19 @@ export function StudioTranscribe({
     setBusy(true);
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
+    const { translated } = state;
+    if (translated) {
+      try {
+        await saveTranslation(state, translated, before, t);
+        setMessage(t("studio.translation.saved"));
+        await onSaved();
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : String(error));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const saved = await saveOpenText(nativeProviderCall, state);
       // Unless another text was started meanwhile: it is not the saved one.
@@ -670,7 +685,11 @@ export function StudioTranscribe({
                 onClick={() => void saveToLibrary()}
               >
                 <Check size={16} />
-                {t("studio.segments.saveToLibrary")}
+                {t(
+                  state.translated
+                    ? "studio.translation.save"
+                    : "studio.segments.saveToLibrary",
+                )}
               </button>
             )}
           </div>
@@ -728,6 +747,7 @@ export function StudioTranscribe({
               setTranscript(`${summary}\n\n${transcript}`);
             }}
           />
+          <StudioTranslation />
           <section className="studio-card">
             <h3>{t("studio.transcribe.recognition")}</h3>
             <StudioModelSelector task="stt" inlineStatus />

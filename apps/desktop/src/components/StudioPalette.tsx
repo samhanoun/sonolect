@@ -90,6 +90,7 @@ import { rememberLast, type LastDictation } from "../lastDictation";
 import { chooseNextLanguage } from "../nextLanguage";
 import { dictationRuns } from "../selectionRewrite";
 import { cancellable } from "../trayBridge";
+import { translateTranscript } from "../transcriptTranslation";
 import { lookForUpdate, openUpdates, updatesHere } from "../updates";
 import { useSettingEntries } from "./StudioSettingsGroups";
 import { saveSetup } from "./StudioSetup";
@@ -214,9 +215,11 @@ function useCommands(
       shortcuts: state.shortcuts,
       cancelled: state.cancelled,
       failed: state.failed,
+      hasTranscript: state.transcript.trim() !== "",
     })),
   );
-  const { cleanupLevel, languages } = useDictationSettings();
+  const { cleanupLevel, languages, textModel, transformLanguage } =
+    useDictationSettings();
   const { theme, textSize } = useAppearance();
   const call = useCall((state) => state.phase);
   const [microphones, setMicrophones] = useState<Microphone[]>([]);
@@ -392,6 +395,19 @@ function useCommands(
             }),
           ),
       },
+      state.hasTranscript &&
+        Boolean(textModel) && {
+          id: "do:translate",
+          kind: "action",
+          title: t("studio.translation.title"),
+          words: t("studio.words.translate"),
+          hint: languageTitle(transformLanguage, t),
+          Icon: Languages,
+          run: () => {
+            store().setActiveView("transcribe");
+            void translateTranscript();
+          },
+        },
       choice(t, {
         id: "microphone",
         label: "studio.mic.title",
@@ -574,8 +590,10 @@ function useCommands(
     settings,
     state,
     t,
+    textModel,
     textSize,
     theme,
+    transformLanguage,
   ]);
 }
 

@@ -2638,6 +2638,24 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.summary.create": "Zusammenfassen",
   "studio.summary.again": "Noch einmal zusammenfassen",
   "studio.summary.part": "Teil {part} von {all}…",
+  "studio.translation.title": "Transkript übersetzen",
+  "studio.translation.hint":
+    "Das Textmodell übersetzt es Teil für Teil. Zeiten und Sprecher bleiben.",
+  "studio.translation.done": "Übersetzung fertig: {language}.",
+  "studio.translation.failed.one":
+    "{count} Teil bleibt, wie er war: Das Modell ist daran gescheitert.",
+  "studio.translation.failed.other":
+    "{count} Teile bleiben, wie sie waren: Das Modell ist daran gescheitert.",
+  "studio.translation.already":
+    "Dieses Transkript ist schon in dieser Sprache: {language}.",
+  "studio.translation.stopped": "Abgebrochen. Das Transkript ist, wie es war.",
+  "studio.translation.edited":
+    "Das Transkript hat sich inzwischen geändert, deshalb wurde die Übersetzung nicht eingesetzt. Starten Sie sie noch einmal.",
+  "studio.translation.original": "Zurück zum Original",
+  "studio.translation.save": "Neben dem Original speichern",
+  "studio.translation.saved":
+    "Die Übersetzung ist in Ihrer Bibliothek, neben dem Original.",
+  "studio.translation.savedTitle": "{title} ({language})",
   "studio.summary.nothing":
     "In diesem Transkript gibt es nichts zusammenzufassen.",
   "studio.summary.check":
