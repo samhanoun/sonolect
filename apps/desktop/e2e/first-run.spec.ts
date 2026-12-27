@@ -145,6 +145,30 @@ test.describe("First steps", () => {
     await expect(title(page)).toHaveText("Make room for your thoughts");
   });
 
+  test("on a Mac, the last step asks for what pasting needs", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { models: [], macAccess: "missing" });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+      window.localStorage.setItem(
+        "sonolect.firstRun",
+        '{"step":"options","done":[]}',
+      );
+    });
+    await page.goto("/");
+    await expect(title(page)).toHaveText("The way you like it");
+    await page.getByRole("button", { name: "Open the Mac’s settings" }).click();
+    await expect
+      .poll(
+        async () =>
+          (await nativeCalls(page, "open_accessibility_settings")).length,
+      )
+      .toBe(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("Sonolect can paste now.")).toBeVisible();
+  });
+
   test("can be left, and taken up again from the settings", async ({
     page,
   }) => {

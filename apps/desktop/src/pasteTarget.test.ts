@@ -131,6 +131,10 @@ describe("what became of a dictation", () => {
       reason: "Copied to the clipboard.",
       note: "bubble.paste.elevated Ctrl+V",
     });
+    assert.equal(
+      outcome({ reason: "not-allowed" }).note,
+      "bubble.paste.notAllowed Ctrl+V",
+    );
     // Asked for, from an older shell, or from a newer one.
     assert.equal(outcome({ reason: "copy-only" }).note, undefined);
     assert.equal(outcome({}).note, undefined);

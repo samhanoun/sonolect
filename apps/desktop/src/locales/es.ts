@@ -1950,6 +1950,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Copiado. Otra ventana pasó delante. Pulse {key} donde quiera el texto.",
   "bubble.paste.replaced":
     "Mientras tanto se copió otra cosa. Su dictado está ahora en el portapapeles: pulse {key}.",
+  "bubble.paste.notAllowed":
+    "Copiado. macOS aún no deja que Sonolect pegue: vea «Adónde va su texto» en los ajustes. Hasta entonces, pulse {key}.",
   "bubble.paste.lineBreak":
     "No se pegó: aquí, un salto de línea solo podría ejecutar un comando.",
   "bubble.paste.enterMissed": "Pegado. Pulse Intro usted mismo.",
@@ -1972,6 +1974,13 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.paste.keep": "Dejar el dictado en el portapapeles",
   "studio.paste.keep.effect":
     "Desactivado: vuelve lo que había copiado antes. Un dictado nunca aparece en Win+V.",
+  "studio.paste.keep.effect.text":
+    "Desactivado: vuelve el texto que había copiado antes.",
+  "studio.macAccess.title": "Permitir que Sonolect pegue",
+  "studio.macAccess.hint":
+    "Para pegar, Sonolect pulsa ⌘V por usted. macOS lo permite cuando activa Sonolect en Privacidad y seguridad, Accesibilidad. Hasta entonces, sus palabras solo se copian.",
+  "studio.macAccess.open": "Abrir los ajustes del Mac",
+  "studio.macAccess.done": "Sonolect ya puede pegar.",
   "studio.paste.rules.title": "Aplicaciones que necesitan otra cosa",
   "studio.paste.rules.hint":
     "Sonolect conoce la mayoría de los terminales y editores. Añada una aplicación si en ella falla el pegado, o para pulsar Intro después de cada dictado. En un terminal, Intro nunca es automático.",

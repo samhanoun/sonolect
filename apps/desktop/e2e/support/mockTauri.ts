@@ -340,6 +340,8 @@ export async function installMockTauri(
     lostPage?: { recording: boolean };
     /** The app in front says that a password goes into its field. */
     passwordField?: boolean;
+    /** On a Mac: what the user allowed so far. Opening its settings allows it. */
+    macAccess?: "missing" | "allowed";
   } = {},
 ) {
   await page.addInitScript(
@@ -383,6 +385,7 @@ export async function installMockTauri(
       calendar,
       lostPage,
       passwordField,
+      macAccess,
       callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
@@ -1422,6 +1425,17 @@ export async function installMockTauri(
                 Object.assign(capture, args.result, { kind: "dictation" });
                 return null;
               }
+              case "check_accessibility_permission":
+                return {
+                  status:
+                    macAccess === "allowed" ? "granted" : "not-determined",
+                  platform: /Mac/.test(navigator.platform)
+                    ? "macos"
+                    : "windows",
+                };
+              case "open_accessibility_settings":
+                macAccess = "allowed";
+                return null;
               case "retry_local_capture": {
                 // As local_history.rs: the text from before is kept.
                 const capture = library.find((item) => item.id === args.id);
@@ -1821,6 +1835,7 @@ export async function installMockTauri(
       calendar: options.calendar ?? {},
       lostPage: options.lostPage ?? null,
       passwordField: options.passwordField ?? false,
+      macAccess: options.macAccess ?? "allowed",
       callId: CALL_ID,
     },
   );

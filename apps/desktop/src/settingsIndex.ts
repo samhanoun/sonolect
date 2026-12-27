@@ -137,7 +137,7 @@ export const SETTINGS: readonly SettingEntry[] = [
       ],
       keep: [
         "studio.paste.keep",
-        { words: ["studio.paste.keep.effect"], needs: "windows" },
+        { words: ["studio.paste.keep.effect"], needs: "app" },
       ],
       rules: [
         "studio.paste.rules.title",

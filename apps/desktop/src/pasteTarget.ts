@@ -64,7 +64,8 @@ export type PasteReason =
   | "switched"
   | "keys-refused"
   | "line-break"
-  | "replaced";
+  | "replaced"
+  | "not-allowed";
 
 /** What `insert_text_into_active_app` answers. Older shells send less. */
 export type PasteResult = {
@@ -237,6 +238,7 @@ const COPIED_NOTES: Record<
   switched: "bubble.paste.switched",
   "keys-refused": "bubble.paste.notTaken",
   replaced: "bubble.paste.replaced",
+  "not-allowed": "bubble.paste.notAllowed",
 };
 
 /** What to say about a text that is on the clipboard and nowhere else. */

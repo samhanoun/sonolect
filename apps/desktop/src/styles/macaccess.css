@@ -1,0 +1,34 @@
+/* What a Mac has to allow before anything can be pasted. */
+.studio-mac-access {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 4px 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--n-line);
+  border-left: 3px solid var(--n-accent);
+  border-radius: 10px;
+  background: var(--n-raised);
+  color: var(--n-text);
+  font-size: 13px;
+}
+.studio-shell .studio-mac-access p {
+  max-width: 68ch;
+  margin: 0 0 6px;
+  color: var(--n-text-2);
+  line-height: 1.55;
+}
+.studio-shell p.studio-mac-access.done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: none;
+  color: var(--n-text);
+}
+.studio-mac-access.done svg {
+  flex: none;
+  color: var(--n-accent);
+}
+.studio-card > .studio-mac-access {
+  margin-block: 14px;
+}

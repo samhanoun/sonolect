@@ -49,6 +49,7 @@ import { goesToService } from "../speechServices";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore } from "../store/appStore";
 import { useGraphicsCards } from "./StudioGraphicsCard";
+import { StudioMacAccess } from "./StudioMacAccess";
 import { MicrophoneChoice } from "./StudioMicrophone";
 import { UnheardNotice } from "./StudioModelHints";
 import {
@@ -689,6 +690,7 @@ function OptionsStep() {
   const [message, setMessage] = useState("");
   return (
     <>
+      <StudioMacAccess />
       <div className="studio-first-options">
         <StartsWithWindows />
         <SoundsOption />

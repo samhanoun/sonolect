@@ -1979,6 +1979,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Copiato. È passata in primo piano un’altra finestra. Premi {key} dove vuoi il testo.",
   "bubble.paste.replaced":
     "Nel frattempo è stato copiato altro. Ora la dettatura è negli appunti: premi {key}.",
+  "bubble.paste.notAllowed":
+    "Copiato. macOS non lascia ancora incollare Sonolect: vedi «Dove vanno le tue parole» nelle impostazioni. Fino ad allora, premi {key}.",
   "bubble.paste.lineBreak":
     "Non incollato: qui una semplice interruzione di riga potrebbe eseguire un comando.",
   "bubble.paste.enterMissed": "Incollato. Premi tu Invio.",
@@ -2002,6 +2004,13 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.paste.keep": "Lascia la dettatura negli appunti",
   "studio.paste.keep.effect":
     "Disattivato: torna ciò che avevi copiato prima. Una dettatura non compare mai in Win+V.",
+  "studio.paste.keep.effect.text":
+    "Disattivato: torna il testo che avevi copiato prima.",
+  "studio.macAccess.title": "Consenti a Sonolect di incollare",
+  "studio.macAccess.hint":
+    "Per incollare, Sonolect preme ⌘V al posto tuo. macOS lo permette quando attivi Sonolect in Privacy e sicurezza, Accessibilità. Fino ad allora le tue parole vengono solo copiate.",
+  "studio.macAccess.open": "Apri le impostazioni del Mac",
+  "studio.macAccess.done": "Ora Sonolect può incollare.",
   "studio.paste.rules.title": "App che richiedono altro",
   "studio.paste.rules.hint":
     "Sonolect conosce la maggior parte dei terminali e degli editor. Aggiungi un’app se lì non riesce a incollare, o per premere Invio dopo ogni dettatura. In un terminale Invio non è mai automatico.",

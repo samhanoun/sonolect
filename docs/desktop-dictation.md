@@ -65,7 +65,18 @@ On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,
 - **Held keys.** The shortcut of the next phrase may be held already: its keys
   are lifted for the paste and put back.
 
-macOS and Linux paste into the window in front, and put back text only.
+macOS and Linux paste into the window in front. A second later, text that was
+copied before comes back (`clipboard_unix.rs`), unless something else was copied
+since then. Pictures, files and what a password manager marks as private do not
+come back there, and with `xsel` nothing does: install `xclip` or
+`wl-clipboard`.
+
+On a Mac, the keys that paste need the accessibility right. The first steps and
+Settings › Where your words go ask for it; until then a dictation is only
+copied, and the bubble says so. `Info.plist` gives the reasons macOS shows when
+it asks for the microphone, and `Entitlements.plist` holds what a signed app
+needs to ask at all. None of this has been tried on a Mac or on Linux yet: the
+checks on GitHub build it and run its tests.
 
 ### The text at the cursor
 

@@ -2012,6 +2012,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Copié. Une autre fenêtre est passée devant. Appuyez sur {key} là où vous voulez le texte.",
   "bubble.paste.replaced":
     "Autre chose a été copié entre-temps. Votre dictée est maintenant dans le presse-papiers\u00a0: appuyez sur {key}.",
+  "bubble.paste.notAllowed":
+    "Copié. macOS ne laisse pas encore Sonolect coller : voyez « Où vont vos mots » dans les réglages. D’ici là, appuyez sur {key}.",
   "bubble.paste.lineBreak":
     "Non collé\u00a0: un simple retour à la ligne pourrait lancer une commande ici.",
   "bubble.paste.enterMissed": "Collé. Appuyez vous-même sur Entrée.",
@@ -2034,6 +2036,13 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.paste.keep": "Laisser la dictée dans le presse-papiers",
   "studio.paste.keep.effect":
     "Désactivé\u00a0: ce que vous aviez copié avant revient. Une dictée n’apparaît jamais dans Win+V.",
+  "studio.paste.keep.effect.text":
+    "Désactivé : le texte que vous aviez copié avant revient.",
+  "studio.macAccess.title": "Autoriser Sonolect à coller",
+  "studio.macAccess.hint":
+    "Pour coller, Sonolect appuie sur ⌘V à votre place. macOS l’autorise dès que vous activez Sonolect dans Confidentialité et sécurité, Accessibilité. D’ici là, vos mots sont seulement copiés.",
+  "studio.macAccess.open": "Ouvrir les réglages du Mac",
+  "studio.macAccess.done": "Sonolect peut maintenant coller.",
   "studio.paste.rules.title": "Applications à part",
   "studio.paste.rules.hint":
     "Sonolect connaît la plupart des terminaux et des éditeurs. Ajoutez une application si le collage y échoue, ou pour appuyer sur Entrée après chaque dictée. Dans un terminal, Entrée n’est jamais automatique.",

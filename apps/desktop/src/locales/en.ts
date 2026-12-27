@@ -1890,6 +1890,8 @@ export const en = {
     "Copied. Another window came to the front. Press {key} where you want the text.",
   "bubble.paste.replaced":
     "Something else was copied meanwhile. Your dictation is on the clipboard now: press {key}.",
+  "bubble.paste.notAllowed":
+    "Copied. macOS does not let Sonolect paste yet: see “Where your words go” in Settings. Until then, press {key}.",
   "bubble.paste.lineBreak":
     "Not pasted: a line break alone could run a command here.",
   "bubble.paste.enterMissed": "Pasted. Press Enter yourself.",
@@ -1912,6 +1914,13 @@ export const en = {
   "studio.paste.keep": "Leave the dictation on the clipboard",
   "studio.paste.keep.effect":
     "Off: what you had copied before comes back. A dictation never shows up in Win+V.",
+  "studio.paste.keep.effect.text":
+    "Off: the text you had copied before comes back.",
+  "studio.macAccess.title": "Let Sonolect paste",
+  "studio.macAccess.hint":
+    "To paste, Sonolect presses ⌘V for you. macOS allows that once you switch Sonolect on under Privacy & Security, Accessibility. Until then, your words are only copied.",
+  "studio.macAccess.open": "Open the Mac’s settings",
+  "studio.macAccess.done": "Sonolect can paste now.",
   "studio.paste.rules.title": "Apps that need something else",
   "studio.paste.rules.hint":
     "Sonolect knows most terminals and editors. Add an app if pasting fails there, or to press Enter after each dictation. In a terminal, Enter is never automatic.",

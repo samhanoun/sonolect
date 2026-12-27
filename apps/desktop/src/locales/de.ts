@@ -1998,6 +1998,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Kopiert. Ein anderes Fenster kam in den Vordergrund. Drücken Sie {key} dort, wo Sie den Text brauchen.",
   "bubble.paste.replaced":
     "Inzwischen wurde etwas anderes kopiert. Ihr Diktat liegt jetzt in der Zwischenablage: Drücken Sie {key}.",
+  "bubble.paste.notAllowed":
+    "Kopiert. macOS lässt Sonolect noch nicht einfügen: siehe „Wohin Ihr Text geht“ in den Einstellungen. Drücken Sie bis dahin {key}.",
   "bubble.paste.lineBreak":
     "Nicht eingefügt: Ein Zeilenumbruch allein könnte hier einen Befehl ausführen.",
   "bubble.paste.enterMissed": "Eingefügt. Drücken Sie die Eingabetaste selbst.",
@@ -2022,6 +2024,13 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.paste.keep": "Diktat in der Zwischenablage lassen",
   "studio.paste.keep.effect":
     "Aus: Was Sie vorher kopiert hatten, kommt zurück. Ein Diktat erscheint nie unter Win+V.",
+  "studio.paste.keep.effect.text":
+    "Aus: Der Text, den Sie vorher kopiert hatten, kommt zurück.",
+  "studio.macAccess.title": "Sonolect einfügen lassen",
+  "studio.macAccess.hint":
+    "Zum Einfügen drückt Sonolect ⌘V für Sie. macOS erlaubt das, sobald Sie Sonolect unter Datenschutz & Sicherheit, Bedienungshilfen einschalten. Bis dahin werden Ihre Worte nur kopiert.",
+  "studio.macAccess.open": "Einstellungen des Mac öffnen",
+  "studio.macAccess.done": "Sonolect kann jetzt einfügen.",
   "studio.paste.rules.title": "Apps, die etwas anderes brauchen",
   "studio.paste.rules.hint":
     "Sonolect kennt die meisten Terminals und Editoren. Fügen Sie eine App hinzu, wenn das Einfügen dort nicht klappt oder nach jedem Diktat die Eingabetaste gedrückt werden soll. In einem Terminal geschieht das nie automatisch.",

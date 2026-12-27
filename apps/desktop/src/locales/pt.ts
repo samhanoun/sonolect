@@ -1935,6 +1935,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Copiado. Outra janela veio para a frente. Pressione {key} onde quiser o texto.",
   "bubble.paste.replaced":
     "Enquanto isso, outra coisa foi copiada. Agora seu ditado está na área de transferência: pressione {key}.",
+  "bubble.paste.notAllowed":
+    "Copiado. O macOS ainda não deixa o Sonolect colar: veja “Para onde vão suas palavras” nas configurações. Até lá, pressione {key}.",
   "bubble.paste.lineBreak":
     "Não colado: aqui, uma simples quebra de linha poderia executar um comando.",
   "bubble.paste.enterMissed": "Colado. Pressione Enter você mesmo.",
@@ -1959,6 +1961,13 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.paste.keep": "Deixar o ditado na área de transferência",
   "studio.paste.keep.effect":
     "Desativado: volta o que você tinha copiado antes. Um ditado nunca aparece em Win+V.",
+  "studio.paste.keep.effect.text":
+    "Desativado: volta o texto que você tinha copiado antes.",
+  "studio.macAccess.title": "Permitir que o Sonolect cole",
+  "studio.macAccess.hint":
+    "Para colar, o Sonolect pressiona ⌘V por você. O macOS permite isso quando você ativa o Sonolect em Privacidade e Segurança, Acessibilidade. Até lá, suas palavras são apenas copiadas.",
+  "studio.macAccess.open": "Abrir os ajustes do Mac",
+  "studio.macAccess.done": "Agora o Sonolect pode colar.",
   "studio.paste.rules.title": "Apps que precisam de outra coisa",
   "studio.paste.rules.hint":
     "O Sonolect conhece a maioria dos terminais e editores. Adicione um app se não conseguir colar nele, ou para pressionar Enter depois de cada ditado. Em um terminal, Enter nunca é automático.",
