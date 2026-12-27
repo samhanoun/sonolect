@@ -1985,21 +1985,45 @@ pub fn capture_begin(
 #[tauri::command(async)]
 pub fn capture_left_behind(window: tauri::WebviewWindow) {
     if window.label() == "main" {
-        leave_behind();
+        leave_behind(tauri::Manager::app_handle(&window));
     }
 }
 
-/// Its sound stays in the library, marked for retry.
-fn leave_behind() {
-    // The sound of the computer comes without the page, and goes on.
-    let left = LIVE.lock().ok().and_then(|mut live| {
-        live.iter()
-            .position(|live| live.source == Source::Dictation)
-            .map(|index| live.swap_remove(index))
-    });
-    if let Some(left) = left {
-        left.audio.abandon();
+/// Its sound stays in the library, marked for retry. Returns whether anything
+/// was being recorded, or still written down.
+pub fn leave_behind(app: &tauri::AppHandle) -> bool {
+    let left = LIVE
+        .lock()
+        .map(|mut live| take_without_page(&mut live))
+        .unwrap_or_default();
+    let written_down = FINISHING.lock().is_ok_and(|all| !all.is_empty());
+    let any = !left.is_empty();
+    for one in left {
+        if one.source == Source::Device {
+            // It comes without the page, and would come for hours.
+            super::system_audio::stop_system_audio_capture();
+        }
+        let Live {
+            mut record,
+            audio,
+            keep,
+            ..
+        } = one;
+        audio.abandon();
+        if let Err(error) = save_for_the_library(app, &mut record, keep) {
+            line("problem").error(&error).write();
+        }
+        if let Some(wait) = keep.wait_for_retry() {
+            forget_after(app, &record.id, Some(wait));
+        }
     }
+    any || written_down
+}
+
+/// Takes out what nobody can end once the page is gone. A file goes on.
+fn take_without_page(live: &mut Vec<Live>) -> Vec<Live> {
+    live.extract_if(.., |live| live.source != Source::File)
+        .collect()
 }
 
 /// Adds audio to the live recording. The raw IPC body is interleaved 16-bit

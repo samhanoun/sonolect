@@ -135,6 +135,11 @@ pub fn page_ready<R: Runtime>(app: &AppHandle<R>) {
     send(app, waited);
 }
 
+/// The page crashed: what is asked for now waits for the next one.
+pub fn page_gone() {
+    page().ready = false;
+}
+
 /// Does what a word asks for. False when there is no window to show yet.
 pub fn obey<R: Runtime>(app: &AppHandle<R>, word: Word) -> bool {
     if word == Word::Show {

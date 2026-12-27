@@ -40,6 +40,7 @@ mod natural_voice;
 mod online;
 mod own_program;
 mod parakeet;
+mod page_watch;
 mod reader_books;
 mod reader_voices;
 mod resample;
@@ -311,7 +312,10 @@ fn main() {
             std::process::exit(leave.code);
         }
     };
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(page_watch::process_ended);
+    builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(diagnostics::init())
         .plugin(keychain::init())
@@ -319,6 +323,8 @@ fn main() {
         .plugin(bubble::init())
         // After the bubble, which installs the tray.
         .plugin(startup::init(start))
+        // After the start, which lets go of the one copy that may run.
+        .plugin(page_watch::init())
         .plugin(graphics_card::init())
         .plugin(reader_voices::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -346,6 +352,8 @@ fn main() {
             diagnostics::diagnostics_note,
             media::media_quiet,
             media::media_restore,
+            page_watch::page_was_lost,
+            page_watch::page_asks,
             startup::starts_with_windows,
             startup::start_with_windows,
             updates::update_look,

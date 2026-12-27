@@ -76,6 +76,9 @@ pub struct TrayView {
     state: TrayState,
     tooltip: String,
     items: Vec<TrayItem>,
+    /// The tooltip once the page can say nothing more.
+    #[serde(default)]
+    stopped: Option<String>,
 }
 
 impl TrayView {
@@ -95,6 +98,20 @@ impl TrayView {
                 action(OPEN, "Open Sonolect"),
                 action(QUIT, "Quit Sonolect"),
             ],
+            stopped: None,
+        }
+    }
+
+    /// The page crashed too often: what is left without it.
+    fn without_page(&self) -> Self {
+        let still_works = |item: &&TrayItem| matches!(item, TrayItem::Action { id, .. } if id == OPEN || id == QUIT);
+        TrayView {
+            state: TrayState::Problem,
+            tooltip: self.stopped.clone().unwrap_or_else(|| {
+                "Sonolect has stopped working. Open it to start it again.".to_owned()
+            }),
+            items: self.items.iter().filter(still_works).cloned().collect(),
+            stopped: self.stopped.clone(),
         }
     }
 }
@@ -323,6 +340,20 @@ pub fn tray_update(app: AppHandle, view: TrayView) -> Result<(), String> {
     show(&app, view).map_err(|error| error.to_string())
 }
 
+/// Shows that Sonolect does nothing any more, and how to change that.
+pub fn page_is_dead(app: &AppHandle) {
+    let app = app.clone();
+    // Menus are made on the main thread.
+    let _ = app.clone().run_on_main_thread(move || {
+        let view = app
+            .try_state::<SharedMenu<tauri::Wry>>()
+            .map(|shared| lock(&shared).view.without_page());
+        if let Some(view) = view {
+            let _ = show(&app, view);
+        }
+    });
+}
+
 fn show<R: Runtime>(app: &AppHandle<R>, view: TrayView) -> tauri::Result<()> {
     let (Some(tray), Some(shared)) = (app.tray_by_id(TRAY_ID), app.try_state::<SharedMenu<R>>())
     else {
@@ -425,6 +456,19 @@ mod tests {
         assert!(!should_hide_on_close(true, true));
         assert!(!should_hide_on_close(false, false));
         assert!(!should_hide_on_close(true, false));
+    }
+
+    #[test]
+    fn without_a_page_it_can_be_opened_and_ended() {
+        let mut view = TrayView::at_start();
+        let english = view.without_page();
+        assert!(english.tooltip.contains("stopped"));
+        view.stopped = Some("Sonolect s’est arrêté.".to_owned());
+        let view = view.without_page();
+        assert_eq!(view.state, TrayState::Problem);
+        assert_eq!(view.tooltip, "Sonolect s’est arrêté.");
+        assert_eq!(view.items.len(), 2);
+        assert!(has_action(&view.items, OPEN) && has_action(&view.items, QUIT));
     }
 
     #[test]
