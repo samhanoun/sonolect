@@ -13,6 +13,7 @@ import { useDictationSettings } from "./dictationSettings";
 import { createHoldOrTap } from "./holdOrTap";
 import { getT } from "./i18n";
 import { bringBackLast, repeatLast, retryLast } from "./lastDictation";
+import { chooseNextLanguage } from "./nextLanguage";
 import { practiceField } from "./practice";
 import { rewriteSelection } from "./selectionRewrite";
 import { shortcutIsFine, shortcutIsTaken } from "./shortcutTrouble";
@@ -163,6 +164,7 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
           { accelerator: config.retryFailed, run: retryLast },
           { accelerator: config.undoCancel, run: bringBackLast },
           { accelerator: config.recordCall, run: toggleCall },
+          { accelerator: config.nextLanguage, run: chooseNextLanguage },
           {
             accelerator: config.assistant,
             run: () => {

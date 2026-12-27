@@ -87,6 +87,7 @@ import { bothNames, languageGroups, languageTitle } from "../languageList";
 import { COMMON_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { rememberLast, type LastDictation } from "../lastDictation";
+import { chooseNextLanguage } from "../nextLanguage";
 import { dictationRuns } from "../selectionRewrite";
 import { cancellable } from "../trayBridge";
 import { lookForUpdate, openUpdates, updatesHere } from "../updates";
@@ -376,6 +377,21 @@ function useCommands(
         now: state.sttLanguage,
         choose: (code) => store().setSttLanguage(code),
       }),
+      languages.length > 1 && {
+        id: "do:next-language",
+        kind: "action",
+        title: t("studio.shortcuts.nextLanguage"),
+        words: t("studio.words.languages"),
+        keys:
+          state.shortcuts.nextLanguage && keys(state.shortcuts.nextLanguage),
+        Icon: Languages,
+        run: () =>
+          store().addToast(
+            t("bubble.language.now", {
+              language: languageTitle(chooseNextLanguage(), t),
+            }),
+          ),
+      },
       choice(t, {
         id: "microphone",
         label: "studio.mic.title",

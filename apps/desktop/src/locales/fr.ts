@@ -1368,6 +1368,13 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.inCall": "Sonolect\u00a0: enregistrement d’un appel",
   "studio.shortcuts.recordCall.what":
     "Démarre l’enregistrement d’un appel, puis l’arrête.",
+  "studio.shortcuts.nextLanguage": "Langue de dictée suivante",
+  "studio.shortcuts.nextLanguage.what":
+    "Parcourt vos langues et montre la nouvelle. Elle compte à partir de la dictée suivante.",
+  "bubble.phase.language": "Langue de dictée",
+  "bubble.language.now": "Langue de dictée\u00a0: {language}",
+  "bubble.language.next": "Dès la prochaine dictée\u00a0: {language}",
+  "bubble.language.none": "Choisissez d’abord vos langues dans les réglages.",
   "bubble.phase.call": "Appel",
   "bubble.phase.callEnding": "Transcription de l’appel",
   "bubble.phase.callNoticed": "Enregistrer cet appel\u00a0?",

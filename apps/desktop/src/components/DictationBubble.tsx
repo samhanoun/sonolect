@@ -5,6 +5,7 @@ import {
   Check,
   ClipboardCheck,
   Info,
+  Languages,
   Mic,
   Phone,
   Square,
@@ -33,6 +34,7 @@ import {
   type LocaleKeys,
 } from "../i18n";
 import { watchDrag } from "../bubbleDrag";
+import { languageTitle } from "../languageList";
 import { formatTimestamp } from "../segmentEditor";
 import { LiveWords } from "./LiveWords";
 import "../dictation-bubble.css";
@@ -59,6 +61,7 @@ const PHASE_LABELS: Record<BubblePhase, LocaleKeys> = {
   error: "bubble.phase.error",
   cancelled: "bubble.phase.cancelled",
   learned: "bubble.phase.learned",
+  language: "bubble.phase.language",
   call: "bubble.phase.call",
   callEnding: "bubble.phase.callEnding",
   callNoticed: "bubble.phase.callNoticed",
@@ -180,7 +183,7 @@ export default function DictationBubble() {
     };
   }, []);
 
-  const { phase } = state;
+  const { phase, language } = state;
 
   if (phase === "idle") {
     return (
@@ -232,7 +235,7 @@ export default function DictationBubble() {
         aria-live="polite"
         aria-label={t(starting ? "studio.dock.starting" : label)}
       >
-        {(inProgress || inCall) && !cancellable ? (
+        {(inProgress || inCall || phase === "language") && !cancellable ? (
           <span className="bubble__spacer" />
         ) : (
           <button
@@ -256,7 +259,10 @@ export default function DictationBubble() {
           {inProgress && !starting && (
             // What this status region announces: the clock changes every
             // second, and is hidden from it.
-            <span className="bubble__announced">{t(label)}</span>
+            <span className="bubble__announced">
+              {t(label)}
+              {language && `, ${languageTitle(language, t)}`}
+            </span>
           )}
           {starting ? (
             <span className="bubble__starting">
@@ -289,19 +295,27 @@ export default function DictationBubble() {
               {phase === "message" && <Info size={15} strokeWidth={2.2} />}
               {phase === "learned" && <BookPlus size={15} strokeWidth={2.2} />}
               {phase === "cancelled" && <Trash2 size={14} strokeWidth={2.2} />}
+              {phase === "language" && <Languages size={15} strokeWidth={2} />}
               {phase === "call" && (
                 <i className="bubble__recording" aria-hidden="true" />
               )}
               {(phase === "callNoticed" || phase === "callEnding") && (
                 <Phone size={14} strokeWidth={2.2} />
               )}
-              {t(label)}
+              {phase === "language" && language
+                ? languageTitle(language, t)
+                : t(label)}
             </span>
           )}
         </div>
 
         {phase === "listening" && !starting ? (
           <>
+            {language && (
+              <span className="bubble__language" aria-hidden="true">
+                {language.slice(0, 3).toUpperCase()}
+              </span>
+            )}
             <span className="bubble__timer" aria-hidden="true">
               {formatElapsed(elapsedMs)}
             </span>

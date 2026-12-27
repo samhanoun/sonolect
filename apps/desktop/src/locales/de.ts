@@ -1363,6 +1363,14 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.inCall": "Sonolect: nimmt einen Anruf auf",
   "studio.shortcuts.recordCall.what":
     "Startet die Aufnahme eines Anrufs und beendet sie.",
+  "studio.shortcuts.nextLanguage": "Nächste Diktatsprache",
+  "studio.shortcuts.nextLanguage.what":
+    "Geht Ihre Sprachen durch und zeigt die neue. Sie gilt ab dem nächsten Diktat.",
+  "bubble.phase.language": "Diktatsprache",
+  "bubble.language.now": "Diktatsprache: {language}",
+  "bubble.language.next": "Ab dem nächsten Diktat: {language}",
+  "bubble.language.none":
+    "Wählen Sie zuerst in den Einstellungen Ihre Sprachen.",
   "bubble.phase.call": "Anruf",
   "bubble.phase.callEnding": "Anruf wird transkribiert",
   "bubble.phase.callNoticed": "Anruf aufnehmen?",

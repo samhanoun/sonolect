@@ -21,6 +21,7 @@ export const EXTRA_ACTIONS = [
   "undoCancel",
   "recordCall",
   "assistant",
+  "nextLanguage",
 ] as const;
 export type ExtraAction = (typeof EXTRA_ACTIONS)[number];
 
@@ -500,6 +501,8 @@ const EXTRA_SUGGESTIONS: Record<ExtraAction, readonly string[]> = {
   recordCall: ["Alt+Shift+M", "CommandOrControl+Alt+Shift+M"],
   // Q for question. The combinations with Space belong to other assistants.
   assistant: ["Alt+Shift+Q", "CommandOrControl+Alt+Shift+Q"],
+  // Alt+Shift alone changes the keyboard layout in Windows, not with a letter.
+  nextLanguage: ["Alt+Shift+L", "CommandOrControl+Alt+Shift+L"],
 };
 
 export function suggestExtra(

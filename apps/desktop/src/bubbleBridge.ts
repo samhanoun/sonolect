@@ -68,8 +68,10 @@ import {
 } from "./callStore";
 import { sideProblem } from "./calls";
 import { useDictationSettings } from "./dictationSettings";
-import { getLocale, getT, useI18nStore } from "./i18n";
+import { getLocale, getT, useI18nStore, type Translator } from "./i18n";
 import { liveTextOf } from "./liveText";
+import { languageTitle } from "./languageList";
+import { useLanguageChange } from "./nextLanguage";
 import {
   cancelSelectionRewrite,
   closeSelectionRewrite,
@@ -226,6 +228,13 @@ export function startDictationBubbleBridge(): () => void {
         return rewrite.state === "working"
           ? "rewriting"
           : phaseOfOutcome(rewrite.outcome);
+      const { chosen } = useLanguageChange.getState();
+      if (
+        chosen !== undefined &&
+        phase !== "listening" &&
+        phase !== "transcribing"
+      )
+        return "language";
       if (phase === "idle" && st.cancelled) return "cancelled";
       const over = FINISHED.has(phase) && dismissedGeneration === generation;
       const { words } = useLearnedWords.getState();
@@ -282,6 +291,28 @@ export function startDictationBubbleBridge(): () => void {
 
     const bubbleText = () => useDictationSettings.getState().bubbleText;
 
+    /** What the bubble says of the language, for who has more than one. */
+    const languageNow = (phase: BubblePhase): string | undefined => {
+      if (phase === "language") return useLanguageChange.getState().chosen;
+      const { languages } = useDictationSettings.getState();
+      const { liveLanguage, dictationSource } = useDesktopStore.getState();
+      return phase === "listening" &&
+        languages.length > 1 &&
+        isDictation(dictationSource)
+        ? liveLanguage
+        : undefined;
+    };
+
+    /** A language that was chosen while a dictation goes on. */
+    const languageNext = (t: Translator): string | undefined => {
+      const { chosen } = useLanguageChange.getState();
+      return chosen === undefined
+        ? undefined
+        : chosen
+          ? t("bubble.language.next", { language: languageTitle(chosen, t) })
+          : t("bubble.language.none");
+    };
+
     /** The line under the pill. */
     const computeDetail = (phase: BubblePhase): string | null => {
       if (CALL_PHASES.has(phase)) return callLine(phase).detail;
@@ -294,7 +325,13 @@ export function startDictationBubbleBridge(): () => void {
       const { rewrite } = useSelectionRewrite.getState();
       if (phase === "rewriting")
         return rewrite?.state === "working" ? rewrite.name : null;
+      if (phase === "language")
+        return useLanguageChange.getState().chosen
+          ? null
+          : t("bubble.language.none");
       if (phase === "listening" || phase === "transcribing") {
+        const next = languageNext(t);
+        if (next) return next;
         if (phase === "transcribing" && st.queuedCapture) {
           if (!st.queuedAsks) return t("bubble.queued");
           return t(st.queuedEnded ? "bubble.askedNext" : "bubble.ask");
@@ -377,10 +414,12 @@ export function startDictationBubbleBridge(): () => void {
         dictation &&
         !notice &&
         !st.dictationSecret &&
+        useLanguageChange.getState().chosen === undefined &&
         (phase === "listening" ||
           (phase === "transcribing" && !st.queuedCapture));
       const panel = live && bubbleText() === "panel";
       const provisional = live ? st.liveOpen.trim().length : 0;
+      const language = languageNow(phase);
       const state: BubbleState = {
         phase,
         starting: st.recordingState === "requesting-permission",
@@ -413,6 +452,7 @@ export function startDictationBubbleBridge(): () => void {
         st.failed.captureId === st.errorOf
           ? { retry: true }
           : {}),
+        ...(language ? { language } : {}),
         edge,
         movable: useBubblePlace.getState().placement?.movable === true,
         ...(panel ? { panel } : {}),
@@ -481,6 +521,7 @@ export function startDictationBubbleBridge(): () => void {
           st.queuedEnded === prev.queuedEnded &&
           st.liveTranscript === prev.liveTranscript &&
           st.liveOpen === prev.liveOpen &&
+          st.liveLanguage === prev.liveLanguage &&
           st.voiceError === prev.voiceError &&
           st.cancelled === prev.cancelled &&
           st.failed === prev.failed &&
@@ -514,6 +555,7 @@ export function startDictationBubbleBridge(): () => void {
     cleanups.push(useLearnedWords.subscribe(() => push()));
     cleanups.push(useDictationNotice.subscribe(() => push()));
     cleanups.push(useBubbleMessages.subscribe(() => push()));
+    cleanups.push(useLanguageChange.subscribe(() => push()));
     cleanups.push(
       useDictationSettings.subscribe((now, before) => {
         if (now.bubbleText !== before.bubbleText) push();

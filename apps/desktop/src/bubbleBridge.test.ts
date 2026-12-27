@@ -24,6 +24,7 @@ import {
 } from "./dictationBubble";
 import { clearNotice, showNotice } from "./dictationNotices";
 import { useDictationSettings } from "./dictationSettings";
+import { useLanguageChange } from "./nextLanguage";
 import { useSelectionRewrite } from "./selectionRewrite";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
 import { useLearnedWords } from "./wordLearning";
@@ -537,6 +538,54 @@ describe("bubble bridge: cancelling", () => {
     assert.equal(state.panel, undefined);
     assert.equal(state.provisional, undefined);
     useDesktopStore.setState({ dictationSecret: false, liveOpen: "" });
+  });
+
+  it("says the language that is heard to who has more than one", async () => {
+    capture("hotkey", "recording");
+    useDesktopStore.setState({ liveLanguage: "fr" });
+    await settle();
+    assert.equal(lastBubbleState().language, undefined);
+    useDictationSettings.setState({ languages: ["fr", "en"] });
+    useDesktopStore.setState({ liveLanguage: "en" });
+    await settle();
+    assert.equal(lastBubbleState().language, "en");
+    // Not of a recording made in the Studio, nor once it is over.
+    capture("hotkey", "uploading");
+    await settle();
+    assert.equal(lastBubbleState().language, undefined);
+    capture("app", "recording");
+    await settle();
+    assert.equal(lastBubbleState().language, undefined);
+    useDesktopStore.setState({ liveLanguage: undefined });
+    useDictationSettings.setState({ languages: [] });
+  });
+
+  it("shows the language that a shortcut chose", async () => {
+    useDictationSettings.setState({ languages: ["fr", "en"] });
+    useLanguageChange.setState({ chosen: "fr" });
+    await settle();
+    assert.equal(lastBubbleState().phase, "language");
+    assert.equal(lastBubbleState().language, "fr");
+    assert.equal(lastShownSize().width, 300);
+    // During a dictation it is about the next one, and Esc still cancels.
+    capture("hotkey", "recording");
+    useDesktopStore.setState({ liveTranscript: "Hello there." });
+    await settle();
+    assert.equal(lastBubbleState().phase, "listening");
+    assert.match(lastBubbleState().detail ?? "", /next dictation.*French/);
+    assert.equal(lastBubbleState().provisional, undefined);
+    useLanguageChange.setState({ chosen: undefined });
+    await settle();
+    assert.equal(lastBubbleState().detail, "Hello there.");
+    useDesktopStore.setState({ liveTranscript: "" });
+    capture("app", "idle");
+    useLanguageChange.setState({ chosen: "" });
+    await settle();
+    assert.match(lastBubbleState().detail ?? "", /settings/);
+    useLanguageChange.setState({ chosen: undefined });
+    useDictationSettings.setState({ languages: [] });
+    await settle();
+    assert.equal(lastBubbleState().phase, "idle");
   });
 
   it("shows as much of the words as the user asked for", async () => {

@@ -284,6 +284,18 @@ html[data-edge="right"] .bubble {
   text-align: right;
 }
 
+/* The language that is heard: FR, EN. */
+.bubble__language {
+  flex: none;
+  padding: 1px 5px;
+  box-shadow: inset 0 0 0 1px rgba(221, 243, 154, 0.22);
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
 /* For screen readers only. */
 .bubble__announced {
   position: absolute;

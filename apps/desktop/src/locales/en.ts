@@ -1305,6 +1305,13 @@ export const en = {
   "studio.tray.inCall": "Sonolect: recording a call",
   "studio.shortcuts.recordCall.what":
     "Starts the recording of a call, and ends it.",
+  "studio.shortcuts.nextLanguage": "Next dictation language",
+  "studio.shortcuts.nextLanguage.what":
+    "Goes through your languages and shows the new one. It counts from the next dictation on.",
+  "bubble.phase.language": "Dictation language",
+  "bubble.language.now": "Dictation language: {language}",
+  "bubble.language.next": "From the next dictation on: {language}",
+  "bubble.language.none": "Choose your languages in the settings first.",
   "bubble.phase.call": "Call",
   "bubble.phase.callEnding": "Writing down the call",
   "bubble.phase.callNoticed": "Record this call?",

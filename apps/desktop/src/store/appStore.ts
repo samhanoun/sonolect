@@ -140,6 +140,7 @@ import {
   type DictationSource,
 } from "../dictationBubble";
 import { languagesHeard } from "../desktopWhisper";
+import { useLocalModel } from "../localModel";
 import {
   nativeProviderCall,
   useProviderStore,
@@ -253,6 +254,8 @@ export type DesktopState = {
   liveTranscript: string;
   /** The words after it that are still being spoken. They can change. */
   liveOpen: string;
+  /** The language of this recording, or of what was said last, if known. */
+  liveLanguage: string | undefined;
   dictionaryEntries: DictionaryEntry[];
   snippets: Snippet[];
   locale: SupportedLocale;
@@ -812,6 +815,22 @@ function stopLevelMeter() {
 }
 
 const cloudAllowed = () => useDesktopStore.getState().privacyLevel === "cloud";
+
+/**
+ * The language of a dictation that starts, when it is one to begin with: the
+ * chosen one, or the only one the user speaks. Undefined as well for a model
+ * that is not told which.
+ */
+function languageToldNow(): string | undefined {
+  const { sttLanguage } = useDesktopStore.getState();
+  const { languages } = useDictationSettings.getState();
+  const told =
+    usesSpeechService(cloudAllowed()) ||
+    useLocalModel.getState().model?.takesHints !== false;
+  if (!told) return undefined;
+  if (sttLanguage !== "auto") return sttLanguage;
+  return languages.length === 1 ? languages[0] : undefined;
+}
 
 /** Loads the text model while the user speaks. Nothing when it is not used. */
 async function warmDictationModel({
@@ -1383,6 +1402,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   voiceError: undefined,
   liveTranscript: "",
   liveOpen: "",
+  liveLanguage: undefined,
   dictionaryEntries: loadJsonArray<DictionaryEntry>(
     SETTINGS_KEYS.dictionaryEntries,
     normalizeDictionaryEntry,
@@ -1604,12 +1624,17 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       hearsLastWords: false,
       startedByHold: byHold,
       liveOpen: "",
+      liveLanguage: languageToldNow(),
     });
     // Live text that arrives after this recording was cancelled is dropped.
     const generation = captureGeneration;
-    const onPartial = (segments: TranscriptSegment[], liveOpen: string) => {
+    const onPartial = (
+      segments: TranscriptSegment[],
+      liveOpen: string,
+      liveLanguage = get().liveLanguage,
+    ) => {
       if (generation !== captureGeneration || get().dictationSecret) return;
-      set({ liveTranscript: joinPieces(segments), liveOpen });
+      set({ liveTranscript: joinPieces(segments), liveOpen, liveLanguage });
     };
 
     // The browser preview has no speech engine. Every way to start a

@@ -1318,6 +1318,13 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.inCall": "Sonolect: gravando uma chamada",
   "studio.shortcuts.recordCall.what":
     "Começa a gravação de uma chamada e a encerra.",
+  "studio.shortcuts.nextLanguage": "Próximo idioma de ditado",
+  "studio.shortcuts.nextLanguage.what":
+    "Percorre os seus idiomas e mostra o novo. Vale a partir do próximo ditado.",
+  "bubble.phase.language": "Idioma do ditado",
+  "bubble.language.now": "Idioma do ditado: {language}",
+  "bubble.language.next": "A partir do próximo ditado: {language}",
+  "bubble.language.none": "Escolha primeiro os seus idiomas nas configurações.",
   "bubble.phase.call": "Chamada",
   "bubble.phase.callEnding": "Transcrevendo a chamada",
   "bubble.phase.callNoticed": "Gravar esta chamada?",
