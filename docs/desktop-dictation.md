@@ -95,15 +95,21 @@ A saved recording is heard in longer pieces, joined at their pauses. When such a
 piece has a trace of a second language, its parts are heard one by one. If they
 are all in one language, the piece is heard as a whole after all.
 
-A recording keeps its main language in `language`, as before, and all of them in
-`languages`, which stays on this computer: a version without it reads the main
-one. "Transcribe again" looks for all of them once more.
+A recording keeps its main language in `language`, as before: the one with the
+most letters, where a sign of Chinese, Japanese or Korean counts as several. All
+languages with more than a few words are in `languages`, which stays on this
+computer: a version without it reads the main one. "Transcribe again" looks for
+all of them once more.
 
 **Translation into English** can be done by Whisper itself, in the same step as
 the recognition, for dictations into other apps (`in_english`). The large turbo
 model never learned it and is not offered for it (`translates` in
-`model_file.rs`). The recording is kept, so the words that were said can be had
-with "Transcribe again".
+`model_file.rs`). The words that were said can be had with "Transcribe again",
+as long as the audio of dictations is kept (Settings, Microphone); the settings
+say so when it is not. Speech services do not translate. When one stops in the
+middle of a dictation, the local model translates the rest only if all that the
+service wrote is in English. Another device gets such a recording as English,
+the language of its text.
 
 ## Pasting
 

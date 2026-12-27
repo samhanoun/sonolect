@@ -49,7 +49,8 @@ fn transcribe(
     // Its time begins anew: it must not be over in the middle of this.
     forget_after(app, id, keep.wait_for_retry());
     let asked = Instant::now();
-    let in_english = options().in_english;
+    // Like the language and the model, as the user wants it now.
+    let in_english = is_translated(Some(true), None, false) && options().in_english;
     let made = transcriber(
         app,
         language,

@@ -475,7 +475,10 @@ struct Transcript {
     language: Option<String>,
     /// How much was said in each language, in letters.
     letters: Vec<(String, usize)>,
-    in_english: bool,
+    /// A piece was translated into English.
+    translated: bool,
+    /// A piece is not in English, as when a service heard it.
+    others: bool,
     /// The first failure, which left a piece out.
     error: Option<String>,
     /// How many pieces in a row failed.
@@ -491,7 +494,8 @@ impl Transcript {
             segments: vec![],
             language: None,
             letters: vec![],
-            in_english: false,
+            translated: false,
+            others: false,
             error: None,
             failed: 0,
         }
@@ -501,10 +505,14 @@ impl Transcript {
     /// moment only.
     fn transcribe_piece(&mut self, samples: &[i16]) -> Result<WhisperResult, String> {
         let started = Instant::now();
+        // The first try takes what is known about the piece.
+        let (before, change) = (BEFORE.with_borrow(Clone::clone), CHANGE.get());
         (self.transcribe)(samples).or_else(|error| {
             if self.failed > 0 || started.elapsed() > TRY_AGAIN_WITHIN {
                 return Err(error);
             }
+            BEFORE.set(before);
+            CHANGE.set(change);
             (self.transcribe)(samples).map_err(|_| error)
         })
     }
@@ -531,6 +539,7 @@ impl Transcript {
             }
             Ok(result) => {
                 self.failed = 0;
+                let (translated, english) = (result.in_english, result.reads_english());
                 let mut found = result.segments;
                 let text = result.text.trim();
                 if found.is_empty() && !text.is_empty() {
@@ -556,7 +565,8 @@ impl Transcript {
                     }
                     // The first words may have been too few to tell.
                     self.language = result.language.or(self.language.take());
-                    self.in_english |= result.in_english;
+                    self.translated |= translated;
+                    self.others |= !english;
                     (self.on_partial)(&found, self.language.as_deref());
                     self.segments.extend(found);
                     self.remember(chunk);
@@ -639,6 +649,7 @@ impl Transcript {
     }
 
     fn into_outcome(self, samples: u64) -> Outcome {
+        let main = most_said(&self.letters);
         let languages = languages_by(self.letters);
         Outcome {
             text: self
@@ -648,9 +659,9 @@ impl Transcript {
                 .collect::<Vec<_>>()
                 .join(" "),
             segments: self.segments,
-            language: languages.first().cloned().or(self.language),
+            language: main.or(self.language),
             languages,
-            in_english: self.in_english,
+            in_english: self.translated && !self.others,
             error: self.error,
             duration_ms: samples * 1000 / SAMPLE_RATE,
         }
@@ -661,8 +672,36 @@ impl Transcript {
 /// "hello" in a text of another.
 const LETTERS_OF_A_LANGUAGE: usize = 20;
 
+/// How much text there is, in letters of an alphabet. A sign that stands for a
+/// syllable or a word counts as the letters it would take: a sentence of ten
+/// Chinese signs is no "hello".
 fn letters(text: &str) -> usize {
-    text.chars().filter(|sign| sign.is_alphabetic()).count()
+    text.chars()
+        .filter(|sign| sign.is_alphabetic())
+        .map(|sign| match sign {
+            // Chinese signs, also in Japanese.
+            '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{20000}'..='\u{3ffff}' => 4,
+            // Korean.
+            '\u{ac00}'..='\u{d7a3}' => 3,
+            // Amharic, and the syllables of Japanese.
+            '\u{1200}'..='\u{137f}' | '\u{3040}'..='\u{30ff}' => 2,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// The language most was said in, however little that is: the last words can be
+/// a goodbye in another one.
+fn most_said(letters: &[(String, usize)]) -> Option<String> {
+    let counted = letters.iter().filter(|(_, letters)| *letters > 0);
+    // Of two with as much, the first one that was heard.
+    counted
+        .rev()
+        .max_by_key(|(_, letters)| *letters)
+        .map(|(language, _)| language.clone())
 }
 
 /// The languages of a recording by how much was said in each, the main one
@@ -1586,6 +1625,8 @@ struct Live {
     hold: compact_audio::Hold,
     source: Source,
     keep: Keep,
+    /// The speech model is asked for what it means in English.
+    in_english: bool,
     took_over: TookOver,
 }
 
@@ -1797,7 +1838,14 @@ fn transcriber(
         Arc::default()
     };
     let local = here.map(|model_path| -> LocalModel {
-        Box::new(move || Ok(local_transcriber(language, model_path, said, in_english)))
+        Box::new(move |all_english| {
+            Ok(local_transcriber(
+                language,
+                model_path,
+                said,
+                in_english && all_english,
+            ))
+        })
     });
     Ok((
         speech_services::transcriber(service, local, unreachable, took_over.clone()),
@@ -2127,6 +2175,13 @@ pub(super) fn begun(
     }
 }
 
+/// Whether a recording is translated, should the user want that: a dictation
+/// into another app. A question to the assistant goes into none, and a
+/// password is what was said.
+fn is_translated(into_app: Option<bool>, forget: Option<bool>, secret: bool) -> bool {
+    into_app == Some(true) && forget != Some(true) && !secret
+}
+
 /// Starts a live recording and returns its ID. `quality` is "speech" (the
 /// default) or "high", which keeps a 48 kHz Opus copy of what is recorded.
 /// `dictation` tells somebody at the microphone from the sound of the
@@ -2175,7 +2230,7 @@ pub fn capture_begin(
     };
     // Only a dictation is translated, as with a text model. What the assistant
     // is asked, and what is recorded in the Studio, stay as they were said.
-    let in_english = into_app == Some(true) && forget != Some(true) && options().in_english;
+    let in_english = is_translated(into_app, forget, secret) && options().in_english;
     // An online model may give no timings: a longer chunk would blur them.
     let joined = if is_online(provider.as_deref()) {
         0
@@ -2267,6 +2322,7 @@ pub fn capture_begin(
             hold,
             source,
             keep,
+            in_english,
             took_over,
         });
         previous
@@ -2451,6 +2507,8 @@ struct Finishing {
     id: String,
     source: Source,
     keep: Keep,
+    /// See `Live`: one that is brought back is written down in the same way.
+    in_english: bool,
     /// Ends its transcription.
     abandoned: Arc<AtomicBool>,
     stage: Stage,
@@ -2467,6 +2525,7 @@ impl Finishing {
             id: id.to_owned(),
             source,
             keep,
+            in_english: false,
             abandoned: Arc::clone(abandoned),
             stage: Stage::Transcribing,
             page_gone: false,
@@ -2494,7 +2553,10 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finishe
         let live = take_live(&id)?;
         if let Ok(mut finishing) = FINISHING.lock() {
             let abandoned = &live.audio.recorder.abandoned;
-            finishing.push(Finishing::new(&id, live.source, live.keep, abandoned));
+            finishing.push(Finishing {
+                in_english: live.in_english,
+                ..Finishing::new(&id, live.source, live.keep, abandoned)
+            });
         }
         let result = finish_live(&app, live);
         has_ended(&app, &id);
@@ -2549,6 +2611,7 @@ fn finish_live(app: &tauri::AppHandle, live: Live) -> Result<Finished, String> {
         hold: _hold,
         source,
         keep,
+        in_english: _,
         took_over,
     } = live;
     let asked = Instant::now();
@@ -2741,7 +2804,7 @@ pub fn capture_cancel(
             }
             let kept = undo
                 && finishing.stage == Stage::Transcribing
-                && cancelled::keep(&app, &id, finishing.keep);
+                && cancelled::keep(&app, &id, finishing.keep, finishing.in_english);
             if kept {
                 finishing.stage = Stage::Cancelled;
             }
@@ -2753,7 +2816,10 @@ pub fn capture_cancel(
         }
     }
     let live = take_live(&id)?;
-    if undo && live.source == Source::Dictation && cancelled::keep(&app, &id, live.keep) {
+    if undo
+        && live.source == Source::Dictation
+        && cancelled::keep(&app, &id, live.keep, live.in_english)
+    {
         live.audio.abandon();
         return Ok(true);
     }
@@ -3289,6 +3355,157 @@ mod tests {
         let outcome = recorder.finish().unwrap();
         assert_eq!(outcome.text, "Also Wir treffen uns.");
         assert_eq!(outcome.language.as_deref(), Some("de"));
+    }
+
+    #[test]
+    fn a_goodbye_in_another_language_does_not_name_the_recording() {
+        let outcome = what_comes_of(&[
+            ("Je vous envoie le compte rendu de la r\u{e9}union.", "fr"),
+            ("On se retrouve \u{e0} la gare \u{e0} huit heures.", "fr"),
+            ("See you tomorrow.", "en"),
+        ]);
+        assert_eq!(outcome.language.as_deref(), Some("fr"));
+        assert_eq!(outcome.languages, [""; 0], "it is no recording in two");
+        // Two words of each: the first ones, not the last.
+        let outcome = what_comes_of(&[("Merci.", "fr"), ("Hello.", "en")]);
+        assert_eq!(outcome.language.as_deref(), Some("fr"));
+        // No letters at all.
+        let outcome = what_comes_of(&[("12", "fr"), ("13", "en")]);
+        assert_eq!(outcome.language.as_deref(), Some("en"));
+    }
+
+    /// What becomes of a recording of pieces with these texts and languages.
+    fn what_comes_of(pieces: &[(&str, &str)]) -> Outcome {
+        what_comes_of_all(pieces.iter().map(|(text, language)| WhisperResult {
+            text: (*text).into(),
+            language: Some((*language).into()),
+            ..Default::default()
+        }))
+    }
+
+    fn what_comes_of_all(answers: impl Iterator<Item = WhisperResult>) -> Outcome {
+        let mut answers = answers.collect::<Vec<_>>().into_iter();
+        let count = answers.len() as u64;
+        let engine: Transcriber = Box::new(move |_| answers.next().ok_or("too many".into()));
+        let mut transcript = Transcript::new(engine, Box::new(|_, _| {}));
+        for place in 0..count {
+            transcript.add(&Chunk {
+                start_sample: place * 5 * SAMPLE_RATE,
+                samples: speech(4.0),
+                ..Default::default()
+            });
+        }
+        transcript.into_outcome(count * 5 * SAMPLE_RATE)
+    }
+
+    #[test]
+    fn a_short_sentence_counts_in_every_writing() {
+        let counts = |text: &str| letters(text) >= LETTERS_OF_A_LANGUAGE;
+        for sentence in [
+            "See you there tomorrow morning.",
+            "\u{41c}\u{44b} \u{432}\u{441}\u{442}\u{440}\u{435}\u{442}\u{438}\u{43c}\u{441}\u{44f} \u{437}\u{430}\u{432}\u{442}\u{440}\u{430} \u{443}\u{442}\u{440}\u{43e}\u{43c}.",
+            // "We meet at the station tomorrow at nine", in Chinese.
+            "\u{6211}\u{4eec}\u{660e}\u{5929}\u{4e5d}\u{70b9}\u{5728}\u{8f66}\u{7ad9}\u{89c1}\u{9762}\u{3002}",
+            // "Let us meet at nine tomorrow morning", in Japanese.
+            "\u{660e}\u{65e5}\u{306e}\u{671d}\u{4e5d}\u{6642}\u{306b}\u{4f1a}\u{3044}\u{307e}\u{3057}\u{3087}\u{3046}\u{3002}",
+            // "See you tomorrow morning", in Korean.
+            "\u{b0b4}\u{c77c} \u{c544}\u{ce68}\u{c5d0} \u{b9cc}\u{b098}\u{c694}.",
+        ] {
+            assert!(counts(sentence), "{sentence}: {}", letters(sentence));
+        }
+        for hello in [
+            "Hello there.",
+            "\u{4f60}\u{597d}\u{3002}",
+            "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}\u{3002}",
+            "\u{c548}\u{b155}\u{d558}\u{c138}\u{c694}.",
+            "2026, 27, 100 %",
+        ] {
+            assert!(!counts(hello), "{hello}: {}", letters(hello));
+        }
+        let outcome = what_comes_of(&[
+            ("Die Unterlagen schicke ich Ihnen heute noch.", "de"),
+            (
+                "\u{6211}\u{4eec}\u{660e}\u{5929}\u{4e5d}\u{70b9}\u{5728}\u{8f66}\u{7ad9}\u{89c1}\u{9762}\u{3002}",
+                "zh",
+            ),
+        ]);
+        assert_eq!(outcome.languages, ["zh", "de"]);
+    }
+
+    #[test]
+    fn a_dictation_is_in_english_only_when_all_of_it_is() {
+        let piece = |text: &str, language: Option<&str>, in_english: bool| WhisperResult {
+            text: text.into(),
+            language: language.map(str::to_owned),
+            in_english,
+            ..Default::default()
+        };
+        let translated = || piece("I will call you back.", Some("fr"), true);
+        let of = |pieces: Vec<WhisperResult>| what_comes_of_all(pieces.into_iter()).in_english;
+        assert!(of(vec![translated(), translated()]));
+        assert!(of(vec![
+            translated(),
+            piece("Thank you.", Some("en"), false)
+        ]));
+        assert!(of(vec![translated(), piece("", Some("nn"), false)]));
+        // The service wrote down the first half before it broke off.
+        let french = || piece("Je vous rappelle.", Some("fr"), false);
+        assert!(!of(vec![french(), translated()]));
+        assert!(!of(vec![
+            piece("Je vous rappelle.", None, false),
+            translated()
+        ]));
+        assert!(!of(vec![piece("Thank you.", Some("en"), false)]));
+        assert!(!of(vec![french()]));
+    }
+
+    #[test]
+    fn only_a_dictation_into_another_app_is_translated() {
+        assert!(is_translated(Some(true), None, false));
+        assert!(is_translated(Some(true), Some(false), false));
+        assert!(!is_translated(Some(true), Some(true), false), "a question");
+        assert!(!is_translated(Some(true), None, true), "a password");
+        assert!(!is_translated(Some(false), None, false), "in the Studio");
+        assert!(!is_translated(None, None, false));
+    }
+
+    #[test]
+    fn the_second_try_at_a_piece_knows_as_much_as_the_first() {
+        let shown = Arc::new(TestMutex::new(vec![]));
+        let show = Arc::clone(&shown);
+        let mut answers = [
+            Ok("Ich komme morgen,"),
+            Err("the card is busy"),
+            Ok("wenn der Zug f\u{e4}hrt."),
+        ]
+        .into_iter();
+        let engine: Transcriber = Box::new(move |_| {
+            let before = BEFORE.take().map(|before| before.text);
+            show.lock().unwrap().push((before, CHANGE.take()));
+            let text = answers.next().unwrap()?;
+            Ok(WhisperResult {
+                text: text.into(),
+                language: Some("de".into()),
+                ..Default::default()
+            })
+        });
+        let mut transcript = Transcript::new(engine, Box::new(|_, _| {}));
+        for place in 0..2 {
+            transcript.add(&Chunk {
+                start_sample: place * 4 * SAMPLE_RATE,
+                samples: speech(4.0),
+                pauses: Pauses {
+                    before: true,
+                    within: vec![],
+                },
+                ..Default::default()
+            });
+        }
+        let shown = shown.lock().unwrap();
+        assert_eq!(shown.len(), 3);
+        assert_eq!(shown[1].0.as_deref(), Some("Ich komme morgen,"));
+        assert_eq!(shown[1].1, Change::AtStart);
+        assert_eq!(shown[2], shown[1]);
     }
 
     /// Hears one of these texts after the other, and notes what it was shown.
@@ -4577,8 +4794,7 @@ mod tests {
                 .map(Result::unwrap)
                 .collect();
             let language = entry["lang"].as_str().map(str::to_owned);
-            let mut hears =
-                local_transcriber(language, model.clone(), Utterance::Recording, false);
+            let mut hears = local_transcriber(language, model.clone(), Utterance::Recording, false);
             let times = Arc::new(TestMutex::new(vec![]));
             let took = Arc::clone(&times);
             let no_context = !var("LAB_NO_CONTEXT").is_empty();

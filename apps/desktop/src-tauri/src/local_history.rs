@@ -1785,6 +1785,15 @@ impl Library {
         if let Some(saved) = existing {
             note.error = saved.error;
             note.local = saved.local;
+            // The other devices have it as the English text it is (see
+            // `captureToNote`). What was said in stays known here.
+            if note.local.in_english == Some(true) {
+                if note.language.as_deref() == Some("en") {
+                    note.language = saved.language;
+                } else {
+                    note.local.in_english = None;
+                }
+            }
             let words = |text: &Option<String>| text.clone().unwrap_or_default();
             if !same_words(&words(&saved.transcript), &words(&note.transcript)) {
                 note.local.transcript_changed();
@@ -3241,6 +3250,29 @@ mod tests {
             NOT_IN_LIBRARY
         );
         assert!(!notes.captures.join("2-1.json").exists());
+    }
+
+    #[test]
+    fn a_synced_version_of_a_translated_dictation_keeps_the_language_it_was_said_in() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        let mut said = synced("1-7", "I will call you back.", hlc(10, 0, "here"));
+        said.local.in_english = Some(true);
+        store(folder.path(), &said).unwrap();
+        let from_there = |language: &str, version| Capture {
+            language: Some(language.into()),
+            ..synced("1-7", "I will call you back soon.", version)
+        };
+        let now = |version| {
+            notes.upsert_synced(version, None, &[]).unwrap();
+            let saved = read_note(folder.path(), "1-7").unwrap();
+            (saved.language.unwrap(), saved.local.in_english)
+        };
+        let pinned_there = from_there("en", hlc(20, 0, "phone"));
+        assert_eq!(now(pinned_there), ("fr".into(), Some(true)));
+        // Its text is in another language there: it is no translation now.
+        let written_anew = from_there("de", hlc(30, 0, "phone"));
+        assert_eq!(now(written_anew), ("de".into(), None));
     }
 
     #[test]

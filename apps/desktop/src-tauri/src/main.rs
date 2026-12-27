@@ -109,6 +109,17 @@ struct WhisperResult {
     capture_id: Option<String>,
 }
 
+impl WhisperResult {
+    fn has_text(&self) -> bool {
+        !self.text.trim().is_empty() || !self.segments.is_empty()
+    }
+
+    /// Its text is English: what was said, or what it means.
+    fn reads_english(&self) -> bool {
+        self.in_english || self.language.as_deref() == Some("en")
+    }
+}
+
 /// The recording is the raw IPC body; settings come in `x-sonolect-*` headers.
 #[tauri::command]
 async fn transcribe_audio(
