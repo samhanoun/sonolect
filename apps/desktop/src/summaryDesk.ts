@@ -1,9 +1,10 @@
 /**
  * The summaries of the texts that are open. What the library does not have
- * yet belongs to one text and goes to the recording of that text alone,
- * whatever text or page is shown by then.
+ * yet is held here with its recording, or with its text as long as that is
+ * none, and goes there whatever text or page is shown by then.
  */
 import { create } from "zustand";
+import type { SavedCapture } from "./captureStorage";
 import { isTauriRuntime } from "./desktopNative";
 import { useDictationSettings } from "./dictationSettings";
 import { getT } from "./i18n";
@@ -12,6 +13,7 @@ import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
 import {
   saveSummary,
+  savedSummary,
   textMark,
   toSave,
   type SavedSummary,
@@ -22,8 +24,19 @@ import { isEmptySummary, summarize, type AnyTemplate } from "./summaries";
 import { cancelTextTask, textModelFrom, textRunner } from "./textEngine";
 import { TRANSFORM_FAULTS, TransformError } from "./transforms";
 
-/** The name of a text of the Studio here. A call has its own. */
-export const studioText = (textNumber: number) => `studio-${textNumber}`;
+/** Begins the name of a text, which no recording has. */
+const TEXT = "text-";
+/** The name of a text of the Studio here. */
+export const studioText = (textNumber: number) => `${TEXT}${textNumber}`;
+
+/**
+ * Where a summary is held: with its recording, by the `id` of that, or with a
+ * text that has none. So there is one for each recording, however it was
+ * opened.
+ */
+type Place = string;
+const recordingOf = (place: Place) =>
+  place.startsWith(TEXT) ? undefined : place;
 
 export type Held = {
   /** What was made or changed, until the library has it. `null`: removed. */
@@ -32,62 +45,95 @@ export type Held = {
   isNew?: boolean;
   progress?: { done: number; all: number } | undefined;
   message?: string;
+  /** Why the library does not have what is here. */
+  problem?: string | undefined;
   /** The summary as it was put into the text. */
   inserted?: string | undefined;
   /** Stands for the text with the summary in it: that is no other text. */
   withIt?: string | undefined;
 };
 
-export const NOTHING_HELD: Held = {};
+const NOTHING: Held = {};
 
 type Desk = {
-  held: Readonly<Record<string, Held>>;
-  /** The recording each text is in the library, as far as that is known. */
-  places: Readonly<Record<string, string | undefined>>;
+  held: Readonly<Record<Place, Held>>;
+  /** The recordings that have got what was made of a text: "text-3 1000-1". */
+  given: ReadonlySet<string>;
+  /** Those that were in the library, and are not any more. */
+  gone: ReadonlySet<string>;
 };
 
-export const useSummaryDesk = create<Desk>(() => ({ held: {}, places: {} }));
+export const useSummaryDesk = create<Desk>(() => ({
+  held: {},
+  given: new Set(),
+  gone: new Set(),
+}));
 
-const heldOf = (text: string) =>
-  useSummaryDesk.getState().held[text] ?? NOTHING_HELD;
-const placeOf = (text: string) => useSummaryDesk.getState().places[text];
+/**
+ * Where the summary of a text is held that is the recording `id` in the
+ * library. What was made of it before it was a recording waits with the text
+ * until that is saved there.
+ */
+export function placeOf(
+  { held, given }: Desk,
+  text: string,
+  id: string | undefined,
+): Place {
+  if (id === undefined) return text;
+  const own = held[text];
+  return (own?.here || own?.progress || own?.message) &&
+    !given.has(`${text} ${id}`)
+    ? text
+    : id;
+}
 
-export function holdFor(text: string, change: Held): void {
+export const heldAt = ({ held }: Desk, place: Place): Held =>
+  held[place] ?? NOTHING;
+const heldNow = (place: Place) => heldAt(useSummaryDesk.getState(), place);
+
+/** Whether a summary that is made now is kept as soon as it is there. */
+export function isInLibrary({ gone }: Desk, place: Place): boolean {
+  const id = recordingOf(place);
+  return id !== undefined && !gone.has(id);
+}
+
+export function holdFor(place: Place, change: Held): void {
   useSummaryDesk.setState(({ held }) => ({
-    held: { ...held, [text]: { ...held[text], ...change } },
+    held: { ...held, [place]: { ...held[place], ...change } },
   }));
 }
 
-const setPlace = (text: string, id: string | undefined) =>
-  useSummaryDesk.setState(({ places }) => ({
-    places: { ...places, [text]: id },
-  }));
+function setGone(ids: readonly string[], isGone: boolean): void {
+  const gone = new Set(useSummaryDesk.getState().gone);
+  for (const id of ids)
+    if (isGone) gone.add(id);
+    else gone.delete(id);
+  useSummaryDesk.setState({ gone });
+}
 
-/** What the library has for each text, as it was seen last. */
-const known = new Map<string, SavedSummary | undefined>();
-
-export const summaryIsKnown = (text: string, kept: SavedSummary | undefined) =>
-  void known.set(text, kept);
+/** The library as it was listed last. */
+let library: ReadonlyMap<string, SavedCapture> = new Map();
+/** What was saved since. */
+const savedSince = new Map<string, SavedSummary | undefined>();
+/** The last save of each recording, while it is on its way. */
+const onItsWay = new Map<string, Promise<void>>();
 
 /** That of now: a task can be ticked while a new one is made. */
-function summaryNow(text: string): SavedSummary | undefined {
-  const { here } = heldOf(text);
-  return here === undefined ? known.get(text) : (here ?? undefined);
+function summaryNow(place: Place): SavedSummary | undefined {
+  const { here } = heldNow(place);
+  if (here !== undefined) return here ?? undefined;
+  return savedSince.has(place)
+    ? savedSince.get(place)
+    : savedSummary(library.get(place));
 }
 
 /** One after the other: two ticks quickly are both kept. */
-let saving: Promise<void> = Promise.resolve();
-/** The last save of each text, while it is on its way. */
-const onItsWay = new Map<string, object>();
-
-function send(text: string, id: string, summary: SavedSummary | null): void {
-  const mine = {};
-  onItsWay.set(text, mine);
-  saving = saving.then(async () => {
+function send(id: string, summary: SavedSummary | null): void {
+  const save = async () => {
     let problem: string | undefined;
     try {
       await saveSummary(nativeProviderCall, id, summary);
-      known.set(text, summary ?? undefined);
+      savedSince.set(id, summary ?? undefined);
     } catch (error) {
       problem = localizeNativeMessage(
         error instanceof Error ? error.message : String(error),
@@ -95,90 +141,118 @@ function send(text: string, id: string, summary: SavedSummary | null): void {
       );
     }
     await reloadLibrary().catch(() => undefined);
-    if (onItsWay.get(text) === mine) onItsWay.delete(text);
-    // Deleted meanwhile: the text can be saved again, and this with it.
+    if (onItsWay.get(id) === mine) onItsWay.delete(id);
     const isGone = problem === localizeNativeMessage(NOT_IN_LIBRARY, getT());
-    if (isGone && placeOf(text) === id) setPlace(text, undefined);
-    const { here, isNew } = heldOf(text);
-    // A later change is on its way, or has been saved already.
-    const isLast = here === summary;
-    if (problem && !(isGone && summary)) holdFor(text, { message: problem });
-    // The library has it now, or still has the one from before. Only what the
-    // model has just made is nowhere else.
-    if (isLast && !(problem && summary && (isGone || isNew)))
-      holdFor(text, { here: undefined, isNew: false });
-    // Saved anew while this was on its way to the entry that is gone.
-    const now = placeOf(text);
-    if (isLast && isGone && summary && now) send(text, now, summary);
-  });
+    if (isGone) setGone([id], true);
+    const { here, isNew } = heldNow(id);
+    // A later change is on its way, or it went on to another recording.
+    if (here !== summary) return;
+    // Deleted meanwhile: the text can be saved again, and this with it.
+    if (isGone && summary) return;
+    if (problem && summary && isNew) holdFor(id, { problem });
+    // The library has it now, or still has the one from before. Only what
+    // the model has just made is nowhere else.
+    else
+      holdFor(id, {
+        here: undefined,
+        isNew: false,
+        problem: undefined,
+        ...(problem ? { message: problem } : {}),
+      });
+  };
+  const mine = (onItsWay.get(id) ?? Promise.resolve()).then(save);
+  onItsWay.set(id, mine);
 }
 
-/** Changes the summary of a text, or removes it. */
+/** Sends what waits for a recording, as soon as that can be. */
+export function sendWaiting(place: Place): void {
+  const { here } = heldNow(place);
+  if (here && isInLibrary(useSummaryDesk.getState(), place))
+    if (!onItsWay.has(place)) send(place, here);
+}
+
+/** Changes the summary at a place, or removes it. */
 export function changeSummary(
-  text: string,
+  place: Place,
   summary: SavedSummary | null,
-  isNew = heldOf(text).isNew ?? false,
+  isNew = heldNow(place).isNew ?? false,
 ): void {
-  const id = placeOf(text);
+  const isKept = isInLibrary(useSummaryDesk.getState(), place);
   // Nothing is left of one that the library never had.
-  holdFor(text, {
-    here: summary ?? (id ? null : undefined),
+  holdFor(place, {
+    here: summary ?? (isKept ? null : undefined),
     isNew: isNew && summary !== null,
+    problem: undefined,
   });
-  if (id) send(text, id, summary);
+  if (isKept) send(place, summary);
 }
 
 /**
- * The text is this recording in the library: it was opened from there, or
- * saved just now, as `transcript`. What was made of it before goes there.
+ * A text was saved as the recording `id`, with the words `transcript`. What
+ * was made of it goes there. `before` is the recording that it was until then.
  */
 export function textIsSaved(
   text: string,
+  before: string | undefined,
   id: string,
-  transcript?: string,
+  transcript: string,
 ): void {
   if (!isTauriRuntime()) return;
-  if (placeOf(text) !== id) setPlace(text, id);
-  const { here, withIt } = heldOf(text);
-  if (withIt && transcript !== undefined && textMark(transcript) === withIt) {
-    // Kept with the summary in it, this is the text that it is of.
-    holdFor(text, { withIt: undefined });
-    const summary = summaryNow(text);
-    if (summary && summary.of !== withIt)
-      return changeSummary(text, { ...summary, of: withIt });
+  const desk = useSummaryDesk.getState();
+  const from = placeOf(desk, text, before);
+  useSummaryDesk.setState({ given: new Set(desk.given).add(`${text} ${id}`) });
+  setGone([id], false);
+  const own = heldNow(from);
+  if (from !== id && (own.here || own.progress)) {
+    holdFor(id, own);
+    const run = runs.get(from);
+    if (run) {
+      run.places.add(id);
+      runs.set(id, run);
+    }
+    // The text can be without its recording again, after an undo. A recording
+    // that is gone has nothing any more.
+    if (recordingOf(from)) {
+      run?.places.delete(from);
+      runs.delete(from);
+      holdFor(from, { here: undefined, progress: undefined });
+    }
   }
-  if (here && !onItsWay.has(text)) send(text, id, here);
+  const { withIt } = heldNow(id);
+  if (withIt && textMark(transcript) === withIt) {
+    // Kept with the summary in it, this is the text that it is of.
+    holdFor(id, { withIt: undefined });
+    const summary = summaryNow(id);
+    if (summary && summary.of !== withIt)
+      return changeSummary(id, { ...summary, of: withIt });
+  }
+  sendWaiting(id);
 }
-
-/** Those that the list of the library has shown. */
-const listed = new Set<string>();
 
 /**
- * What the library shows for the text that is open. One that was there and is
- * not any more was deleted: what is made of the text now waits for its next
- * save. One that was saved just now may not be in the list yet.
+ * The library was listed, without what is about to be deleted. What is made
+ * of a recording that is not there any more waits: for the next save of its
+ * text, or until the recording is back.
  */
-export function textIsListed(text: string, id: string | undefined): void {
-  if (id) {
-    listed.add(id);
-    return textIsSaved(text, id);
-  }
-  const place = placeOf(text);
-  if (place && listed.has(place)) setPlace(text, undefined);
+export function libraryIsListed(captures: readonly SavedCapture[]): void {
+  const now = new Map(captures.map((capture) => [capture.id, capture]));
+  const left = [...library.keys()].filter((id) => !now.has(id));
+  const back = [...useSummaryDesk.getState().gone].filter((id) => now.has(id));
+  library = now;
+  for (const id of savedSince.keys())
+    if (!onItsWay.has(id)) savedSince.delete(id);
+  if (left.length) setGone(left, true);
+  if (back.length) setGone(back, false);
+  back.forEach(sendWaiting);
 }
 
-const jobOf = (text: string) => `summary-${text}`;
-/** Counts the runs of each text: only the last one may show its result. */
-const runs = new Map<string, number>();
-function nextRun(text: string): number {
-  const run = (runs.get(text) ?? 0) + 1;
-  runs.set(text, run);
-  return run;
-}
+/** The model at work on one text, for each place that waits for the result. */
+type Run = { job: string; places: Set<Place> };
+const runs = new Map<Place, Run>();
 
-/** Sums a text up. It is kept with that text, also when it is not shown. */
+/** Sums a text up. It is kept at its place, also when that is not shown. */
 export async function sumUp(
-  text: string,
+  place: Place,
   {
     title,
     transcript,
@@ -194,9 +268,12 @@ export async function sumUp(
     language: string;
   },
 ): Promise<void> {
-  const own = nextRun(text);
-  const isLast = () => runs.get(text) === own;
-  holdFor(text, {
+  const run: Run = { job: `summary-${place}`, places: new Set([place]) };
+  runs.set(place, run);
+  const isStopped = () => run.places.size === 0;
+  const hold = (change: Held) =>
+    run.places.forEach((place) => holdFor(place, change));
+  hold({
     inserted: undefined,
     withIt: undefined,
     message: "",
@@ -209,60 +286,69 @@ export async function sumUp(
       {
         template,
         language,
-        job: jobOf(text),
+        job: run.job,
         run: textRunner(
           textModelFrom(settings),
           () => useDesktopStore.getState().privacyLevel === "cloud",
         ),
         onProgress: (done, all) => {
           // Cancelled between two parts: the next one is not asked for.
-          if (!isLast()) throw new TransformError("empty");
-          holdFor(text, { progress: { done, all } });
+          if (isStopped()) throw new TransformError("empty");
+          hold({ progress: { done, all } });
         },
       },
     );
-    if (!isLast()) return;
     if (isEmptySummary(found))
-      holdFor(text, { message: getT()("studio.summary.nothing") });
+      hold({ message: getT()("studio.summary.nothing") });
     else
-      changeSummary(
-        text,
-        toSave(found, {
-          template,
-          language,
-          model: settings.textModel,
-          text: said,
-          before: summaryNow(text),
-        }),
-        true,
-      );
+      for (const place of run.places)
+        changeSummary(
+          place,
+          toSave(found, {
+            template,
+            language,
+            model: settings.textModel,
+            text: said,
+            before: summaryNow(place),
+          }),
+          true,
+        );
   } catch (error) {
-    if (isLast())
-      holdFor(text, {
-        message:
-          error instanceof TransformError
-            ? getT()(TRANSFORM_FAULTS[error.fault])
-            : error instanceof Error
-              ? error.message
-              : String(error),
-      });
+    hold({
+      message:
+        error instanceof TransformError
+          ? getT()(TRANSFORM_FAULTS[error.fault])
+          : error instanceof Error
+            ? error.message
+            : String(error),
+    });
   } finally {
-    if (isLast()) holdFor(text, { progress: undefined });
+    leave(run);
   }
 }
 
-export function stopSummary(text: string): void {
-  if (!heldOf(text).progress) return;
-  nextRun(text);
-  holdFor(text, { progress: undefined });
-  void cancelTextTask(jobOf(text));
+/** Nobody waits for this run any more. */
+function leave(run: Run): void {
+  for (const place of run.places)
+    if (runs.get(place) === run) {
+      runs.delete(place);
+      holdFor(place, { progress: undefined });
+    }
+  run.places.clear();
+}
+
+export function stopSummary(place: Place): void {
+  const run = runs.get(place);
+  if (!run) return;
+  leave(run);
+  void cancelTextTask(run.job);
 }
 
 /** The page is left: nothing is made any more, and what was said is old. */
 export function leaveSummaries(): void {
-  const { held } = useSummaryDesk.getState();
-  for (const text of Object.keys(held)) {
-    stopSummary(text);
-    if (held[text]!.message) holdFor(text, { message: "" });
-  }
+  [...runs.keys()].forEach(stopSummary);
+  for (const [place, { message }] of Object.entries(
+    useSummaryDesk.getState().held,
+  ))
+    if (message) holdFor(place, { message: "" });
 }

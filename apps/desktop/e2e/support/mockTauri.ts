@@ -115,6 +115,7 @@ export type HeldCommand =
   | "list_local_captures"
   | "save_summary"
   | "add_local_transcripts"
+  | "update_local_capture"
   | "insert_text_into_active_app";
 
 /** A request the page sends to the sync server, answered by the test. */
@@ -1465,6 +1466,7 @@ export async function installMockTauri(
                 );
               }
               case "update_local_capture": {
+                await halfway(command);
                 const capture = library.find((item) => item.id === args.id);
                 if (!capture)
                   throw "This recording is no longer in your library.";

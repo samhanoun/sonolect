@@ -69,8 +69,13 @@ const saved = async (page: Page) =>
     return [id, summary && summary.parts[0]!.lines[0]];
   });
 
-async function open(page: Page, options: Options = {}) {
-  await installMockTauri(page, [garden, budget], {
+async function open(
+  page: Page,
+  options: Options = {},
+  library: MockCapture[] = [garden, budget],
+) {
+  page.on("dialog", (dialog) => void dialog.accept());
+  await installMockTauri(page, library, {
     textModels: [{ id: "llama3.2" }],
     ...options,
   });
@@ -118,6 +123,40 @@ const saveBeside = async (page: Page) => {
     page.getByText(/^The translation is in your library/).first(),
   ).toBeVisible();
 };
+/** What the library has, the newest first. */
+const inLibrary = (page: Page) =>
+  page.evaluate(async () => {
+    const { __TAURI_INTERNALS__: native } = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke: (command: string) => Promise<MockCapture[]>;
+      };
+    };
+    return (await native.invoke("list_local_captures")).map((capture) => ({
+      id: capture.id,
+      text: (capture.transcript ?? "").slice(0, 14),
+      isCopy: capture.conflictOf !== undefined,
+      summary: (
+        capture.extra?.summary as { parts: { lines: string[] }[] } | undefined
+      )?.parts[0]!.lines[0],
+    }));
+  });
+const type = async (page: Page, text = GARDEN) => {
+  await nav(page, "Transcribe").click();
+  await editor(page).fill(text);
+};
+const save = async (page: Page) => {
+  await press(page, "Save to library");
+  await expect(page.getByText(/^Saved to your library/).first()).toBeVisible();
+};
+const remove = async (page: Page, id: string) => {
+  await nav(page, "Library").click();
+  const entry = page.locator(`[data-row^="${id}"]`);
+  await entry
+    .getByRole("button", { name: /^Delete/ })
+    .first()
+    .click();
+  await expect(entry).toHaveCount(0);
+};
 /** Time for something that must not happen. */
 const wait = (page: Page) => page.waitForTimeout(300);
 
@@ -140,7 +179,6 @@ test("undo to another recording while it is made", async ({ page }) => {
 test("of a typed text, then back in a recording", async ({ page }) => {
   await open(page, { textAnswer: PLANTED });
   await edit(page, budget);
-  page.on("dialog", (dialog) => void dialog.accept());
   await press(page, "New");
   await editor(page).fill(GARDEN);
   await sumUp(page);
@@ -333,7 +371,6 @@ test.describe("that cannot be saved", () => {
 
   test("is removed with the next try", async ({ page }) => {
     await open(page, { summaryFails: FULL });
-    page.on("dialog", (dialog) => void dialog.accept());
     await edit(page, budget);
     const remove = panel(page).getByRole("button", { name: "Remove" });
     await remove.click();
@@ -374,7 +411,6 @@ test("a text whose entry is about to be deleted is saved for good", async ({
   await saveBeside(page);
   await nav(page, "Library").click();
   const entry = page.locator("[data-row]").filter({ hasText: "Le jardin" });
-  page.on("dialog", (dialog) => void dialog.accept());
   await entry
     .getByRole("button", { name: /^Delete/ })
     .first()
@@ -387,4 +423,331 @@ test("a text whose entry is about to be deleted is saved for good", async ({
   expect(
     await page.evaluate(() => localStorage.getItem("sonolect.pendingDeletes")),
   ).toBe("[]");
+});
+
+test.describe("of a typed text", () => {
+  test("is there and kept when something is recorded into it", async ({
+    page,
+  }) => {
+    await open(page, { textAnswer: PLANTED });
+    await type(page);
+    await sumUp(page);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await record(page);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await wait(page);
+    expect(await saved(page), "the text is not in the library yet").toEqual([]);
+    await save(page);
+    await expect.poll(async () => (await saved(page)).length).toBe(1);
+    await press(page, "Undo");
+    await expect(editor(page)).toHaveValue(GARDEN);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+  });
+
+  test("is made also while something is recorded into it", async ({ page }) => {
+    await open(page, { hold: ["text_engine_run"], textAnswer: PLANTED });
+    await type(page);
+    await sumUp(page);
+    await record(page);
+    await releaseNative(page, "text_engine_run");
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await save(page);
+    await expect.poll(async () => (await saved(page)).length).toBe(1);
+  });
+
+  test("is there when it was only cut, but not for another text", async ({
+    page,
+  }) => {
+    await open(page, { textAnswer: PLANTED });
+    await type(page);
+    await sumUp(page);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await editor(page).fill("");
+    await editor(page).fill(BUDGET);
+    await expect(panel(page)).not.toContainText("The garden is planted");
+    await save(page);
+    await wait(page);
+    expect(await saved(page)).toEqual([]);
+    await press(page, "New");
+    await type(page);
+    await sumUp(page);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await editor(page).fill("");
+    await editor(page).fill(GARDEN);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await save(page);
+    await expect.poll(async () => (await saved(page)).length).toBe(1);
+  });
+});
+
+test.describe("an older one", () => {
+  const FULL = "The recording could not be saved.";
+  const NEWER = "# Summary\nThe newer one.";
+  const newest = async (page: Page, id: string) =>
+    (await inLibrary(page)).find((one) => one.id.startsWith(id))!.summary;
+
+  test("that could not be saved does not replace the newer one", async ({
+    page,
+  }) => {
+    await open(page, { summaryFails: FULL, textAnswer: [PLANTED, NEWER] });
+    await edit(page, garden);
+    await editor(page).fill(`${GARDEN} More.`);
+    await sumUp(page);
+    await expect(panel(page).getByRole("status")).toHaveText(FULL);
+    await edit(page, garden);
+    // It is tried again, and nothing is wrong any more.
+    await expect.poll(async () => (await saved(page)).length).toBe(2);
+    await expect(panel(page).getByRole("status")).toHaveText("");
+    await sumUp(page);
+    await expect(panel(page)).toContainText("The newer one.");
+    await press(page, "Undo");
+    await wait(page);
+    expect(await newest(page, garden.id)).toBe("The newer one.");
+    await expect(panel(page)).toContainText("The newer one.");
+  });
+
+  test("that waited for a deletion does not, and is not lost", async ({
+    page,
+  }) => {
+    await open(page, { textAnswer: [PLANTED, NEWER] });
+    await edit(page, garden);
+    await remove(page, garden.id);
+    await nav(page, "Transcribe").click();
+    await sumUp(page);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await wait(page);
+    expect(await saved(page)).toEqual([]);
+    await nav(page, "Library").click();
+    await page.getByRole("button", { name: "Undo" }).first().click();
+    await expect
+      .poll(() => newest(page, garden.id))
+      .toBe("The garden is planted in April.");
+    await edit(page, garden);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await sumUp(page);
+    await expect.poll(() => newest(page, garden.id)).toBe("The newer one.");
+  });
+
+  test("of a text that was never saved waits for that", async ({ page }) => {
+    await open(page, { textAnswer: [PLANTED, NEWER] });
+    await edit(page, budget);
+    const alone = await editor(page).inputValue();
+    await record(page);
+    await sumUp(page);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    // Only the budget is left, then something else is recorded.
+    await editor(page).fill(alone);
+    await expect(panel(page)).toContainText("The printer costs more.");
+    await record(page);
+    await sumUp(page);
+    await save(page);
+    await expect.poll(async () => (await saved(page)).length).toBe(1);
+    // Both recordings say the same here: it is the text before the last two.
+    for (let step = 0; step < 2; step += 1) await press(page, "Undo");
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await wait(page);
+    expect(await newest(page, "1700000000002-")).toBe("The newer one.");
+  });
+});
+
+test("of an original that is about to be deleted is not deleted with it", async ({
+  page,
+}) => {
+  await open(page, { textAnswer: [IN_FRENCH, PLANTED] });
+  await type(page);
+  await translate(page);
+  // The typed text is saved with it, while its translation is shown.
+  await saveBeside(page);
+  const typed = (await inLibrary(page)).find(
+    ({ id, text }) => id !== garden.id && text.startsWith("The garden"),
+  )!;
+  await remove(page, typed.id);
+  await nav(page, "Transcribe").click();
+  await press(page, "Back to the original");
+  await sumUp(page);
+  await expect(panel(page)).toContainText("The garden is planted in April.");
+  await expect(panel(page)).toContainText("Save the text to your library");
+  await wait(page);
+  expect(await saved(page)).toEqual([]);
+});
+
+test("says for as long that it is not kept, and what it was made as", async ({
+  page,
+}) => {
+  const FULL = "The recording could not be saved.";
+  await open(page, {
+    summaryFails: FULL,
+    textAnswer: "# Tasks\n- Ada brings the roses",
+  });
+  await edit(page, garden);
+  const kind = panel(page).getByLabel("Kind of recording");
+  await kind.selectOption("tasks");
+  await sumUp(page);
+  await panel(page)
+    .getByRole("button", { name: "Add to the transcript" })
+    .click();
+  await expect(panel(page).getByRole("status")).toHaveText(
+    "The summary is in the transcript.",
+  );
+  await expect(panel(page)).toContainText(FULL);
+  // For a text that is not in the library, too.
+  await press(page, "New");
+  await editor(page).fill(BUDGET);
+  await kind.selectOption("tasks");
+  await sumUp(page);
+  await expect(panel(page)).toContainText("Ada brings the roses");
+  await nav(page, "Library").click();
+  await nav(page, "Transcribe").click();
+  await expect(panel(page)).toContainText("Ada brings the roses");
+  await expect(kind).toHaveValue("tasks");
+});
+
+test("is not made any more when the page is left", async ({ page }) => {
+  await open(page, { hold: ["text_engine_run"], textAnswer: PLANTED });
+  await edit(page, garden);
+  await sumUp(page);
+  await nav(page, "Library").click();
+  await expect
+    .poll(async () => (await nativeCalls(page, "text_engine_cancel")).length)
+    .toBe(1);
+  await nav(page, "Transcribe").click();
+  await expect(
+    panel(page).getByRole("button", { name: "Sum up", exact: true }),
+  ).toBeVisible();
+});
+
+/** The editor goes on while a text is saved. */
+test.describe("a save that ends late", () => {
+  const synced = {
+    ...garden,
+    hlc: { t: 1_700_000_000_000, c: 0, d: "phone" },
+  } as MockCapture;
+  const updated = (page: Page) => releaseNative(page, "update_local_capture");
+  const added = (page: Page) => releaseNative(page, "add_local_transcripts");
+  const isSaved = (page: Page) =>
+    expect(page.getByText(/^Saved to your library/).first()).toBeVisible();
+
+  test("keeps no copy of what the user saved", async ({ page }) => {
+    await open(
+      page,
+      {
+        hold: ["update_local_capture", "text_engine_run"],
+        textAnswer: IN_FRENCH,
+      },
+      [synced, budget],
+    );
+    const again = async (words: string) => {
+      await editor(page).fill(`${GARDEN} ${words}`);
+      await press(page, "Save to library");
+      await updated(page);
+      await isSaved(page);
+      await wait(page);
+      expect((await inLibrary(page)).filter(({ isCopy }) => isCopy)).toEqual(
+        [],
+      );
+    };
+    await edit(page, budget);
+    await edit(page, synced);
+    await editor(page).fill(`${GARDEN} One.`);
+    await press(page, "Save to library");
+    await editor(page).fill("");
+    await updated(page);
+    await isSaved(page);
+    await press(page, "Undo");
+    await again("One. Two.");
+    // Another recording is shown by then.
+    await press(page, "Save to library");
+    for (let step = 0; step < 3; step += 1) await press(page, "Undo");
+    await expect(editor(page)).toHaveValue(/^Let us start/);
+    await updated(page);
+    await isSaved(page);
+    for (let step = 0; step < 3; step += 1) await press(page, "Redo");
+    await expect(editor(page)).toHaveValue(/One\. Two\.$/);
+    await again("Three.");
+    // Its translation is.
+    await press(page, "Translate");
+    await press(page, "Save to library");
+    await releaseNative(page, "text_engine_run");
+    await expect(editor(page)).toHaveValue(/Le jardin/);
+    await updated(page);
+    await isSaved(page);
+    await press(page, "Back to the original");
+    await again("Four.");
+  });
+
+  test("leaves a text that is new in the library there once", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      {
+        hold: ["add_local_transcripts", "text_engine_run"],
+        textAnswer: IN_FRENCH,
+      },
+      [budget],
+    );
+    const texts = async () =>
+      (await inLibrary(page)).map(({ text }) => text).sort();
+    // Emptied meanwhile, and another one is typed.
+    await type(page, "First, to keep.");
+    await press(page, "Save to library");
+    await editor(page).fill("");
+    await added(page);
+    await isSaved(page);
+    await editor(page).fill("Second, for later.");
+    await press(page, "Save to library");
+    await added(page);
+    await expect
+      .poll(texts)
+      .toEqual(["First, to keep", "Let us start w", "Second, for la"]);
+    // A translation comes in meanwhile.
+    await press(page, "New");
+    await editor(page).fill(GARDEN);
+    await press(page, "Translate");
+    await press(page, "Save to library");
+    await releaseNative(page, "text_engine_run");
+    await expect(editor(page)).toHaveValue(/^Le jardin/);
+    await added(page);
+    await isSaved(page);
+    await press(page, "Save beside the original");
+    await added(page);
+    await expect
+      .poll(texts)
+      .toEqual([
+        "First, to keep",
+        "Le jardin derr",
+        "Let us start w",
+        "Second, for la",
+        "The garden beh",
+      ]);
+    await press(page, "Back to the original");
+    await editor(page).fill(`${GARDEN} More.`);
+    await press(page, "Save to library");
+    await isSaved(page);
+    await wait(page);
+    expect(await texts()).toHaveLength(5);
+  });
+
+  test("knows a text of two recordings after undo and redo", async ({
+    page,
+  }) => {
+    await open(page, {
+      hold: ["add_local_transcripts"],
+      textAnswer: PLANTED,
+    });
+    await edit(page, garden);
+    await record(page);
+    await press(page, "Save to library");
+    await press(page, "Undo");
+    await added(page);
+    await isSaved(page);
+    await press(page, "Redo");
+    await sumUp(page);
+    await expect.poll(async () => (await saved(page)).length).toBe(1);
+    expect((await saved(page))[0]![0]).toMatch(/^1700000000002-/);
+    await expect(panel(page)).toContainText("The garden is planted in April.");
+    await press(page, "Save to library");
+    await wait(page);
+    expect(await nativeCalls(page, "add_local_transcripts")).toHaveLength(1);
+  });
 });

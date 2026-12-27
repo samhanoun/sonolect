@@ -211,6 +211,13 @@ export type OpenedVersion = {
   own?: true;
 };
 
+/** As much of a text as says where it is in the library. */
+type SavedFrom = {
+  transcriptSegments: TranscriptSegment[];
+  openedVersion?: OpenedVersion | null;
+  textNumber?: number | undefined;
+};
+
 type FailedDictation = { captureId: string; durationMs: number };
 /** The parts of a recording that was added to the open text. */
 type AddedToText = { captureId: string | undefined; ids: string[] };
@@ -456,18 +463,19 @@ export type DesktopState = {
     texts: readonly string[],
     to: string,
   ) => boolean;
-  /**
-   * The translation with this `textNumber` has its own entry in the library
-   * now, or none any more.
-   */
-  setTranslationSaved: (textNumber: number, id: string | undefined) => void;
+  /** The translation with this `textNumber` is this entry of the library now. */
+  setTranslationSaved: (textNumber: number, id: string) => void;
   /** Puts what was said in the place of its translation, as one undo step. */
   backToOriginal: () => void;
-  /** The saved recording `id` now has this version (after a save, say). */
+  /**
+   * The saved recording `id` now has this version. After a save, `from` is the
+   * text that was saved: another one can be open by then.
+   */
   setOpenedVersion: (
     id: string,
     hlc: CaptureVersion | null,
     own?: true,
+    from?: SavedFrom,
   ) => void;
   addToast: (message: string) => void;
 };
@@ -1401,6 +1409,23 @@ const placeOf = ({
     ? "translation"
     : `home ${homeOf({ transcriptSegments, openedVersion })}`;
 
+type TextStep = Pick<
+  TranscriptUndoSnapshot,
+  "transcript" | "transcriptSegments"
+>;
+const isEmpty = ({ transcript, transcriptSegments }: TextStep) =>
+  !transcriptSegments.length && !transcript.trim();
+
+/** Nothing of it is in the library, and nothing in it was recorded. */
+const isTyped = ({
+  transcriptSegments,
+  openedVersion,
+  translated,
+}: UndoableState) =>
+  !translated &&
+  !openedVersion?.own &&
+  !transcriptSegments.some(({ captureId }) => captureId);
+
 /**
  * The version the editor has open after an edit. Nothing is left of a text
  * that was emptied: what comes next is not written over it in the library.
@@ -1433,21 +1458,33 @@ function withUndoSnapshot(
 ) {
   const openedVersion =
     another === undefined ? versionAfterEdit(previous, next) : another;
-  const translated =
-    next.transcriptSegments.length || next.transcript.trim()
-      ? translation
-      : null;
-  const isAnother =
-    another !== undefined ||
-    !(previous.transcriptSegments.length || previous.transcript.trim()) ||
-    placeOf(previous) !==
-      placeOf({
-        transcriptSegments: next.transcriptSegments,
-        openedVersion,
-        translated,
-      });
-  const textNumber = text ?? (isAnother ? newText() : previous.textNumber);
+  const translated = isEmpty(next) ? null : translation;
   transcriptUndoStack.push(snapshotFromState(previous));
+  const place = placeOf({
+    transcriptSegments: next.transcriptSegments,
+    openedVersion,
+    translated,
+  });
+  const sameText = (): number | undefined => {
+    if (another !== undefined) return undefined;
+    // What is recorded into a typed text is added to it.
+    if (!isEmpty(previous))
+      return placeOf(previous) === place || isTyped(previous)
+        ? previous.textNumber
+        : undefined;
+    // What comes into an empty editor is another text, unless it was only cut.
+    const last = transcriptUndoStack.lastText();
+    return last?.transcript === next.transcript &&
+      place ===
+        placeOf({
+          transcriptSegments: last.transcriptSegments,
+          openedVersion: last.openedVersion ?? null,
+          translated: last.translated ?? null,
+        })
+      ? last.textNumber
+      : undefined;
+  };
+  const textNumber = text ?? sameText() ?? newText();
   transcriptUndoStack.push({
     ...next,
     openedVersion,
@@ -2827,8 +2864,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       ): Translated | null => {
         if (one.textNumber !== textNumber || !one.translated)
           return one.translated ?? null;
-        const { savedAs: _, ...unsaved } = one.translated;
-        return savedAs ? { ...unsaved, savedAs } : unsaved;
+        return { ...one.translated, savedAs };
       };
       // Every step within this translation leads to the same entry, also when
       // another text is open by now. Another translation has its own.
@@ -2838,48 +2874,54 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       }));
       return { translated: saved(state) };
     }),
-  setOpenedVersion: (id, hlc, own) =>
+  setOpenedVersion: (id, hlc, own, from) =>
     set((state) => {
       const opened = { id, hlc, ...(own ? { own } : {}) };
-      if (own && state.openedVersion?.id !== id) {
+      const saved = from ?? state;
+      if (own && saved.openedVersion?.id !== id) {
         // All steps of this text go there from now on: one that undo brings
         // back would be saved as a second text otherwise. A step that has a
         // place of its own keeps it, like the recording the text began with.
-        const home = homeOf(state);
-        transcriptUndoStack.rewriteText((snapshot) =>
-          homeOf({
-            transcriptSegments: snapshot.transcriptSegments,
-            openedVersion: snapshot.openedVersion ?? null,
-          }) === home
-            ? { ...snapshot, openedVersion: opened }
-            : snapshot,
+        const homeIn = ({ transcriptSegments, openedVersion }: SavedFrom) =>
+          homeOf({ transcriptSegments, openedVersion: openedVersion ?? null });
+        const home = homeIn(saved);
+        const isOpen = transcriptUndoStack.rewriteText(
+          saved.textNumber,
+          (snapshot) =>
+            homeIn(snapshot) === home
+              ? { ...snapshot, openedVersion: opened }
+              : snapshot,
         );
-        return { openedVersion: opened };
+        return isOpen && homeIn(state) === home
+          ? { openedVersion: opened }
+          : state;
       }
-      const was = state.openedVersion?.id === id ? state.openedVersion : null;
+      // The version can have been read while the text was being saved.
+      const now =
+        state.textNumber === saved.textNumber
+          ? state.openedVersion
+          : saved.openedVersion;
+      const was = now?.id === id ? now : null;
       // The editor itself took the recording from `was` to this version: it
       // saved it, or read the version of one it did not know. The text that
       // undo and redo bring back from `was` is based on this version now.
       // A version that sync wrote and the editor opened is not: a save of
       // text from before it still keeps it as a conflict copy.
+      const isBasedOnIt = ({ transcriptSegments, openedVersion }: SavedFrom) =>
+        was
+          ? sameVersion(openedVersion, was)
+          : openedVersion?.id !== id &&
+            singleCaptureId(transcriptSegments) === id;
+      const moved = ({ openedVersion }: SavedFrom) =>
+        // A text of several recordings has no other place to go.
+        was && openedVersion?.own ? { ...opened, own: true as const } : opened;
       transcriptUndoStack.rewrite((snapshot) =>
-        (
-          was
-            ? sameVersion(snapshot.openedVersion, was)
-            : snapshot.openedVersion?.id !== id &&
-              singleCaptureId(snapshot.transcriptSegments) === id
-        )
-          ? {
-              ...snapshot,
-              // A text of several recordings has no other place to go.
-              openedVersion:
-                was && snapshot.openedVersion?.own
-                  ? { ...opened, own: true }
-                  : opened,
-            }
+        isBasedOnIt(snapshot)
+          ? { ...snapshot, openedVersion: moved(snapshot) }
           : snapshot,
       );
-      return { openedVersion: opened };
+      if (!from) return { openedVersion: opened };
+      return isBasedOnIt(state) ? { openedVersion: moved(state) } : state;
     }),
   openCapture: (capture) =>
     set((state) => {

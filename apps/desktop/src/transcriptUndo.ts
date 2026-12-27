@@ -34,12 +34,16 @@ export type TranscriptUndoStack = {
     change: (snapshot: TranscriptUndoSnapshot) => TranscriptUndoSnapshot,
   ) => void;
   /**
-   * Changes the steps of the text that is open: back to where it began, and
-   * forward to where the next one does. An emptied editor parts two texts too.
+   * Changes the steps of the text with this `textNumber`: back to where it
+   * began, and forward to where the next one does. An emptied editor parts two
+   * texts too. Answers whether the present step is one of them.
    */
   rewriteText: (
+    textNumber: number | undefined,
     change: (snapshot: TranscriptUndoSnapshot) => TranscriptUndoSnapshot,
-  ) => void;
+  ) => boolean;
+  /** The last step with a text: the present one, unless that is empty. */
+  lastText: () => TranscriptUndoSnapshot | undefined;
   undo: () => TranscriptUndoSnapshot | null;
   redo: () => TranscriptUndoSnapshot | null;
   canUndo: () => boolean;
@@ -84,13 +88,26 @@ export function createTranscriptUndoStack(
       present = changed(present);
       future = future.map(changed);
     },
-    rewriteText(change) {
+    rewriteText(textNumber, change) {
       const steps = [...past, present, ...future];
       const isBlank = (at: number) => !steps[at]?.transcript.trim();
-      let first = past.length;
+      const away = (at: number) => Math.abs(at - past.length);
+      const [start] = steps
+        .map((_, at) => at)
+        .filter(
+          (at) =>
+            !isBlank(at) &&
+            [
+              steps[at]!.textNumber,
+              steps[at]!.translated?.original?.textNumber,
+            ].includes(textNumber),
+        )
+        .sort((one, other) => away(one) - away(other));
+      if (start === undefined) return false;
+      let first = start;
       while (first > 0 && !steps[first]!.begins && !isBlank(first - 1))
         first -= 1;
-      let last = past.length;
+      let last = start;
       while (
         last + 1 < steps.length &&
         !steps[last + 1]!.begins &&
@@ -105,6 +122,13 @@ export function createTranscriptUndoStack(
       future = changed.slice(past.length + 1);
       present = changed[past.length]!;
       past = changed.slice(0, past.length);
+      return first <= past.length && past.length <= last;
+    },
+    lastText() {
+      const last = [...past, present]
+        .filter(({ transcript }) => transcript.trim())
+        .at(-1);
+      return last && cloneSnapshot(last);
     },
     undo() {
       const previous = past.at(-1);

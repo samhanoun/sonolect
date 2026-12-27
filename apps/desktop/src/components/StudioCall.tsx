@@ -970,7 +970,8 @@ function Summary({ captures }: { captures: SavedCapture[] }) {
   return (
     <StudioSummary
       key={captureId}
-      text={`call-${captureId}`}
+      text={captureId}
+      id={captureId}
       title={capture?.title}
       transcript={named}
       said={segmentsToText(segments)}

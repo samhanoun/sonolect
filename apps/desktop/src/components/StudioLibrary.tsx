@@ -79,6 +79,7 @@ import { saveTextFile } from "../saveTextFile";
 import { formatTimestamp, segmentsFromCapture } from "../segmentEditor";
 import { useDesktopStore } from "../store/appStore";
 import { summaryAsText } from "../summaries";
+import { libraryIsListed } from "../summaryDesk";
 import {
   sameTag,
   tagCounts,
@@ -223,6 +224,9 @@ export function useSavedCaptures() {
     () => (hidden.size ? listed.filter(({ id }) => !hidden.has(id)) : listed),
     [listed, hidden],
   );
+  useEffect(() => {
+    if (loaded) libraryIsListed(captures);
+  }, [loaded, captures]);
   return { captures, loaded, refresh, error };
 }
 

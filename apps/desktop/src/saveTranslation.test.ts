@@ -37,15 +37,14 @@ describe("saving a translation", () => {
 
   it("makes an entry of its own first, and changes that one later", async () => {
     const calls: [string, Record<string, unknown> | undefined][] = [];
-    const saved: (string | undefined)[] = [];
+    const saved: string[] = [];
     const call = (async (name: string, args?: Record<string, unknown>) => {
       calls.push([name, args]);
       return ["20-1"];
     }) as Parameters<typeof saveTranslation>[4];
     const state = {
       ...editor,
-      setTranslationSaved: (_: number, id: string | undefined) =>
-        void saved.push(id),
+      setTranslationSaved: (_: number, id: string) => void saved.push(id),
     };
     await saveTranslation(state, { to: "en" }, original, t, call);
     assert.deepEqual(saved, ["20-1"]);
@@ -158,7 +157,10 @@ describe("saving a translation", () => {
             (args.transcripts as { transcript: string }[])[0]!.transcript,
         );
     assert.deepEqual(texts(), ["Bonjour.\n\nMerci.", "Good morning."]);
-    assert.deepEqual(places.splice(0), [["30-1", null, true]]);
+    // With the text that was saved: another one can be open by then.
+    assert.deepEqual(places.splice(0), [
+      ["30-1", null, true, { ...said, openedVersion: null }],
+    ]);
     // It has its place now.
     await save({ id: "30-1", hlc: null, own: true });
     assert.deepEqual(texts(), ["Good morning."]);
@@ -167,7 +169,7 @@ describe("saving a translation", () => {
 
   it("makes a new entry when the first one was deleted", async () => {
     const calls: string[] = [];
-    const saved: (string | undefined)[] = [];
+    const saved: string[] = [];
     let said = "This recording is no longer in your library.";
     const call = (async (name: string) => {
       calls.push(name);
@@ -177,8 +179,7 @@ describe("saving a translation", () => {
     }) as Parameters<typeof saveTranslation>[4];
     const state = {
       ...editor,
-      setTranslationSaved: (_: number, id: string | undefined) =>
-        void saved.push(id),
+      setTranslationSaved: (_: number, id: string) => void saved.push(id),
     };
     const save = () =>
       saveTranslation(state, { to: "en", savedAs: "20-1" }, original, t, call);
@@ -189,7 +190,7 @@ describe("saving a translation", () => {
         "update_local_capture",
         "add_local_transcripts",
       ]);
-      assert.deepEqual(saved.splice(0), [undefined, "21-1"]);
+      assert.deepEqual(saved.splice(0), ["21-1"]);
     }
     setLocale("en");
     // Anything else is said, and the entry is still the same one.

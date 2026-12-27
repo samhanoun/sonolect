@@ -52,7 +52,8 @@ import { StudioSetup } from "./StudioSetup";
 import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
 import {
-  NOTHING_HELD,
+  heldAt,
+  placeOf,
   studioText,
   textIsSaved,
   useSummaryDesk,
@@ -468,31 +469,16 @@ export function StudioTranscribe({
   const libraryTitle = inLibrary?.title;
   // A translation has an entry of its own, and so a summary of its own.
   const { translated } = state;
-  const summarised = translated
-    ? captures.find(({ id }) => id === translated.savedAs)
-    : inLibrary;
+  const summaryId = translated ? translated.savedAs : libraryCaptureId;
+  const summarised = captures.find(({ id }) => id === summaryId);
   const saveToLibrary = async () => {
     setBusy(true);
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
-    /** Unless another text is open by then: it is not the saved one. */
-    const isOpen = (...texts: (number | undefined)[]) =>
-      texts.includes(useDesktopStore.getState().textNumber);
-    keepFromDeletion(translated ? translated.savedAs : libraryCaptureId);
+    keepFromDeletion(summaryId);
     if (translated) {
       try {
-        await saveTranslation(
-          {
-            ...state,
-            setOpenedVersion: (...saved) => {
-              if (isOpen(state.textNumber, translated.original?.textNumber))
-                state.setOpenedVersion(...saved);
-            },
-          },
-          translated,
-          before,
-          t,
-        );
+        await saveTranslation(state, translated, before, t);
         setMessage(t("studio.translation.saved"));
         await onSaved();
       } catch (error) {
@@ -504,9 +490,14 @@ export function StudioTranscribe({
     }
     try {
       const saved = await saveOpenText(nativeProviderCall, state);
-      if (isOpen(state.textNumber))
-        state.setOpenedVersion(saved.id, saved.hlc, saved.own);
-      textIsSaved(studioText(state.textNumber), saved.id, state.transcript);
+      // Another text can be open by now: it is not the saved one.
+      state.setOpenedVersion(saved.id, saved.hlc, saved.own, state);
+      textIsSaved(
+        studioText(state.textNumber),
+        libraryCaptureId,
+        saved.id,
+        state.transcript,
+      );
       setMessage(
         saved.conflictCopy
           ? t("studio.segments.savedWithCopy")
@@ -534,9 +525,9 @@ export function StudioTranscribe({
     }
   };
   const download = () => {
-    const { here } =
-      useSummaryDesk.getState().held[studioText(state.textNumber)] ??
-      NOTHING_HELD;
+    const desk = useSummaryDesk.getState();
+    const place = placeOf(desk, studioText(state.textNumber), summaryId);
+    const { here } = heldAt(desk, place);
     const summary = here === undefined ? savedSummary(summarised) : here;
     const file = exportTranscript({
       ...(summary
@@ -782,6 +773,7 @@ export function StudioTranscribe({
             }
             said={state.transcript}
             text={studioText(state.textNumber)}
+            id={summaryId}
             capture={summarised}
             onPlay={
               inLibrary && inLibrary.hasAudio !== false

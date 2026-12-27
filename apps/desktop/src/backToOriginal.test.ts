@@ -83,8 +83,6 @@ describe("back to the original", () => {
     translate("Good morning Ada.", "en");
     store().setTranslationSaved(store().textNumber, "60-1");
     assert.equal(store().translated?.savedAs, "60-1");
-    store().setTranslationSaved(store().textNumber, undefined);
-    assert.ok(!("savedAs" in store().translated!));
     translate("Guten Morgen Ada.", "de");
     // The editor learned of the version of the recording meanwhile.
     store().setOpenedVersion("50-1", v2);
@@ -247,6 +245,11 @@ describe("which text is open", () => {
     store().setTranscript("");
     store().setTranscript("Grace asks.");
     assert.notEqual(number(), typed);
+    // Only cut, and put back.
+    const asks = number();
+    store().setTranscript("");
+    store().setTranscript("Grace asks.");
+    assert.equal(number(), asks);
     // Without the part of the second recording, it is that of the first.
     store().clearActiveSession();
     useDesktopStore.setState({

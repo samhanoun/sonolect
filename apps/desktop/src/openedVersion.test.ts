@@ -245,6 +245,76 @@ describe("the version the editor opened", () => {
     store().clearActiveSession();
   });
 
+  describe("after a save, while the editor went on", () => {
+    const v2 = { ...v1, c: 2 };
+    const saved = { id: "60-2", hlc: v2 };
+
+    it("goes to the steps of the saved text, not to an empty editor", () => {
+      open("60-2", "The garden.", v1);
+      edit("The garden in April.");
+      const from = store();
+      store().setTranscript("");
+      store().setOpenedVersion("60-2", v2, undefined, from);
+      store().undoTranscriptEdit();
+      assert.equal(store().transcript, "The garden in April.");
+      assert.deepEqual(store().openedVersion, saved, "no copy is due");
+      // The same with a typed text: the next one is not written over it.
+      store().clearActiveSession();
+      store().setTranscript("Keep this one.");
+      const typed = store();
+      store().setTranscript("");
+      store().setOpenedVersion("96-2", v1, true, typed);
+      assert.equal(homeOf(store()), undefined);
+      store().setTranscript("A second text.");
+      assert.equal(homeOf(store()), undefined);
+      store().undoTranscriptEdit();
+      store().undoTranscriptEdit();
+      assert.equal(store().transcript, "Keep this one.");
+      assert.equal(homeOf(store()), "96-2");
+    });
+
+    it("leaves another recording alone, and is there after a redo", () => {
+      open("61-2", "The budget.", v1);
+      open("60-2", "The garden.", v1);
+      const from = store();
+      store().undoTranscriptEdit();
+      store().setOpenedVersion("60-2", v2, undefined, from);
+      assert.deepEqual(store().openedVersion, { id: "61-2", hlc: v1 });
+      store().redoTranscriptEdit();
+      assert.deepEqual(store().openedVersion, saved);
+    });
+
+    it("is there again behind a translation that came meanwhile", () => {
+      const translate = (text: string) =>
+        assert.ok(
+          store().setTranslation(store().transcriptSegments, [text], "en"),
+        );
+      open("60-2", "Le jardin.", v1);
+      const from = store();
+      translate("The garden.");
+      store().setOpenedVersion("60-2", v2, undefined, from);
+      store().backToOriginal();
+      assert.deepEqual(store().openedVersion, saved);
+      store().clearActiveSession();
+      store().setTranscript("Le budget.");
+      const typed = store();
+      translate("The budget.");
+      store().setOpenedVersion("97-2", v1, true, typed);
+      store().backToOriginal();
+      assert.equal(store().transcript, "Le budget.");
+      assert.equal(homeOf(store()), "97-2", "it is not saved twice");
+    });
+
+    it("follows one that was read during the save", () => {
+      open("60-2", "The garden.", null);
+      useDesktopStore.setState({ openedVersion: null });
+      const from = store();
+      store().setOpenedVersion("60-2", v1);
+      store().setOpenedVersion("60-2", v2, undefined, from);
+      assert.deepEqual(store().openedVersion, saved);
+    });
+  });
+
   it("is unknown for text that is not one saved recording", () => {
     store().clearActiveSession();
     store().setTranscript("Typed by hand.");

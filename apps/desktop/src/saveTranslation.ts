@@ -47,16 +47,23 @@ export async function saveTranslation(
     const known = openedVersion?.own ? openedVersion : said.openedVersion;
     const { transcriptSegments: parts } = said;
     if (!homeOf({ transcriptSegments: parts, openedVersion: known ?? null })) {
-      const saved = await saveOpenText(call, { ...said, openedVersion: null });
-      setOpenedVersion(saved.id, saved.hlc, saved.own);
+      const from = { ...said, openedVersion: null };
+      const { id, hlc, own } = await saveOpenText(call, from);
+      setOpenedVersion(id, hlc, own, from);
       if (said.textNumber !== undefined)
-        textIsSaved(studioText(said.textNumber), saved.id, said.transcript);
+        textIsSaved(
+          studioText(said.textNumber),
+          undefined,
+          id,
+          said.transcript,
+        );
     }
   }
+  const text = studioText(textNumber);
   if (savedAs) {
     try {
       await call("update_local_capture", { id: savedAs, transcript, segments });
-      return textIsSaved(studioText(textNumber), savedAs, transcript);
+      return textIsSaved(text, savedAs, savedAs, transcript);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (
@@ -64,7 +71,6 @@ export async function saveTranslation(
         localizeNativeMessage("This recording is no longer in your library.")
       )
         throw error;
-      setTranslationSaved(textNumber, undefined);
     }
   }
   const [id] = await call<string[]>("add_local_transcripts", {
@@ -87,5 +93,5 @@ export async function saveTranslation(
   });
   if (!id) return;
   setTranslationSaved(textNumber, id);
-  textIsSaved(studioText(textNumber), id, transcript);
+  textIsSaved(text, savedAs, id, transcript);
 }

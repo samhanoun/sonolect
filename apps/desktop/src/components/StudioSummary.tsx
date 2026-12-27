@@ -36,14 +36,15 @@ import {
   type SummaryTemplate,
 } from "../summaries";
 import {
-  NOTHING_HELD,
   changeSummary,
+  heldAt,
   holdFor,
+  isInLibrary,
   leaveSummaries,
+  placeOf,
+  sendWaiting,
   stopSummary,
   sumUp,
-  summaryIsKnown,
-  textIsListed,
   useSummaryDesk,
 } from "../summaryDesk";
 import { WrittenLanguageOptions } from "./StudioLanguages";
@@ -78,11 +79,12 @@ const templateFor = (
 
 /**
  * Sums up one text, which `text` stands for (see `summaryDesk.ts`). With
- * `capture`, the summary is kept with that recording and shown again.
+ * `id`, the summary is kept with that recording and shown again.
  * `onInsert` puts it in the transcript, and answers the text that this makes.
  */
 export function StudioSummary({
   text,
+  id,
   title,
   transcript,
   said = transcript,
@@ -92,6 +94,8 @@ export function StudioSummary({
   children,
 }: {
   text: string;
+  /** The recording that the text is, or was. */
+  id: string | undefined;
   /** What the recording is called: it often says what it is about. */
   title?: string | undefined;
   transcript: string;
@@ -108,26 +112,27 @@ export function StudioSummary({
   const t = useT();
   const { textModel, summaryTemplates } = useDictationSettings();
   const kept = useMemo(() => savedSummary(capture), [capture]);
+  const place = useSummaryDesk((desk) => placeOf(desk, text, id));
   const {
     here,
     progress,
     message = "",
+    problem,
     inserted,
     withIt,
-  } = useSummaryDesk(({ held }) => held[text] ?? NOTHING_HELD);
-  const isKept = useSummaryDesk(({ places }) => places[text] !== undefined);
+  } = useSummaryDesk((desk) => heldAt(desk, place));
+  const isKept = useSummaryDesk((desk) => isInLibrary(desk, place));
   const shown = here === undefined ? kept : (here ?? undefined);
   const [choice, setChoice] = useState<string>();
-  const template = choice ?? choiceOf(kept, summaryTemplates);
+  const template = choice ?? choiceOf(shown, summaryTemplates);
   const [language, setLanguage] = useState<string>();
-  const spoken = language ?? kept?.language ?? "";
+  const spoken = language ?? shown?.language ?? "";
   const make = useRef<HTMLButtonElement>(null);
   useEffect(() => leaveSummaries, []);
-  useEffect(() => summaryIsKnown(text, kept), [text, kept]);
-  const id = capture?.id;
-  useEffect(() => textIsListed(text, id), [text, id]);
-  const setMessage = (message: string) => holdFor(text, { message });
-  const save = (summary: SavedSummary | null) => changeSummary(text, summary);
+  // One that could not be saved is tried again when it is shown again.
+  useEffect(() => sendWaiting(place), [place]);
+  const setMessage = (message: string) => holdFor(place, { message });
+  const save = (summary: SavedSummary | null) => changeSummary(place, summary);
   const asText = () =>
     shown ? summaryAsText(summaryOf(shown), t, shown.done) : "";
   const mark = textMark(said);
@@ -172,7 +177,7 @@ export function StudioSummary({
                 onClick={() => {
                   const summary = asText();
                   const withIt = textMark(onInsert(summary));
-                  holdFor(text, {
+                  holdFor(place, {
                     ...(shown.of === mark ? { withIt } : {}),
                     inserted: summary,
                     message: t("studio.summary.inserted"),
@@ -253,7 +258,7 @@ export function StudioSummary({
             <button
               type="button"
               className="studio-button secondary"
-              onClick={() => stopSummary(text)}
+              onClick={() => stopSummary(place)}
             >
               <X size={15} aria-hidden="true" />
               {t("studio.common.cancel")}
@@ -265,7 +270,7 @@ export function StudioSummary({
               className={shown ? "studio-button secondary" : "studio-button"}
               disabled={!textModel || !transcript.trim()}
               onClick={() =>
-                void sumUp(text, {
+                void sumUp(place, {
                   title,
                   transcript,
                   said,
@@ -299,7 +304,9 @@ export function StudioSummary({
                     all: progress.all,
                   })
                 : t("studio.common.working")
-              : message || (!textModel && t("studio.textModel.none"))}
+              : message ||
+                problem ||
+                (!textModel && t("studio.textModel.none"))}
           </span>
         </div>
         {progress && progress.all > 1 && (
@@ -317,6 +324,7 @@ export function StudioSummary({
           {transcript.length > LONGEST_TRANSCRIPT &&
             ` ${t("studio.summary.tooLong")}`}
           {isTauriRuntime() && !isKept && ` ${t("studio.summary.notKept")}`}
+          {message && problem && ` ${problem}`}
         </p>
       )}
     </section>
