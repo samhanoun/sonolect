@@ -16,7 +16,8 @@
         "width": 1200,
         "height": 800,
         "label": "main",
-        "visible": false
+        "visible": false,
+        "focus": false
       },
       {
         "label": "recorder",

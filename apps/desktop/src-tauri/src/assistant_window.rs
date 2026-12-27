@@ -136,6 +136,8 @@ fn make(app: &AppHandle, size: Size) -> tauri::Result<WebviewWindow> {
         .minimizable(false)
         .skip_taskbar(true)
         .visible(false)
+        // See `bubble::page_takes_keys`.
+        .focused(cfg!(target_os = "linux"))
         .build()?;
     let (app, asked) = (app.clone(), window.clone());
     window.on_window_event(move |event| {
@@ -176,6 +178,7 @@ pub async fn assistant_show(app: AppHandle, focus: bool) -> Result<(), String> {
     }
     if focus {
         window.set_focus().map_err(|_| NO_WINDOW)?;
+        bubble::page_takes_keys(&window);
     }
     Ok(())
 }
