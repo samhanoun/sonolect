@@ -70,9 +70,13 @@ export type SavedCapture = {
   event?: CalendarEvent;
   /** The speech service did not answer, and the local model wrote it down. */
   tookOver?: boolean;
-  /** The text before the recording was last transcribed again. */
+  /**
+   * The text before the recording was last transcribed again, or before an
+   * edit took the place of a refined text.
+   */
   previous?: {
     transcript: string;
+    refinedText?: string;
     segments?: SavedCaptureSegment[];
     language?: string;
   };

@@ -1,6 +1,11 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { homeOf, oneAfterTheOther, saveOpenText } from "./studioSave";
+import {
+  homeOf,
+  oneAfterTheOther,
+  sameWords,
+  saveOpenText,
+} from "./studioSave";
 import type { TranscriptSegment } from "./segmentEditor";
 
 const part = (
@@ -104,6 +109,12 @@ describe("saving the open text", () => {
     const full = library({ update_local_capture: new Error("Disk full.") });
     await assert.rejects(saveOpenText(full.call, open), /Disk full/);
     assert.equal(full.calls.length, 1);
+  });
+
+  it("compares words as the native side does", () => {
+    assert.ok(sameWords("a b. C", " a b.\n\nC"));
+    assert.ok(!sameWords("a b", "a c"));
+    assert.ok(sameWords(null, " "));
   });
 
   it("says that the times of joined recordings are only about right", () => {

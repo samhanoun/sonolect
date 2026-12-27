@@ -1488,6 +1488,8 @@ export const en = {
   "studio.segments.saved": "Saved to your library.",
   "studio.segments.savedAsText":
     "Saved to your library as a text of its own. The recordings stay as they are.",
+  "studio.segments.savedRefined":
+    "Saved to your library. The cleaned-up text is kept there under “Before”.",
   "studio.segments.learned.one": "{words} is in your dictionary now.",
   "studio.segments.learned.other": "In your dictionary now: {words}.",
   "studio.segments.savedWithCopy":

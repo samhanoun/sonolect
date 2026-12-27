@@ -106,7 +106,8 @@ pub struct Local {
     /// this down.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub took_over: Option<bool>,
-    /// The text before the recording was last transcribed again.
+    /// The text before the recording was last transcribed again, or before an
+    /// edit took the place of a refined text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Previous>,
     /// What the user wrote down during a call, or added to it later.
@@ -179,6 +180,23 @@ pub struct Previous {
     final_is_older: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     took_over: Option<bool>,
+    /// The text that the phone made of it, which is shown in its place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refined_text: Option<String>,
+}
+
+impl Previous {
+    /// The texts of `record`, before others take their place.
+    fn of(record: &Capture) -> Self {
+        Self {
+            transcript: record.transcript.clone().unwrap_or_default(),
+            segments: record.segments.clone(),
+            language: record.language.clone(),
+            final_is_older: record.local.final_is_older,
+            took_over: record.local.took_over,
+            refined_text: record.refined_text.clone(),
+        }
+    }
 }
 
 impl Local {
@@ -530,16 +548,10 @@ fn keep_replaced_text(before: &Capture, record: &mut Capture) {
     if same_words(old, record.transcript.as_deref().unwrap_or_default()) {
         return;
     }
-    record.local.previous = Some(Previous {
-        transcript: old.to_owned(),
-        segments: before.segments.clone(),
-        language: before.language.clone(),
-        final_is_older: before.local.final_is_older,
-        took_over: before.local.took_over,
-    });
+    record.local.previous = Some(Previous::of(before));
     record.local.transcript_changed();
     // The phone shows the refined text of a note that has one, and this one
-    // was made from the text that is gone.
+    // was made from the text before: it is kept with it.
     record.refined_text = None;
 }
 
@@ -1039,14 +1051,18 @@ fn update_record(
     keep_segment_extras(&record.segments, &mut segments);
     // The studio edits the transcript, and the phone shows a note's refined
     // text when it has one. Once a word is edited here, that refined text
-    // no longer says what the note says: it is dropped, so the phone shows
-    // the edit too. A save that changes no word keeps it.
+    // no longer says what the note says, so the phone shows the edit too. It
+    // is kept with the text it was made from, and comes back with that. A
+    // save that changes no word leaves it where it is.
     if !record
         .transcript
         .as_deref()
         .is_some_and(|saved| same_words(saved, &transcript))
     {
-        record.refined_text = None;
+        if record.refined_text.is_some() {
+            record.local.previous = Some(Previous::of(&record));
+            record.refined_text = None;
+        }
         record.local.transcript_changed();
     }
     record.transcript = Some(transcript);
@@ -1276,25 +1292,19 @@ fn swap_previous(record: &mut Capture) -> bool {
     let Some(previous) = record.local.previous.take() else {
         return false;
     };
-    let final_is_older = record.local.final_is_older;
+    record.local.previous = Some(Previous::of(record));
+    record.transcript = Some(previous.transcript);
+    record.segments = previous.segments;
+    record.language = previous.language;
     record.local.final_is_older = previous.final_is_older;
-    let took_over = std::mem::replace(&mut record.local.took_over, previous.took_over);
-    record.local.previous = Some(Previous {
-        transcript: record
-            .transcript
-            .replace(previous.transcript)
-            .unwrap_or_default(),
-        segments: std::mem::replace(&mut record.segments, previous.segments),
-        language: std::mem::replace(&mut record.language, previous.language),
-        final_is_older,
-        took_over,
-    });
-    record.refined_text = None;
+    record.local.took_over = previous.took_over;
+    record.refined_text = previous.refined_text;
     record.error = None;
     true
 }
 
-/// Puts back the text a recording had before it was transcribed again. The
+/// Puts back the text a recording had before it was transcribed again, or
+/// before its refined text gave way to an edit. The
 /// newer one is kept in its place, so this can be undone the same way.
 #[tauri::command(async)]
 pub fn restore_previous_text(app: tauri::AppHandle, id: String) -> Result<(), String> {
@@ -2597,7 +2607,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_edit_drops_the_refined_text_the_phone_would_show_instead() {
+    fn a_text_edit_sets_the_refined_text_aside_and_it_comes_back() {
         let folder = tempfile::tempdir().unwrap();
         let notes = synced_library(folder.path());
         sync_on(notes.sync.as_ref().unwrap(), "desk");
@@ -2623,6 +2633,32 @@ mod tests {
         let edited = read_record(&notes.captures, "3-1").unwrap();
         assert_eq!(edited.transcript.as_deref(), Some("Buy oat milk and eggs."));
         assert_eq!(edited.refined_text, None);
+        // The next edit leaves alone what was set aside.
+        update_record(&notes, "3-1", "Buy oat milk.".into(), vec![], None).unwrap();
+        let swap = || {
+            let swapped = notes.change("3-1", || None, swap_previous);
+            assert!(swapped.unwrap().unwrap().0);
+            read_record(&notes.captures, "3-1").unwrap()
+        };
+        let back = swap();
+        assert_eq!(back.transcript.as_deref(), Some("um buy milk"));
+        assert_eq!(back.refined_text.as_deref(), Some("Buy milk."));
+        assert_eq!(back.segments[0].speaker.as_deref(), Some("Ana"));
+        // And the edit is not lost for it.
+        let forth = swap();
+        assert_eq!(forth.transcript.as_deref(), Some("Buy oat milk."));
+        assert_eq!(forth.refined_text, None);
+    }
+
+    #[test]
+    fn a_record_from_before_a_refined_text_was_set_aside_is_read() {
+        let old = r#"{"transcript":"One.","segments":[],"tookOver":true}"#;
+        let read: Previous = serde_json::from_str(old).unwrap();
+        assert_eq!((read.refined_text, read.took_over), (None, Some(true)));
+        // Without one, it is written as the version before writes it, which
+        // skips what it does not know.
+        let plain = serde_json::to_value(Previous::default()).unwrap();
+        assert_eq!(plain, serde_json::json!({"transcript": "", "segments": []}));
     }
 
     #[test]
@@ -3167,6 +3203,9 @@ mod tests {
         let notes = library(folder.path());
         record(folder.path(), "1-1", 5);
         dictation_ended(&notes, "1-1", result("Hello!")).unwrap();
+        let mut refined = read_record(folder.path(), "1-1").unwrap();
+        refined.refined_text = Some("Hello.".into());
+        store(folder.path(), &refined).unwrap();
         let again = |text: Option<&str>, error: Option<&str>| {
             notes
                 .change(
@@ -3191,10 +3230,12 @@ mod tests {
         assert_eq!((failed.error, failed.language), (None, None));
         assert_eq!(failed.local.previous, None);
         assert_eq!(failed.local.took_over, None);
+        assert_eq!(failed.refined_text.as_deref(), Some("Hello."));
 
         let done = again(Some("bonjour"), None);
         assert_eq!(done.transcript.as_deref(), Some("bonjour"));
         assert_eq!(done.local.final_is_older, Some(true));
+        assert_eq!(done.refined_text, None);
         assert_eq!(done.local.previous.unwrap().transcript, "hello");
 
         let swap = || {
@@ -3210,6 +3251,7 @@ mod tests {
         let back = swap();
         assert_eq!(back.transcript.as_deref(), Some("hello"));
         assert_eq!((back.language, back.local.final_is_older), (None, None));
+        assert_eq!(back.refined_text.as_deref(), Some("Hello."));
         // What wrote a text down belongs to that text.
         assert_eq!(back.local.took_over, None);
         assert_eq!(back.local.previous.unwrap().transcript, "bonjour");

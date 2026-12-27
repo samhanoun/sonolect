@@ -1572,6 +1572,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.segments.saved": "Enregistré dans votre bibliothèque.",
   "studio.segments.savedAsText":
     "Enregistré dans votre bibliothèque comme un texte à part. Les enregistrements restent tels quels.",
+  "studio.segments.savedRefined":
+    "Enregistré dans votre bibliothèque. Le texte corrigé y est conservé sous « Avant ».",
   "studio.segments.learned.one":
     "{words} est maintenant dans votre dictionnaire.",
   "studio.segments.learned.other":

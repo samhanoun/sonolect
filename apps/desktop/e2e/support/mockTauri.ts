@@ -41,7 +41,8 @@ export type MockCapture = {
   writing?: string;
   words?: number;
   tookOver?: boolean;
-  previous?: { transcript: string };
+  refinedText?: string;
+  previous?: { transcript: string; refinedText?: string };
 };
 
 /** The speech services, and the user's own server among them. */
@@ -1336,6 +1337,16 @@ export async function installMockTauri(
                     hasAudio: false,
                   });
                 }
+                if (
+                  capture.refinedText &&
+                  capture.transcript !== args.transcript
+                ) {
+                  capture.previous = {
+                    transcript: capture.transcript ?? "",
+                    refinedText: capture.refinedText,
+                  };
+                  delete capture.refinedText;
+                }
                 capture.transcript = args.transcript as string;
                 capture.segments = args.segments as NonNullable<
                   typeof capture.segments
@@ -1403,7 +1414,11 @@ export async function installMockTauri(
                   throw "This recording is no longer in your library.";
                 const text = "Transcribed again.";
                 if (capture.transcript && capture.transcript !== text) {
-                  capture.previous = { transcript: capture.transcript };
+                  capture.previous = {
+                    transcript: capture.transcript,
+                    refinedText: capture.refinedText,
+                  };
+                  delete capture.refinedText;
                   if (capture.finalText) capture.finalIsOlder = true;
                 }
                 capture.transcript = text;
@@ -1414,9 +1429,13 @@ export async function installMockTauri(
                 const capture = library.find((item) => item.id === args.id);
                 if (!capture?.previous)
                   throw "There is no earlier text for this recording.";
-                const { transcript } = capture.previous;
-                capture.previous = { transcript: capture.transcript ?? "" };
+                const { transcript, refinedText } = capture.previous;
+                capture.previous = {
+                  transcript: capture.transcript ?? "",
+                  refinedText: capture.refinedText,
+                };
                 capture.transcript = transcript;
+                capture.refinedText = refinedText;
                 return null;
               }
               case "list_notes":

@@ -1565,6 +1565,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.segments.saved": "In Ihrer Bibliothek gespeichert.",
   "studio.segments.savedAsText":
     "Als eigener Text in Ihrer Bibliothek gespeichert. Die Aufnahmen bleiben, wie sie sind.",
+  "studio.segments.savedRefined":
+    "In Ihrer Bibliothek gespeichert. Der bereinigte Text bleibt dort unter „Vorher“ erhalten.",
   "studio.segments.learned.one": "{words} steht jetzt in Ihrem Wörterbuch.",
   "studio.segments.learned.other": "Jetzt in Ihrem Wörterbuch: {words}.",
   "studio.segments.savedWithCopy":

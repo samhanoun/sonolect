@@ -32,6 +32,11 @@ export function homeOf({
     : singleCaptureId(transcriptSegments);
 }
 
+/** Whatever the spacing, as local_history.rs compares them. */
+export const sameWords = (one: string | null, other: string) =>
+  (one ?? "").split(/\s+/).filter(Boolean).join(" ") ===
+  other.split(/\s+/).filter(Boolean).join(" ");
+
 /**
  * Parts of several recordings one after the other. They share no clock, so
  * each lasts as long as it did and its times are only about right.

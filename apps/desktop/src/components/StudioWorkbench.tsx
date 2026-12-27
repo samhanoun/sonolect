@@ -55,7 +55,7 @@ import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageHint } from "./StudioModelHints";
-import { homeOf, saveOpenText } from "../studioSave";
+import { homeOf, sameWords, saveOpenText } from "../studioSave";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
@@ -470,7 +470,12 @@ export function StudioTranscribe({
           ? t("studio.segments.savedWithCopy")
           : saved.id !== libraryCaptureId
             ? t("studio.segments.savedAsText")
-            : t("studio.segments.saved"),
+            : t(
+                before?.refinedText &&
+                  !sameWords(before.transcript, state.transcript)
+                  ? "studio.segments.savedRefined"
+                  : "studio.segments.saved",
+              ),
       );
       if (before)
         setLearned(
