@@ -825,6 +825,39 @@ const SCRIPTS: Record<string, RegExp> = {
   hi: /\p{Script=Devanagari}/u,
 };
 
+/** Letters that these do not have, but others in the same writing do. */
+const NOT_THEIRS: Record<string, RegExp> = {
+  // Ukrainian and Serbian, for example.
+  ru: /(?![\u0401\u0410-\u044f\u0451])\p{Script=Cyrillic}/u,
+  // Persian and Urdu.
+  ar: /[\u0671-\u06d3]/u,
+  // Marathi.
+  hi: /\u0933/u,
+};
+
+/** Languages that are also written in another way than most of the time. */
+const ALSO_WRITTEN: Record<string, RegExp> = {
+  sr: /\p{Script=Latin}/u,
+  uz: /\p{Script=Cyrillic}/u,
+  sd: /\p{Script=Devanagari}/u,
+  pa: /\p{Script=Arabic}/u,
+};
+
+/** The writing of a language, unless it is the Latin one. */
+function writingOf(language: string): RegExp | undefined {
+  const known = SCRIPTS[language];
+  if (known) return known;
+  try {
+    const { script } = new Intl.Locale(language).maximize();
+    return script && script !== "Latn"
+      ? new RegExp(`\\p{Script=${script}}`, "u")
+      : undefined;
+  } catch {
+    // No language, as when it is not known.
+    return undefined;
+  }
+}
+
 /** How many everyday words of each language a text has. */
 function everydayWords(text: string): Map<string, number> {
   const words = wordsOf(text).flatMap((word) => word.split(/['’]/));
@@ -840,7 +873,8 @@ function everydayWords(text: string): Map<string, number> {
 export function languageOf(text: string): string | undefined {
   // Japanese first: it has the characters of Chinese too.
   for (const [code, script] of Object.entries(SCRIPTS))
-    if (script.test(text)) return code;
+    if (script.test(text))
+      return NOT_THEIRS[code]?.test(text) ? undefined : code;
   const [first, second] = [...everydayWords(text)].sort(
     ([, one], [, other]) => other - one,
   );
@@ -851,8 +885,9 @@ export function languageOf(text: string): string | undefined {
 
 /** Whether a text can be in this language. Unsure means yes. */
 export function canBeIn(text: string, language: string): boolean {
-  const script = SCRIPTS[language];
-  if (script) return script.test(text);
+  if (ALSO_WRITTEN[language]?.test(text)) return true;
+  const writing = writingOf(language);
+  if (writing) return writing.test(text);
   if (Object.values(SCRIPTS).some((other) => other.test(text))) return false;
   const scores = everydayWords(text);
   const best = Math.max(...scores.values());

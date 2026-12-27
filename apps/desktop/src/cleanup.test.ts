@@ -17,6 +17,7 @@ import {
   type CleanupOptions,
   type Fault,
 } from "./cleanup";
+import { STT_LANGUAGES } from "./sttLanguages";
 import type { TextTask } from "./textEngine";
 import { DEFAULT_TEXT_RULES } from "./textRules";
 
@@ -613,8 +614,44 @@ test("the language of a text is told when it is clear", () => {
     ["明日の朝駅で会いましょう", "ja"],
     ["明天见", "zh"],
     ["OK", undefined],
+    ["Мы встретимся завтра утром на вокзале.", "ru"],
+    // The same writing, and not Russian or Arabic.
+    ["Ми зустрінемося завтра вранці на вокзалі.", undefined],
+    [
+      "\u0641\u0631\u062f\u0627 \u0635\u0628\u062d \u0645\u06cc\u200c\u0628\u06cc\u0646\u0645\u062a",
+      undefined,
+    ],
+    ["\u0646\u0644\u062a\u0642\u064a \u063a\u062f\u0627", "ar"],
   ] as const)
     assert.equal(languageOf(text), language, text);
+});
+
+test("a translation can be in any language that is offered", () => {
+  const english = "We meet at the station and it is not far for you.";
+  const right: Record<string, string> = {
+    uk: "Доброго ранку всім.",
+    bg: "Добро утро на всички.",
+    sr: "Dobro jutro svima.",
+    kk: "Баршаңызға қайырлы таң.",
+    fa: "\u0635\u0628\u062d \u0628\u062e\u06cc\u0631",
+    ur: "\u0635\u0628\u062d \u0628\u062e\u06cc\u0631",
+    he: "\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1",
+    mr: "\u0936\u0941\u092d \u0938\u0915\u093e\u0933",
+    el: "Καλημέρα σε όλους.",
+    th: "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35\u0e15\u0e2d\u0e19\u0e40\u0e0a\u0e49\u0e32",
+    pl: "Dzień dobry wszystkim.",
+  };
+  for (const [language, text] of Object.entries(right)) {
+    assert.ok(canBeIn(text, language), language);
+    // Left as it was: only where the writing tells it.
+    if (!["sr", "pl"].includes(language))
+      assert.ok(!canBeIn(english, language), `English for ${language}`);
+  }
+  assert.ok(canBeIn("Доброе утро", "sr"), "in both writings");
+  assert.ok(!canBeIn(right.uk!, "en"));
+  assert.ok(canBeIn(english, "auto"));
+  // None of them makes the check fail by itself.
+  for (const { code } of STT_LANGUAGES) canBeIn(english, code);
 });
 
 test("an abbreviated hour does not start a sentence", async () => {
