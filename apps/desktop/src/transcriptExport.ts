@@ -1,3 +1,4 @@
+import { plainHeadings } from "./libraryView";
 import type { TranscriptSegment } from "./segmentEditor";
 
 export type TranscriptExportFormat = "txt" | "md" | "srt" | "vtt" | "json";
@@ -9,6 +10,8 @@ export type TranscriptExportOptions = {
   title?: string;
   /** What the user wrote down during a call, below the text. */
   notes?: { heading: string; text: string };
+  /** What the recording was summed up as, above the text, in Markdown. */
+  summary?: { heading: string; text: string };
   sessionId?: string | null;
   exportedAt?: string;
 };
@@ -41,10 +44,21 @@ export function exportTranscript(
 function renderExportContent(options: TranscriptExportOptions) {
   switch (options.format) {
     case "txt":
-      return withNotes(options.transcript, options.notes, "");
+      return withNotes(
+        options.summary
+          ? `${options.summary.heading}\n\n${plainHeadings(options.summary.text)}\n\n${options.transcript}`
+          : options.transcript,
+        options.notes,
+        "",
+      );
     case "md":
       return withNotes(
-        renderMarkdown(options.transcript, options.title),
+        renderMarkdown(
+          options.summary
+            ? `## ${options.summary.heading}\n\n${options.summary.text.replace(/^## /gm, "### ")}\n\n---\n\n${options.transcript}`
+            : options.transcript,
+          options.title,
+        ),
         options.notes,
         "## ",
       );
@@ -60,6 +74,7 @@ function renderExportContent(options: TranscriptExportOptions) {
           transcript: options.transcript,
           segments: options.segments ?? [],
           ...(options.notes ? { notes: options.notes.text } : {}),
+          ...(options.summary ? { summary: options.summary.text } : {}),
           exportedAt: options.exportedAt ?? new Date().toISOString(),
         },
         null,

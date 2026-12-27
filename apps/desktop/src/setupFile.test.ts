@@ -271,3 +271,33 @@ test("what a file puts in the place of something is told", () => {
     ],
   );
 });
+
+test("the user's own summaries go with the setup, and none here is lost", () => {
+  const template = (id: string) => ({
+    id,
+    name: `Template ${id}`,
+    wish: id === "one" ? "Write to ada@example.com" : "",
+    headings: ["tasks" as const],
+  });
+  const withTemplates = (...ids: string[]): Setup => ({
+    ...BARE,
+    dictation: {
+      ...DEFAULT_DICTATION_SETTINGS,
+      summaryTemplates: ids.map(template),
+    },
+  });
+  const changes = read(
+    file(withTemplates("one", "two")),
+    withTemplates("here"),
+  );
+  assert.deepEqual(
+    changes.transforms?.summaryTemplates?.map(({ id }) => id),
+    ["here", "one", "two"],
+  );
+  // More than there is room for: those of this computer stay.
+  const full = read(
+    file(withTemplates("one", "two")),
+    withTemplates(...Array.from({ length: 20 }, (_, at) => `own-${at}`)),
+  );
+  assert.equal(full.transforms?.summaryTemplates?.at(-1)?.id, "own-19");
+});

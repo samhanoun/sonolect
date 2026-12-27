@@ -25,6 +25,7 @@ import {
 } from "./shortcuts";
 import { clipboardSnippets } from "./snippetVariables";
 import { getLanguageByCode } from "./sttLanguages";
+import { MOST_TEMPLATES } from "./summaries";
 import { MOST_OWN_TRANSFORMS } from "./transforms";
 import {
   mergeSnippets,
@@ -66,6 +67,7 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   appStyles: "writing",
   transforms: "transforms",
   transformLanguage: "transforms",
+  summaryTemplates: "transforms",
   spokenEnter: "switches",
   tapToLock: "switches",
   autoPaste: "switches",
@@ -314,24 +316,41 @@ export function changedItems<Item extends { id: string }>(
     .filter(({ item, was }) => item !== was);
 }
 
+/** Both lists, those of this computer first, as far as there is room. */
+function joined<One extends { id: string }>(
+  here: readonly One[],
+  loaded: readonly One[],
+  most: number,
+): { list: One[]; left: number } {
+  const all = new Map([...here, ...loaded].map((one) => [one.id, one]));
+  return {
+    list: [...all.values()].slice(0, most),
+    left: Math.max(0, all.size - most),
+  };
+}
+
 /**
- * The transforms of a file with those of this computer, which all stay: only
- * so many are kept, and the last ones would be gone at the next start.
+ * The transforms and templates of a file with those of this computer, which
+ * all stay: only so many are kept, and the last ones would be gone at the next
+ * start.
  */
 function withThoseThere(
   change: Partial<DictationSettings>,
   now: DictationSettings,
 ): { change: Partial<DictationSettings>; left: number } {
-  if (!change.transforms) return { change, left: 0 };
-  const all = new Map(
-    [...now.transforms, ...change.transforms].map((one) => [one.id, one]),
-  );
+  const { transforms, summaryTemplates } = change;
+  const own =
+    transforms && joined(now.transforms, transforms, MOST_OWN_TRANSFORMS);
+  const templates =
+    summaryTemplates &&
+    joined(now.summaryTemplates, summaryTemplates, MOST_TEMPLATES);
   return {
     change: {
       ...change,
-      transforms: [...all.values()].slice(0, MOST_OWN_TRANSFORMS),
+      ...(own ? { transforms: own.list } : {}),
+      ...(templates ? { summaryTemplates: templates.list } : {}),
     },
-    left: Math.max(0, all.size - MOST_OWN_TRANSFORMS),
+    left: (own?.left ?? 0) + (templates?.left ?? 0),
   };
 }
 
@@ -361,6 +380,9 @@ export function setupWarnings(
         name,
         text: prompt,
       })),
+      ...(changes.transforms?.summaryTemplates ?? []).flatMap(
+        ({ name, wish }) => (wish ? [{ name, text: wish }] : []),
+      ),
       ...APP_KINDS.flatMap((kind) =>
         kinds?.[kind].note ? [{ kind, text: kinds[kind].note }] : [],
       ),

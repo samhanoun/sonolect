@@ -25,12 +25,15 @@ import {
   type TextRules,
 } from "./textRules";
 import { STT_LANGUAGES } from "./sttLanguages";
+import { parseSummaryTemplates, type OwnSummaryTemplate } from "./summaries";
 import { KEEP_MINUTES, TEXT_SOURCES } from "./textEngine";
 import { parseOwnTransforms, type OwnTransform } from "./transforms";
 
 export type DictationSettings = CleanupSettings & {
   /** Rewrites the user described in his own words. */
   transforms: OwnTransform[];
+  /** Kinds of summaries the user made. */
+  summaryTemplates: OwnSummaryTemplate[];
   /** The language the transform "Translate" writes in. */
   transformLanguage: string;
   /**
@@ -132,6 +135,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   textModel: "",
   textKeepMinutes: 10,
   transforms: [],
+  summaryTemplates: [],
   transformLanguage: "en",
   micReadySeconds: 30,
   tailMs: 250,
@@ -192,6 +196,7 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
       : [],
     appStyles: parseAppStyles(saved.appStyles),
     transforms: parseOwnTransforms(saved.transforms),
+    summaryTemplates: parseSummaryTemplates(saved.summaryTemplates),
     languages: parseMyLanguages(
       saved.languages,
       STT_LANGUAGES.map(({ code }) => code),
