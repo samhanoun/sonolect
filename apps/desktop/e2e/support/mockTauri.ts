@@ -1973,9 +1973,15 @@ export async function installMockTauri(
               case "delete_note": {
                 const index = notes.findIndex((item) => item.id === args.id);
                 if (index === -1) return null;
+                if (args.asItCame !== undefined) {
+                  // As local_history.rs: only one that nobody wrote in.
+                  const { text, tags } = notes[index]!;
+                  if (text === args.asItCame && !tags?.length)
+                    notes.splice(index, 1);
+                  return null;
+                }
                 const [note] = notes.splice(index, 1);
-                if (!args.forGood)
-                  trash.unshift({ deletedAtMs: Date.now(), note: note! });
+                trash.unshift({ deletedAtMs: Date.now(), note: note! });
                 return null;
               }
               case "notes_folder_pick":

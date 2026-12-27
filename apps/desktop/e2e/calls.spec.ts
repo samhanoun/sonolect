@@ -971,12 +971,14 @@ test.describe("The calendar", () => {
     await expect(eventOf(page)).toContainText("In your calendar at this time");
     await eventOf(page).getByRole("button", { name: "Use it" }).click();
     await expect(eventOf(page)).toContainText("From your calendar: Plan");
-    expect(
-      (await nativeCalls(page, "call_event")).map(
-        ({ args }) =>
-          (args as { event: { title: string } | null }).event?.title,
-      ),
-    ).toEqual(["Plan", undefined, "Plan"]);
+    await expect
+      .poll(async () =>
+        (await nativeCalls(page, "call_event")).map(
+          ({ args }) =>
+            (args as { event: { title: string } | null }).event?.title,
+        ),
+      )
+      .toEqual(["Plan", undefined, "Plan"]);
   });
 
   test("nothing is shown when no event fits", async ({ page }) => {

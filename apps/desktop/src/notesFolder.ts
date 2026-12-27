@@ -189,15 +189,15 @@ export function createNotesFolder(
       try {
         // Saves what was typed first: a note somebody wrote in is theirs now.
         await notes.getState().load();
-        // So is one with a tag.
-        const { notes: all } = notes.getState();
-        const untouched = new Map(
-          all.filter(({ tags }) => !tags?.length).map((one) => [one.id, one]),
-        );
-        for (const { id, text } of now.added)
-          if (untouched.get(id)?.text === text)
+        for (const { id, text } of now.added) {
+          // Looked at anew each time: it can be written in while the others
+          // are deleted. One with a tag is theirs too.
+          const note = notes.getState().notes.find((one) => one.id === id);
+          if (note?.text === text && !note.tags?.length)
             // Its file is still there: it does not have to go to the trash.
-            await call("delete_note", { id, forGood: true });
+            // The native side looks again at what is saved.
+            await call("delete_note", { id, asItCame: text });
+        }
       } catch (error) {
         set({ step: "failed", message: message(error) });
       }

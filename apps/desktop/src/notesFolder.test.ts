@@ -58,6 +58,8 @@ function start(texts: Record<string, string>, folder = "") {
   };
   /** Runs before each file is read. */
   let beforeRead: (id: string) => void = () => undefined;
+  /** Runs before each note is deleted. */
+  let beforeDelete: (id: string) => Promise<void> | void = () => undefined;
   const call = async <T>(
     command: string,
     args: Record<string, unknown> = {},
@@ -81,12 +83,22 @@ function start(texts: Record<string, string>, folder = "") {
           if (args.copied) copied.push(note.id);
           return void saved.set(note.id, note);
         }
-        case "delete_note":
+        case "delete_note": {
+          const id = String(args.id);
+          const note = saved.get(id);
+          // As local_history.rs: only one that nobody wrote in.
+          if (
+            args.asItCame !== undefined &&
+            (note?.text !== args.asItCame || note?.tags?.length)
+          )
+            return undefined;
           deleted.push(args);
-          return void saved.delete(String(args.id));
+          return void saved.delete(id);
+        }
       }
       return undefined;
     };
+    if (command === "delete_note") await beforeDelete(String(args.id));
     return answer() as T;
   };
   const notes = createScratchpad(call);
@@ -100,6 +112,7 @@ function start(texts: Record<string, string>, folder = "") {
     vault,
     find: (next: FolderFound | null) => (found = next),
     whenRead: (what: typeof beforeRead) => (beforeRead = what),
+    whenDeleted: (what: typeof beforeDelete) => (beforeDelete = what),
   };
 }
 
@@ -206,7 +219,7 @@ describe("a whole folder of notes", () => {
     await notes.getState().tag("folder-C", ["food"]);
     await vault.undo();
     // The files are still there: nothing of them fills the trash.
-    assert.deepEqual(deleted, [{ id: "folder-B", forGood: true }]);
+    assert.deepEqual(deleted, [{ id: "folder-B", asItCame: "B\n\nbread" }]);
     assert.deepEqual(
       notes
         .getState()
@@ -216,6 +229,36 @@ describe("a whole folder of notes", () => {
     );
     assert.equal(saved.size, 3);
     assert.equal(vault.getState().step, "none");
+  });
+
+  it("keeps what is written while it is taken back", async () => {
+    const { vault, saved, notes, whenDeleted } = start({
+      A: "apples",
+      B: "bread",
+      C: "cream",
+      D: "dates",
+      E: "eggs",
+    });
+    await vault.choose();
+    await vault.add();
+    whenDeleted(async (id) => {
+      if (id !== "folder-A") return;
+      // Saved while the first one is deleted, not saved yet, and with a tag.
+      notes.getState().write("folder-B", "Saved");
+      await notes.getState().flush();
+      notes.getState().write("folder-C", "Just typed");
+      await notes.getState().tag("folder-D", ["food"]);
+      // From another device: the page does not know of it.
+      saved.set("folder-E", { ...saved.get("folder-E")!, text: "From afar" });
+    });
+    await vault.undo();
+    assert.deepEqual([...saved.values()].map(({ text }) => text).sort(), [
+      "D\n\ndates",
+      "From afar",
+      "Just typed",
+      "Saved",
+    ]);
+    assert.equal(notes.getState().notes.length, 4);
   });
 
   it("does nothing when no folder was chosen, and says what failed", async () => {

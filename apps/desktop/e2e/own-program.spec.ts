@@ -44,9 +44,11 @@ test.describe("a program of the user's own", () => {
     const each = "Each dictation goes through it";
     await expect(first.getByLabel(each)).toBeChecked();
     await expect(second.getByLabel(each)).not.toBeChecked();
-    await second.getByLabel(each).check();
+    // The box changes when the native side has answered, not with the click.
+    await second.getByLabel(each).click();
+    await expect(second.getByLabel(each)).toBeChecked();
     await expect(first.getByLabel(each)).not.toBeChecked();
-    await second.getByLabel(each).uncheck();
+    await second.getByLabel(each).click();
     await expect(second.getByLabel(each)).not.toBeChecked();
     await card(page)
       .getByRole("combobox", { name: "Program" })

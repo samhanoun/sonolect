@@ -384,9 +384,8 @@ impl SpeechEngine for Here {
                 self.programs.is_complete(card, model);
             }
         }
-        self.programs.keep(card);
-        if std::mem::replace(&mut self.looked_ahead, true)
-            || !self.programs.needs_the_rest(card, model)
+        let first = !std::mem::replace(&mut self.looked_ahead, true);
+        if !self.programs.has_heard(card, model, first)
             || graphics_card::engine_free_bytes(card) < ROOM_TO_REHEARSE
         {
             return false;

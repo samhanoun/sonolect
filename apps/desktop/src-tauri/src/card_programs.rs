@@ -138,10 +138,22 @@ impl<D: Driver> Kept<D> {
         }
     }
 
+    /// The model has heard something on this card. Keeps what the driver made
+    /// for it, and says the first time whether the rest is to be made ahead.
+    pub fn has_heard(&mut self, card: i32, model: Model, first: bool) -> bool {
+        // This looks at what is new since the file was read, so nothing may be
+        // kept before it. It keeps that itself.
+        if first {
+            return self.needs_the_rest(card, model);
+        }
+        self.keep(card);
+        false
+    }
+
     /// The model was loaded on this card, and has heard something. Whether the
     /// driver has more to make for it than that took: not when all of it was
     /// in the file.
-    pub fn needs_the_rest(&mut self, card: i32, model: Model) -> bool {
+    fn needs_the_rest(&mut self, card: i32, model: Model) -> bool {
         if self.file.is_none() {
             return false;
         }
@@ -309,7 +321,7 @@ pub mod tests {
         for program in programs {
             kept.driver.makes(*program);
         }
-        kept.needs_the_rest(CARD, model)
+        kept.has_heard(CARD, model, true)
     }
 
     #[test]
@@ -337,6 +349,16 @@ pub mod tests {
         let mut updated = started(folder.path(), 2);
         assert!(updated.driver.made.borrow().is_empty());
         assert!(loads(&mut updated, TURBO, &[1, 2]));
+    }
+
+    #[test]
+    fn what_a_later_dictation_makes_is_kept_and_nothing_is_begun_for_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut kept = started(folder.path(), 1);
+        assert!(loads(&mut kept, TURBO, &[1]));
+        kept.driver.makes(2);
+        assert!(!kept.has_heard(CARD, TURBO, false));
+        assert_eq!(*started(folder.path(), 1).driver.made.borrow(), [1, 2]);
     }
 
     #[test]

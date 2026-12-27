@@ -1983,20 +1983,34 @@ pub fn save_note(app: tauri::AppHandle, note: Note, copied: Option<bool>) -> Res
     Ok(())
 }
 
-/// Puts a note into the trash, or deletes it at once with `for_good`.
+/// Puts a note into the trash. With `as_it_came` it is deleted at once, but
+/// only while this is its text and it has no tag: it may be written in while
+/// others are deleted.
 #[tauri::command(async)]
 pub fn delete_note(
     app: tauri::AppHandle,
     id: String,
-    for_good: Option<bool>,
+    as_it_came: Option<String>,
 ) -> Result<(), String> {
     valid_id(&id)?;
     let _notes = lock_notes();
     let notes = notes_directory(&app)?;
-    if for_good == Some(true) {
-        return remove_note(&notes, &id);
+    if let Some(text) = as_it_came {
+        return remove_untouched(&notes, &id, &text);
     }
     trash::throw_note_away(&notes, &trash::directory(&app)?, &id, super::sync::now_ms())
+}
+
+/// One that cannot be read may be anything: it stays.
+fn remove_untouched(directory: &Path, id: &str, text: &str) -> Result<(), String> {
+    let untouched = fs::read(directory.join(format!("{id}.json")))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Note>(&bytes).ok())
+        .is_some_and(|note| note.text == text && note.tags.is_empty() && note.later.is_empty());
+    if untouched {
+        remove_note(directory, id)?;
+    }
+    Ok(())
 }
 
 fn remove_note(directory: &Path, id: &str) -> Result<(), String> {
@@ -4055,6 +4069,32 @@ mod tests {
         assert!(write_note(directory, &note("a", &long, 4)).is_err());
         purge_notes(directory).unwrap();
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn only_a_note_that_nobody_wrote_in_is_deleted_as_it_came() {
+        let folder = tempfile::tempdir().unwrap();
+        let directory = folder.path();
+        let note = |id: &str, text: &str, tags: &[&str]| Note {
+            id: id.into(),
+            text: text.into(),
+            tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+            ..Default::default()
+        };
+        for note in [
+            note("same", "apples", &[]),
+            note("written", "apples and pears", &[]),
+            note("tagged", "apples", &["food"]),
+        ] {
+            write_note(directory, &note).unwrap();
+        }
+        fs::write(directory.join("half.json"), "{ half").unwrap();
+        for id in ["same", "written", "tagged", "half", "gone"] {
+            remove_untouched(directory, id, "apples").unwrap();
+        }
+        let left = |id: &str| directory.join(format!("{id}.json")).exists();
+        assert!(!left("same"));
+        assert!(left("written") && left("tagged") && left("half"));
     }
 
     /// Run by hand: cargo test --release -- --ignored --nocapture large_library
