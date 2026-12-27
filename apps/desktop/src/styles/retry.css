@@ -1,0 +1,110 @@
+/* Transcribing again, and the old text beside the new one */
+.studio-retry-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-shell p.studio-retry-state {
+  margin: 14px 0 0;
+}
+.studio-retry-state progress,
+.studio-retry-row progress {
+  height: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--n-line-strong);
+  accent-color: var(--n-accent);
+}
+.studio-retry-state progress {
+  flex: 0 1 220px;
+}
+/* Without a value the browser draws what moves. */
+.studio-retry-state progress[value],
+.studio-retry-row progress {
+  appearance: none;
+}
+.studio-retry-state progress::-webkit-progress-bar,
+.studio-retry-row progress::-webkit-progress-bar {
+  border-radius: 4px;
+  background: var(--n-line-strong);
+}
+.studio-retry-state progress::-webkit-progress-value,
+.studio-retry-row progress::-webkit-progress-value {
+  border-radius: 4px;
+  background: var(--n-accent);
+  transition: inline-size 0.4s;
+}
+.studio-retry-state > span[aria-hidden] {
+  min-width: 34px;
+  font: 400 11px var(--n-mono);
+}
+.studio-retry-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 8px 8px 8px 18px;
+  color: var(--n-text);
+  font-size: 13px;
+  background: var(--n-raised);
+  border: 1px solid var(--n-line-strong);
+  border-radius: 12px;
+}
+.studio-retry-row progress {
+  flex: 1;
+  min-width: 60px;
+}
+.studio-compare {
+  margin-top: 16px;
+}
+.studio-shell .studio-compare-count {
+  margin: 0 0 10px;
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-compare-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.studio-compare-sides section {
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--n-raised);
+  border: 1px solid var(--n-line);
+  border-radius: 10px;
+}
+.studio-shell .studio-compare-sides h4 {
+  margin: 0 0 8px;
+  color: var(--n-text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.studio-shell .studio-compare-sides p {
+  max-height: 320px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--n-text);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Struck out and underlined, so that it does not hang on the colour. */
+.studio-compare-sides del {
+  color: var(--n-text-2);
+  text-decoration: line-through;
+  text-decoration-color: var(--n-danger);
+}
+.studio-compare-sides ins {
+  background: var(--n-accent-soft);
+  border-radius: 3px;
+  text-decoration: underline;
+  text-decoration-color: var(--n-accent);
+  text-underline-offset: 3px;
+}

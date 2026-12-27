@@ -1,0 +1,52 @@
+/* The trash of the library */
+.studio-shell .studio-trash-back {
+  margin-bottom: 12px;
+}
+.studio-shell .studio-trash-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--n-surface);
+  border: 1px solid var(--n-line);
+  border-radius: 12px;
+  list-style: none;
+}
+.studio-trash-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 12px 20px;
+}
+.studio-trash-list li + li {
+  border-top: 1px solid var(--n-line);
+}
+.studio-trash-list li > div {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+.studio-trash-list strong {
+  overflow: hidden;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-trash-list small,
+.studio-trash-list li > span {
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.studio-trash-list li > span {
+  flex: none;
+  padding: 0 10px;
+}
+.studio-trash-list li > button {
+  flex: none;
+}
+.studio-trash-list + .studio-button {
+  margin-top: 16px;
+}

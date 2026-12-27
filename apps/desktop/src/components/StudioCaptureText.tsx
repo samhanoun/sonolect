@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ClipboardPaste, Copy, RotateCcw } from "lucide-react";
+import { ClipboardPaste, Columns2, Copy, RotateCcw } from "lucide-react";
 import { restorePreviousText, type SavedCapture } from "../captureStorage";
 import { isTauriRuntime } from "../desktopNative";
 import { useDictationSettings } from "../dictationSettings";
@@ -12,6 +12,7 @@ import {
   type CaptureTextView,
   type TextPart,
 } from "../libraryView";
+import { compareTexts } from "../libraryWork";
 import { localizeNativeMessage } from "../nativeMessages";
 import { copyText, pasteDictation, rememberTarget } from "../pasteTarget";
 import { nativeProviderCall } from "../providerSettings";
@@ -221,15 +222,25 @@ export function StudioCaptureText({
           </button>
         )}
         {shown.view === "previous" && (
-          <button
-            type="button"
-            className="studio-link"
-            disabled={working || busy}
-            onClick={() => void putBack()}
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-            {t("studio.captureText.putBack")}
-          </button>
+          <>
+            <button
+              type="button"
+              className="studio-link"
+              disabled={working || busy}
+              onClick={() => void putBack()}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              {t("studio.captureText.putBack")}
+            </button>
+            <button
+              type="button"
+              className="studio-link"
+              onClick={() => compareTexts(capture.id)}
+            >
+              <Columns2 size={14} aria-hidden="true" />
+              {t("studio.compare.open")}
+            </button>
+          </>
         )}
       </div>
     </div>

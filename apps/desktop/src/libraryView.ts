@@ -2,6 +2,7 @@
 import type { CaptureKind, SavedCapture } from "./captureStorage";
 import { bestFirst, rarity } from "./ranking";
 import { transcriptClipboard } from "./richClipboard";
+import { languagesOf } from "./sttLanguages";
 import { sameTag, tagsOf } from "./tags";
 
 export const LIBRARY_FILTERS = [
@@ -53,12 +54,6 @@ const PASSES: Record<LibraryFilter, (capture: SavedCapture) => boolean> = {
   failed: (capture) => Boolean(capture.error),
 };
 
-/** The language of a recording without its country, if it is known. */
-export function captureLanguage(capture: SavedCapture): string | undefined {
-  const language = capture.language?.split(/[-_]/)[0]?.toLowerCase();
-  return language && language !== "auto" ? language : undefined;
-}
-
 /** The start of a day such as "2026-03-01", or of one near it. */
 function dayStart(day: string, daysAfter = 0): number | undefined {
   const [, year, month, date] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(day) ?? [];
@@ -98,7 +93,7 @@ function isWithin(
     capture.createdAtMs >= from &&
     capture.createdAtMs < to &&
     (app === undefined || capture.app === app) &&
-    (language === undefined || captureLanguage(capture) === language) &&
+    (language === undefined || languagesOf(capture).includes(language)) &&
     (!tags.length ||
       tags.every((tag) => tagsOf(capture).some((one) => sameTag(one, tag))));
 }
@@ -122,7 +117,7 @@ export const appChoices = (captures: readonly SavedCapture[]) =>
   choices(captures.map(({ app }) => app));
 
 export const languageChoices = (captures: readonly SavedCapture[]) =>
-  choices(captures.map(captureLanguage));
+  choices(captures.flatMap(languagesOf));
 
 /** How many recordings each filter shows. */
 export function countByFilter(
