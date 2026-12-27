@@ -10,6 +10,7 @@ import { useCallVoices } from "./callVoices";
 import { isTauriRuntime, isWindowsPlatform } from "./desktopNative";
 import { dictationIsBusy } from "./dictationBusy";
 import { useFileQueue } from "./fileQueue";
+import { useNotesFolder } from "./notesFolder";
 import { loadSettings, saveSettings } from "./persistence";
 import { nativeProviderCall } from "./providerSettings";
 import { useReaderStore } from "./reader/readerStore";
@@ -161,7 +162,7 @@ export function lookEveryDay(daily: boolean): void {
   if (daily && !useUpdates.getState().ready) void lookForUpdate();
 }
 
-/** All that a restart would cut off. */
+/** All that a restart would cut off. Not a download: that goes on after it. */
 const work = () => [
   dictationIsBusy(useDesktopStore.getState()),
   callIsBusy(),
@@ -177,6 +178,8 @@ const work = () => [
   useTranscriptTranslation.getState().progress !== undefined,
   useTextSave.getState().isSaving,
   useReaderStore.getState().exporting !== null,
+  useReaderStore.getState().importing !== null,
+  useNotesFolder.getState().step === "adding",
 ];
 
 /** Whether a restart would interrupt nothing at this moment. */
@@ -202,6 +205,7 @@ export function whenRestartChanges(tell: () => void): () => void {
     useTranscriptTranslation,
     useTextSave,
     useReaderStore,
+    useNotesFolder,
   ].map((store) => store.subscribe(look));
   return () => stops.forEach((stop) => stop());
 }

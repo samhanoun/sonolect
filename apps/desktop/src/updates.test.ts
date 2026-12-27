@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { useCall } from "./callStore";
 import { useCallVoices } from "./callVoices";
 import { useFileQueue, type QueuedFile } from "./fileQueue";
+import { useNotesFolder } from "./notesFolder";
 import { useReaderStore } from "./reader/readerStore";
 import { useRetries } from "./retries";
 import { useSpeakerDetection } from "./speakerDetection";
@@ -25,6 +26,13 @@ const NOW = Date.parse("2026-11-20T10:00:00Z");
 const HOUR = 60 * 60 * 1000;
 const ONE_OF_TWO = { done: 1, all: 2 };
 const NOTHING_YET = { done: 0, total: 0, skipped: 0 };
+const NO_FILES = {
+  name: "Notes",
+  files: [],
+  leftOut: [],
+  leftOutCount: 0,
+  others: 0,
+};
 const read = (path: string) =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as {
     version: string;
@@ -153,6 +161,23 @@ describe("updates", () => {
       "an audiobook",
       () => useReaderStore.setState({ exporting: NOTHING_YET }),
       () => useReaderStore.setState({ exporting: null }),
+    );
+    waitsFor(
+      "a document that is brought in",
+      () =>
+        useReaderStore.setState({
+          importing: { stage: "reading", done: 0, total: 0 },
+        }),
+      () => useReaderStore.setState({ importing: null }),
+    );
+    waitsFor(
+      "a folder of notes",
+      () =>
+        useNotesFolder.setState(
+          { step: "adding", found: NO_FILES, done: 0, of: 1 },
+          true,
+        ),
+      () => useNotesFolder.setState({ step: "none" }, true),
     );
   });
 
