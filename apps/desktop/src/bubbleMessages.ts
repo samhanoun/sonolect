@@ -9,7 +9,12 @@ import { useDesktopStore, type ViewId } from "./store/appStore";
  * to know while the window is closed. One after the other, and never again.
  */
 export type MessageCode =
-  "staysInTray" | "shortcutTaken" | "pageLoaded" | "pageLoadedRecording";
+  | "staysInTray"
+  | "shortcutTaken"
+  | "pageLoaded"
+  | "pageLoadedRecording"
+  | "pageLoadedCall"
+  | "pageLoadedFiles";
 
 const MESSAGES: Record<MessageCode, { text: LocaleKeys; action?: LocaleKeys }> =
   {
@@ -23,6 +28,11 @@ const MESSAGES: Record<MessageCode, { text: LocaleKeys; action?: LocaleKeys }> =
       text: "bubble.message.pageLoadedRecording",
       action: "notice.action.openLibrary",
     },
+    pageLoadedCall: {
+      text: "bubble.message.pageLoadedCall",
+      action: "notice.action.openLibrary",
+    },
+    pageLoadedFiles: { text: "bubble.message.pageLoadedFiles" },
   };
 
 export type BubbleMessage = {
@@ -80,7 +90,8 @@ export function doMessageAction(
   if (code === "shortcutTaken") {
     askForSetting("shortcuts");
     open("settings");
-  } else if (code === "pageLoadedRecording") open("library");
+  } else if (code === "pageLoadedRecording" || code === "pageLoadedCall")
+    open("library");
   unsay(code);
 }
 
@@ -94,7 +105,25 @@ export function tellOnce(code: MessageCode, t: Translator): void {
   else sayInBubble(code);
 }
 
-const TOLD_TRAY_KEY = "sonolect.toldTray";
+export const TOLD_TRAY_KEY = "sonolect.toldTray";
+const NOT_YET = "no";
+
+/**
+ * Whoever used Sonolect before knows where a closed window goes. Found out at
+ * the first start of a version that says it, and kept: later, a new user has
+ * settings too.
+ */
+export function mayKnowTray(
+  newHere: boolean,
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined,
+): void {
+  try {
+    if (storage?.getItem(TOLD_TRAY_KEY) === null)
+      storage.setItem(TOLD_TRAY_KEY, newHere ? NOT_YET : "1");
+  } catch {
+    // It is said once more than needed.
+  }
+}
 
 /**
  * The window was closed, and Sonolect goes on. Said the first time only, and
@@ -103,7 +132,8 @@ const TOLD_TRAY_KEY = "sonolect.toldTray";
 export function wentToTray(storage: Storage | undefined): void {
   if (useBubblePlace.getState().hiddenUntil !== undefined) return;
   try {
-    if (!storage || storage.getItem(TOLD_TRAY_KEY)) return;
+    if (!storage || (storage.getItem(TOLD_TRAY_KEY) ?? NOT_YET) !== NOT_YET)
+      return;
     storage.setItem(TOLD_TRAY_KEY, "1");
   } catch {
     // Better never than each time.

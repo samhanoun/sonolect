@@ -1,7 +1,11 @@
 import { strict as assert } from "node:assert";
 import { afterEach, describe, it } from "node:test";
 import { useBubbleMessages } from "./bubbleMessages";
-import { tellAboutLostPage, tellAboutQuestions } from "./pageWatch";
+import {
+  lostPageMessages,
+  tellAboutLostPage,
+  tellAboutQuestions,
+} from "./pageWatch";
 
 describe("a page that was loaded again", () => {
   afterEach(() => useBubbleMessages.setState({ waiting: [] }));
@@ -45,6 +49,22 @@ describe("a page that was loaded again", () => {
     useBubbleMessages.setState({ waiting: [] });
     await tellAboutLostPage(call);
     assert.deepEqual(waiting(), []);
+  });
+
+  it("tells of a call and of files that nobody goes on with", async () => {
+    const said = (call: boolean, recording: boolean, files: boolean) =>
+      lostPageMessages({ call, recording, files });
+    assert.deepEqual(said(false, false, false), ["pageLoaded"]);
+    assert.deepEqual(said(false, true, false), ["pageLoadedRecording"]);
+    // That the library has it is part of the first message.
+    assert.deepEqual(said(true, true, false), ["pageLoadedCall"]);
+    assert.deepEqual(said(false, false, true), ["pageLoadedFiles"]);
+    await tellAboutLostPage((async () => ({
+      recording: false,
+      call: true,
+      files: true,
+    })) as never);
+    assert.deepEqual(waiting(), ["pageLoadedCall", "pageLoadedFiles"]);
   });
 
   it("says nothing when the native side does not know", async () => {

@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { afterEach, describe, it } from "node:test";
 import {
   doMessageAction,
+  mayKnowTray,
   messageNow,
   sayInBubble,
   tellOnce,
@@ -50,6 +51,24 @@ describe("what the bubble says once", () => {
     assert.deepEqual(codes(), [], "never again");
   });
 
+  it("tells nobody about the tray who used Sonolect before", () => {
+    const known = storage();
+    mayKnowTray(false, known);
+    wentToTray(known);
+    assert.deepEqual(codes(), []);
+    // A new user has settings at the next start, and was not told yet.
+    const kept = storage();
+    mayKnowTray(true, kept);
+    mayKnowTray(false, kept);
+    wentToTray(kept);
+    assert.deepEqual(codes(), ["staysInTray"]);
+    unsay("staysInTray");
+    wentToTray(kept);
+    mayKnowTray(true, kept);
+    wentToTray(kept);
+    assert.deepEqual(codes(), [], "only once");
+  });
+
   it("keeps quiet about the tray while the bubble is put away", () => {
     const kept = storage();
     useBubblePlace.setState({ hiddenUntil: Date.now() + 1000 });
@@ -73,7 +92,8 @@ describe("what the bubble says once", () => {
     act("shortcutTaken");
     assert.equal(takeTarget(), "shortcuts");
     act("pageLoadedRecording");
-    assert.deepEqual(opened, ["settings", "library"]);
+    act("pageLoadedCall");
+    assert.deepEqual(opened, ["settings", "library", "library"]);
     assert.deepEqual(codes(), []);
   });
 

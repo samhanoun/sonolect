@@ -15,6 +15,20 @@ export type WatchdogLimits = {
   longestMinutes: number;
 };
 
+/** One of the Studio lasts, and may be silent, as long as it likes. */
+export const limitsFor = (
+  dictation: boolean,
+  settings: {
+    quietVoice: boolean;
+    stopAfterSilence: number;
+    longestDictation: number;
+  },
+): WatchdogLimits => ({
+  quietVoice: settings.quietVoice,
+  stopAfterSilence: dictation ? settings.stopAfterSilence : 0,
+  longestMinutes: dictation ? settings.longestDictation : 0,
+});
+
 export type WatchdogReport =
   /** The microphone gives nothing at all: its switch is off, most likely. */
   | "muted"
@@ -44,7 +58,8 @@ const MUTED_AFTER_MS = 2_500;
 const MUTED_LATER_MS = 10_000;
 /**
  * Some microphones cut off the noise between sentences themselves: one that
- * came back by itself before has to be still for longer.
+ * came back by itself before has to be still for longer. After it was called
+ * muted once, only the system is believed: every long pause would say so.
  */
 const CUTS_OFF_MS = 1_000;
 const MUTED_AGAIN_MS = 60_000;
@@ -77,6 +92,7 @@ export class CaptureWatchdog {
   /** Since when it gives nothing at all, and whether it does so in pauses. */
   private nothingSince: number | undefined;
   private cutsOff = false;
+  private calledMuted = false;
   /** Since when the system says that it is muted. */
   private mutedSince: number | undefined;
   private over = false;
@@ -147,15 +163,18 @@ export class CaptureWatchdog {
     this.emptyChecks = this.blocksSinceCheck ? 0 : this.emptyChecks + 1;
     this.blocksSinceCheck = 0;
     if (this.emptyChecks >= GONE_CHECKS) return this.end("gone");
-    if (this.isMuted(now)) {
+    const bySystem = now - (this.mutedSince ?? now) >= MUTED_AFTER_MS;
+    if (bySystem || this.givesNothing(now)) {
       if (this.told !== "muted") this.say("muted");
+      if (!bySystem) this.calledMuted = true;
     } else if (this.heardAnything && !this.heardVoice)
       this.checkFirstWords(now - this.startedAt);
     this.checkEnd(now);
   }
 
-  private isMuted(now: number) {
-    if (now - (this.mutedSince ?? now) >= MUTED_AFTER_MS) return true;
+  /** Not a sound for so long that somebody must have muted it. */
+  private givesNothing(now: number) {
+    if (this.calledMuted && this.told !== "muted") return false;
     if (!this.heardAnything) return now - this.startedAt >= MUTED_AFTER_MS;
     const patience = this.cutsOff ? MUTED_AGAIN_MS : MUTED_LATER_MS;
     return now - (this.nothingSince ?? now) >= patience;

@@ -232,6 +232,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.damaged.part.hint": "O que está danificado ficou de fora.",
   "studio.damaged.settings.hint":
     "O que estava salvo está danificado, por isso transformações, regras para aplicativos e outras opções estão como no início.",
+  "studio.damaged.shortcuts": "Não foi possível ler os seus atalhos",
+  "studio.damaged.shortcuts.hint": "Os atalhos estão como no início.",
+  "studio.damaged.noRoom":
+    "Não há espaço para uma cópia. O que você mudar aqui não será salvo até fechar este aviso, por isso salve primeiro um arquivo.",
   "studio.damaged.kept": "Uma cópia é mantida até você fechar este aviso.",
   "studio.damaged.save": "Salvar a cópia como arquivo",
   "studio.damaged.backup": "Carregar um backup",
@@ -1315,6 +1319,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "O Sonolect parou de responder e reiniciou. Já está funcionando de novo.",
   "bubble.message.pageLoadedRecording":
     "O Sonolect parou de responder e reiniciou. Sua gravação está na biblioteca.",
+  "bubble.message.pageLoadedCall":
+    "O Sonolect reiniciou e não está mais gravando sua chamada. O que veio antes está na biblioteca.",
+  "bubble.message.pageLoadedFiles":
+    "O Sonolect reiniciou antes de transcrever todos os seus arquivos. Adicione novamente os que não foram concluídos.",
   "bubble.callNoticed": "{app} está usando o microfone.",
   "bubble.callRecord": "Gravar",
   "bubble.callSideSilent": "{name}: nenhum som",

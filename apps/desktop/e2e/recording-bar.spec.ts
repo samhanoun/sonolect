@@ -78,9 +78,18 @@ test.describe("the recording bar", () => {
   });
 
   test("lets the sound of the computer be silent", async ({ page }) => {
-    await installMicrophone(page, false);
+    await installMicrophone(page);
     await installMockTauri(page, [], { systemAudio: true });
-    await page.goto("/");
+    // The bar still says what was wrong with a microphone before.
+    await record(page);
+    await expect(bar(page).locator(".studio-dock-live")).toContainText(
+      "Part 1.",
+      { timeout: 15_000 },
+    );
+    await unplugMicrophone(page);
+    await expect(notice(page)).toHaveText(
+      "The microphone stopped. What you said before is kept.",
+    );
     await page
       .getByRole("navigation")
       .getByRole("button", { name: "Settings" })
@@ -88,6 +97,7 @@ test.describe("the recording bar", () => {
     await page.getByLabel("Record from").selectOption("system");
     await page.locator(".studio-new-recording").click();
     await expect(bar(page)).toContainText("Recording computer sound…");
+    await expect(notice(page)).toHaveCount(0);
     await expect(bar(page).locator(".studio-dock-level")).toBeVisible();
     await page.waitForTimeout(4_000);
     await expect(notice(page)).toHaveCount(0);

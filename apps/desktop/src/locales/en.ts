@@ -226,6 +226,11 @@ export const en = {
   "studio.damaged.part.hint": "What is damaged was left out.",
   "studio.damaged.settings.hint":
     "What was saved is damaged, so transforms, rules for apps and other choices are as they were at the start.",
+  "studio.damaged.shortcuts": "Your shortcuts could not be read",
+  "studio.damaged.shortcuts.hint":
+    "The shortcuts are as they were at the start.",
+  "studio.damaged.noRoom":
+    "There is no room for a copy. What you change here is not saved until you dismiss this, so save it as a file first.",
   "studio.damaged.kept": "A copy is kept until you dismiss this.",
   "studio.damaged.save": "Save the copy as a file",
   "studio.damaged.backup": "Bring in a backup",
@@ -1301,6 +1306,10 @@ export const en = {
     "Sonolect stopped responding and started again. It works now.",
   "bubble.message.pageLoadedRecording":
     "Sonolect stopped responding and started again. Your recording is in the library.",
+  "bubble.message.pageLoadedCall":
+    "Sonolect started again, and your call is no longer being recorded. What came before is in the library.",
+  "bubble.message.pageLoadedFiles":
+    "Sonolect started again before all your files were transcribed. Add the unfinished ones again.",
   "bubble.callNoticed": "{app} uses the microphone.",
   "bubble.callRecord": "Record it",
   "bubble.callSideSilent": "{name}: nothing is heard",

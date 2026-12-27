@@ -235,6 +235,10 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.damaged.part.hint": "Lo que está dañado se ha dejado fuera.",
   "studio.damaged.settings.hint":
     "Lo que estaba guardado está dañado, así que las transformaciones, las reglas para aplicaciones y otras opciones están como al principio.",
+  "studio.damaged.shortcuts": "No se pudieron leer sus atajos",
+  "studio.damaged.shortcuts.hint": "Los atajos están como al principio.",
+  "studio.damaged.noRoom":
+    "No hay espacio para una copia. Lo que cambie aquí no se guarda hasta que cierre este aviso, así que guarde primero un archivo.",
   "studio.damaged.kept": "Se conserva una copia hasta que cierre este aviso.",
   "studio.damaged.save": "Guardar la copia como archivo",
   "studio.damaged.backup": "Cargar una copia de seguridad",
@@ -1324,6 +1328,10 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Sonolect dejó de responder y se reinició. Ya funciona de nuevo.",
   "bubble.message.pageLoadedRecording":
     "Sonolect dejó de responder y se reinició. Su grabación está en la biblioteca.",
+  "bubble.message.pageLoadedCall":
+    "Sonolect se reinició y ya no graba su llamada. Lo anterior está en la biblioteca.",
+  "bubble.message.pageLoadedFiles":
+    "Sonolect se reinició antes de transcribir todos sus archivos. Añada de nuevo los que no se terminaron.",
   "bubble.callNoticed": "{app} usa el micrófono.",
   "bubble.callRecord": "Grabarla",
   "bubble.callSideSilent": "{name}: no se oye nada",

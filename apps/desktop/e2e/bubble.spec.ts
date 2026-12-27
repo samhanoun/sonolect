@@ -254,7 +254,8 @@ test.describe("What the bubble says once", () => {
   });
 
   test("where Sonolect goes when its window is closed", async ({ page }) => {
-    await installMockTauri(page, [], { keepSettings: true });
+    // Somebody new here.
+    await installMockTauri(page, [], { keepSettings: true, models: [] });
     await page.goto("/");
     await expect.poll(() => shown(page)).toMatchObject({ phase: "idle" });
     // The native side has hidden the window.
@@ -274,6 +275,45 @@ test.describe("What the bubble says once", () => {
     await emitNativeEvent(page, "sonolect://tray/action", "in-tray");
     await page.waitForTimeout(300);
     expect(await shown(page)).toMatchObject({ phase: "idle" });
+  });
+
+  test("nothing about that to somebody who has used Sonolect before", async ({
+    page,
+  }) => {
+    await installMockTauri(page, []);
+    await page.goto("/");
+    await expect.poll(() => shown(page)).toMatchObject({ phase: "idle" });
+    await emitNativeEvent(page, "sonolect://tray/action", "in-tray");
+    await page.waitForTimeout(300);
+    expect(await shown(page)).toMatchObject({ phase: "idle" });
+  });
+
+  test("that a call is no longer recorded, and then the files", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      document.hasFocus = () => false;
+    });
+    await installMockTauri(page, [], {
+      lostPage: { recording: false, call: true, files: true },
+    });
+    await page.goto("/");
+    await expect
+      .poll(() => shown(page))
+      .toMatchObject({
+        phase: "message",
+        detail:
+          "Sonolect started again, and your call is no longer being recorded. What came before is in the library.",
+        notice: { action: "Open the Library" },
+      });
+    await emitNativeEvent(page, "sonolect://bubble/action", "cancel");
+    await expect
+      .poll(() => shown(page))
+      .toMatchObject({
+        phase: "message",
+        detail:
+          "Sonolect started again before all your files were transcribed. Add the unfinished ones again.",
+      });
   });
 
   test("that the window crashed, and where the recording is", async ({

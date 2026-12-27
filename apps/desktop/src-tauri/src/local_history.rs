@@ -183,12 +183,18 @@ pub struct Previous {
     /// The text that the phone made of it, which is shown in its place.
     #[serde(skip_serializing_if = "Option::is_none")]
     refined_text: Option<String>,
+    /// One from before it. Nothing here can make a refined text again, so it
+    /// is not given up for the next change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    older: Option<Box<Previous>>,
 }
 
 impl Previous {
-    /// The texts of `record`, before others take their place.
+    /// The texts of `record`, before others take their place, and behind them
+    /// what was set aside earlier and holds a refined text.
     fn of(record: &Capture) -> Self {
         Self {
+            older: record.local.previous.clone().and_then(Self::if_refined),
             transcript: record.transcript.clone().unwrap_or_default(),
             segments: record.segments.clone(),
             language: record.language.clone(),
@@ -196,6 +202,32 @@ impl Previous {
             took_over: record.local.took_over,
             refined_text: record.refined_text.clone(),
         }
+    }
+
+    /// Those of it and of the ones behind it that hold a refined text.
+    fn if_refined(mut self) -> Option<Box<Self>> {
+        let older = self.older.take().and_then(|older| older.if_refined());
+        if self.refined_text.is_none() {
+            return older;
+        }
+        self.older = older;
+        Some(Box::new(self))
+    }
+
+    /// Puts `last` behind all of them.
+    fn followed_by(mut self, last: Self) -> Self {
+        self.older = Some(Box::new(match self.older.take() {
+            Some(older) => older.followed_by(last),
+            None => last,
+        }));
+        self
+    }
+}
+
+impl Capture {
+    /// Whether it was dictated into another app, on this computer.
+    pub(super) fn is_dictation(&self) -> bool {
+        self.local.kind.as_deref() == Some("dictation")
     }
 }
 
@@ -1286,13 +1318,17 @@ pub fn update_capture_details(
     Ok(())
 }
 
-/// Lets the current text and the one before it change places. Says whether
-/// there was one before it.
+/// Lets the current text and the one before it change places. When there are
+/// more, each of them comes back in turn. Says whether there was one.
 fn swap_previous(record: &mut Capture) -> bool {
-    let Some(previous) = record.local.previous.take() else {
+    let Some(mut previous) = record.local.previous.take() else {
         return false;
     };
-    record.local.previous = Some(Previous::of(record));
+    let current = Previous::of(record);
+    record.local.previous = Some(match previous.older.take() {
+        Some(older) => older.followed_by(current),
+        None => current,
+    });
     record.transcript = Some(previous.transcript);
     record.segments = previous.segments;
     record.language = previous.language;
@@ -1500,7 +1536,9 @@ fn can_be_transcribed(directory: &Path, id: &str) -> Result<(), String> {
 
 /// Transcribes a saved recording again with the local engine. Recordings of
 /// any length are handled chunk by chunk, with the same live text events as a
-/// recording in progress.
+/// recording in progress. With `dictation`, one that failed is tried again for
+/// the app that waits for its text, and ends like a dictation: it stays in the
+/// library only as far as the user keeps those.
 #[tauri::command]
 pub async fn retry_local_capture(
     app: tauri::AppHandle,
@@ -1509,13 +1547,20 @@ pub async fn retry_local_capture(
     language: Option<String>,
     provider: Option<String>,
     model: Option<String>,
-) -> Result<super::WhisperResult, String> {
+    dictation: Option<bool>,
+) -> Result<super::streaming::Finished, String> {
     valid_id(&id)?;
     tauri::async_runtime::spawn_blocking(move || {
         // A synced note has no audio here: there is nothing to transcribe,
         // and its text stays as it is.
         can_be_transcribed(&directory(&app)?, &id)?;
+        if dictation == Some(true) {
+            return super::streaming::again::try_again(
+                &app, &id, language, model_path, provider, model,
+            );
+        }
         super::streaming::retranscribe(&app, &id, model_path, language, provider, model)
+            .map(Into::into)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -2648,6 +2693,42 @@ mod tests {
         let forth = swap();
         assert_eq!(forth.transcript.as_deref(), Some("Buy oat milk."));
         assert_eq!(forth.refined_text, None);
+    }
+
+    #[test]
+    fn a_refined_text_that_was_set_aside_outlives_the_next_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        record(folder.path(), "3-1", 5);
+        let mut dictated = read_record(folder.path(), "3-1").unwrap();
+        dictated.transcript = Some("um buy milk".into());
+        dictated.refined_text = Some("Buy milk.".into());
+        store(folder.path(), &dictated).unwrap();
+        update_record(&notes, "3-1", "Buy oat milk.".into(), vec![], None).unwrap();
+        // It is transcribed again, with one model after the other.
+        for text in ["buy oat milk now", "Buy oat milk, now!"] {
+            let again = |record: &mut Capture| {
+                let before = record.clone();
+                record.transcript = Some(text.into());
+                keep_replaced_text(&before, record);
+            };
+            notes.change("3-1", || None, again).unwrap().unwrap();
+        }
+        let shown = |record: &Capture| {
+            record
+                .refined_text
+                .clone()
+                .or(record.transcript.clone())
+                .unwrap()
+        };
+        let mut seen = vec![shown(&read_record(folder.path(), "3-1").unwrap())];
+        for _ in 0..3 {
+            let swapped = notes.change("3-1", || None, swap_previous);
+            assert!(swapped.unwrap().unwrap().0);
+            seen.push(shown(&read_record(folder.path(), "3-1").unwrap()));
+        }
+        let (newest, before) = ("Buy oat milk, now!", "buy oat milk now");
+        assert_eq!(seen, [newest, before, "Buy milk.", newest]);
     }
 
     #[test]

@@ -2,7 +2,9 @@ import { create } from "zustand";
 import {
   SETTINGS_KEYS,
   clearSettings,
+  holdSettings,
   loadSettings,
+  releaseSettings,
   saveSettings,
 } from "./persistence";
 
@@ -32,32 +34,62 @@ function copiesOf(key: string): string[] {
   }
 }
 
-export type DamagedCopy = { key: string; raw: string };
+export type DamagedCopy = {
+  key: string;
+  raw: string;
+  /** There was no room for a copy: it is still where it was saved. */
+  noRoom?: true;
+};
+
+/** The lists that could not be copied, and what could be read of each. */
+const withoutCopy = new Map<string, { raw: string; readable: string }>();
 
 const read = () =>
   Object.fromEntries(
     Object.entries(KEYS).map(([kind, keys]) => [
       kind,
-      keys.flatMap((key) => copiesOf(key).map((raw) => ({ key, raw }))),
+      keys.flatMap((key): DamagedCopy[] => {
+        const here = withoutCopy.get(key);
+        return [
+          ...copiesOf(key).map((raw) => ({ key, raw })),
+          ...(here ? [{ key, raw: here.raw, noRoom: true as const }] : []),
+        ];
+      }),
     ]),
   ) as Record<DamagedKind, DamagedCopy[]>;
 
 /** The copies that wait for the user, oldest first. */
 export const useDamagedLists = create(read);
 
+/** Nothing is saved over it until the user has seen to it. */
+function leaveInPlace(key: string, raw: string, readable: string): void {
+  withoutCopy.set(key, { raw, readable });
+  holdSettings(key);
+}
+
+/** Saves what could be read of it, or what became of that since. */
+function saveInPlace(key: string, readable: string): void {
+  const since = withoutCopy.delete(key) ? releaseSettings(key) : undefined;
+  saveSettings(key, since ?? readable);
+}
+
 /**
  * Keeps what is left of a list, and then saves in its place what could be
  * read of it: the next start finds nothing damaged. Without room for the copy
- * nothing is changed.
+ * the list stays where it is, and nothing is saved over it.
  */
 export function setAside(key: string, raw: string, readable: string): void {
   const kept = copiesOf(key);
   if (!kept.includes(raw)) {
     const name = nameOf(key, kept.length);
     saveSettings(name, raw);
-    if (loadSettings(name) !== raw) return;
+    if (loadSettings(name) !== raw) {
+      leaveInPlace(key, raw, readable);
+      useDamagedLists.setState(read());
+      return;
+    }
   }
-  saveSettings(key, readable);
+  saveInPlace(key, readable);
   useDamagedLists.setState(read());
 }
 
@@ -80,13 +112,24 @@ export function loadWhole<Value>(
 /** Lets the copies go, and gives back what brings them back. */
 export function dismissDamaged(kind: DamagedKind): () => void {
   const copies = useDamagedLists.getState()[kind];
-  for (const key of KEYS[kind])
+  const readable = new Map<string, string>();
+  for (const key of KEYS[kind]) {
     copiesOf(key).forEach((_, index) => clearSettings(nameOf(key, index)));
+    const here = withoutCopy.get(key);
+    if (!here) continue;
+    readable.set(key, here.readable);
+    saveInPlace(key, here.readable);
+  }
   useDamagedLists.setState(read());
   return () => {
-    copies.forEach(({ key, raw }) =>
-      saveSettings(nameOf(key, copiesOf(key).length), raw),
-    );
+    copies.forEach(({ key, raw, noRoom }) => {
+      if (!noRoom) return saveSettings(nameOf(key, copiesOf(key).length), raw);
+      // Back in its place, and what is there now waits once more.
+      const now = loadSettings(key);
+      saveSettings(key, raw);
+      leaveInPlace(key, raw, readable.get(key)!);
+      if (now !== null) saveSettings(key, now);
+    });
     useDamagedLists.setState(read());
   };
 }

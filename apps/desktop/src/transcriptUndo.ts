@@ -17,6 +17,8 @@ export type TranscriptUndoSnapshot = {
    * but it does not make a step of its own.
    */
   openedVersion?: SnapshotVersion | null;
+  /** Another text begins with this step: it was opened, or started anew. */
+  begins?: true;
 };
 
 export type TranscriptUndoStack = {
@@ -24,6 +26,13 @@ export type TranscriptUndoStack = {
   reset: (snapshot: TranscriptUndoSnapshot) => void;
   /** Changes every snapshot, past, present and future, with `change`. */
   rewrite: (
+    change: (snapshot: TranscriptUndoSnapshot) => TranscriptUndoSnapshot,
+  ) => void;
+  /**
+   * Changes the steps of the text that is open: back to where it began, and
+   * forward to where the next one does. An emptied editor parts two texts too.
+   */
+  rewriteText: (
     change: (snapshot: TranscriptUndoSnapshot) => TranscriptUndoSnapshot,
   ) => void;
   undo: () => TranscriptUndoSnapshot | null;
@@ -51,7 +60,7 @@ export function createTranscriptUndoStack(
         next.transcript === present.transcript &&
         snapshotKey(next) === snapshotKey(present)
       ) {
-        present = next;
+        present = present.begins ? { ...next, begins: true } : next;
         return;
       }
       past = [...past, present].slice(-Math.max(1, limit));
@@ -69,6 +78,28 @@ export function createTranscriptUndoStack(
       past = past.map(changed);
       present = changed(present);
       future = future.map(changed);
+    },
+    rewriteText(change) {
+      const steps = [...past, present, ...future];
+      const isBlank = (at: number) => !steps[at]?.transcript.trim();
+      let first = past.length;
+      while (first > 0 && !steps[first]!.begins && !isBlank(first - 1))
+        first -= 1;
+      let last = past.length;
+      while (
+        last + 1 < steps.length &&
+        !steps[last + 1]!.begins &&
+        !isBlank(last + 1)
+      )
+        last += 1;
+      const changed = steps.map((snapshot, at) =>
+        at < first || at > last
+          ? snapshot
+          : cloneSnapshot(change(cloneSnapshot(snapshot))),
+      );
+      future = changed.slice(past.length + 1);
+      present = changed[past.length]!;
+      past = changed.slice(0, past.length);
     },
     undo() {
       const previous = past.at(-1);
@@ -108,6 +139,7 @@ function cloneSnapshot(
       ...segment,
     })),
     selectedSegmentIds: [...snapshot.selectedSegmentIds],
+    ...(snapshot.begins ? { begins: true as const } : {}),
     ...(openedVersion !== undefined
       ? {
           openedVersion: openedVersion && {

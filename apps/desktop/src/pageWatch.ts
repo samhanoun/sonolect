@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { tellOnce } from "./bubbleMessages";
+import { tellOnce, type MessageCode } from "./bubbleMessages";
 import { isTauriRuntime } from "./desktopNative";
 import { getT } from "./i18n";
 import { nativeProviderCall } from "./providerSettings";
@@ -31,15 +31,23 @@ export function tellAboutQuestions(
   };
 }
 
+/** What was lost with the page before this one (`Lost` in `page_watch.rs`). */
+export type LostPage = { recording: boolean; call?: boolean; files?: boolean };
+
+/** What to say about it. A call that nobody records any more comes first. */
+export function lostPageMessages(lost: LostPage): MessageCode[] {
+  const files: MessageCode[] = lost.files ? ["pageLoadedFiles"] : [];
+  if (lost.call) return ["pageLoadedCall", ...files];
+  if (lost.recording) return ["pageLoadedRecording", ...files];
+  return files.length ? files : ["pageLoaded"];
+}
+
 /** The page before this one was lost: says so, once. */
 export async function tellAboutLostPage(
   call: typeof nativeProviderCall = nativeProviderCall,
 ): Promise<void> {
-  const lost = await call<{ recording: boolean } | null>("page_was_lost").catch(
-    () => null,
-  );
-  if (lost)
-    tellOnce(lost.recording ? "pageLoadedRecording" : "pageLoaded", getT());
+  const lost = await call<LostPage | null>("page_was_lost").catch(() => null);
+  if (lost) for (const code of lostPageMessages(lost)) tellOnce(code, getT());
 }
 
 export function startPageWatch(): void {

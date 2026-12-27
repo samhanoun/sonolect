@@ -15,11 +15,13 @@ import { shortcutKeyNames } from "./shortcuts";
 type Known = Readonly<Record<string, "told" | "seen">>;
 
 /** Over a restart too: a program that starts with Windows takes it each time. */
-const KNOWN_KEY = "sonolect.shortcutsTaken";
+export const SHORTCUTS_TAKEN_KEY = "sonolect.shortcutsTaken";
 
 function read(): Known {
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KNOWN_KEY) ?? "{}");
+    const kept: unknown = JSON.parse(
+      localStorage.getItem(SHORTCUTS_TAKEN_KEY) ?? "{}",
+    );
     return kept && typeof kept === "object"
       ? (Object.fromEntries(
           Object.entries(kept).filter(([, how]) =>
@@ -35,8 +37,8 @@ function read(): Known {
 function keep(known: Known): void {
   try {
     if (Object.keys(known).length)
-      localStorage.setItem(KNOWN_KEY, JSON.stringify(known));
-    else localStorage.removeItem(KNOWN_KEY);
+      localStorage.setItem(SHORTCUTS_TAKEN_KEY, JSON.stringify(known));
+    else localStorage.removeItem(SHORTCUTS_TAKEN_KEY);
   } catch {
     // It is said again after the next start.
   }

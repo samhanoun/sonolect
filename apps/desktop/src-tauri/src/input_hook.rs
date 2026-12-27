@@ -32,6 +32,15 @@ pub fn shortcut_hook_set(
     }
 }
 
+/// The page that set them is gone: every key and button reaches the other apps
+/// again, until a new page sets its own.
+pub fn let_go(app: &tauri::AppHandle) {
+    #[cfg(target_os = "windows")]
+    listener::set(app.clone(), &[], false);
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
+}
+
 /// What a key means to the shortcuts, apart from Windows itself.
 #[cfg(target_os = "windows")]
 mod keys {
@@ -1045,6 +1054,23 @@ mod tests {
             states(&machine.set(shortcuts(&["Mouse 5"]), false, 60)),
             [(HOLD, State::Up)]
         );
+    }
+
+    #[test]
+    fn without_a_page_every_key_reaches_the_apps() {
+        let mut machine = machine(&[HOLD, "CapsLock", "Mouse 5"]);
+        machine.press(VK_LCONTROL, 0);
+        machine.press(VK_LWIN, 0);
+        // What `let_go` asks for.
+        let ended = machine.set(Vec::new(), false, 50);
+        assert_eq!(states(&ended), [(HOLD, State::Up)]);
+        assert!(!machine.is_busy());
+        machine.release(VK_LWIN, 60);
+        machine.release(VK_LCONTROL, 60);
+        for key in [VK_CAPITAL, VK_XBUTTON2, VK_ESCAPE] {
+            assert_eq!(machine.press(key, 100), Answer::default());
+            assert_eq!(machine.release(key, 150), Answer::default());
+        }
     }
 
     #[test]

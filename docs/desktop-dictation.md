@@ -20,7 +20,9 @@ Studio, and is never pasted into another app.
 
 When a dictation fails, its sound stays in the Library. "Try again" in the
 bubble, in the tray or with a shortcut transcribes it once more and pastes it
-where "Paste last dictation" would.
+where "Paste last dictation" would. What stays of it then is what the user keeps
+of any dictation (`streaming/again.rs`). When nothing is heard, or the user
+gives up, it stays in the Library as it was.
 
 It ends with a space, so that the next one does not touch it (Settings,
 Dictation). Not after a line break, "press enter", a snippet said alone, or

@@ -8,6 +8,7 @@ import {
   neverUsed,
   parseFirstRun,
   recommendedModel,
+  showsUse,
   stepFrom,
   waitsAtHome,
   type FirstRun,
@@ -39,6 +40,14 @@ describe("when the first steps open by themselves", () => {
     // Not known is not the same as none.
     assert.equal(neverUsed(undefined, []), false);
     assert.equal(neverUsed([], undefined), false);
+  });
+
+  it("does not take what Sonolect notes by itself for a use", () => {
+    // Started with Windows, it was in the tray, where a shortcut was taken.
+    const own = ["sonolect.toldTray", "sonolect.shortcutsTaken", "other"];
+    assert.equal(showsUse([]), false);
+    assert.equal(showsUse(own), false);
+    assert.equal(showsUse([...own, "sonolect.theme"]), true);
   });
 
   it("goes on after a restart, but not once it was left or finished", () => {

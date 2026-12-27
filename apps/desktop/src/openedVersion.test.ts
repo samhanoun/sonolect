@@ -42,6 +42,7 @@ values.set(
 
 const { useDesktopStore } = await import("./store/appStore");
 const { singleCaptureId } = await import("./segmentEditor");
+const { homeOf } = await import("./studioSave");
 const store = () => useDesktopStore.getState();
 
 function open(id: string, text: string, hlc: typeof v1 | null) {
@@ -168,12 +169,57 @@ describe("the version the editor opened", () => {
     assert.deepEqual(store().openedVersion, own);
     store().undoTranscriptEdit();
     assert.deepEqual(store().openedVersion, own, "as it was saved");
-    // From before it was saved it is another text again, and never written
-    // over the recording it began with.
+    // The same text from before it was saved goes there too: saved again, it
+    // would be in the library twice.
     store().undoTranscriptEdit();
-    assert.equal(store().openedVersion?.own, undefined);
+    assert.equal(store().transcript, "The first.\n\nAnd more.");
+    assert.deepEqual(store().openedVersion, own);
+    // It is never written over the recording it began with.
+    store().undoTranscriptEdit();
+    assert.equal(store().transcript, "The first.");
+    assert.deepEqual(store().openedVersion, { id: "92-1", hlc: v1 });
+    assert.equal(homeOf(store()), "92-1");
     store().clearActiveSession();
     assert.equal(store().openedVersion, null);
+  });
+
+  it("takes along what redo brings back, but no other text", () => {
+    store().clearActiveSession();
+    store().setTranscript("Another text.");
+    store().clearActiveSession();
+    store().setTranscript("Typed.");
+    store().setTranscript("Typed, and more.");
+    store().undoTranscriptEdit();
+    store().setOpenedVersion("95-1", null, true);
+    const own = { id: "95-1", hlc: null, own: true };
+    store().redoTranscriptEdit();
+    assert.equal(store().transcript, "Typed, and more.");
+    assert.deepEqual(store().openedVersion, own);
+    // Back past "New".
+    for (const text of ["Typed.", "", "Another text."]) {
+      store().undoTranscriptEdit();
+      assert.equal(store().transcript, text);
+    }
+    assert.equal(homeOf(store()), undefined);
+    for (let step = 0; step < 3; step += 1) store().redoTranscriptEdit();
+    store().clearActiveSession();
+  });
+
+  it("goes when a text of its own is emptied, and comes back with it", () => {
+    store().clearActiveSession();
+    store().setTranscript("Keep this one.");
+    store().setOpenedVersion("96-1", null, true);
+    store().setTranscript("");
+    assert.equal(homeOf(store()), undefined, "the next text is another one");
+    store().setTranscript("Something else.");
+    assert.equal(homeOf(store()), undefined);
+    // Saved, it does not take the first one along.
+    store().setOpenedVersion("97-1", null, true);
+    store().undoTranscriptEdit();
+    store().undoTranscriptEdit();
+    assert.equal(store().transcript, "Keep this one.");
+    assert.equal(homeOf(store()), "96-1");
+    store().clearActiveSession();
   });
 
   it("is unknown for text that is not one saved recording", () => {

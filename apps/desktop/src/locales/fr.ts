@@ -237,6 +237,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.damaged.part.hint": "Ce qui est endommagé a été laissé de côté.",
   "studio.damaged.settings.hint":
     "Ce qui était enregistré est endommagé. Les transformations, les règles par application et les autres choix sont donc comme au début.",
+  "studio.damaged.shortcuts": "Vos raccourcis n’ont pas pu être lus",
+  "studio.damaged.shortcuts.hint": "Les raccourcis sont comme au début.",
+  "studio.damaged.noRoom":
+    "Il n’y a pas assez de place pour une copie. Vos changements ici ne sont pas enregistrés tant que ce message n’est pas fermé. Enregistrez donc d’abord un fichier.",
   "studio.damaged.kept":
     "Une copie est conservée jusqu’à ce que vous fermiez ce message.",
   "studio.damaged.save": "Enregistrer la copie dans un fichier",
@@ -1365,6 +1369,10 @@ export const fr: Record<LocaleKeys, string> = {
     "Sonolect ne répondait plus et a redémarré. Tout fonctionne à nouveau.",
   "bubble.message.pageLoadedRecording":
     "Sonolect ne répondait plus et a redémarré. Votre enregistrement est dans la bibliothèque.",
+  "bubble.message.pageLoadedCall":
+    "Sonolect a redémarré et n’enregistre plus votre appel. Ce qui précède se trouve dans la bibliothèque.",
+  "bubble.message.pageLoadedFiles":
+    "Sonolect a redémarré avant d’avoir transcrit tous vos fichiers. Ajoutez de nouveau ceux qui ne sont pas terminés.",
   "bubble.callNoticed": "{app} utilise le microphone.",
   "bubble.callRecord": "L’enregistrer",
   "bubble.callSideSilent": "{name}\u00a0: aucun son",

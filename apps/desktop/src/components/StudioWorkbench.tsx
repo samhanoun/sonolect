@@ -458,7 +458,10 @@ export function StudioTranscribe({
     const before = captures.find(({ id }) => id === libraryCaptureId);
     try {
       const saved = await saveOpenText(nativeProviderCall, state);
-      state.setOpenedVersion(saved.id, saved.hlc, saved.own);
+      // Unless another text was started meanwhile: it is not the saved one.
+      const { transcriptNumber } = useDesktopStore.getState();
+      if (transcriptNumber === state.transcriptNumber)
+        state.setOpenedVersion(saved.id, saved.hlc, saved.own);
       setMessage(
         saved.conflictCopy
           ? t("studio.segments.savedWithCopy")

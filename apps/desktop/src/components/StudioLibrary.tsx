@@ -266,7 +266,9 @@ async function transcribeAgain(
     sayInLibrary(
       t(
         !before
-          ? "studio.library.transcribed"
+          ? result?.text?.trim()
+            ? "studio.library.transcribed"
+            : "studio.transcribe.noSpeech"
           : before === result?.text?.trim()
             ? "studio.library.transcribedSame"
             : "studio.library.transcribedAgain",

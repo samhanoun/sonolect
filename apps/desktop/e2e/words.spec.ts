@@ -589,4 +589,47 @@ test.describe("a dictionary that cannot be read", () => {
     await nav(page, "Snippets").click();
     await expect(page.locator(".studio-damaged")).toHaveCount(0);
   });
+
+  test("names the shortcuts when it is them, where they are set", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    await damage(page, "sonolect.shortcuts", '{"toggle":"Al');
+    await page.goto("/");
+    await nav(page, "Transforms").click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator(".studio-damaged")).toHaveCount(0);
+    await nav(page, "Settings").click();
+    const card = page.getByRole("region", {
+      name: "Your shortcuts could not be read",
+    });
+    await expect(card).toContainText("as they were at the start");
+    await expect(card).not.toContainText("transforms");
+  });
+
+  test("is not written over when there is no room for a copy", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    const raw = '[{"id":"1","spoken":"lo';
+    await damage(page, "sonolect.dictionaryEntries", raw);
+    await page.addInitScript(() => {
+      const { setItem } = Storage.prototype;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.includes(".damaged")) throw new Error("QuotaExceededError");
+        setItem.call(this, key, value);
+      };
+    });
+    await page.goto("/");
+    await nav(page, "Dictionary").click();
+    const card = page.locator(".studio-damaged");
+    await expect(card).toContainText("There is no room for a copy.");
+    await page.getByLabel("Word or name").first().fill("Lovelace");
+    await page.getByRole("button", { name: "Add word" }).click();
+    const saved = () =>
+      page.evaluate(() => localStorage.getItem("sonolect.dictionaryEntries"));
+    expect(await saved()).toBe(raw);
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    expect(await saved()).toContain("Lovelace");
+  });
 });

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import {
+  addedNow,
   keepDictating,
   subscribeMicLevel,
   useDesktopStore,
@@ -232,7 +233,7 @@ function RecordingDock() {
       captureSource: state.captureSource,
       dictationSource: state.dictationSource,
       startCancelled: state.startCancelled,
-      added: state.recordingState === "completed" && Boolean(state.added),
+      added: state.recordingState === "completed" && addedNow(state).length > 0,
     })),
   );
   const {

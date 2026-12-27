@@ -875,13 +875,8 @@ pub async fn call_finish(app: tauri::AppHandle, id: String) -> Result<Finished, 
 /// Its last words are written down from now on.
 fn is_finishing(call: &Call) {
     if let Ok(mut finishing) = FINISHING.lock() {
-        finishing.push(Finishing {
-            id: call.record.id.clone(),
-            source: Source::Call,
-            keep: Keep::All,
-            abandoned: Arc::clone(&call.stopped),
-            stage: Stage::Transcribing,
-        });
+        let id = &call.record.id;
+        finishing.push(Finishing::new(id, Source::Call, Keep::All, &call.stopped));
     }
 }
 

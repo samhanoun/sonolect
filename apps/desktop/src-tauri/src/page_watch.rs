@@ -34,7 +34,8 @@ const WAITS: [Duration; 3] = [
     Duration::from_secs(15),
 ];
 const WITHIN: Duration = Duration::from_secs(10 * 60);
-/// Tells the next copy when and why this one started it: "seconds:recording".
+/// Tells the next copy when this one started it, and what ended with it:
+/// "seconds:" and a digit for each part of `Lost`.
 const STARTED_AGAIN: &str = "SONOLECT_STARTED_AGAIN";
 const LONGEST_EXIT: Duration = Duration::from_secs(10);
 
@@ -59,13 +60,29 @@ static NEWS: OnceLock<Sender<News>> = OnceLock::new();
 static ASKS: AtomicBool = AtomicBool::new(false);
 /// Sonolect is about to start again, `true` for without its window.
 static START_AGAIN: Mutex<Option<bool>> = Mutex::new(None);
+/// The same, and it stays true when the new copy has been started.
+static STARTS_AGAIN: AtomicBool = AtomicBool::new(false);
 static LOST: Mutex<Option<Lost>> = Mutex::new(None);
 
 /// What the page tells the user once it is back.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Lost {
     /// Something was being recorded or written down. It is in the library.
     recording: bool,
+    /// A call was being recorded. What was said until then is in the library.
+    call: bool,
+    /// Files were being transcribed, and nobody goes on with them.
+    files: bool,
+}
+
+impl Lost {
+    fn and(self, other: Self) -> Self {
+        Self {
+            recording: self.recording || other.recording,
+            call: self.call || other.call,
+            files: self.files || other.files,
+        }
+    }
 }
 
 fn lost() -> MutexGuard<'static, Option<Lost>> {
@@ -74,6 +91,12 @@ fn lost() -> MutexGuard<'static, Option<Lost>> {
 
 fn start_again_as() -> MutexGuard<'static, Option<bool>> {
     START_AGAIN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether a new copy takes over when this one ends. Nothing else may start or
+/// replace Sonolect then.
+pub fn starts_again() -> bool {
+    STARTS_AGAIN.load(Ordering::SeqCst)
 }
 
 fn tell(news: News) {
@@ -186,11 +209,25 @@ impl Reloads {
 
 /// What the copy before this one left about its end, if that was just now.
 fn read_started_again(value: Option<&str>, now: u64) -> Option<Lost> {
-    let (at, recording) = value?.split_once(':')?;
+    let (at, ended) = value?.split_once(':')?;
     let at: u64 = at.parse().ok()?;
-    (at <= now && now - at < WITHIN.as_secs()).then_some(Lost {
-        recording: recording == "1",
+    let has = |part| ended.as_bytes().get(part) == Some(&b'1');
+    (at <= now && now - at < WITHIN.as_secs()).then(|| Lost {
+        recording: has(0),
+        call: has(1),
+        files: has(2),
     })
+}
+
+/// The other way round.
+fn write_started_again(lost: Lost, now: u64) -> String {
+    let digit = u8::from;
+    format!(
+        "{now}:{}{}{}",
+        digit(lost.recording),
+        digit(lost.call),
+        digit(lost.files)
+    )
 }
 
 fn unix_seconds() -> u64 {
@@ -233,14 +270,23 @@ fn clean_up_after(app: &AppHandle) {
     crate::media::media_restore();
     ASKS.store(false, Ordering::SeqCst);
     // Escape cancels a dictation, and would be taken from every other app
-    // from now on. The new page takes the shortcuts it needs.
+    // from now on. So would a mouse button or Caps Lock, which another
+    // listener takes. The new page takes the shortcuts it needs.
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let _ = app.global_shortcut().unregister_all();
-    let mut lost = lost();
-    let before = lost.is_some_and(|lost| lost.recording);
-    *lost = Some(Lost {
-        recording: recording || before,
+    crate::input_hook::let_go(app);
+    // It would say for ever that it listens. The new page shows it again.
+    let _ = crate::bubble::bubble_hide(app.clone());
+    note(Lost {
+        recording,
+        ..Lost::default()
     });
+}
+
+/// Keeps what the next page has to tell, with what is waiting to be told.
+fn note(more: Lost) {
+    let mut lost = lost();
+    *lost = Some(lost.unwrap_or_default().and(more));
 }
 
 /// Loads a page again, unless that was tried enough.
@@ -344,6 +390,14 @@ fn start_again(app: &AppHandle) {
     if start_again_as().replace(!shown).is_some() {
         return;
     }
+    STARTS_AGAIN.store(true, Ordering::SeqCst);
+    // These went on without the page, and end with this copy. No window is
+    // left to ask first, so the next one says it.
+    note(Lost {
+        recording: false,
+        call: crate::streaming::calls::is_on(),
+        files: crate::file_import::is_busy(),
+    });
     // Should the end of the windows wait for a process that is gone.
     let _ = std::thread::Builder::new()
         .name("page-watch-exit".into())
@@ -359,14 +413,11 @@ fn start_copy() {
     let Some(hidden) = start_again_as().take() else {
         return;
     };
-    let recording = lost().is_some_and(|lost| lost.recording);
+    let ended = lost().unwrap_or_default();
     let started = std::env::current_exe().and_then(|program| {
         std::process::Command::new(program)
             .args(hidden.then_some(crate::command_line::HIDDEN))
-            .env(
-                STARTED_AGAIN,
-                format!("{}:{}", unix_seconds(), u8::from(recording)),
-            )
+            .env(STARTED_AGAIN, write_started_again(ended, unix_seconds()))
             .spawn()
     });
     if let Err(error) = started {
@@ -737,6 +788,30 @@ mod tests {
         assert_eq!(recording(Some("390:1")), None, "long ago");
         assert_eq!(recording(Some("1200:1")), None, "the clock was changed");
         assert_eq!(recording(Some("soon")), None);
+    }
+
+    #[test]
+    fn a_copy_knows_what_ended_with_the_one_before() {
+        let nothing = Lost::default();
+        let call = Lost {
+            call: true,
+            ..nothing
+        };
+        let files = Lost {
+            files: true,
+            ..nothing
+        };
+        let recording = Lost {
+            recording: true,
+            ..nothing
+        };
+        for lost in [nothing, call, files, recording, call.and(files)] {
+            let told = write_started_again(lost, 990);
+            assert_eq!(read_started_again(Some(&told), 1000), Some(lost), "{told}");
+        }
+        // What waits to be told is not forgotten for what comes after it.
+        let all = recording.and(nothing).and(call.and(files));
+        assert_eq!(write_started_again(all, 7), "7:111");
     }
 
     #[cfg(target_os = "windows")]

@@ -241,6 +241,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.damaged.part.hint": "Was beschädigt ist, wurde ausgelassen.",
   "studio.damaged.settings.hint":
     "Was gespeichert war, ist beschädigt. Umwandlungen, Regeln für Apps und andere Einstellungen sind darum wie am Anfang.",
+  "studio.damaged.shortcuts": "Ihre Tastenkürzel konnten nicht gelesen werden",
+  "studio.damaged.shortcuts.hint": "Die Tastenkürzel sind wie am Anfang.",
+  "studio.damaged.noRoom":
+    "Für eine Kopie ist kein Platz. Was Sie hier ändern, wird erst gespeichert, wenn Sie diesen Hinweis schließen. Speichern Sie darum zuerst eine Datei.",
   "studio.damaged.kept":
     "Eine Kopie bleibt erhalten, bis Sie diesen Hinweis schließen.",
   "studio.damaged.save": "Kopie als Datei speichern",
@@ -1360,6 +1364,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Sonolect reagierte nicht mehr und hat neu gestartet. Jetzt funktioniert es wieder.",
   "bubble.message.pageLoadedRecording":
     "Sonolect reagierte nicht mehr und hat neu gestartet. Ihre Aufnahme ist in der Bibliothek.",
+  "bubble.message.pageLoadedCall":
+    "Sonolect hat neu gestartet und nimmt Ihren Anruf nicht mehr auf. Was davor gesagt wurde, ist in der Bibliothek.",
+  "bubble.message.pageLoadedFiles":
+    "Sonolect hat neu gestartet, bevor alle Ihre Dateien transkribiert waren. Fügen Sie die unfertigen noch einmal hinzu.",
   "bubble.callNoticed": "{app} nutzt das Mikrofon.",
   "bubble.callRecord": "Aufnehmen",
   "bubble.callSideSilent": "{name}: nichts zu hören",

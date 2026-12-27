@@ -56,17 +56,6 @@ function parseOpenedVersion(value: unknown): DraftOpenedVersion | null {
     : null;
 }
 
-function isLocalStorageAvailable(): boolean {
-  try {
-    const testKey = "__sonolect_ls_test__";
-    localStorage.setItem(testKey, "1");
-    localStorage.removeItem(testKey);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 let onSaveFailed: () => void = () => undefined;
 /** Calls `listener` when a setting could not be saved: the storage is full. */
 export function whenSaveFails(listener: () => void) {
@@ -82,8 +71,30 @@ export function stopSaving() {
   closed = true;
 }
 
+/** What is not to be written over, and what was to be saved there since. */
+const held = new Map<string, string | undefined>();
+
+/**
+ * Leaves what is saved under `key` as it is. What is to be saved there from
+ * now on is only remembered.
+ */
+export function holdSettings(key: string): void {
+  if (!held.has(key)) held.set(key, undefined);
+}
+
+/** Lets it be written over again. Returns what was to be saved last. */
+export function releaseSettings(key: string): string | undefined {
+  const last = held.get(key);
+  held.delete(key);
+  return last;
+}
+
 export function saveSettings(key: string, value: string): void {
   if (closed) return;
+  if (held.has(key)) {
+    held.set(key, value);
+    return;
+  }
   try {
     if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
   } catch {
@@ -91,8 +102,8 @@ export function saveSettings(key: string, value: string): void {
   }
 }
 
+// Not tried out with a write first: a storage that is full can still be read.
 export function loadSettings(key: string): string | null {
-  if (!isLocalStorageAvailable()) return null;
   try {
     return localStorage.getItem(key);
   } catch {
@@ -101,7 +112,6 @@ export function loadSettings(key: string): string | null {
 }
 
 export function clearSettings(key: string): void {
-  if (!isLocalStorageAvailable()) return;
   try {
     localStorage.removeItem(key);
   } catch {

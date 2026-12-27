@@ -37,6 +37,8 @@ use super::{
     WhisperResult, WhisperSegment,
 };
 
+/// Tries a dictation once more that could not be transcribed.
+pub mod again;
 /// A call, with what the user says and what the others say apart.
 pub mod calls;
 /// Brings back a dictation that was cancelled a moment ago.
@@ -1128,15 +1130,6 @@ fn invalid_pcm(format: PcmFormat) -> &'static str {
 
 /// Transcribes a saved recording chunk by chunk, however long it is and
 /// whichever format it is kept in.
-pub fn transcribe_file(
-    audio_path: &Path,
-    transcribe: Transcriber,
-    on_partial: PartialSink,
-) -> Result<Outcome, String> {
-    transcribe_saved(audio_path, SILENCE_RMS, transcribe, on_partial)
-}
-
-/// The same, with the level under which a frame is `silence`.
 fn transcribe_saved(
     audio_path: &Path,
     silence: f32,
@@ -1377,9 +1370,19 @@ fn forget_after(app: &tauri::AppHandle, id: &str, wait: Option<Duration>) {
     }
 }
 
-/// Removes the failed recordings whose time is over. Of one that was
-/// understood in part, the text stays. One that the user has transcribed
-/// since is a note like any other.
+/// What stays of a recording that failed, once its time is over. Of one that
+/// was understood in part, the text. One that the user has transcribed since,
+/// in the library, is a note like any other, but without its sound where the
+/// user keeps none of a dictation.
+fn stays_when_over(record: Option<&local_history::Capture>, keep: Keep) -> Stays {
+    match record {
+        Some(record) if record.error.is_none() && keep == Keep::All => Stays::Everything,
+        Some(record) if record.error.is_none() || record.transcript.is_some() => Stays::Text,
+        _ => Stays::Nothing,
+    }
+}
+
+/// Removes the failed recordings whose time is over (see `stays_when_over`).
 pub fn forget_old_failures(app: &tauri::AppHandle) {
     let Ok(_one_at_a_time) = WAITING.lock() else {
         return;
@@ -1396,12 +1399,13 @@ pub fn forget_old_failures(app: &tauri::AppHandle) {
         return;
     };
     for Waiting { id, .. } in &over {
-        match local_history::read_record(&directory, id) {
-            Some(record) if record.error.is_none() => {}
-            Some(record) if record.transcript.is_some() => remove_sound(&directory, id),
-            _ => {
+        let record = local_history::read_record(&directory, id);
+        match stays_when_over(record.as_ref(), options().keep) {
+            Stays::Text => remove_sound(&directory, id),
+            Stays::Nothing => {
                 let _ = local_history::discard(app, id);
             }
+            Stays::Everything | Stays::Waits => {}
         }
     }
     let _ = write_waiting(&path, &waits);
@@ -1806,6 +1810,18 @@ pub struct Finished {
     took_over: bool,
 }
 
+impl From<WhisperResult> for Finished {
+    /// All of it was understood, and is in the library.
+    fn from(result: WhisperResult) -> Self {
+        Self {
+            result,
+            problem: None,
+            not_kept: false,
+            took_over: false,
+        }
+    }
+}
+
 /// Somebody waits for the text of a recording: a piece that failed does not
 /// take the others along.
 fn finished_with_gaps(
@@ -1821,17 +1837,10 @@ fn finished_with_gaps(
     };
     match finished(record, outcome) {
         Err(problem) if !interrupted && !understood.text.trim().is_empty() => Ok(Finished {
-            result: understood,
             problem: Some(problem),
-            not_kept: false,
-            took_over: false,
+            ..understood.into()
         }),
-        result => result.map(|result| Finished {
-            result,
-            problem: None,
-            not_kept: false,
-            took_over: false,
-        }),
+        result => result.map(Finished::from),
     }
 }
 
@@ -1990,8 +1999,8 @@ pub fn capture_begin(
             } else {
                 || false
             },
-            silence: if source == Source::Dictation && options().quiet_voice {
-                QUIET_SILENCE_RMS
+            silence: if source == Source::Dictation {
+                silence_of_dictations()
             } else {
                 SILENCE_RMS
             },
@@ -2047,8 +2056,19 @@ pub fn leave_behind(app: &tauri::AppHandle) -> bool {
         .lock()
         .map(|mut live| take_without_page(&mut live))
         .unwrap_or_default();
-    let written_down = FINISHING.lock().is_ok_and(|all| !all.is_empty());
-    let any = left.iter().any(|one| one.keep != Keep::Secret);
+    let written_down = FINISHING
+        .lock()
+        .map(|mut finishing| lose_page(&mut finishing))
+        .unwrap_or_default();
+    let any = left.iter().any(|one| one.keep != Keep::Secret) || !written_down.is_empty();
+    for (id, keep) in written_down {
+        if keep == Keep::Nothing {
+            // Sonolect itself may end before its last words are there.
+            if let Err(error) = save_until_it_ends(app, &id) {
+                line("problem").error(&error).write();
+            }
+        }
+    }
     for one in left {
         if one.source == Source::Device {
             // It comes without the page, and would come for hours.
@@ -2068,7 +2088,36 @@ pub fn leave_behind(app: &tauri::AppHandle) -> bool {
             forget_after(app, &record.id, Some(wait));
         }
     }
-    any || written_down
+    any
+}
+
+/// Marks the recordings whose last words are being written down: nobody waits
+/// for them any more. Returns those that the user finds in the library, and
+/// how they are kept. Nothing stays of a password, nor of a dictation that was
+/// cancelled, and one whose text is there already may be gone by now.
+fn lose_page(finishing: &mut [Finishing]) -> Vec<(String, Keep)> {
+    finishing
+        .iter_mut()
+        .filter(|one| one.keep != Keep::Secret && one.stage != Stage::Cancelled)
+        .filter(|one| one.keep != Keep::Nothing || one.stage != Stage::Saving)
+        .map(|one| {
+            one.page_gone = true;
+            (one.id.clone(), one.keep)
+        })
+        .collect()
+}
+
+/// Of a dictation of which nothing is to stay, only the sound is there while
+/// its last words are written down. Without a page it waits in the library
+/// like one that failed, for as long.
+fn save_until_it_ends(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
+    if local_history::read_record(&local_history::directory(app)?, id).is_some() {
+        return Ok(());
+    }
+    let mut record = begun(id, cancelled::made_at_ms(id), None, None, Some(true));
+    save_for_the_library(app, &mut record, Keep::Nothing)?;
+    forget_after(app, id, Keep::Nothing.wait_for_retry());
+    Ok(())
 }
 
 /// Takes out what nobody can end once the page is gone. A file goes on.
@@ -2124,13 +2173,18 @@ pub fn live_ids() -> Vec<String> {
         ids.extend(
             finishing
                 .iter()
-                .filter(|finishing| finishing.keep == Keep::Nothing)
+                .filter(|finishing| ends_without_trace(finishing.keep))
                 .map(|finishing| finishing.id.clone()),
         );
     }
     ids.extend(cancelled::ids());
     ids.extend(calls::ids());
     ids
+}
+
+/// Whether the library never gets to know a recording that ends well.
+fn ends_without_trace(keep: Keep) -> bool {
+    matches!(keep, Keep::Nothing | Keep::Secret)
 }
 
 pub fn is_live(id: &str) -> bool {
@@ -2161,6 +2215,25 @@ struct Finishing {
     /// Ends its transcription.
     abandoned: Arc<AtomicBool>,
     stage: Stage,
+    /// The page that waited for its text was lost.
+    page_gone: bool,
+    /// It has been in the library since it failed, and is tried once more.
+    /// Cancelled, it stays there as it was.
+    again: bool,
+}
+
+impl Finishing {
+    fn new(id: &str, source: Source, keep: Keep, abandoned: &Arc<AtomicBool>) -> Self {
+        Self {
+            id: id.to_owned(),
+            source,
+            keep,
+            abandoned: Arc::clone(abandoned),
+            stage: Stage::Transcribing,
+            page_gone: false,
+            again: false,
+        }
+    }
 }
 
 /// How far a recording that ends has come.
@@ -2181,13 +2254,8 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finishe
     tauri::async_runtime::spawn_blocking(move || {
         let live = take_live(&id)?;
         if let Ok(mut finishing) = FINISHING.lock() {
-            finishing.push(Finishing {
-                id: id.clone(),
-                source: live.source,
-                keep: live.keep,
-                abandoned: Arc::clone(&live.audio.recorder.abandoned),
-                stage: Stage::Transcribing,
-            });
+            let abandoned = &live.audio.recorder.abandoned;
+            finishing.push(Finishing::new(&id, live.source, live.keep, abandoned));
         }
         let result = finish_live(&app, live);
         if let Ok(mut finishing) = FINISHING.lock() {
@@ -2270,16 +2338,40 @@ fn will_be_removed(id: &str) -> bool {
     })
 }
 
-/// What is kept of a recording that ends, as it is known by now.
-fn keep_by_now(id: &str, keep: Keep) -> Keep {
+/// What is kept of a recording that ends, as it is known by now, and whether
+/// the page that waited for it is gone.
+fn keep_by_now(id: &str, keep: Keep) -> (Keep, bool) {
     FINISHING
         .lock()
         .ok()
         .and_then(|finishing| {
             let one = finishing.iter().find(|finishing| finishing.id == id)?;
-            Some(one.keep)
+            Some((one.keep, one.page_gone))
         })
-        .unwrap_or(keep)
+        .unwrap_or((keep, false))
+}
+
+/// What becomes of a recording that has ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stays {
+    Everything,
+    /// The text, without the sound.
+    Text,
+    Nothing,
+    /// It is in the library as one that failed, for as long as `keep` says.
+    Waits,
+}
+
+/// `complete`: all of it was understood. Without a page, nobody has got the
+/// text of which nothing was to stay: it waits then.
+fn what_stays(keep: Keep, complete: bool, page_gone: bool) -> Stays {
+    match keep {
+        Keep::Secret => Stays::Nothing,
+        Keep::Nothing if complete && !page_gone => Stays::Nothing,
+        Keep::Text if complete => Stays::Text,
+        Keep::All if complete => Stays::Everything,
+        _ => Stays::Waits,
+    }
 }
 
 fn remove_all_of(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
@@ -2323,18 +2415,13 @@ fn conclude(
     if !cancelled::can_be_saved(&id) {
         return Err(INTERRUPTED.into());
     }
-    let keep = keep_by_now(&id, keep);
+    let (keep, page_gone) = keep_by_now(&id, keep);
     if outcome.duration_ms == 0 {
         local_history::discard(app, &id)?;
         return Err("No audio was recorded.".into());
     }
     let mut result = if source == Source::File {
-        finished(&mut record, outcome).map(|result| Finished {
-            result,
-            problem: None,
-            not_kept: false,
-            took_over: false,
-        })
+        finished(&mut record, outcome).map(Finished::from)
     } else {
         finished_with_gaps(&mut record, outcome)
     };
@@ -2345,13 +2432,17 @@ fn conclude(
         }
     }
     let complete = result.as_ref().is_ok_and(|done| done.problem.is_none());
-    if keep == Keep::Secret || (keep == Keep::Nothing && complete) {
+    let stays = what_stays(keep, complete, page_gone);
+    if stays == Stays::Nothing {
         remove_all_of(app, &id)?;
         if let Ok(done) = &mut result {
             done.result.capture_id = None;
             done.not_kept = true;
         }
         return result;
+    }
+    if complete && stays == Stays::Waits {
+        record.error = Some(INTERRUPTED.into());
     }
     if !save_for_the_library(app, &mut record, keep)? {
         // Taken from LIVE, the note is listed, so the user can delete it
@@ -2361,12 +2452,14 @@ fn conclude(
         }
         return result;
     }
-    if !complete {
-        if let Some(wait) = keep.wait_for_retry() {
-            forget_after(app, &id, Some(wait));
+    match stays {
+        Stays::Waits => {
+            if let Some(wait) = keep.wait_for_retry() {
+                forget_after(app, &id, Some(wait));
+            }
         }
-    } else if keep == Keep::Text {
-        remove_sound(&local_history::directory(app)?, &id);
+        Stays::Text => remove_sound(&local_history::directory(app)?, &id),
+        Stays::Everything | Stays::Nothing => {}
     }
     result
 }
@@ -2388,6 +2481,10 @@ pub fn capture_cancel(
     let undo = undo == Some(true);
     if let Ok(mut finishing) = FINISHING.lock() {
         if let Some(finishing) = finishing.iter_mut().find(|finishing| finishing.id == id) {
+            if finishing.again {
+                again::give_up(finishing);
+                return Ok(false);
+            }
             let kept = undo
                 && finishing.stage == Stage::Transcribing
                 && cancelled::keep(&app, &id, finishing.keep);
@@ -2411,6 +2508,32 @@ pub fn capture_cancel(
     Ok(false)
 }
 
+/// The level under which a dictation is silent for this user.
+fn silence_of_dictations() -> f32 {
+    if options().quiet_voice {
+        QUIET_SILENCE_RMS
+    } else {
+        SILENCE_RMS
+    }
+}
+
+/// `finished`, for a recording that was transcribed again. One that had failed
+/// is not done when nothing was heard in it: it can be tried once more, with
+/// another model.
+fn finished_again(
+    record: &mut local_history::Capture,
+    outcome: Outcome,
+) -> Result<WhisperResult, String> {
+    let before = record.error.take();
+    let heard = !outcome.text.trim().is_empty();
+    let result = finished(record, outcome);
+    if result.is_ok() && !heard && before.is_some() {
+        record.transcript = None;
+        record.error = before;
+    }
+    result
+}
+
 /// Transcribes a saved recording again, in chunks, whatever its length.
 pub fn retranscribe(
     app: &tauri::AppHandle,
@@ -2424,7 +2547,9 @@ pub fn retranscribe(
     let _hold = compact_audio::hold(id);
     // Audio whose record could not be read gets a new one. A note that the
     // user deletes while this runs stays deleted.
-    let had_record = local_history::read_record(&directory, id).is_some();
+    let record = local_history::read_record(&directory, id);
+    let had_record = record.is_some();
+    let dictated = record.is_some_and(|record| record.is_dictation());
     let told = language_told(
         app,
         language.clone(),
@@ -2445,8 +2570,13 @@ pub fn retranscribe(
         )?
     } else {
         let (transcribe, took_over) =
-            transcriber(app, language.clone(), model_path, provider, model, false)?;
-        let outcome = transcribe_file(&wav, transcribe, partial_sink(app, id));
+            transcriber(app, language.clone(), model_path, provider, model, dictated)?;
+        let silence = if dictated {
+            silence_of_dictations()
+        } else {
+            SILENCE_RMS
+        };
+        let outcome = transcribe_saved(&wav, silence, transcribe, partial_sink(app, id));
         (outcome, took_over)
     };
     // Read again now: a change that came through sync while this ran stays.
@@ -2464,7 +2594,7 @@ pub fn retranscribe(
         |record| match outcome {
             Ok(outcome) => {
                 record.local.took_over = took_over.happened().then_some(true);
-                finished(record, outcome)
+                finished_again(record, outcome)
             }
             Err(error) => {
                 record.error = Some(error.clone());
@@ -2488,6 +2618,14 @@ fn modified_ms(path: &Path) -> u64 {
 mod tests {
     use super::*;
     use std::sync::Mutex as TestMutex;
+
+    fn transcribe_file(
+        audio_path: &Path,
+        transcribe: Transcriber,
+        on_partial: PartialSink,
+    ) -> Result<Outcome, String> {
+        transcribe_saved(audio_path, SILENCE_RMS, transcribe, on_partial)
+    }
 
     /// A 220 Hz tone, loud enough to count as speech.
     fn speech(seconds: f32) -> Vec<i16> {
@@ -2956,25 +3094,119 @@ mod tests {
         assert!(nothing_there());
     }
 
+    fn ending(id: &str, keep: Keep, stage: Stage) -> Finishing {
+        Finishing {
+            stage,
+            ..Finishing::new(id, Source::Dictation, keep, &Arc::default())
+        }
+    }
+
+    #[test]
+    fn a_lost_page_is_told_only_of_what_is_in_the_library() {
+        use Stage::{Cancelled, Saving, Transcribing};
+        let left = |keep, stage| {
+            let mut one = [ending("17-1", keep, stage)];
+            let told = lose_page(&mut one) == [("17-1".to_owned(), keep)];
+            assert_eq!(one[0].page_gone, told);
+            told
+        };
+        for keep in [Keep::All, Keep::Text] {
+            assert!(left(keep, Transcribing) && left(keep, Saving), "{keep:?}");
+        }
+        // It waits there, as one that failed. Its text is on its way to
+        // nobody once it is there: then nothing of it stays.
+        assert!(left(Keep::Nothing, Transcribing));
+        assert!(!left(Keep::Nothing, Saving));
+        for stage in [Transcribing, Saving] {
+            assert!(!left(Keep::Secret, stage), "a password");
+        }
+        for keep in [Keep::All, Keep::Text, Keep::Nothing] {
+            assert!(!left(keep, Cancelled), "{keep:?}");
+        }
+        assert_eq!(lose_page(&mut []), []);
+    }
+
+    #[test]
+    fn what_nobody_got_is_not_thrown_away() {
+        let ends = |keep| what_stays(keep, true, false);
+        assert_eq!(ends(Keep::All), Stays::Everything);
+        assert_eq!(ends(Keep::Text), Stays::Text);
+        assert_eq!(ends(Keep::Nothing), Stays::Nothing);
+        for keep in [Keep::All, Keep::Text, Keep::Nothing] {
+            assert_eq!(what_stays(keep, false, false), Stays::Waits, "{keep:?}");
+        }
+        // The page is gone: the text was for a window that never got it.
+        assert_eq!(what_stays(Keep::Nothing, true, true), Stays::Waits);
+        assert_eq!(what_stays(Keep::Text, true, true), Stays::Text);
+        for complete in [true, false] {
+            for page_gone in [true, false] {
+                let stays = what_stays(Keep::Secret, complete, page_gone);
+                assert_eq!(stays, Stays::Nothing);
+            }
+        }
+    }
+
+    #[test]
+    fn after_its_time_one_that_failed_stays_as_the_user_keeps_dictations() {
+        let record = |error: Option<&str>, text: Option<&str>| local_history::Capture {
+            error: error.map(Into::into),
+            transcript: text.map(Into::into),
+            ..Default::default()
+        };
+        let failed = record(Some(INTERRUPTED), None);
+        let in_part = record(Some(INTERRUPTED), Some("Hel"));
+        let since = record(None, Some("Hello."));
+        for keep in [Keep::All, Keep::Text, Keep::Nothing] {
+            assert_eq!(stays_when_over(None, keep), Stays::Nothing);
+            assert_eq!(stays_when_over(Some(&failed), keep), Stays::Nothing);
+            assert_eq!(stays_when_over(Some(&in_part), keep), Stays::Text);
+        }
+        // Transcribed in the library: the text was wanted there.
+        assert_eq!(stays_when_over(Some(&since), Keep::All), Stays::Everything);
+        for keep in [Keep::Text, Keep::Nothing] {
+            assert_eq!(stays_when_over(Some(&since), keep), Stays::Text);
+        }
+    }
+
+    #[test]
+    fn one_that_failed_is_not_done_when_nothing_is_heard() {
+        let outcome = |text: &str| Outcome {
+            text: text.into(),
+            segments: vec![],
+            language: None,
+            error: None,
+            duration_ms: 4_000,
+        };
+        let mut record = begun("17-1", 1, None, None, Some(true));
+        let result = finished_again(&mut record, outcome(" ")).unwrap();
+        assert_eq!(result.text.trim(), "");
+        assert_eq!(record.error.as_deref(), Some(INTERRUPTED));
+        assert_eq!(record.transcript, None);
+        finished_again(&mut record, outcome("Hello.")).unwrap();
+        assert_eq!(
+            (record.error.as_deref(), record.transcript.as_deref()),
+            (None, Some("Hello."))
+        );
+        // Where nothing had failed, silence is an answer.
+        finished_again(&mut record, outcome("")).unwrap();
+        assert_eq!(record.error, None);
+    }
+
     #[test]
     fn a_password_field_can_be_known_late() {
-        let entry = |id: &str, stage| Finishing {
-            id: id.into(),
-            source: Source::Dictation,
-            keep: Keep::All,
-            abandoned: Arc::default(),
-            stage,
-        };
         FINISHING.lock().unwrap().extend([
-            entry("test-late", Stage::Transcribing),
-            entry("test-saving", Stage::Saving),
+            ending("test-late", Keep::All, Stage::Transcribing),
+            ending("test-saving", Keep::All, Stage::Saving),
         ]);
         assert!(will_be_removed("test-late"));
-        assert_eq!(keep_by_now("test-late", Keep::All), Keep::Secret);
+        assert_eq!(keep_by_now("test-late", Keep::All), (Keep::Secret, false));
+        // The library must not list it for the moment that is left of it.
+        assert!(is_live("test-late"));
+        assert!(!is_live("test-saving"));
         // Its record may be written at this moment: it is removed at once.
         assert!(!will_be_removed("test-saving"));
         assert!(!will_be_removed("test-gone"));
-        assert_eq!(keep_by_now("test-gone", Keep::Text), Keep::Text);
+        assert_eq!(keep_by_now("test-gone", Keep::Text), (Keep::Text, false));
         FINISHING
             .lock()
             .unwrap()

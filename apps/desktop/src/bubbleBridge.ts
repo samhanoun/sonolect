@@ -405,7 +405,12 @@ export function startDictationBubbleBridge(): () => void {
         dictation,
         rewrite: rewrite?.state === "over" && !rewrite.again,
         ...(phase === "cancelled" ? { until: st.cancelled!.until } : {}),
-        ...(phase === "error" && !rewrite && st.failed && dictation
+        // Only the one it speaks of: pasting an older one would surprise.
+        ...(phase === "error" &&
+        !rewrite &&
+        dictation &&
+        st.failed &&
+        st.failed.captureId === st.errorOf
           ? { retry: true }
           : {}),
         edge,
@@ -479,6 +484,7 @@ export function startDictationBubbleBridge(): () => void {
           st.voiceError === prev.voiceError &&
           st.cancelled === prev.cancelled &&
           st.failed === prev.failed &&
+          st.errorOf === prev.errorOf &&
           st.shortcuts === prev.shortcuts &&
           st.shortcutsSuspended === prev.shortcutsSuspended
         ) {

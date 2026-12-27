@@ -337,7 +337,7 @@ export async function installMockTauri(
     /** The calendar that gives calls their titles. None by default. */
     calendar?: MockCalendar;
     /** The page before this one crashed, maybe with a recording. */
-    lostPage?: { recording: boolean };
+    lostPage?: { recording: boolean; call?: boolean; files?: boolean };
     /** The app in front says that a password goes into its field. */
     passwordField?: boolean;
     /** On a Mac: what the user allowed so far. Opening its settings allows it. */

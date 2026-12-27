@@ -6,7 +6,10 @@ import { practiseIn } from "./practice";
 import { askIn } from "./questionField";
 import { speaksToSonolect } from "./dictationBusy";
 import { startPushToTalk, stopPushToTalk } from "./pushToTalk";
+import { useNotesChanged } from "./notesChanged";
+import { homeOf } from "./studioSave";
 import {
+  addedNow,
   completeCapture,
   takeBackNext,
   useDesktopStore,
@@ -99,7 +102,7 @@ const tauri = {
     }
     if (command === "retry_local_capture") {
       retriedWith = args;
-      return { text: heard, segments: [] };
+      return { text: heard, segments: [], ...finishedWith };
     }
     if (command === "clipboard_text") return copied;
     if (command === "delete_local_capture") deleted = String(args.id);
@@ -203,6 +206,8 @@ const count = (command: string) =>
 describe("a dictation from the key press to the paste", () => {
   const globals = globalThis as unknown as Record<string, unknown>;
   let openMicrophones = 0;
+  /** What the browser was asked for. */
+  let askedFor: MediaTrackConstraints = {};
   /** The microphone opened last. */
   let microphone = { enabled: true, stop: () => undefined as void };
 
@@ -231,7 +236,8 @@ describe("a dictation from the key press to the paste", () => {
     Object.defineProperty(globalThis.navigator, "mediaDevices", {
       configurable: true,
       value: {
-        getUserMedia: async () => {
+        getUserMedia: async ({ audio }: MediaStreamConstraints) => {
+          askedFor = typeof audio === "object" ? audio : {};
           openMicrophones += 1;
           const track = {
             enabled: true,
@@ -517,6 +523,21 @@ describe("a dictation from the key press to the paste", () => {
       assert.match(String(state().voiceError), /no longer in your library/);
     });
 
+    it("is told from what goes wrong after it", async () => {
+      await failed();
+      const older = `capture-${captures}`;
+      assert.equal(state().errorOf, older);
+      // Another one does not even begin. The older one still waits.
+      failing.add("capture_begin");
+      failWith = "The recorder failed.";
+      start();
+      await waitFor("the start", () => count("capture_begin") === 2);
+      await waitFor("the error", () => state().recordingState === "error");
+      failing.clear();
+      assert.equal(state().failed?.captureId, older);
+      assert.equal(state().errorOf, undefined);
+    });
+
     it("stays in the library when the second try is cancelled", async () => {
       await failed();
       keepsCancelled = true;
@@ -529,9 +550,26 @@ describe("a dictation from the key press to the paste", () => {
       await pause(20);
       assert.equal(count("insert_text_into_active_app"), 0);
       assert.equal(count("delete_local_capture"), 0);
-      assert.equal(count("capture_cancel"), 0);
+      // Told to stop: at its end, it would go as a dictation goes.
+      assert.equal(count("capture_cancel"), 1);
       // The recording is there, and nothing says that it was thrown away.
       assert.equal(state().cancelled, undefined);
+    });
+
+    it("leaves the library too, where nothing of a dictation stays", async () => {
+      await failed();
+      finishedWith = { notKept: true };
+      const { version } = useNotesChanged.getState();
+      state().retryFailed();
+      await pasted();
+      finishedWith = {};
+      assert.equal(retriedWith.dictation, true);
+      assert.equal(count("insert_text_into_active_app"), 1);
+      // The native side removed it: nothing is written to it any more.
+      assert.equal(count("save_dictation_result"), 0);
+      assert.equal(count("delete_local_capture"), 0);
+      assert.equal(useNotesChanged.getState().version, version + 1);
+      assert.equal(state().failed, undefined);
     });
 
     it("is not deleted for the password field that is in front now", async () => {
@@ -1258,6 +1296,68 @@ describe("a dictation from the key press to the paste", () => {
     state().undoTranscriptEdit();
     assert.equal(state().transcript, before);
     state().clearActiveSession();
+  });
+
+  it("offers a text of its own only while what was added is there", async () => {
+    const record = async () => {
+      finishedWith = {
+        segments: [{ startMs: 0, endMs: 900, text: "Hello there." }],
+      };
+      start("app");
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the end", () => state().recordingState === "completed");
+      finishedWith = {};
+    };
+    state().setTranscript("A letter I am writing.");
+    await record();
+    assert.equal(addedNow(state()).length, 1);
+    state().undoTranscriptEdit();
+    assert.equal(state().transcript, "A letter I am writing.");
+    assert.deepEqual(addedNow(state()), []);
+    state().redoTranscriptEdit();
+    assert.equal(addedNow(state()).length, 1);
+    state().startTextWithAdded();
+    assert.equal(state().transcript, "Hello there.");
+    assert.deepEqual(addedNow(state()), []);
+    state().clearActiveSession();
+  });
+
+  it("writes no recording over a text of the library that was emptied", async () => {
+    state().setTranscript("My notes.");
+    state().setOpenedVersion("own-1", null, true);
+    const [first] = state().transcriptSegments;
+    // Emptied paragraph by paragraph, or all at once.
+    for (const empty of [
+      () => state().updateSegmentText(first!.id, ""),
+      () => state().setTranscript(""),
+    ]) {
+      empty();
+      start("app");
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the end", () => state().recordingState === "completed");
+      assert.equal(state().transcript.trim(), "Hello there.");
+      assert.notEqual(homeOf(state()), "own-1");
+      state().undoTranscriptEdit();
+      state().undoTranscriptEdit();
+      assert.equal(state().transcript, "My notes.");
+      assert.equal(homeOf(state()), "own-1");
+    }
+    state().clearActiveSession();
+    state().resetVoiceCapture();
+  });
+
+  it("listens for a quiet voice in the Studio too", async () => {
+    useDictationSettings.setState({ quietVoice: true });
+    try {
+      start("app");
+      await recording();
+      assert.equal(askedFor.noiseSuppression, false);
+      state().cancelVoiceCapture();
+    } finally {
+      useDictationSettings.setState({ quietVoice: false });
+    }
   });
 
   it("keeps the text of a dictation that could not be saved", async () => {

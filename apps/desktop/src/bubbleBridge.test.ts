@@ -419,6 +419,7 @@ describe("bubble bridge: cancelling", () => {
       recordingState: "error",
       voiceError: "The speech engine stopped.",
       failed: { captureId: "17-1", durationMs: 2000 },
+      errorOf: "17-1",
     });
     await settle();
     assert.equal(lastBubbleState().phase, "error");
@@ -435,6 +436,16 @@ describe("bubble bridge: cancelling", () => {
     await settle();
     assert.ok(!lastBubbleState().retry);
     useSelectionRewrite.setState({ rewrite: undefined });
+    await settle();
+    assert.equal(lastBubbleState().retry, true);
+    // Nor is an older one, when the next dictation has another problem.
+    useDesktopStore.setState({
+      errorOf: undefined,
+      voiceError: "The microphone is blocked.",
+    });
+    await settle();
+    assert.equal(lastBubbleState().phase, "error");
+    assert.ok(!lastBubbleState().retry);
     useDesktopStore.setState({
       failed: undefined,
       voiceError: undefined,

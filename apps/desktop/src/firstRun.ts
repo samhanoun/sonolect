@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
+import { TOLD_TRAY_KEY, mayKnowTray } from "./bubbleMessages";
 import { isTauriRuntime } from "./desktopNative";
 import {
   LARGEST,
@@ -9,6 +10,7 @@ import {
 } from "./modelInstall";
 import { loadSettings, saveSettings } from "./persistence";
 import { nativeProviderCall } from "./providerSettings";
+import { SHORTCUTS_TAKEN_KEY } from "./shortcutTrouble";
 import { useDesktopStore } from "./store/appStore";
 
 /**
@@ -151,10 +153,16 @@ const BEGIN: FirstRun = {
   dismissed: false,
 };
 
-/** Whether anything of Sonolect was saved here before. */
+/** Sonolect notes these by itself, also when nobody has opened it yet. */
+const OWN_NOTES: readonly string[] = [TOLD_TRAY_KEY, SHORTCUTS_TAKEN_KEY];
+
+/** Whether somebody has set or done something in Sonolect here before. */
+export const showsUse = (keys: readonly string[]): boolean =>
+  keys.some((key) => key.startsWith("sonolect.") && !OWN_NOTES.includes(key));
+
 function usedBefore(): boolean {
   try {
-    return Object.keys(localStorage).some((key) => key.startsWith("sonolect."));
+    return showsUse(Object.keys(localStorage));
   } catch {
     return true;
   }
@@ -230,6 +238,7 @@ async function neverUsedHere(): Promise<boolean> {
 let decided: Promise<void> | undefined;
 async function decide(): Promise<void> {
   const open = start === "open" || (start === "ask" && (await neverUsedHere()));
+  mayKnowTray(open, globalThis.localStorage);
   if (open) useDesktopStore.getState().setActiveView("onboarding");
   useFirstRun.setState({ deciding: false });
 }
@@ -241,6 +250,7 @@ async function decide(): Promise<void> {
 export function useFirstStart(): boolean {
   useEffect(() => {
     if (start !== "no") decided ??= decide();
+    else if (isTauriRuntime()) mayKnowTray(false, globalThis.localStorage);
     // However they are left, they do not come back by themselves.
     return useDesktopStore.subscribe(({ activeView }, before) => {
       if (

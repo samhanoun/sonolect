@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
   CaptureWatchdog,
+  limitsFor,
   watchCapture,
   type WatchdogLimits,
   type WatchdogReport,
@@ -116,6 +117,42 @@ describe("the watchdog of a dictation", () => {
     assert.deepEqual(reports, []);
     pass(70, 0);
     assert.deepEqual(reports, ["muted"]);
+  });
+
+  it("says only once that such a microphone is muted, unless the system does", () => {
+    const { reports, pass, watchdog, now } = dictation();
+    pass(5, SPEECH);
+    // The first pause is a long one: nothing tells it from a switch yet.
+    pass(12, 0);
+    pass(5, SPEECH);
+    assert.deepEqual(reports, ["muted", "heard"]);
+    for (let pause = 0; pause < 3; pause += 1) {
+      pass(90, 0);
+      pass(5, SPEECH);
+    }
+    assert.deepEqual(reports, ["muted", "heard"], "it came back by itself");
+    watchdog.muted(true, now());
+    pass(5, 0);
+    assert.deepEqual(reports, ["muted", "heard", "muted"]);
+  });
+
+  it("lets a recording of the Studio last, and hears a quiet voice there too", () => {
+    const settings = {
+      quietVoice: true,
+      stopAfterSilence: 60,
+      longestDictation: 10,
+      tailMs: 0,
+    };
+    assert.deepEqual(limitsFor(true, settings), {
+      quietVoice: true,
+      stopAfterSilence: 60,
+      longestMinutes: 10,
+    });
+    assert.deepEqual(limitsFor(false, settings), {
+      quietVoice: true,
+      stopAfterSilence: 0,
+      longestMinutes: 0,
+    });
   });
 
   it("believes the system that says it is muted", () => {
