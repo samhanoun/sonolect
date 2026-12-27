@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import { getT } from "./i18n";
 import { localizeNativeMessage } from "./nativeMessages";
 import type { NativeCall } from "./privacyControls";
@@ -14,6 +15,9 @@ type OpenText = {
   transcriptSegments: TranscriptSegment[];
   openedVersion: OpenedVersion | null;
 };
+
+/** Whether the open text is being saved. That goes on when its page is left. */
+export const useTextSave = create(() => ({ isSaving: false }));
 
 /** As local_history.rs says it. */
 export const NOT_IN_LIBRARY = "This recording is no longer in your library.";

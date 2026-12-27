@@ -40,7 +40,7 @@ values.set(
   }),
 );
 
-const { useDesktopStore } = await import("./store/appStore");
+const { newestText, useDesktopStore } = await import("./store/appStore");
 const { singleCaptureId } = await import("./segmentEditor");
 const { homeOf } = await import("./studioSave");
 const store = () => useDesktopStore.getState();
@@ -303,6 +303,72 @@ describe("the version the editor opened", () => {
       store().backToOriginal();
       assert.equal(store().transcript, "Le budget.");
       assert.equal(homeOf(store()), "97-2", "it is not saved twice");
+    });
+
+    it("leaves alone what was opened from before it meanwhile", () => {
+      open("60-2", "The garden.", v1);
+      edit("The garden, and a long edit.");
+      const from = { ...store(), newest: newestText() };
+      // Edits go on, also over another recording: they come from there.
+      edit("The garden, and a long edit, and more.");
+      const goesOn = store().openedVersion;
+      open("60-2", "The garden.", v1);
+      store().setOpenedVersion("60-2", v2, undefined, from);
+      assert.deepEqual(store().openedVersion, { id: "60-2", hlc: v1 });
+      store().undoTranscriptEdit();
+      assert.deepEqual(goesOn, { id: "60-2", hlc: v1 });
+      assert.deepEqual(store().openedVersion, saved);
+    });
+
+    it("is not that of another text without a place", () => {
+      const both = (id: string) => {
+        const [first] = store().transcriptSegments;
+        useDesktopStore.setState({
+          transcriptSegments: [
+            { ...first!, captureId: "60-2" },
+            { ...first!, id, captureId: id, text: `Said in ${id}.` },
+          ],
+          transcript: `The garden.\n\nSaid in ${id}.`,
+          textNumber: store().textNumber + 1000,
+        });
+        store().updateSegmentText(id, `Said in ${id}, too.`);
+      };
+      open("60-2", "The garden.", v1);
+      both("61-2");
+      const first = store().transcript;
+      both("62-2");
+      store().setOpenedVersion("98-2", v1, true, store());
+      assert.equal(homeOf(store()), "98-2");
+      while (store().transcript !== first) store().undoTranscriptEdit();
+      assert.equal(homeOf(store()), undefined, "or it is saved over it");
+    });
+
+    it("stays with a translation that lost a part", () => {
+      store().clearActiveSession();
+      store().setTranscript("Le jardin.\n\nLe budget.");
+      const [one] = store().transcriptSegments;
+      useDesktopStore.setState({
+        transcriptSegments: [
+          { ...one!, id: "p1", captureId: "60-2", text: "Le jardin." },
+          { ...one!, id: "p2", captureId: "61-2", text: "Le budget." },
+        ],
+      });
+      assert.ok(
+        store().setTranslation(
+          store().transcriptSegments,
+          ["The garden.", "The budget."],
+          "en",
+        ),
+      );
+      const { original } = store().translated!;
+      store().setTranscript("The garden.");
+      assert.equal(homeOf(store()), "60-2", "one recording is left");
+      const from = { ...original!, openedVersion: null };
+      store().setOpenedVersion("99-2", v1, true, from);
+      // The next save finds the original there, and adds it no second time.
+      assert.equal(store().openedVersion?.id, "99-2");
+      store().backToOriginal();
+      assert.equal(homeOf(store()), "99-2");
     });
 
     it("follows one that was read during the save", () => {

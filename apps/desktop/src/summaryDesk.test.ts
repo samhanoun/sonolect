@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { SavedCapture } from "./captureStorage";
 import { changeDictationSettings } from "./dictationSettings";
+import { onLibraryChange } from "./libraryWork";
 import { textMark, ticked, type SavedSummary } from "./savedSummary";
 import {
   changeSummary,
@@ -31,7 +32,11 @@ const tauri = {
     if (command === "save_summary") {
       const problem = problems.shift();
       if (problem) throw problem;
-      saved.push([String(args.id), args.summary as SavedSummary | null]);
+      const kept = args.summary as SavedSummary | null;
+      saved.push([String(args.id), kept]);
+      entries = entries.map((entry) =>
+        entry.id === args.id ? recording(entry.id, kept ?? undefined) : entry,
+      );
       return null;
     }
     if (command === "text_engine_cancel") cancelled.push(args.job);
@@ -81,6 +86,13 @@ const start = (text: string) =>
 
 /** Two texts of the Studio, and recordings as the library lists them. */
 const [A, B] = [studioText(1), studioText(2)];
+let entries: SavedCapture[] = [];
+/** Whether the list can be read. */
+let isReadable = true;
+const list = (captures: SavedCapture[]) => {
+  entries = captures;
+  libraryIsListed(captures);
+};
 const recording = (id: string, kept?: SavedSummary): SavedCapture => ({
   id,
   createdAtMs: 1,
@@ -104,8 +116,13 @@ describe("the summaries of the open texts", () => {
   });
   beforeEach(() => {
     for (const list of [saved, problems, asked, cancelled]) list.length = 0;
-    libraryIsListed([]);
+    isReadable = true;
+    onLibraryChange(async () => {
+      if (isReadable) libraryIsListed(entries);
+    });
+    list([]);
     useSummaryDesk.setState({ held: {}, given: new Set(), gone: new Set() });
+    list([recording("1-1"), recording("3-1")]);
   });
 
   it("go to their own recording, whatever is open", async () => {
@@ -125,7 +142,7 @@ describe("the summaries of the open texts", () => {
     textIsSaved(A, undefined, "3-1", TEXT);
     sendWaiting(place(A, "3-1"));
     // The list of the library shows it a moment later.
-    libraryIsListed([recording("3-1")]);
+    list([recording("3-1")]);
     await settle();
     sendWaiting(place(A, "3-1"));
     await settle();
@@ -176,13 +193,14 @@ describe("the summaries of the open texts", () => {
   });
 
   it("are removed again when the first try failed", async () => {
-    libraryIsListed([recording("1-1", summary("Kept"))]);
+    list([recording("1-1", summary("Kept"))]);
     problems.push("The disk is full.");
     changeSummary("1-1", null);
     await settle();
     assert.equal(held("1-1").here, undefined, "it is still there");
-    assert.equal(held("1-1").message, "The disk is full.");
+    assert.equal(held("1-1").problem, "The disk is full.");
     changeSummary("1-1", null);
+    assert.equal(held("1-1").problem, undefined, "it is tried again");
     await settle();
     assert.deepEqual(saved, [["1-1", null]]);
   });
@@ -220,6 +238,42 @@ describe("the summaries of the open texts", () => {
     changeSummary("1-1", made);
     await settle();
     assert.equal(held("1-1").here, undefined);
+    assert.equal(held("1-1").problem, "The disk is full.");
+    changeSummary("1-1", made);
+    await settle();
+    assert.equal(held("1-1").problem, undefined, "it has it now");
+  });
+
+  it("are shown until the list has them", async () => {
+    isReadable = false;
+    const made = summary("New");
+    changeSummary("1-1", made, true);
+    await settle();
+    assert.equal(held("1-1").here, made, "the old list has none");
+    sendWaiting("1-1");
+    await settle();
+    assert.equal(saved.length, 1, "the library has it");
+    libraryIsListed(entries);
+    assert.equal(held("1-1").here, undefined);
+  });
+
+  it("are not tried again and again", async () => {
+    // The library lists the recording, but cannot save to it.
+    problems.push(...Array<string>(20).fill(GONE));
+    changeSummary("1-1", summary("New"), true);
+    await settle();
+    assert.equal(problems.length, 19);
+    assert.equal(isInLibrary(useSummaryDesk.getState(), "1-1"), false);
+  });
+
+  it("do not replace one that was made later", async () => {
+    changeSummary(A, summary("Typed"), true);
+    list([recording("1-1", { ...summary("Later"), madeAtMs: 2 })]);
+    textIsSaved(A, "1-1", "1-1", TEXT);
+    await settle();
+    assert.deepEqual(saved, []);
+    assert.equal(held(place(A, "1-1")).here, undefined);
+    assert.equal(held(place(A)).here?.parts[0]!.lines[0], "Typed");
   });
 
   it("are saved in their order, also when the first one fails late", async () => {
@@ -237,15 +291,24 @@ describe("the summaries of the open texts", () => {
     changeSummary("1-1", summary("New"), true);
     await settle();
     assert.equal(held("1-1").here?.parts[0]!.lines[0], "New");
-    assert.equal(held("1-1").message ?? "", "", "the page says what to do");
+    assert.equal(held("1-1").problem, undefined, "the page says what to do");
     assert.equal(isInLibrary(useSummaryDesk.getState(), "1-1"), false);
     textIsSaved(A, "1-1", "4-1", TEXT);
     await settle();
     assert.deepEqual(lines(), [["4-1", "New"]]);
     // Restored from the trash, the first one is as it was.
-    libraryIsListed([recording("1-1"), recording("4-1")]);
+    list([recording("1-1"), recording("4-1")]);
     await settle();
     assert.equal(saved.length, 1);
+  });
+
+  it("go on with their ticks when their recording was deleted", async () => {
+    problems.push(GONE);
+    changeSummary("1-1", ticked(summary("Kept"), "Ship it"));
+    await settle();
+    textIsSaved(A, "1-1", "4-1", TEXT);
+    await settle();
+    assert.deepEqual(saved[0]![1]!.done, ["Ship it"]);
   });
 
   it("go on also when the text is saved before the deletion is noticed", async () => {
@@ -257,15 +320,15 @@ describe("the summaries of the open texts", () => {
   });
 
   it("wait while their recording is about to be deleted", async () => {
-    libraryIsListed([recording("1-1"), recording("2-1")]);
-    libraryIsListed([recording("2-1")]);
+    list([recording("1-1"), recording("2-1")]);
+    list([recording("2-1")]);
     changeSummary("1-1", summary("New"), true);
     // One that was saved just now is not in the list yet: that is no deletion.
     changeSummary("5-1", summary("Just saved"), true);
     await settle();
     assert.deepEqual(lines(), [["5-1", "Just saved"]]);
     // The deletion is undone.
-    libraryIsListed([recording("1-1"), recording("2-1")]);
+    list([recording("1-1"), recording("2-1")]);
     await settle();
     assert.deepEqual(lines()[1], ["1-1", "New"]);
   });
@@ -281,7 +344,7 @@ describe("the summaries of the open texts", () => {
       [["1-1", textMark(withIt)]],
     );
     // Once the library has it, too. Another text changes nothing.
-    libraryIsListed([recording("2-1", summary("Kept"))]);
+    list([recording("2-1", summary("Kept"))]);
     holdFor("2-1", { withIt: textMark(withIt) });
     textIsSaved(B, "2-1", "2-1", TEXT);
     await settle();
@@ -296,7 +359,7 @@ describe("the summaries of the open texts", () => {
       ...summary("Old"),
       parts: [{ key: "tasks", lines: ["Ada books the room"] }],
     };
-    libraryIsListed([recording("1-1", before)]);
+    list([recording("1-1", before)]);
     const made = start("1-1");
     await until(() => asked.length === 1);
     // Ticked while the new one is made, and not listed again since.

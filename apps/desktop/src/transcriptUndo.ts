@@ -18,12 +18,11 @@ export type TranscriptUndoSnapshot = {
    * but it does not make a step of its own.
    */
   openedVersion?: SnapshotVersion | null;
-  /** Another text begins with this step: it was opened, or started anew. */
-  begins?: true;
   /** Set for a translation: undo leads back to what was said. */
   translated?: Translated | null;
-  /** Which text it is (the store's `textNumber`). */
+  /** Which text it is (the store's `textNumber`), and which it began as. */
   textNumber?: number;
+  openedAs?: number;
 };
 
 export type TranscriptUndoStack = {
@@ -33,15 +32,6 @@ export type TranscriptUndoStack = {
   rewrite: (
     change: (snapshot: TranscriptUndoSnapshot) => TranscriptUndoSnapshot,
   ) => void;
-  /**
-   * Changes the steps of the text with this `textNumber`: back to where it
-   * began, and forward to where the next one does. An emptied editor parts two
-   * texts too. Answers whether the present step is one of them.
-   */
-  rewriteText: (
-    textNumber: number | undefined,
-    change: (snapshot: TranscriptUndoSnapshot) => TranscriptUndoSnapshot,
-  ) => boolean;
   /** The last step with a text: the present one, unless that is empty. */
   lastText: () => TranscriptUndoSnapshot | undefined;
   undo: () => TranscriptUndoSnapshot | null;
@@ -69,7 +59,7 @@ export function createTranscriptUndoStack(
         next.transcript === present.transcript &&
         snapshotKey(next) === snapshotKey(present)
       ) {
-        present = present.begins ? { ...next, begins: true } : next;
+        present = next;
         return;
       }
       past = [...past, present].slice(-Math.max(1, limit));
@@ -87,42 +77,6 @@ export function createTranscriptUndoStack(
       past = past.map(changed);
       present = changed(present);
       future = future.map(changed);
-    },
-    rewriteText(textNumber, change) {
-      const steps = [...past, present, ...future];
-      const isBlank = (at: number) => !steps[at]?.transcript.trim();
-      const away = (at: number) => Math.abs(at - past.length);
-      const [start] = steps
-        .map((_, at) => at)
-        .filter(
-          (at) =>
-            !isBlank(at) &&
-            [
-              steps[at]!.textNumber,
-              steps[at]!.translated?.original?.textNumber,
-            ].includes(textNumber),
-        )
-        .sort((one, other) => away(one) - away(other));
-      if (start === undefined) return false;
-      let first = start;
-      while (first > 0 && !steps[first]!.begins && !isBlank(first - 1))
-        first -= 1;
-      let last = start;
-      while (
-        last + 1 < steps.length &&
-        !steps[last + 1]!.begins &&
-        !isBlank(last + 1)
-      )
-        last += 1;
-      const changed = steps.map((snapshot, at) =>
-        at < first || at > last
-          ? snapshot
-          : cloneSnapshot(change(cloneSnapshot(snapshot))),
-      );
-      future = changed.slice(past.length + 1);
-      present = changed[past.length]!;
-      past = changed.slice(0, past.length);
-      return first <= past.length && past.length <= last;
     },
     lastText() {
       const last = [...past, present]
@@ -161,14 +115,13 @@ export function createTranscriptUndoStack(
 function cloneSnapshot(
   snapshot: TranscriptUndoSnapshot,
 ): TranscriptUndoSnapshot {
-  const { openedVersion, translated, textNumber } = snapshot;
+  const { openedVersion, translated, textNumber, openedAs } = snapshot;
   return {
     transcript: snapshot.transcript,
     transcriptSegments: snapshot.transcriptSegments.map((segment) => ({
       ...segment,
     })),
     selectedSegmentIds: [...snapshot.selectedSegmentIds],
-    ...(snapshot.begins ? { begins: true as const } : {}),
     ...(openedVersion !== undefined
       ? {
           openedVersion: openedVersion && {
@@ -179,6 +132,7 @@ function cloneSnapshot(
       : {}),
     ...(translated ? { translated: { ...translated } } : {}),
     ...(textNumber !== undefined ? { textNumber } : {}),
+    ...(openedAs !== undefined ? { openedAs } : {}),
   };
 }
 

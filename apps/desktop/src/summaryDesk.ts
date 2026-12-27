@@ -113,8 +113,8 @@ function setGone(ids: readonly string[], isGone: boolean): void {
 
 /** The library as it was listed last. */
 let library: ReadonlyMap<string, SavedCapture> = new Map();
-/** What was saved since. */
-const savedSince = new Map<string, SavedSummary | undefined>();
+/** What was saved since. It is shown until the list has it. */
+const savedSince = new Map<string, SavedSummary | null>();
 /** The last save of each recording, while it is on its way. */
 const onItsWay = new Map<string, Promise<void>>();
 
@@ -122,9 +122,16 @@ const onItsWay = new Map<string, Promise<void>>();
 function summaryNow(place: Place): SavedSummary | undefined {
   const { here } = heldNow(place);
   if (here !== undefined) return here ?? undefined;
-  return savedSince.has(place)
-    ? savedSince.get(place)
-    : savedSummary(library.get(place));
+  return savedSummary(library.get(place));
+}
+
+/** The list has what was saved: the page shows it from there. */
+function isListed(id: string): void {
+  if (!savedSince.has(id) || onItsWay.has(id)) return;
+  const summary = savedSince.get(id);
+  savedSince.delete(id);
+  // A later change waits still.
+  if (heldNow(id).here === summary) holdFor(id, { here: undefined });
 }
 
 /** One after the other: two ticks quickly are both kept. */
@@ -133,13 +140,14 @@ function send(id: string, summary: SavedSummary | null): void {
     let problem: string | undefined;
     try {
       await saveSummary(nativeProviderCall, id, summary);
-      savedSince.set(id, summary ?? undefined);
+      savedSince.set(id, summary);
     } catch (error) {
       problem = localizeNativeMessage(
         error instanceof Error ? error.message : String(error),
         getT(),
       );
     }
+    const before = library;
     await reloadLibrary().catch(() => undefined);
     if (onItsWay.get(id) === mine) onItsWay.delete(id);
     const isGone = problem === localizeNativeMessage(NOT_IN_LIBRARY, getT());
@@ -149,16 +157,16 @@ function send(id: string, summary: SavedSummary | null): void {
     if (here !== summary) return;
     // Deleted meanwhile: the text can be saved again, and this with it.
     if (isGone && summary) return;
-    if (problem && summary && isNew) holdFor(id, { problem });
-    // The library has it now, or still has the one from before. Only what
-    // the model has just made is nowhere else.
-    else
-      holdFor(id, {
-        here: undefined,
-        isNew: false,
-        problem: undefined,
-        ...(problem ? { message: problem } : {}),
+    // The library still has the one from before. Only what the model has just
+    // made is nowhere else.
+    if (problem)
+      return holdFor(id, {
+        problem,
+        message: "",
+        ...(summary && isNew ? {} : { here: undefined }),
       });
+    holdFor(id, { isNew: false, problem: undefined });
+    if (library !== before) isListed(id);
   };
   const mine = (onItsWay.get(id) ?? Promise.resolve()).then(save);
   onItsWay.set(id, mine);
@@ -167,8 +175,8 @@ function send(id: string, summary: SavedSummary | null): void {
 /** Sends what waits for a recording, as soon as that can be. */
 export function sendWaiting(place: Place): void {
   const { here } = heldNow(place);
-  if (here && isInLibrary(useSummaryDesk.getState(), place))
-    if (!onItsWay.has(place)) send(place, here);
+  if (!here || onItsWay.has(place) || savedSince.get(place) === here) return;
+  if (isInLibrary(useSummaryDesk.getState(), place)) send(place, here);
 }
 
 /** Changes the summary at a place, or removes it. */
@@ -204,7 +212,10 @@ export function textIsSaved(
   setGone([id], false);
   const own = heldNow(from);
   if (from !== id && (own.here || own.progress)) {
-    holdFor(id, own);
+    // One that was made later for the recording stays.
+    const there = summaryNow(id);
+    const isOlder = own.here && there && there.madeAtMs > own.here.madeAtMs;
+    holdFor(id, isOlder ? { progress: own.progress } : own);
     const run = runs.get(from);
     if (run) {
       run.places.add(id);
@@ -237,10 +248,12 @@ export function textIsSaved(
 export function libraryIsListed(captures: readonly SavedCapture[]): void {
   const now = new Map(captures.map((capture) => [capture.id, capture]));
   const left = [...library.keys()].filter((id) => !now.has(id));
-  const back = [...useSummaryDesk.getState().gone].filter((id) => now.has(id));
+  // One that the library cannot save to, but lists all the time, is not back.
+  const back = [...useSummaryDesk.getState().gone].filter(
+    (id) => now.has(id) && !library.has(id),
+  );
   library = now;
-  for (const id of savedSince.keys())
-    if (!onItsWay.has(id)) savedSince.delete(id);
+  [...savedSince.keys()].forEach(isListed);
   if (left.length) setGone(left, true);
   if (back.length) setGone(back, false);
   back.forEach(sendWaiting);
@@ -347,8 +360,9 @@ export function stopSummary(place: Place): void {
 /** The page is left: nothing is made any more, and what was said is old. */
 export function leaveSummaries(): void {
   [...runs.keys()].forEach(stopSummary);
-  for (const [place, { message }] of Object.entries(
+  for (const [place, { here, message, problem }] of Object.entries(
     useSummaryDesk.getState().held,
   ))
-    if (message) holdFor(place, { message: "" });
+    if (message || (problem && !here))
+      holdFor(place, { message: "", ...(here ? {} : { problem: undefined }) });
 }

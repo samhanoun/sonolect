@@ -16,7 +16,11 @@ import {
   Upload,
   WandSparkles,
 } from "lucide-react";
-import { subscribeMicLevel, useDesktopStore } from "../store/appStore";
+import {
+  newestText,
+  subscribeMicLevel,
+  useDesktopStore,
+} from "../store/appStore";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { shortcutKeyNames } from "../shortcuts";
 import {
@@ -69,7 +73,7 @@ import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageOptions } from "./StudioLanguages";
 import { LanguageHint } from "./StudioModelHints";
 import { savedSummary, summaryOf } from "../savedSummary";
-import { homeOf, sameWords, saveOpenText } from "../studioSave";
+import { homeOf, sameWords, saveOpenText, useTextSave } from "../studioSave";
 import { summaryAsText } from "../summaries";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
@@ -347,11 +351,13 @@ export function StudioTranscribe({
   const preferences = useProviderStore((s) => s.preferences);
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false),
+  const isSaving = useTextSave((save) => save.isSaving);
+  const [isWorking, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [proposed, setProposed] = useState(""),
     // Until it is edited, the instruction follows the interface language.
     [customInstruction, setInstruction] = useState<string | null>(null);
+  const busy = isWorking || isSaving;
   const instruction =
     customInstruction ?? t("studio.transcribe.defaultInstruction");
   const allowCloud = () => useDesktopStore.getState().privacyLevel === "cloud";
@@ -472,9 +478,10 @@ export function StudioTranscribe({
   const summaryId = translated ? translated.savedAs : libraryCaptureId;
   const summarised = captures.find(({ id }) => id === summaryId);
   const saveToLibrary = async () => {
-    setBusy(true);
+    useTextSave.setState({ isSaving: true });
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
+    const newest = newestText();
     keepFromDeletion(summaryId);
     if (translated) {
       try {
@@ -484,14 +491,15 @@ export function StudioTranscribe({
       } catch (error) {
         setMessage(error instanceof Error ? error.message : String(error));
       } finally {
-        setBusy(false);
+        useTextSave.setState({ isSaving: false });
       }
       return;
     }
     try {
       const saved = await saveOpenText(nativeProviderCall, state);
       // Another text can be open by now: it is not the saved one.
-      state.setOpenedVersion(saved.id, saved.hlc, saved.own, state);
+      const from = { ...state, newest };
+      state.setOpenedVersion(saved.id, saved.hlc, saved.own, from);
       textIsSaved(
         studioText(state.textNumber),
         libraryCaptureId,
@@ -521,7 +529,7 @@ export function StudioTranscribe({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
-      setBusy(false);
+      useTextSave.setState({ isSaving: false });
     }
   };
   const download = () => {

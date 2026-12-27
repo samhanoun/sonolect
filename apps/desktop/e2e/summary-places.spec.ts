@@ -750,4 +750,99 @@ test.describe("a save that ends late", () => {
     await wait(page);
     expect(await nativeCalls(page, "add_local_transcripts")).toHaveLength(1);
   });
+
+  test("is not started again from another page", async ({ page }) => {
+    await open(page, { hold: ["add_local_transcripts"] });
+    await type(page);
+    await press(page, "Save to library");
+    await nav(page, "Library").click();
+    await nav(page, "Transcribe").click();
+    const button = page.getByRole("button", { name: "Save to library" });
+    await expect(button).toBeDisabled();
+    await added(page);
+    await expect(button).toBeEnabled();
+    expect(await inLibrary(page)).toHaveLength(3);
+  });
+});
+
+test("the original of a changed translation is saved once", async ({
+  page,
+}) => {
+  await open(
+    page,
+    {
+      textAnswer:
+        "[1] Commençons par le budget de l’année.\n[2] L’imprimante coûte plus cher que prévu, et Grace demandera une deuxième offre avant vendredi, avant la prochaine réunion.\n[3] Partie 1.\n[4] Partie 2.",
+    },
+    [budget],
+  );
+  await edit(page, budget);
+  await record(page);
+  await translate(page, /^Commençons/);
+  // What was recorded last is taken out of the translation.
+  const text = await editor(page).inputValue();
+  await editor(page).fill(text.split("\n\n").slice(0, 2).join("\n\n"));
+  await saveBeside(page);
+  const count = (await inLibrary(page)).length;
+  for (const word of ["Un.", "Deux."]) {
+    await editor(page).press("Control+End");
+    await editor(page).pressSequentially(` ${word}`);
+    await saveBeside(page);
+    await wait(page);
+    expect(await inLibrary(page)).toHaveLength(count);
+  }
+  await press(page, "Back to the original");
+  await editor(page).press("Control+End");
+  await editor(page).pressSequentially(" More.");
+  await save(page);
+  await wait(page);
+  expect(await inLibrary(page)).toHaveLength(count);
+});
+
+test("one take is not saved over the other", async ({ page }) => {
+  await open(page, { textAnswer: [PLANTED, PRINTER] });
+  await edit(page, budget);
+  const alone = await editor(page).inputValue();
+  await record(page);
+  await sumUp(page);
+  await expect(panel(page)).toContainText("The garden is planted in April.");
+  await editor(page).fill(alone);
+  await record(page);
+  await sumUp(page);
+  await save(page);
+  await expect.poll(async () => (await saved(page)).length).toBe(1);
+  for (let step = 0; step < 2; step += 1) await press(page, "Undo");
+  await expect(panel(page)).toContainText("The garden is planted in April.");
+  const count = (await inLibrary(page)).length;
+  await save(page);
+  await expect.poll(async () => (await saved(page)).length).toBe(2);
+  const entries = await inLibrary(page);
+  expect(entries).toHaveLength(count + 1);
+  expect(entries.map(({ summary }) => summary)).toEqual(
+    expect.arrayContaining([
+      "The garden is planted in April.",
+      "The budget of the year.",
+    ]),
+  );
+});
+
+test("a task that could not be ticked says so until it is", async ({
+  page,
+}) => {
+  const FULL = "The recording could not be saved.";
+  const tasks = {
+    ...summaryOf("", BUDGET),
+    parts: [{ key: "tasks", lines: ["Grace asks for an offer"] }],
+  };
+  await open(page, { summaryFails: FULL }, [
+    { ...budget, extra: { summary: tasks } },
+  ]);
+  await edit(page, budget);
+  const box = panel(page).getByRole("checkbox");
+  await box.click();
+  await expect(panel(page).getByRole("status")).toHaveText(FULL);
+  await expect(box).not.toBeChecked();
+  await box.click();
+  await expect(box).toBeChecked();
+  await expect(panel(page).getByRole("status")).toHaveText("");
 });

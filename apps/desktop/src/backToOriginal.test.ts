@@ -44,7 +44,8 @@ values.set(
   }),
 );
 
-const { useDesktopStore } = await import("./store/appStore");
+const { completeCapture, useDesktopStore } = await import("./store/appStore");
+const { homeOf } = await import("./studioSave");
 const store = () => useDesktopStore.getState();
 const edit = (text: string) =>
   store().updateSegmentText(store().transcriptSegments[0]!.id, text);
@@ -250,6 +251,20 @@ describe("which text is open", () => {
     store().setTranscript("");
     store().setTranscript("Grace asks.");
     assert.equal(number(), asks);
+    // What is recorded into a typed text is added to it.
+    const record = (id: string) =>
+      completeCapture(
+        { status: "completed", captureId: id, transcript: "Yes.", message: "" },
+        { durationMs: 1000, mimeType: "audio/wav", sizeBytes: 1 },
+        "",
+      );
+    void record("53-1");
+    assert.equal(homeOf(store()), "53-1");
+    assert.equal(number(), asks);
+    // With a second recording it is no longer that of the first.
+    void record("54-1");
+    assert.equal(homeOf(store()), undefined);
+    assert.notEqual(number(), asks);
     // Without the part of the second recording, it is that of the first.
     store().clearActiveSession();
     useDesktopStore.setState({
