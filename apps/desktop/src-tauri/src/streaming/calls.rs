@@ -645,7 +645,7 @@ pub fn call_begin(
             model_path.clone(),
             provider.clone(),
             model.clone(),
-            false,
+            Utterance::Recording,
         )?;
         let preview = model_for_words
             .clone()
@@ -874,10 +874,14 @@ pub fn end_without_page(app: &tauri::AppHandle) -> bool {
         return false;
     };
     line("call ends without its page").write();
+    if let Ok(mut finishing) = FINISHING.lock() {
+        lose_page(&mut finishing);
+    }
     let app = app.clone();
     thread::spawn(move || {
+        // It can hold what a speech service answered.
         if let Err(error) = write_down(app, call, ending) {
-            line("problem").error(&error).write();
+            line("problem").own_words(&error).write();
         }
     });
     true
@@ -893,9 +897,7 @@ fn stop(id: &str) -> Result<(Call, Ending), String> {
 fn write_down(app: tauri::AppHandle, call: Call, ending: Ending) -> Result<Finished, String> {
     let id = call.record.id.clone();
     let result = finish_call(&app, call, ending);
-    if let Ok(mut finishing) = FINISHING.lock() {
-        finishing.retain(|finishing| finishing.id != id);
-    }
+    has_ended(&app, &id);
     // Nobody waits for this.
     thread::spawn(move || tidy(&app));
     result
@@ -1066,7 +1068,7 @@ pub(super) fn transcribe_again(
             model_path.clone(),
             provider.clone(),
             model.clone(),
-            false,
+            Utterance::Recording,
         )?;
         let on_partial = side_sink(app, id, side, name, Text::default());
         Ok((

@@ -183,6 +183,29 @@ describe("the version the editor opened", () => {
     assert.equal(store().openedVersion, null);
   });
 
+  it("stays its own when it is opened from the library and saved there", () => {
+    open("98-1", "The first.", v1);
+    const [first] = store().transcriptSegments;
+    const both = "The first.\n\nAnd more.";
+    const more = { ...first!, id: "99", captureId: "99-1", text: "And more." };
+    useDesktopStore.setState({
+      transcriptSegments: [first!, more],
+      transcript: both,
+    });
+    store().setOpenedVersion("94-2", v1, true);
+    open("94-2", both, v1);
+    edit("Changed in the library's own entry.");
+    const v2 = { ...v1, c: 1 };
+    store().setOpenedVersion("94-2", v2);
+    store().undoTranscriptEdit();
+    store().undoTranscriptEdit();
+    assert.equal(store().transcriptSegments.length, 2);
+    // Saved again, it would be in the library twice otherwise.
+    assert.equal(homeOf(store()), "94-2");
+    assert.deepEqual(store().openedVersion, { id: "94-2", hlc: v2, own: true });
+    store().clearActiveSession();
+  });
+
   it("takes along what redo brings back, but no other text", () => {
     store().clearActiveSession();
     store().setTranscript("Another text.");

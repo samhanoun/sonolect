@@ -210,6 +210,39 @@ test.describe("First steps", () => {
     await expect(line).toHaveCount(0);
   });
 
+  test("say nothing on Home to somebody with recordings, also at the start", async ({
+    page,
+  }) => {
+    const recordings = [1, 2, 3].map((day) => ({
+      id: `20${day}-1`,
+      createdAtMs: Date.UTC(2026, 10, day),
+      durationMs: 1000,
+      transcript: "A sentence.",
+      error: null,
+      language: "en",
+    }));
+    await installMockTauri(page, recordings, {
+      keepSettings: true,
+      hold: ["list_local_captures"],
+    });
+    await onWindows(page);
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "sonolect.firstRun",
+        JSON.stringify({ step: "model", done: ["language"], left: true }),
+      ),
+    );
+    await page.goto("/");
+    await expect(title(page)).toHaveText("Make room for your thoughts");
+    // The library is still being read.
+    const line = page.getByRole("group", { name: "First steps" });
+    await page.waitForTimeout(200);
+    await expect(line).toHaveCount(0);
+    await releaseNative(page, "list_local_captures");
+    await expect(page.getByText("A sentence.").first()).toBeVisible();
+    await expect(line).toHaveCount(0);
+  });
+
   test("open also when Sonolect was only in the tray so far", async ({
     page,
   }) => {

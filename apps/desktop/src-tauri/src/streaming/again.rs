@@ -28,9 +28,7 @@ pub fn try_again(
     let result = transcribe(
         app, id, keep, language, model_path, provider, model, abandoned,
     );
-    if let Ok(mut finishing) = FINISHING.lock() {
-        finishing.retain(|finishing| finishing.id != id);
-    }
+    has_ended(app, id);
     result
 }
 
@@ -51,17 +49,23 @@ fn transcribe(
     // Its time begins anew: it must not be over in the middle of this.
     forget_after(app, id, keep.wait_for_retry());
     let asked = Instant::now();
-    let made = transcriber(app, language, model_path, provider, model, true).and_then(
-        |(transcribe, took_over)| {
-            transcribe_saved(
-                &sound,
-                silence_of_dictations(),
-                cancelled::until_abandoned(transcribe, abandoned),
-                partial_sink(app, id),
-            )
-            .map(|outcome| (outcome, took_over.happened()))
-        },
-    );
+    let made = transcriber(
+        app,
+        language,
+        model_path,
+        provider,
+        model,
+        Utterance::Dictation,
+    )
+    .and_then(|(transcribe, took_over)| {
+        transcribe_saved(
+            &sound,
+            silence_of_dictations(),
+            cancelled::until_abandoned(transcribe, abandoned),
+            partial_sink(app, id),
+        )
+        .map(|outcome| (outcome, took_over.happened()))
+    });
     if !cancelled::can_be_saved(id) {
         return Err(INTERRUPTED.into());
     }

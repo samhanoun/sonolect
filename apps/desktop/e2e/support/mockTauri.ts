@@ -84,6 +84,7 @@ export type HeldCommand =
   | "reader_download_voice"
   | "reader_export"
   | "update_look"
+  | "list_local_captures"
   | "insert_text_into_active_app";
 
 /** A request the page sends to the sync server, answered by the test. */
@@ -1324,6 +1325,7 @@ export async function installMockTauri(
                   status: "Inserted dictation into the active app.",
                 };
               case "list_local_captures":
+                await halfway(command);
                 return structuredClone(library);
               case "read_local_capture_audio": {
                 const sent = audio(args.id, args.format);

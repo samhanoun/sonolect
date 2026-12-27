@@ -63,7 +63,11 @@ export async function saveOpenText(
   { transcript, transcriptSegments, openedVersion }: OpenText,
 ): Promise<SavedText> {
   const home = homeOf({ transcriptSegments, openedVersion });
-  const segments = segmentsToSave(transcriptSegments);
+  // Opened from the library, a text of its own has its times already. In the
+  // editor it still has those of the recordings it was made of.
+  const laidOut = singleCaptureId(transcriptSegments) === home;
+  const parts = segmentsToSave(transcriptSegments);
+  const segments = laidOut && home ? parts : oneAfterTheOther(parts);
   if (home)
     try {
       // The version the editor opened: if sync changed the recording since,
@@ -90,15 +94,15 @@ export async function saveOpenText(
       if (message !== localizeNativeMessage(NOT_IN_LIBRARY, getT()))
         throw error;
     }
-  const laidOut = oneAfterTheOther(segments);
+  const own = oneAfterTheOther(parts);
   const [id] = await call<string[]>("add_local_transcripts", {
     transcripts: [
       {
         title: "",
         createdAtMs: Date.now(),
-        durationMs: laidOut.at(-1)?.endMs ?? 0,
+        durationMs: own.at(-1)?.endMs ?? 0,
         transcript,
-        segments: laidOut,
+        segments: own,
         composed: true,
       },
     ],

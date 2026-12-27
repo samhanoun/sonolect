@@ -256,17 +256,23 @@ fn finish_again(
     let mut record = local_history::read_record(&directory, id)
         .unwrap_or_else(|| begun(id, made_at_ms(id), language.clone(), None, Some(true)));
     let asked = Instant::now();
-    let made = transcriber(app, language, model_path, provider, model, true).and_then(
-        |(transcribe, took_over)| {
-            transcribe_saved(
-                &sound,
-                silence_of_dictations(),
-                until_abandoned(transcribe, abandoned),
-                partial_sink(app, id),
-            )
-            .map(|outcome| (outcome, took_over))
-        },
-    );
+    let made = transcriber(
+        app,
+        language,
+        model_path,
+        provider,
+        model,
+        Utterance::Dictation,
+    )
+    .and_then(|(transcribe, took_over)| {
+        transcribe_saved(
+            &sound,
+            silence_of_dictations(),
+            until_abandoned(transcribe, abandoned),
+            partial_sink(app, id),
+        )
+        .map(|outcome| (outcome, took_over))
+    });
     match made {
         Ok((outcome, took_over)) => {
             note_end(Source::Dictation, &outcome, asked.elapsed());

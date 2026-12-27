@@ -210,6 +210,8 @@ describe("a dictation from the key press to the paste", () => {
   let askedFor: MediaTrackConstraints = {};
   /** The microphone opened last. */
   let microphone = { enabled: true, stop: () => undefined as void };
+  /** The recorder of the web view ends by itself. */
+  let endRecorder = () => undefined as void;
 
   before(() => {
     // The stand-in never falls silent: nothing is waited for at the end.
@@ -227,6 +229,7 @@ describe("a dictation from the key press to the paste", () => {
       onstop: () => void = () => undefined;
       start() {
         this.state = "recording";
+        endRecorder = () => this.stop();
       }
       stop() {
         this.state = "inactive";
@@ -458,6 +461,43 @@ describe("a dictation from the key press to the paste", () => {
       useDictationSettings.setState({ pasteWhere });
     });
 
+    it("is refused where its sound would go through a file", async () => {
+      // The page gets no samples: the recorder of the web view would be next.
+      const { AudioContext } = globals;
+      globals.AudioContext = class {
+        constructor() {
+          throw new Error("no samples");
+        }
+      };
+      const refused = async () => {
+        await waitFor("the error", () => state().recordingState === "error");
+        assert.equal(state().voiceError, "error.recordingError");
+        assert.equal(count("transcribe_audio"), 0);
+        assert.equal(openMicrophones, 0);
+        state().resetVoiceCapture();
+      };
+      start();
+      await refused();
+      // The user goes into such a field while they speak.
+      const { pasteWhere } = useDictationSettings.getState();
+      useDictationSettings.setState({ pasteWhere: "current" });
+      passwordField = false;
+      start();
+      await recording();
+      passwordField = true;
+      state().stopVoiceCapture();
+      await refused();
+      // The microphone is unplugged there: nobody stopped the recording.
+      passwordField = false;
+      start();
+      await recording();
+      passwordField = true;
+      endRecorder();
+      await refused();
+      useDictationSettings.setState({ pasteWhere });
+      globals.AudioContext = AudioContext;
+    });
+
     it("is not kept for a retry, or to be brought back", async () => {
       failing.add("capture_finish");
       failWith = "The speech engine stopped.";
@@ -521,6 +561,75 @@ describe("a dictation from the key press to the paste", () => {
       await waitFor("the error", () => state().recordingState === "error");
       assert.equal(state().failed, undefined);
       assert.match(String(state().voiceError), /no longer in your library/);
+    });
+
+    it("waits on when nothing was heard in it", async () => {
+      await failed();
+      const said = heard;
+      heard = "";
+      state().retryFailed();
+      await waitFor("the end", () => Boolean(state().dictationOutcome));
+      heard = said;
+      assert.equal(state().dictationOutcome?.kind, "empty");
+      assert.equal(count("insert_text_into_active_app"), 0);
+      assert.equal(state().failed?.captureId, `capture-${captures}`);
+      state().retryFailed();
+      await pasted();
+      assert.equal(state().failed, undefined);
+    });
+
+    it("is not offered any more once its time was over", async () => {
+      await failed();
+      failing.add("retry_local_capture");
+      failWith = "The audio of this recording is no longer on this device.";
+      state().retryFailed();
+      await waitFor("the error", () => state().recordingState === "error");
+      assert.equal(state().failed, undefined);
+      assert.match(String(state().voiceError), /no longer on this device/);
+      assert.doesNotMatch(String(state().voiceError), /in your Library/);
+    });
+
+    it("goes nowhere online once the user has chosen Local only", async () => {
+      const { preferences } = useProviderStore.getState();
+      const stt = { provider: "openai", model: "small" } as const;
+      useProviderStore.setState({ preferences: { ...preferences, stt } });
+      useDesktopStore.setState({ privacyLevel: "cloud" });
+      await failed();
+      hold("retry_local_capture");
+      state().retryFailed();
+      await waitFor("the try", () => count("retry_local_capture") === 1);
+      assert.ok(count("set_online_enabled"), "the first one may");
+      state().cancelVoiceCapture();
+      // The next one waits for the end of this one, and the user changes
+      // their mind meanwhile.
+      state().retryFailed();
+      useDesktopStore.setState({ privacyLevel: "local" });
+      const asked = count("set_online_enabled");
+      release("retry_local_capture");
+      await pasted();
+      assert.equal(count("retry_local_capture"), 2);
+      assert.equal(retriedWith.provider, undefined);
+      assert.equal(count("set_online_enabled"), asked);
+      useProviderStore.setState({ preferences });
+    });
+
+    it("can be given up again while the try before it still ends", async () => {
+      await failed();
+      hold("retry_local_capture");
+      state().retryFailed();
+      await waitFor("the try", () => count("retry_local_capture") === 1);
+      state().cancelVoiceCapture();
+      state().retryFailed();
+      assert.equal(state().recordingState, "uploading");
+      await pause(20);
+      // Sent now, it would wait where nothing could stop it.
+      assert.equal(count("retry_local_capture"), 1);
+      state().cancelVoiceCapture();
+      release("retry_local_capture");
+      await pause(20);
+      assert.equal(count("retry_local_capture"), 1);
+      assert.equal(count("insert_text_into_active_app"), 0);
+      assert.equal(state().recordingState, "idle");
     });
 
     it("is told from what goes wrong after it", async () => {

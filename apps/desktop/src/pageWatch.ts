@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { tellOnce, type MessageCode } from "./bubbleMessages";
 import { isTauriRuntime } from "./desktopNative";
 import { getT } from "./i18n";
+import { useNotesChanged } from "./notesChanged";
 import { nativeProviderCall } from "./providerSettings";
 
 /**
@@ -45,13 +46,30 @@ export function lostPageMessages(lost: LostPage): MessageCode[] {
 /** The page before this one was lost: says so, once. */
 export async function tellAboutLostPage(
   call: typeof nativeProviderCall = nativeProviderCall,
-): Promise<void> {
+): Promise<boolean> {
   const lost = await call<LostPage | null>("page_was_lost").catch(() => null);
   if (lost) for (const code of lostPageMessages(lost)) tellOnce(code, getT());
+  return Boolean(lost);
+}
+
+/**
+ * What the lost page waited for ends without it, and perhaps after this page
+ * has listed the library.
+ */
+export async function followWhatEnds(
+  listen: (event: string, changed: () => void) => Promise<unknown>,
+  call?: typeof nativeProviderCall,
+): Promise<void> {
+  const changed = () => useNotesChanged.getState().bump();
+  await listen("library-changed", changed).catch(() => undefined);
+  // Something may have ended before anybody listened.
+  if (await tellAboutLostPage(call)) changed();
 }
 
 export function startPageWatch(): void {
   if (!isTauriRuntime()) return;
   tellAboutQuestions(window);
-  void tellAboutLostPage();
+  void followWhatEnds(async (event, changed) =>
+    (await import("@tauri-apps/api/event")).listen(event, changed),
+  );
 }

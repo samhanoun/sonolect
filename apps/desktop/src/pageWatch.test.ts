@@ -1,7 +1,9 @@
 import { strict as assert } from "node:assert";
 import { afterEach, describe, it } from "node:test";
 import { useBubbleMessages } from "./bubbleMessages";
+import { useNotesChanged } from "./notesChanged";
 import {
+  followWhatEnds,
   lostPageMessages,
   tellAboutLostPage,
   tellAboutQuestions,
@@ -65,6 +67,26 @@ describe("a page that was loaded again", () => {
       files: true,
     })) as never);
     assert.deepEqual(waiting(), ["pageLoadedCall", "pageLoadedFiles"]);
+  });
+
+  it("reads the library again for what ends without its page", async () => {
+    const changes = () => useNotesChanged.getState().version;
+    const answers = (lost: unknown) => (async () => lost) as never;
+    let end = () => {};
+    const listen = async (event: string, changed: () => void) => {
+      assert.equal(event, "library-changed");
+      end = changed;
+    };
+    let before = changes();
+    await followWhatEnds(listen, answers(null));
+    assert.equal(changes(), before, "no page was lost");
+    end();
+    assert.equal(changes(), before + 1);
+    // Something can have ended before anybody listened.
+    before = changes();
+    await followWhatEnds(listen, answers({ recording: true }));
+    assert.equal(changes(), before + 1);
+    assert.deepEqual(waiting(), ["pageLoadedRecording"]);
   });
 
   it("says nothing when the native side does not know", async () => {

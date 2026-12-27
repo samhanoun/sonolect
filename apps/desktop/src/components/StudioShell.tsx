@@ -399,7 +399,7 @@ export default function StudioShell() {
   const { setActiveView, setPrivacyLevel, setCommandOpen, toggleRecording } =
     useDesktopStore.getState();
   const t = useT();
-  const { captures, refresh, error } = useSavedCaptures();
+  const { captures, loaded, refresh, error } = useSavedCaptures();
   useEffect(() => followLibrary(captures), [captures]);
   // A long library would leave the next page scrolled to its middle.
   useLayoutEffect(() => {
@@ -424,7 +424,7 @@ export default function StudioShell() {
     });
   }, [setActiveView]);
   const pages: Partial<Record<ViewId, React.ReactNode>> = {
-    home: <StudioOverview captures={captures} />,
+    home: <StudioOverview captures={captures} loaded={loaded} />,
     transcribe: <StudioTranscribe captures={captures} onSaved={refresh} />,
     meeting: <StudioCall captures={captures} />,
     speech: <StudioSpeech />,

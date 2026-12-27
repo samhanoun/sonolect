@@ -1559,6 +1559,28 @@ fn preview_sink(app: &tauri::AppHandle, id: &str) -> impl Fn(u64, String) + Send
     }
 }
 
+/// What is transcribed: that decides how loud it has to be, and what a word or
+/// two of an unknown language are taken for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Utterance {
+    Recording,
+    Dictation,
+    /// A dictation from the library. What was said long ago says nothing about
+    /// the language of the next one, nor the other way round.
+    OldDictation,
+}
+
+impl Utterance {
+    fn may_be_quiet(self) -> bool {
+        self != Self::Recording
+    }
+
+    /// It is in a row with the last dictation, and the next one with it.
+    fn is_in_a_row(self) -> bool {
+        self == Self::Dictation
+    }
+}
+
 /// What transcribes each chunk: a speech service when one is named, otherwise
 /// the local engine. Both are checked here, before any audio is recorded.
 /// The local engine takes over from a service that does not answer; the second
@@ -1569,7 +1591,7 @@ fn transcriber(
     model_path: Option<String>,
     provider: Option<String>,
     model: Option<String>,
-    dictation: bool,
+    said: Utterance,
 ) -> Result<(Transcriber, TookOver), String> {
     let language = language.filter(|l| !l.trim().is_empty() && l != "auto");
     let took_over = TookOver::default();
@@ -1577,10 +1599,7 @@ fn transcriber(
         let model_path = super::local_engine::resolve_model(app, model_path)?;
         // Loaded while the user speaks, should it not be yet.
         super::local_engine::warm(app, model_path.clone());
-        return Ok((
-            local_transcriber(language, model_path, dictation),
-            took_over,
-        ));
+        return Ok((local_transcriber(language, model_path, said), took_over));
     };
     let service = Service::choose(
         &provider,
@@ -1592,8 +1611,8 @@ fn transcriber(
         .or_else(|_| super::local_engine::resolve_model(app, None))
         .ok()
         .filter(|model| can_take_over(model, language.as_deref(), &options().languages));
-    // A file is sent at once: there is no time to find out before.
-    let unreachable = if dictation {
+    // A saved recording is sent at once: there is no time to find out before.
+    let unreachable = if said == Utterance::Dictation {
         let (app, here) = (app.clone(), here.clone());
         service.greet(move || {
             if let Some(model_path) = here {
@@ -1604,7 +1623,7 @@ fn transcriber(
         Arc::default()
     };
     let local = here.map(|model_path| -> LocalModel {
-        Box::new(move || Ok(local_transcriber(language, model_path, dictation)))
+        Box::new(move || Ok(local_transcriber(language, model_path, said)))
     });
     Ok((
         speech_services::transcriber(service, local, unreachable, took_over.clone()),
@@ -1641,22 +1660,22 @@ fn told_to(model: Option<&Path>, language: Option<String>) -> Option<String> {
     language.filter(|_| model.is_none_or(super::model_file::takes_hints))
 }
 
-/// Transcribes with a local model that was checked. In a `dictation`, a word
-/// or two are taken to be in the language of the one before.
+/// Transcribes with a local model that was checked. In a dictation, a word or
+/// two are taken to be in the language of the one before.
 fn local_transcriber(
     language: Option<String>,
     model_path: PathBuf,
-    dictation: bool,
+    said: Utterance,
 ) -> Transcriber {
     let DictationOptions {
         languages,
         quiet_voice,
         ..
     } = options();
-    let quiet = quiet_voice && dictation;
+    let quiet = quiet_voice && said.may_be_quiet();
     // An engine that finds the language out by itself never says which one it
     // was, so a guess would never be put right.
-    let guesses = dictation && super::model_file::takes_hints(&model_path);
+    let guesses = said.is_in_a_row() && super::model_file::takes_hints(&model_path);
     let recent = guesses.then(recent_language).flatten();
     let mut spoken = SpokenLanguage::expect(language, &languages, recent);
     Box::new(move |samples: &[i16]| {
@@ -1677,7 +1696,7 @@ fn local_transcriber(
             ..Default::default()
         };
         let result = super::local_engine::transcribe_samples(&model_path, &audio, &heard)?;
-        if spoken.learn(clue, &result) && dictation {
+        if spoken.learn(clue, &result) && said.is_in_a_row() {
             remember_language(spoken.known.clone().or(spoken.likely.clone()));
         }
         Ok(result)
@@ -1969,7 +1988,11 @@ pub fn capture_begin(
         model_path,
         provider,
         model,
-        source == Source::Dictation,
+        if source == Source::Dictation {
+            Utterance::Dictation
+        } else {
+            Utterance::Recording
+        },
     )?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -2050,7 +2073,7 @@ pub fn capture_left_behind(window: tauri::WebviewWindow) {
 }
 
 /// Its sound stays in the library, marked for retry. Returns whether anything
-/// was being recorded, or still written down.
+/// was being recorded, or still written down. A file is neither.
 pub fn leave_behind(app: &tauri::AppHandle) -> bool {
     let left = LIVE
         .lock()
@@ -2100,9 +2123,9 @@ fn lose_page(finishing: &mut [Finishing]) -> Vec<(String, Keep)> {
         .iter_mut()
         .filter(|one| one.keep != Keep::Secret && one.stage != Stage::Cancelled)
         .filter(|one| one.keep != Keep::Nothing || one.stage != Stage::Saving)
-        .map(|one| {
+        .filter_map(|one| {
             one.page_gone = true;
-            (one.id.clone(), one.keep)
+            (one.source != Source::File).then(|| (one.id.clone(), one.keep))
         })
         .collect()
 }
@@ -2258,13 +2281,28 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finishe
             finishing.push(Finishing::new(&id, live.source, live.keep, abandoned));
         }
         let result = finish_live(&app, live);
-        if let Ok(mut finishing) = FINISHING.lock() {
-            finishing.retain(|finishing| finishing.id != id);
-        }
+        has_ended(&app, &id);
         result
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// It is in the library from now on, or was removed. When the page that waited
+/// for it is gone, the one there is now has listed the library too early.
+fn has_ended(app: &tauri::AppHandle, id: &str) {
+    if take_ended(id) {
+        let _ = app.emit("library-changed", ());
+    }
+}
+
+/// Returns whether its page was lost.
+fn take_ended(id: &str) -> bool {
+    FINISHING.lock().is_ok_and(|mut finishing| {
+        let ended = finishing.iter().any(|one| one.id == id && one.page_gone);
+        finishing.retain(|one| one.id != id);
+        ended
+    })
 }
 
 /// How long somebody spoke, and then waited for the text.
@@ -2569,13 +2607,13 @@ pub fn retranscribe(
             model,
         )?
     } else {
-        let (transcribe, took_over) =
-            transcriber(app, language.clone(), model_path, provider, model, dictated)?;
-        let silence = if dictated {
-            silence_of_dictations()
+        let (said, silence) = if dictated {
+            (Utterance::OldDictation, silence_of_dictations())
         } else {
-            SILENCE_RMS
+            (Utterance::Recording, SILENCE_RMS)
         };
+        let (transcribe, took_over) =
+            transcriber(app, language.clone(), model_path, provider, model, said)?;
         let outcome = transcribe_saved(&wav, silence, transcribe, partial_sink(app, id));
         (outcome, took_over)
     };
@@ -3124,6 +3162,36 @@ mod tests {
             assert!(!left(keep, Cancelled), "{keep:?}");
         }
         assert_eq!(lose_page(&mut []), []);
+
+        // Nobody recorded a file, but the next page has to hear of its end.
+        let mut file = [Finishing {
+            source: Source::File,
+            ..ending("17-2", Keep::All, Transcribing)
+        }];
+        assert_eq!(lose_page(&mut file), []);
+        assert!(file[0].page_gone);
+    }
+
+    #[test]
+    fn the_next_page_hears_of_what_ends_without_its_own() {
+        let one = |id, page_gone| Finishing {
+            page_gone,
+            ..ending(id, Keep::All, Stage::Saving)
+        };
+        FINISHING
+            .lock()
+            .unwrap()
+            .extend([one("test-ended-1", false), one("test-ended-2", true)]);
+        assert!(!take_ended("test-ended-1"), "its page has the text");
+        assert!(take_ended("test-ended-2"));
+        assert!(!take_ended("test-ended-2"), "said once");
+    }
+
+    #[test]
+    fn an_old_dictation_says_nothing_about_the_next_one() {
+        assert!(Utterance::Dictation.is_in_a_row() && Utterance::Dictation.may_be_quiet());
+        assert!(!Utterance::OldDictation.is_in_a_row() && Utterance::OldDictation.may_be_quiet());
+        assert!(!Utterance::Recording.is_in_a_row() && !Utterance::Recording.may_be_quiet());
     }
 
     #[test]
@@ -4053,7 +4121,7 @@ mod tests {
                 .map(Result::unwrap)
                 .collect();
             let language = entry["lang"].as_str().map(str::to_owned);
-            let mut hears = local_transcriber(language, model.clone(), false);
+            let mut hears = local_transcriber(language, model.clone(), Utterance::Recording);
             let times = Arc::new(TestMutex::new(vec![]));
             let took = Arc::clone(&times);
             let no_context = !var("LAB_NO_CONTEXT").is_empty();
@@ -4111,7 +4179,7 @@ mod tests {
             let wav = folder.path().join("lab.wav");
             let started = Instant::now();
             let now = move || started.elapsed().as_millis();
-            let hears = local_transcriber(None, model.clone(), true);
+            let hears = local_transcriber(None, model.clone(), Utterance::Dictation);
             let sink: PartialSink = Box::new(move |segments| {
                 println!("{:6} FINAL   {}", now(), segments[0].text);
             });

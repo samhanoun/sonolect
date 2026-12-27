@@ -174,7 +174,13 @@ function SignalMeter({ live }: { live: boolean }) {
   );
 }
 
-export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
+export function StudioOverview({
+  captures,
+  loaded,
+}: {
+  captures: SavedCapture[];
+  loaded: boolean;
+}) {
   const recordingState = useDesktopStore((state) => state.recordingState);
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const { setActiveView, toggleRecording } = useDesktopStore.getState();
@@ -200,7 +206,7 @@ export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
         <span className="studio-chip">{t("studio.overview.chip")}</span>
       </div>
       <UpdateQuestion recordings={captures.length} />
-      <FirstStepsReminder recordings={captures.length} />
+      {loaded && <FirstStepsReminder recordings={captures.length} />}
       <div className="studio-hero">
         <div>
           <span className="studio-eyebrow">

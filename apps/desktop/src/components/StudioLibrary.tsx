@@ -141,6 +141,8 @@ export function useSavedCaptures() {
   const changed = useNotesChanged((state) => state.version);
   const hidden = useLibraryWork((state) => state.hidden);
   const [listed, setListed] = useState<SavedCapture[]>([]);
+  // Until then, an empty list says nothing.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   // The newest load wins: an older one that ends later is out of date.
   const load = useRef(0);
@@ -150,6 +152,7 @@ export function useSavedCaptures() {
       const captures = await list();
       if (mine !== load.current) return;
       setListed(captures);
+      setLoaded(true);
       setError("");
     } catch (error) {
       if (mine !== load.current) return;
@@ -194,7 +197,7 @@ export function useSavedCaptures() {
     () => (hidden.size ? listed.filter(({ id }) => !hidden.has(id)) : listed),
     [listed, hidden],
   );
-  return { captures, refresh, error };
+  return { captures, loaded, refresh, error };
 }
 
 const FILTER_NAMES: Record<LibraryFilter, LocaleKeys> = {

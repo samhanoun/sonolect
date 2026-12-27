@@ -537,11 +537,15 @@ let undoable:
 const NOTHING_KEPT = [
   "No audio was recorded.",
   "This recording is no longer in your library.",
+  // Its time was over, or it was removed in some other way.
+  "The audio of this recording is no longer on this device.",
 ];
 /** Those offered once: whoever offers them removes them too. */
 const offeredBack = new Set<string>();
 /** Transcribed again: cancelled, they stay in the library as they were. */
 const triedAgain = new Set<string>();
+/** The last of these tries, until the native side is done with it. */
+let lastTry: { captureId: string; done: Promise<unknown> } | undefined;
 let meterContext: AudioContext | undefined;
 
 /**
@@ -1877,8 +1881,17 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           }
           return;
         }
-        // The webview gives no samples: it can still record by itself.
+        // The webview gives no samples: it can still record by itself. What
+        // it records goes through a file, so not for a password field.
         stopWatching();
+        if (secret) {
+          letGo();
+          set({
+            recordingState: "error",
+            voiceError: "error.recordingError",
+          });
+          return;
+        }
       }
       const mimeType = supportedAudioMimeType();
       activeStream = stream;
@@ -1927,28 +1940,37 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         activeRecorder = undefined;
         activeChunks = [];
         const generation = captureGeneration;
+        const signal = cloudAbort?.signal;
+        // It can end by itself too: then nobody has asked yet.
+        if (!dictationPlace?.atStop) askCursorAgain();
+        const place = dictationPlace;
         set({ recordingState: "uploading" });
 
-        void submitCapturedAudioCloud(blob, metadata, {
-          ...captureSettings,
-          canUseCloud: () => get().privacyLevel === "cloud",
-          signal: cloudAbort?.signal,
-          ...(onlineChoice.provider !== "local"
-            ? {
-                cloudTranscriber: (
-                  audio: Blob,
-                  metadata: VoiceCaptureMetadata,
-                ) =>
-                  transcribeUsingProvider(
-                    audio,
-                    metadata,
-                    onlineChoice,
-                    captureSettings.language,
-                    () => get().privacyLevel === "cloud",
-                  ),
-              }
-            : {}),
-        })
+        void isSecret(place, pasteWhereOf(place))
+          .then((secret) => {
+            // The user went into a password field while they spoke.
+            if (secret) throw new Error("error.recordingError");
+            return submitCapturedAudioCloud(blob, metadata, {
+              ...captureSettings,
+              canUseCloud: () => get().privacyLevel === "cloud",
+              signal,
+              ...(onlineChoice.provider !== "local"
+                ? {
+                    cloudTranscriber: (
+                      audio: Blob,
+                      metadata: VoiceCaptureMetadata,
+                    ) =>
+                      transcribeUsingProvider(
+                        audio,
+                        metadata,
+                        onlineChoice,
+                        captureSettings.language,
+                        () => get().privacyLevel === "cloud",
+                      ),
+                  }
+                : {}),
+            });
+          })
           .then(async (api) => {
             if (generation !== captureGeneration) {
               discardCancelledCapture(api.captureId);
@@ -2047,7 +2069,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             discardCancelledCapture(result.captureId ?? live.captureId);
             return;
           }
-          get().forgetFailed([live.captureId]);
+          // Tried again and nothing was heard, it waits on in the library.
+          if (result.text.trim() || !triedAgain.has(live.captureId))
+            get().forgetFailed([live.captureId]);
           const durationMs = result.durationMs || elapsedMs;
           await completeCapture(
             {
@@ -2122,6 +2146,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       return;
     }
     if (activeRecorder?.state === "recording") {
+      askCursorAgain();
       activeRecorder.stop();
       return;
     }
@@ -2169,15 +2194,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   },
   forgetCancelled: () => takeOffer()?.dictation.forget(),
   retryFailed: () => {
-    const { failed, recordingState, sttLanguage, whisperConfig } = get();
+    const { failed, recordingState } = get();
     if (!failed || !["idle", "completed", "error"].includes(recordingState))
       return;
     const { captureId, durationMs } = failed;
     // As a new dictation: the one that was just cancelled is not missed.
     get().forgetCancelled();
-    const cloud = get().privacyLevel === "cloud";
-    const online = usesSpeechService(cloud);
-    const { provider, model } = useProviderStore.getState().preferences.stt;
+    const mayGoOnline = () => get().privacyLevel === "cloud";
     const note = noteForDictation();
     dictationPlace = {
       target: rememberTarget(),
@@ -2193,10 +2216,24 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       captureId,
       finish: async () => {
         const generation = captureGeneration;
-        if (online) await setProviderMode(cloud);
+        // One that was given up ends first. Sent before that, this one would
+        // wait on the native side, where nothing could stop it.
+        if (lastTry?.captureId === captureId) await lastTry.done;
+        // Only now: the user may have chosen "Local only" while it waited.
+        const cloud = mayGoOnline();
+        let online = usesSpeechService(cloud);
+        if (online) {
+          await setProviderMode(cloud);
+          if (mayGoOnline() !== cloud) {
+            await setProviderMode(mayGoOnline());
+            online = usesSpeechService(mayGoOnline());
+          }
+        }
         // Given up before it began: nothing was sent that could be stopped.
         if (generation !== captureGeneration) throw new Error("Cancelled");
-        const result = await nativeProviderCall<LiveCaptureNativeResult>(
+        const { sttLanguage, whisperConfig } = get();
+        const { provider, model } = useProviderStore.getState().preferences.stt;
+        const trying = nativeProviderCall<LiveCaptureNativeResult>(
           "retry_local_capture",
           {
             id: captureId,
@@ -2207,6 +2244,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             dictation: true,
           },
         );
+        lastTry = { captureId, done: trying.catch(() => undefined) };
+        const result = await trying;
         if (result.notKept) {
           // It was in the library, which may be open.
           useNotesChanged.getState().bump();
@@ -2216,7 +2255,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       },
       cancel: async () => undefined,
     };
-    activeLiveOnline = online;
+    activeLiveOnline = usesSpeechService(mayGoOnline());
     stallNotice = undefined;
     clearNotice();
     set({
@@ -2594,7 +2633,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             : snapshot.openedVersion?.id !== id &&
               singleCaptureId(snapshot.transcriptSegments) === id
         )
-          ? { ...snapshot, openedVersion: opened }
+          ? {
+              ...snapshot,
+              // A text of several recordings has no other place to go.
+              openedVersion:
+                was && snapshot.openedVersion?.own
+                  ? { ...opened, own: true }
+                  : opened,
+            }
           : snapshot,
       );
       return { openedVersion: opened };

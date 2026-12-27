@@ -1025,7 +1025,7 @@ fn a_call_with_the_real_engine() {
     write("you", &[vec![0; others.len()], user.clone()].concat());
     write("others", &[others, vec![0; user.len()]].concat());
     let model = PathBuf::from(var("LAB_MODEL"));
-    let hears = || ear(local_transcriber(None, model.clone(), false));
+    let hears = || ear(local_transcriber(None, model.clone(), Utterance::Recording));
     let outcome =
         sides::transcribe_saved_sides(folder.path(), "9-1", hears(), hears(), &names()).unwrap();
     for segment in &outcome.segments {

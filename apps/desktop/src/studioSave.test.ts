@@ -86,6 +86,25 @@ describe("saving the open text", () => {
       calls.map(([command]) => command),
       ["update_local_capture"],
     );
+    // The editor still has the times of the two recordings.
+    assert.deepEqual(calls[0]![1].segments, text!.segments);
+
+    // Opened from the library, it has its own, and pauses between them.
+    calls.length = 0;
+    const listed = [
+      { ...two[0]!, id: "a", captureId: "9-1", startMs: 100, endMs: 900 },
+      { ...two[1]!, id: "b", captureId: "9-1", startMs: 1500, endMs: 1900 },
+    ];
+    await saveOpenText(call, {
+      ...open,
+      transcriptSegments: listed,
+      openedVersion: { id: "9-1", hlc: v2 },
+    });
+    const parts = calls[0]![1].segments as { startMs: number }[];
+    assert.deepEqual(
+      parts.map(({ startMs }) => startMs),
+      [100, 1500],
+    );
   });
 
   it("is not lost when its recording was deleted meanwhile", async () => {
