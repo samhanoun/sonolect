@@ -9,6 +9,7 @@ import {
   groupByDay,
   highlight,
   joinCaptures,
+  languageChoices,
   libraryView,
   searchTerms,
   shownText,
@@ -299,4 +300,20 @@ test("the text before a second transcription is the one that was pasted", () => 
     textBefore(again, { ...before, final: pasted, finalIsOlder: true }),
     "Hello",
   );
+});
+
+test("a recording with two languages is found by each of them", () => {
+  const captures = [
+    capture("1", { language: "fr", languages: ["fr", "en"] }),
+    capture("2", { language: "en_US" }),
+    capture("3", { language: "auto" }),
+  ];
+  assert.deepEqual(languageChoices(captures), [
+    { value: "en", count: 2 },
+    { value: "fr", count: 1 },
+  ]);
+  const inOne = (language: string) =>
+    ids(libraryView(captures, { narrow: { language } }));
+  assert.deepEqual(inOne("en").sort(), ["1", "2"]);
+  assert.deepEqual(inOne("fr"), ["1"]);
 });

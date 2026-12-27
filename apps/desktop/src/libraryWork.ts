@@ -1,6 +1,7 @@
 /** What is done with the recordings of the library, and what is said about it. */
 import { create } from "zustand";
 import {
+  asksSpeechModel,
   cleanUpDictation,
   cleanupFrom,
   cleanupNote,
@@ -78,16 +79,18 @@ let cleaningStopped = false;
  */
 const cleanUp: RetryTools["cleanUp"] = async (
   capture,
-  { text, language },
+  { text, language, languages },
   level,
 ) => {
   cleaningStopped = false;
   const settings = useDictationSettings.getState();
   const { dictionaryEntries, snippets } = store();
-  const wanted = cleanupFrom(settings, null, cloudAllowed);
+  const wanted = cleanupFrom(settings, null, cloudAllowed, { languages });
   const usual = {
     ...wanted,
     level: settings.textModel ? level : ("off" as const),
+    // Who lets the speech model translate gets their own words here.
+    ...(asksSpeechModel(settings) ? { translateTo: "" } : {}),
     run: (request: Parameters<typeof wanted.run>[0]) =>
       wanted.run({ ...request, job: JOB }),
   };
@@ -96,7 +99,8 @@ const cleanUp: RetryTools["cleanUp"] = async (
     {
       dictionary: dictionaryEntries,
       snippets,
-      ...(language ? { language } : {}),
+      // The rules of one language are wrong in another.
+      ...(language ? { language: languages?.length ? "auto" : language } : {}),
       rules: settings.rules,
       // Its snippets say the day it was dictated on.
       values: snippetValues(language, new Date(capture.createdAtMs)),
@@ -125,7 +129,7 @@ const cleanUp: RetryTools["cleanUp"] = async (
       if (interrupted && !cleaningStopped) continue;
       // Stopped by the user, the model did not fail.
       if (!cleaningStopped)
-        cleanupProblem ??= cleanupNote(cleaned, settings.translateTo, getT());
+        cleanupProblem ??= cleanupNote(cleaned, how.translateTo ?? "", getT());
       return {
         text: cleaned.text,
         writing: cleaned.by === "rules" ? "rules" : level,

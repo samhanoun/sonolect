@@ -169,6 +169,27 @@ test("stopping leaves the text as it was, also of those that wait", async () => 
   assert.deepEqual(useRetries.getState().ends, {});
 });
 
+test("one with two languages is heard and cleaned up in both", async () => {
+  const cleaned: unknown[] = [];
+  const { made, asked } = tools(
+    () => ({ text: "bonjour hello", language: "fr", languages: ["fr", "en"] }),
+    {
+      cleanUp: async (_, said) => {
+        cleaned.push(said);
+        return { text: said.text, writing: "light" };
+      },
+    },
+  );
+  const mixed = { language: "fr", languages: ["fr", "en"] };
+  await startRetries(
+    [capture("a", { kind: "dictation", ...mixed })],
+    { ...CHOICE, cleanup: "light" },
+    made,
+  );
+  assert.equal(asked[0]!.args.language, "auto", "one of them would be wrong");
+  assert.deepEqual(cleaned, [{ text: "bonjour hello", ...mixed }]);
+});
+
 test("stopped while it is cleaned up, the old text comes back", async () => {
   const stopping = (change: Partial<RetryTools> = {}) =>
     tools(() => ({ text: "new words" }), {

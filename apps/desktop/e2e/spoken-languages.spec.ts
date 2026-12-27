@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { textMark } from "../src/savedSummary";
 import {
   emitNativeEvent,
   installMockTauri,
@@ -608,4 +609,78 @@ test.describe("The translation of a transcript", () => {
       .click();
     await expect(editor(page)).toHaveValue(/^Good morning everyone/);
   });
+
+  test("has a summary of its own", async ({ page }) => {
+    const summary = {
+      template: "meeting",
+      model: "llama3.2",
+      language: "",
+      madeAtMs: recording.createdAtMs,
+      of: textMark(recording.transcript!),
+      parts: [{ key: "summary", lines: ["Le budget d’abord."] }],
+      done: [],
+    };
+    await openRecording(page, {
+      captures: [{ ...recording, extra: { summary } }],
+      textAnswer: [NUMBERED, "# Summary\nThe budget comes first."],
+    });
+    const panel = page.getByRole("region", { name: "Summary" });
+    await expect(panel).toContainText("Le budget d’abord.");
+    await translate(page);
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    await expect(panel).not.toContainText("Le budget d’abord.");
+    await panel.getByRole("button", { name: "Sum up", exact: true }).click();
+    await expect(panel).toContainText("The budget comes first.");
+    // The one of the recording would be gone.
+    expect(await nativeCalls(page, "save_summary")).toEqual([]);
+    await page
+      .getByRole("button", { name: "Save beside the original" })
+      .click();
+    await expect
+      .poll(async () => (await nativeCalls(page, "save_summary")).length)
+      .toBe(1);
+    const [saved] = await nativeCalls(page, "save_summary");
+    expect(saved!.args).toMatchObject({
+      id: expect.not.stringMatching(recording.id),
+      summary: { parts: [{ lines: ["The budget comes first."] }] },
+    });
+    await card(page)
+      .getByRole("button", { name: "Back to the original" })
+      .click();
+    await expect(panel).toContainText("Le budget d’abord.");
+    expect(await nativeCalls(page, "save_summary")).toHaveLength(1);
+  });
+});
+
+test("a dictation in two languages is transcribed again in both", async ({
+  page,
+}) => {
+  const said = "bonjour à tous let us start with the budget";
+  const mixed = { language: "fr", languages: ["fr", "en"] };
+  await open(page, {
+    // The speech model translates what is dictated, and nobody else.
+    dictation: {
+      textModel: "llama3.2",
+      translateTo: "en",
+      translateWith: "speech",
+    },
+    textModels: [{ id: "llama3.2" }],
+    textAnswer: "Bonjour à tous. Let us start with the budget.",
+    heardAgain: said,
+    heardLanguages: mixed.languages,
+    captures: [{ ...recording, kind: "dictation", segments: [], ...mixed }],
+  });
+  await nav(page, "Library").click();
+  await page.getByRole("button", { name: "Transcribe again" }).first().click();
+  const form = page.getByRole("form", { name: "Transcribe again" });
+  await expect(form.getByLabel("Language")).toHaveValue("auto");
+  await form.getByLabel("Clean-up of dictations").selectOption("light");
+  await form.getByRole("button", { name: "Transcribe" }).click();
+  await expect
+    .poll(async () => (await nativeCalls(page, "save_text_again")).length)
+    .toBe(1);
+  const [asked] = await nativeCalls(page, "text_engine_run");
+  const request = JSON.stringify(asked!.args);
+  expect(request).toContain("The speaker changes between French and English.");
+  expect(request).not.toContain("into English");
 });

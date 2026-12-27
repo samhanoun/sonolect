@@ -113,7 +113,6 @@ export type HeldCommand =
   | "text_engine_run"
   | "update_look"
   | "list_local_captures"
-  | "text_engine_run"
   | "insert_text_into_active_app";
 
 /** A request the page sends to the sync server, answered by the test. */
@@ -362,6 +361,8 @@ export async function installMockTauri(
     speechFails?: string;
     /** What is heard in a recording that is transcribed again. */
     heardAgain?: string;
+    /** The languages it hears then, when there are several. */
+    heardLanguages?: string[];
     notes?: MockNote[];
     trash?: MockTrashed[];
     usage?: unknown;
@@ -419,6 +420,7 @@ export async function installMockTauri(
       partMissing,
       speechFails,
       heardAgain,
+      heardLanguages,
       notes: writtenNotes,
       trash: trashed,
       usage: counted,
@@ -1749,7 +1751,21 @@ export async function installMockTauri(
                 }
                 capture.transcript = text;
                 capture.error = null;
-                return { text, segments: [] };
+                if (heardLanguages.length > 1)
+                  Object.assign(capture, {
+                    language: heardLanguages[0],
+                    languages: heardLanguages,
+                  });
+                return {
+                  text,
+                  segments: [],
+                  ...(heardLanguages.length > 1
+                    ? {
+                        language: heardLanguages[0],
+                        languages: heardLanguages,
+                      }
+                    : {}),
+                };
               }
               case "stop_attempt":
                 stoppedAttempts.add(args.id as string);
@@ -2179,6 +2195,7 @@ export async function installMockTauri(
       partMissing: options.partMissing ?? false,
       speechFails: options.speechFails ?? "",
       heardAgain: options.heardAgain ?? "Transcribed again.",
+      heardLanguages: options.heardLanguages ?? [],
       notes: options.notes ?? [],
       trash: options.trash ?? [],
       usage: options.usage ?? null,

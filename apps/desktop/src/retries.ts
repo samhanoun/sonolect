@@ -57,7 +57,12 @@ export type RetryTools = {
   /** How a dictation reads after the clean-up. */
   cleanUp: (
     capture: SavedCapture,
-    said: { text: string; language: string | undefined },
+    said: {
+      text: string;
+      language: string | undefined;
+      /** All of them, when there are several. */
+      languages?: string[] | undefined;
+    },
     level: CleanupLevel,
   ) => Promise<{ text: string; writing: string }>;
   stopCleaning: () => void;
@@ -87,10 +92,15 @@ async function retryOne(
         ? own[0]!
         : "auto"
       : language;
-  const result = await call<{ text?: string; language?: string } | null>(
-    "retry_local_capture",
-    { id: capture.id, language: told, ...choice },
-  );
+  const result = await call<{
+    text?: string;
+    language?: string;
+    languages?: string[];
+  } | null>("retry_local_capture", {
+    id: capture.id,
+    language: told,
+    ...choice,
+  });
   const text = result?.text?.trim() ?? "";
   const before = capture.transcript?.trim();
   const dictated = captureKind(capture) === "dictation";
@@ -105,7 +115,7 @@ async function retryOne(
     const spoken = result?.language ?? (told === "auto" ? undefined : told);
     const cleaned = await cleanUp(
       capture,
-      { text, language: spoken },
+      { text, language: spoken, languages: result?.languages },
       cleanup,
     ).catch((error: unknown) => {
       if (!stopped) throw error;
