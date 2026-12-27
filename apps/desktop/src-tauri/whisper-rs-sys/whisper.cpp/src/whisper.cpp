@@ -908,6 +908,12 @@ struct whisper_state {
     // [EXPERIMENTAL] speed-up techniques
     int32_t exp_n_audio_ctx = 0; // 0 - use default
 
+    // the sound that `mel` was made of
+    std::vector<float> mel_pcm;
+
+    // the input of an encoder pass that found a language, until the next pass
+    std::vector<float> detected_mel;
+
     whisper_vad_context * vad_context = nullptr;
 
     struct vad_segment_info {
@@ -2442,6 +2448,14 @@ static bool whisper_encode_internal(
                 for (int i = i0; i < i1; ++i) {
                     dst[j*2*n_ctx + (i - i0)] = mel_inp.data[j*mel_inp.n_len + i];
                 }
+            }
+
+            // the same sound as for its language: the result is still there
+            const bool is_encoded = wstate.inp_mel == wstate.detected_mel;
+            wstate.detected_mel.clear();
+            if (is_encoded) {
+                ggml_backend_sched_reset(sched);
+                return !(abort_callback && abort_callback(abort_callback_data));
             }
 
             ggml_backend_tensor_set(mel, wstate.inp_mel.data(), 0, ggml_nelements(mel)*sizeof(float));
@@ -4014,10 +4028,17 @@ void whisper_free_params(struct whisper_full_params * params) {
 }
 
 int whisper_pcm_to_mel_with_state(struct whisper_context * ctx, struct whisper_state * state, const float * samples, int n_samples, int n_threads) {
+    // the same sound again, after its language was found
+    if (n_samples > 0 && state->mel_pcm.size() == (size_t) n_samples && std::equal(state->mel_pcm.begin(), state->mel_pcm.end(), samples)) {
+        return 0;
+    }
+    state->mel_pcm.clear();
+
     if (!log_mel_spectrogram(*state, samples, n_samples, WHISPER_SAMPLE_RATE, WHISPER_N_FFT, WHISPER_HOP_LENGTH, ctx->model.filters.n_mel, n_threads, ctx->model.filters, false, state->mel)) {
         WHISPER_LOG_ERROR("%s: failed to compute mel spectrogram\n", __func__);
         return -1;
     }
+    state->mel_pcm.assign(samples, samples + n_samples);
 
     return 0;
 }
@@ -4037,6 +4058,7 @@ int whisper_set_mel_with_state(
         return -1;
     }
 
+    state->mel_pcm.clear();
     state->mel.n_len     = n_len;
     state->mel.n_len_org = n_len;
     state->mel.n_mel     = n_mel;
@@ -4184,6 +4206,7 @@ static int whisper_lang_auto_detect_internal(
         WHISPER_LOG_ERROR("%s: failed to encode\n", __func__);
         return -6;
     }
+    state->detected_mel = state->inp_mel;
 
     const std::vector<whisper_token> prompt = { whisper_token_sot(ctx) };
 
