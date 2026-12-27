@@ -166,13 +166,14 @@ Before publishing a release:
 
 1. Download CI artifacts for macOS and Windows.
 2. Install on a clean VM/user account.
-3. Launch Sonolect and verify the main window opens to the dashboard.
+3. Launch Sonolect and verify that it opens with the first steps.
 4. Exercise the command palette (`⌘K`/keyboard equivalent), settings navigation, and transcript editor.
 5. Confirm the voice capture button requests microphone permission and handles denial gracefully.
-6. If a local Whisper command is configured, record a short clip and confirm a local transcript is produced.
+6. Download a speech model, dictate into another app with the shortcut, and confirm that the text is pasted there and that what was copied before comes back.
 7. If backend API is configured, confirm an audio job is created and the binary upload completes.
 8. Sync: in a build with `SONOLECT_SYNC_URL`, Settings shows **Sync between devices**; turn sync on, pair a second device with the code and confirm that a note, an edit and a delete reach it ([sync-setup.md](sync-setup.md#10-pair-two-devices)). In a build without it, Settings shows no sync section.
 9. Confirm app version shown by the installer/artifact matches the release tag.
 10. For signed releases, verify platform signature/notarization status before publication.
 11. Install the version before this one, let it look for updates, and restart: the new version opens, and the recordings, settings and models are still there.
 12. Speaker detection, on Windows, macOS and Linux: open a saved recording of an hour or so with several voices, choose **Segments**, then **Detect speakers**. Confirm the download question gives the size, that the status line shows progress, that **Cancel** stops it and changes no names, even when pressed at 99%, and note the time taken and the app's peak memory. For comparison, `sonolect_desktop --detect-speakers` took about 41 s and 141 MB of memory for 59 minutes of audio on 4 Linux cores. Rename a speaker in the legend, save, and check that an export carries the names.
+13. The Mac package: the first dictation makes macOS ask for the microphone, with the reason from `Info.plist`. The last of the first steps asks for the right to paste; the button opens Privacy & Security, Accessibility, and once Sonolect is switched on there, a dictation is pasted. A signed package also needs `Entitlements.plist` (`bundle.macOS.entitlements`) for the microphone and for the program that presses the keys: check it with `codesign -d --entitlements - Sonolect.app`.

@@ -2,6 +2,8 @@
 
 Date: 2026-05-06
 
+> **Old.** This is how things stood in May 2026, kept for its history. Most of the gaps are closed since: see [STUDIO-STATUS.md](../STUDIO-STATUS.md) for today, and [product.md](product.md) for what Sonolect does.
+
 ## Audit scope
 
 This audit checked:
