@@ -51,6 +51,10 @@ const NOTHING = 0.00001;
 /** About -46 dB: speech at a normal distance is well above it. */
 const VOICE = 0.005;
 const QUIET_VOICE = 0.0012;
+/** A syllable stands out of the quiet around it: a fan hums all the time. */
+const SYLLABLE = 2;
+/** A third of a second of such syllables is no accident. */
+const SOFT_BLOCKS = 5;
 /** A click or a key is over sooner; blocks last 64 ms. */
 const VOICE_BLOCKS = 3;
 const MUTED_AFTER_MS = 2_500;
@@ -96,6 +100,9 @@ export class CaptureWatchdog {
   /** Since when the system says that it is muted. */
   private mutedSince: number | undefined;
   private over = false;
+  /** The quietest moment so far, and how long something soft stood out. */
+  private quietest = 1;
+  private softBlocks = 0;
 
   constructor(
     private readonly limits: WatchdogLimits,
@@ -120,6 +127,9 @@ export class CaptureWatchdog {
       this.heardAnything = true;
       if (now - (this.nothingSince ?? now) >= CUTS_OFF_MS) this.cutsOff = true;
       this.nothingSince = undefined;
+      this.quietest = Math.min(this.quietest, level);
+      if (level > Math.max(QUIET_VOICE, this.quietest * SYLLABLE))
+        this.softBlocks += 1;
     } else this.nothingSince ??= now;
     // The timer of a hidden window can be slow.
     if (now - this.checkedAt >= 2 * CHECK_MS) this.check(now);
@@ -129,6 +139,11 @@ export class CaptureWatchdog {
     this.lastVoiceAt = now;
     this.heardVoice = true;
     if (this.told === "muted" || this.told === "silent") this.say("heard");
+  }
+
+  /** Whether somebody whispered, and never spoke up. */
+  get spokeSoftly(): boolean {
+    return !this.heardVoice && this.softBlocks >= SOFT_BLOCKS;
   }
 
   /** The user wants the dictation to go on. */
@@ -226,6 +241,7 @@ export type RunningWatchdog = {
   /** Listens to what the microphone says about itself too. */
   follow: (track: WatchedTrack | undefined) => void;
   goOn: () => void;
+  spokeSoftly: () => boolean;
   stop: () => void;
 };
 
@@ -252,6 +268,7 @@ export function watchCapture(
       leave = track ? listenTo(track, watchdog, now) : () => {};
     },
     goOn: () => watchdog.goOn(now()),
+    spokeSoftly: () => watchdog.spokeSoftly,
     stop: () => {
       leave();
       stop();

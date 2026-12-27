@@ -9,18 +9,16 @@ import { useT, type LocaleKeys } from "../i18n";
 import { copyText } from "../pasteTarget";
 import { SETTINGS_KEYS } from "../persistence";
 import { useDesktopStore } from "../store/appStore";
-import { cancelTextTask, textModelFrom, textRunner } from "../textEngine";
+import { textModelFrom } from "../textEngine";
+import { useTransformRun } from "../transformRun";
 import {
   LONGEST_NAME,
   LONGEST_PROMPT,
   MOST_OWN_TRANSFORMS,
   READY_TRANSFORMS,
-  TRANSFORM_FAULTS,
   TRANSFORM_NAMES,
-  TransformError,
   ownTransform,
   transformName,
-  transformText,
   type OwnTransform,
   type ReadyTransform,
   type TransformId,
@@ -160,59 +158,17 @@ function TryOut({ id }: { id: TransformId }) {
   const title = useId();
   const [text, setText] = useState("");
   const [result, setResult] = useState("");
-  const [message, setMessage] = useState("");
-  const [part, setPart] = useState<{ done: number; all: number }>();
   const { textModel } = useDictationSettings();
-  /** Counts the runs: only the last one may show its result. */
-  const run = useRef(0);
-  useEffect(
-    () => () => {
-      run.current += 1;
-      void cancelTextTask(JOB);
-    },
-    [],
-  );
-
-  const start = async () => {
-    const own = ++run.current;
+  const { working, status, say, start, stop } = useTransformRun(JOB);
+  const rewrite = async () => {
     const { transforms, transformLanguage, ...settings } =
       useDictationSettings.getState();
     setResult("");
-    setMessage("");
-    setPart({ done: 0, all: 1 });
-    try {
-      const changed = await transformText(text, id, {
-        own: transforms,
-        translateTo: transformLanguage,
-        run: textRunner(
-          textModelFrom(settings),
-          () => useDesktopStore.getState().privacyLevel === "cloud",
-        ),
-        job: JOB,
-        onPart: (done, all) => {
-          // Cancelled between two parts: the next one is not asked for.
-          if (own !== run.current) throw new TransformError("empty");
-          setPart({ done, all });
-        },
-      });
-      if (own === run.current) setResult(changed);
-    } catch (error) {
-      if (own === run.current)
-        setMessage(
-          error instanceof TransformError
-            ? t(TRANSFORM_FAULTS[error.fault])
-            : error instanceof Error
-              ? error.message
-              : String(error),
-        );
-    } finally {
-      if (own === run.current) setPart(undefined);
-    }
-  };
-  const stop = () => {
-    run.current += 1;
-    setPart(undefined);
-    void cancelTextTask(JOB);
+    const changed = await start(text, id, textModelFrom(settings), {
+      own: transforms,
+      translateTo: transformLanguage,
+    });
+    if (changed !== undefined) setResult(changed);
   };
 
   return (
@@ -233,7 +189,7 @@ function TryOut({ id }: { id: TransformId }) {
         </div>
       </div>
       <div className="studio-textai-actions">
-        {part ? (
+        {working ? (
           <button
             type="button"
             className="studio-button secondary"
@@ -247,7 +203,7 @@ function TryOut({ id }: { id: TransformId }) {
             type="button"
             className="studio-button"
             disabled={!text.trim() || !textModel}
-            onClick={() => void start()}
+            onClick={() => void rewrite()}
           >
             <Play size={15} aria-hidden="true" />
             {t("studio.transforms.run")}
@@ -260,7 +216,7 @@ function TryOut({ id }: { id: TransformId }) {
               className="studio-button secondary"
               onClick={() =>
                 void copyText(result).then((copied) =>
-                  setMessage(
+                  say(
                     t(
                       copied
                         ? "studio.transforms.copied"
@@ -279,7 +235,7 @@ function TryOut({ id }: { id: TransformId }) {
               onClick={() => {
                 setText(result);
                 setResult("");
-                setMessage("");
+                say("");
               }}
             >
               {t("studio.transforms.again")}
@@ -287,14 +243,7 @@ function TryOut({ id }: { id: TransformId }) {
           </>
         )}
         <span role="status">
-          {part
-            ? part.all > 1
-              ? t("studio.transforms.part", {
-                  part: part.done + 1,
-                  all: part.all,
-                })
-              : t("studio.common.working")
-            : message || (!textModel && t("studio.textModel.none"))}
+          {status || (!textModel && t("studio.textModel.none"))}
         </span>
       </div>
     </>

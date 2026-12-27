@@ -12,9 +12,74 @@ phrase on a processor, that is most of the work. Now the first pass is used
 again, once, when the very same sound comes next. The texts of 639 pieces of
 speech stayed the same with Whisper base and large v3 turbo.
 
+4. The driver of a graphics card compiles a program for each kind of step the
+first time that it is needed. That took 26 to 47 s for large v3 turbo on an
+RTX 4070, some of it in the middle of a dictation, and again after each update:
+the driver keeps the result for one program file only. Now Sonolect can take
+the result and give it back. All of it is ready in 0.2 s then.
+
+--- a/ggml/include/ggml-vulkan.h
++++ b/ggml/include/ggml-vulkan.h
+@@ -18,6 +18,13 @@
+ GGML_BACKEND_API void ggml_backend_vk_get_device_description(int device, char * description, size_t description_size);
+ GGML_BACKEND_API void ggml_backend_vk_get_device_memory(int device, size_t * free, size_t * total);
+ 
++// What the driver has made of the shaders, to give to a later run: it takes them
++// from there then, whatever the name of the program. `set` counts for the cards
++// that are used for the first time after it. `get` writes nothing without `data`
++// and tells the size, or 0 when there is nothing.
++GGML_BACKEND_API void   ggml_backend_vk_set_pipeline_cache(const void * data, size_t size);
++GGML_BACKEND_API size_t ggml_backend_vk_get_pipeline_cache(size_t dev_num, void * data, size_t size);
++
+ GGML_BACKEND_API ggml_backend_buffer_type_t ggml_backend_vk_buffer_type(size_t dev_num);
+ // pinned host buffer for use with the CPU backend for faster copies between CPU and GPU
+ GGML_BACKEND_API ggml_backend_buffer_type_t ggml_backend_vk_host_buffer_type(void);
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -693,6 +693,9 @@
+     std::mutex compile_mutex;
+     std::condition_variable compile_cv;
+ 
++    // what the driver has made of the shaders, also in earlier runs
++    vk::PipelineCache pipeline_cache {};
++
+     uint32_t debug_cmdbuf_idx {};
+ 
+     vk::PhysicalDevice physical_device;
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -4272,8 +4272,7 @@
+@@ -771,7 +771,7 @@
+ #endif
+ 
+     try {
+-        pipeline->pipeline = device->device.createComputePipeline(VK_NULL_HANDLE, compute_pipeline_create_info).value;
++        pipeline->pipeline = device->device.createComputePipeline(device->pipeline_cache, compute_pipeline_create_info).value;
+     } catch (const vk::SystemError& e) {
+         std::cerr << "ggml_vulkan: compute pipeline creation failed for " << pipeline->name << ": " << e.what() << std::endl;
+         throw;
+@@ -4237,6 +4237,21 @@
+     return false;
+ }
+ 
++// what an earlier run got from `ggml_backend_vk_get_pipeline_cache`
++static std::vector<uint8_t> vk_kept_pipelines;
++
++static void ggml_vk_create_pipeline_cache(vk_device& device) {
++    vk::PipelineCacheCreateInfo create_info({}, vk_kept_pipelines.size(), vk_kept_pipelines.data());
++    try {
++        // a driver takes only what it has made itself, for this card
++        device->pipeline_cache = device->device.createPipelineCache(create_info);
++    } catch (const vk::SystemError& e) {
++        // it is quicker with one, and works without
++        std::cerr << "ggml_vulkan: no pipeline cache: " << e.what() << std::endl;
++        device->pipeline_cache = nullptr;
++    }
++}
++
+ vk_device ggml_vk_get_device(size_t idx) {
+     VK_LOG_DEBUG("ggml_vk_get_device(" << idx << ")");
+ 
+@@ -4272,8 +4287,7 @@
          const char* GGML_VK_ALLOW_SYSMEM_FALLBACK = getenv("GGML_VK_ALLOW_SYSMEM_FALLBACK");
          device->allow_sysmem_fallback = GGML_VK_ALLOW_SYSMEM_FALLBACK != nullptr;
  
@@ -24,7 +89,16 @@ speech stayed the same with Whisper base and large v3 turbo.
  
          bool fp16_storage = false;
          bool fp16_compute = false;
-@@ -5692,7 +5691,7 @@
+@@ -5157,6 +5171,8 @@
+                                  (device->subgroup_size == 32 && device->coopmat_support_16x16x16_f32acc && (getenv("GGML_VK_FORCE_XE_FA") != nullptr)));
+ #endif
+ 
++        ggml_vk_create_pipeline_cache(device);
++
+         ggml_vk_load_shaders(device);
+ 
+         // Prefer a dedicated transfer queue on AMD dGPUs (non-GCN) when graphics queue use is disabled.
+@@ -5692,7 +5708,7 @@
          // If only CPU devices are available, return without devices.
          if (vk_instance.device_indices.empty()) {
              for (size_t i = 0; i < devices.size(); i++) {
@@ -33,6 +107,36 @@ speech stayed the same with Whisper base and large v3 turbo.
                      vk_instance.device_indices.push_back(i);
                      break;
                  }
+@@ -15753,6 +15769,21 @@
+     ggml_vk_get_device_description(dev_idx, description, description_size);
+ }
+ 
++void ggml_backend_vk_set_pipeline_cache(const void * data, size_t size) {
++    const uint8_t * bytes = (const uint8_t *) data;
++    vk_kept_pipelines.assign(bytes, bytes + size);
++}
++
++size_t ggml_backend_vk_get_pipeline_cache(size_t dev_num, void * data, size_t size) {
++    // not a reason to start a card
++    vk_device device = dev_num < GGML_VK_MAX_DEVICES ? vk_instance.devices[dev_num] : nullptr;
++    if (!device || !device->pipeline_cache) {
++        return 0;
++    }
++    const auto result = vkGetPipelineCacheData(device->device, device->pipeline_cache, &size, data);
++    return result == VK_SUCCESS ? size : 0;
++}
++
+ void ggml_backend_vk_get_device_memory(int device, size_t * free, size_t * total) {
+     GGML_ASSERT(device < (int) vk_instance.device_indices.size());
+     GGML_ASSERT(device < (int) vk_instance.device_supports_membudget.size());
+@@ -17004,6 +17035,7 @@
+     all_pipelines.clear();
+ 
+     device.destroyDescriptorSetLayout(dsl);
++    device.destroyPipelineCache(pipeline_cache);
+ 
+     device.destroy();
+ }
 --- a/src/whisper.cpp
 +++ b/src/whisper.cpp
 @@ -908,6 +908,12 @@

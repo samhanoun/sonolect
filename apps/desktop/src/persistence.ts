@@ -21,6 +21,7 @@ export const SETTINGS_KEYS = {
   // Read by public/look.js too, before the app itself is loaded.
   theme: `${KEY_PREFIX}theme`,
   textSize: `${KEY_PREFIX}textSize`,
+  answerPace: `${KEY_PREFIX}answerPace`,
 } as const;
 
 /** The saved recording a draft was opened from, at the version it had then. */

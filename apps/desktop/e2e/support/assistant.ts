@@ -5,6 +5,8 @@ type Options = NonNullable<Parameters<typeof installMockTauri>[2]>;
 
 /** The text model the settings name. */
 export const MODEL = "ada-3b";
+/** How long that model took so far. */
+const USUAL = JSON.stringify({ [`ollama ${MODEL}`]: [31_000, 34_000, 90_000] });
 
 /**
  * Opens the Studio and the small window of the assistant beside it, and
@@ -205,7 +207,11 @@ export async function* assistantStates(
   yield { state: "only local", answers: answers! };
   await close();
 
-  await open({ chat: [{ tells: [{ doing: "loading" }], endless: true }] });
+  await open(
+    { chat: [{ tells: [{ doing: "loading" }], endless: true }] },
+    {},
+    { answerPace: USUAL },
+  );
   await openEmpty();
   yield { state: "empty", answers: answers! };
   await ask();
@@ -310,5 +316,8 @@ export async function* assistantStates(
   await answers!.locator(".assistant-card button").last().click();
   await seen(".assistant-done");
   yield { state: "a note that was added", answers: answers! };
+  await answers!.locator(".assistant-added button").click();
+  await expect(answers!.locator(".assistant-added button")).toHaveCount(0);
+  yield { state: "a note that was taken back", answers: answers! };
   await close();
 }

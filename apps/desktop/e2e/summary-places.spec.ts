@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { textMark } from "../src/savedSummary";
 import {
@@ -857,6 +858,22 @@ test("the original of a changed translation is saved once", async ({
   await save(page);
   await wait(page);
   expect(await inLibrary(page)).toHaveLength(count);
+});
+
+test("goes into the file that its text is exported to", async ({ page }) => {
+  await open(page);
+  await edit(page, budget);
+  const exported = async () => {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      press(page, "Export transcript"),
+    ]);
+    return readFile(await file.path(), "utf8");
+  };
+  expect(await exported()).toContain("The printer costs more.");
+  // One that was not made of this text stays out of it.
+  await edit(page, garden);
+  expect(await exported()).not.toContain("The printer costs more.");
 });
 
 test("one take is not saved over the other", async ({ page }) => {

@@ -19,7 +19,8 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU32, Ordering},
-        mpsc, Arc,
+        mpsc::{self, RecvTimeoutError},
+        Arc, Mutex, PoisonError,
     },
     thread,
     time::Duration,
@@ -39,6 +40,9 @@ pub enum Failure {
     Stopped,
     /// The engine is gone: it ended, took too long or made no sense.
     Died(String),
+    /// The same, while it did ahead what nobody had asked for: see `Ahead`.
+    /// That can have been the reason, so it says nothing about the question.
+    DiedAhead(String),
 }
 
 impl From<String> for Failure {
@@ -49,6 +53,26 @@ impl From<String> for Failure {
 
 /// Asked while the engine works: whether the result is still wanted.
 pub type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
+
+/// Tells the app that the engine does something ahead from now on, or no more.
+/// If it ends meanwhile, the app knows what can have been the reason.
+pub type Ahead = Arc<dyn Fn(bool) + Send + Sync>;
+
+/// Says so for as long as it lives, on whatever thread.
+pub struct GoingAhead(Ahead);
+
+impl GoingAhead {
+    pub fn begin(ahead: &Ahead) -> Self {
+        ahead(true);
+        Self(Arc::clone(ahead))
+    }
+}
+
+impl Drop for GoingAhead {
+    fn drop(&mut self) {
+        (self.0)(false);
+    }
+}
 
 /// The speech engine, in this process or in another one.
 pub trait SpeechEngine: Send {
@@ -68,6 +92,11 @@ pub trait SpeechEngine: Send {
         heard: &Heard,
         stop: Stop<'_>,
     ) -> Result<WhisperResult, Failure>;
+    /// Nobody has asked for a while: the time for what nobody should wait for.
+    /// Whether it is to be called again.
+    fn rest(&mut self, _ahead: &Ahead) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -94,6 +123,9 @@ pub enum Answer {
     Heard(WhisperResult),
     Stopped,
     Refused(String),
+    /// No answer to a question: it has number 0, and can come between a
+    /// question and its answer. See `Ahead`.
+    Ahead(bool),
 }
 
 const MARK: [u8; 4] = *b"SNL1";
@@ -175,6 +207,12 @@ pub fn read_frame(from: &mut impl Read, mut noise: usize) -> io::Result<Option<F
     }))
 }
 
+/// How long nobody has asked anything before the engine does what can wait.
+#[cfg(not(test))]
+const REST_AFTER: Duration = Duration::from_millis(1_500);
+#[cfg(test)]
+const REST_AFTER: Duration = Duration::from_millis(50);
+
 /// Everything is to stop: the app is gone.
 const EVERYTHING: u32 = u32::MAX;
 
@@ -182,15 +220,24 @@ const EVERYTHING: u32 = u32::MAX;
 /// the last work may still go on.
 pub fn work(
     mut questions: impl Read + Send + 'static,
-    mut answers: impl Write,
+    answers: impl Write + Send + 'static,
     engine: &mut dyn SpeechEngine,
     closed: impl FnOnce() + Send + 'static,
 ) -> io::Result<()> {
-    let mut answer = |number, answer: &Answer| {
-        answers.write_all(&frame(number, answer, &[])?)?;
+    // What is done ahead has a thread of its own, and speaks up too.
+    let answers = Arc::new(Mutex::new(answers));
+    let answer = move |number, answer: &Answer| {
+        let bytes = frame(number, answer, &[])?;
+        let mut answers = answers.lock().unwrap_or_else(PoisonError::into_inner);
+        answers.write_all(&bytes)?;
         answers.flush()
     };
     answer(0, &Answer::Ready)?;
+    let tell = answer.clone();
+    let ahead: Ahead = Arc::new(move |going| {
+        // An app that is gone need not know.
+        let _ = tell(0, &Answer::Ahead(going));
+    });
     // Read beside the work, so that a stop arrives in the middle of it.
     let unwanted = Arc::new(AtomicU32::new(0));
     let (sender, queue) = mpsc::channel();
@@ -211,7 +258,19 @@ pub fn work(
         drop(sender);
         closed();
     });
-    for (number, question, sound) in queue {
+    let mut at_rest = false;
+    loop {
+        let (number, question, sound) = match queue.recv_timeout(REST_AFTER) {
+            Ok(next) => next,
+            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => {
+                if !at_rest {
+                    at_rest = !engine.rest(&ahead);
+                }
+                continue;
+            }
+        };
+        at_rest = false;
         let stop = || {
             let unwanted = unwanted.load(Ordering::SeqCst);
             unwanted == number || unwanted == EVERYTHING
@@ -226,7 +285,9 @@ pub fn work(
             Question::Stop => continue,
         };
         let said = result.unwrap_or_else(|failure| match failure {
-            Failure::Refused(error) | Failure::Died(error) => Answer::Refused(error),
+            Failure::Refused(error) | Failure::Died(error) | Failure::DiedAhead(error) => {
+                Answer::Refused(error)
+            }
             Failure::Stopped => Answer::Stopped,
         });
         answer(number, &said)?;
@@ -452,5 +513,71 @@ pub mod tests {
         drop(asks);
         worker.join().unwrap().unwrap();
         was_closed.recv().unwrap();
+    }
+
+    /// Has something to do for three rests in a row.
+    struct Tired(Fake, mpsc::Sender<()>, u32);
+
+    impl SpeechEngine for Tired {
+        fn sees_cards(&self) -> bool {
+            true
+        }
+        fn is_alive(&mut self) -> bool {
+            true
+        }
+        fn cards(&mut self) -> Result<Vec<Card>, Failure> {
+            self.0.cards()
+        }
+        fn free_bytes(&mut self, card: i32) -> Result<u64, Failure> {
+            self.0.free_bytes(card)
+        }
+        fn load(&mut self, model: &Path, card: Option<i32>) -> Result<(), Failure> {
+            self.0.load(model, card)
+        }
+        fn transcribe(
+            &mut self,
+            samples: &[f32],
+            heard: &Heard,
+            stop: Stop<'_>,
+        ) -> Result<WhisperResult, Failure> {
+            self.0.transcribe(samples, heard, stop)
+        }
+        fn rest(&mut self, ahead: &Ahead) -> bool {
+            let _going = GoingAhead::begin(ahead);
+            self.1.send(()).unwrap();
+            self.2 += 1;
+            !self.2.is_multiple_of(3)
+        }
+    }
+
+    #[test]
+    fn what_can_wait_is_done_when_nobody_asks_and_only_then() {
+        let (asked, mut asks) = io::pipe().unwrap();
+        let (mut answers, answered) = io::pipe().unwrap();
+        let (rests, rested) = mpsc::channel();
+        let worker =
+            thread::spawn(move || work(asked, answered, &mut Tired(Fake, rests, 0), || {}));
+        let a_while = || {
+            thread::sleep(REST_AFTER * 8);
+            rested.try_iter().count()
+        };
+        assert_eq!(a_while(), 3);
+        assert_eq!(a_while(), 0, "it has said that there is no more to do");
+        asks.write_all(&frame(1, &Question::Cards, &[]).unwrap())
+            .unwrap();
+        assert_eq!(a_while(), 3, "a question can have brought new things");
+        drop(asks);
+        worker.join().unwrap().unwrap();
+        // The app knows of each time, and when it is over.
+        let mut said = vec![];
+        while let Some(frame) = read_frame(&mut answers, 0).unwrap() {
+            said.push((frame.number, String::from_utf8(frame.text).unwrap()));
+        }
+        let ahead = [true, false].map(|going| (0, format!(r#"{{"Ahead":{going}}}"#)));
+        let three = [&ahead[..]; 3].concat();
+        assert_eq!(said[0], (0, r#""Ready""#.into()));
+        assert_eq!(said[1..7], three);
+        assert_eq!(said[7], (1, r#"{"Cards":[]}"#.into()));
+        assert_eq!(said[8..], three);
     }
 }

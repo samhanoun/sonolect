@@ -28,6 +28,32 @@ It ends with a space, so that the next one does not touch it (Settings,
 Dictation). Not after a line break, "press enter", a snippet said alone, or
 Chinese and Japanese text.
 
+## The first time on a graphics card
+
+The driver of a graphics card turns each shader of the engine into a program of
+its card when it is first needed. For the large model that is about 26 s of
+work, most of it while the model is loaded and up to 8 s in the middle of a
+dictation, for a length or a number of words that did not come before. NVIDIA's
+driver keeps the result for one program file, so it began again after each
+update.
+
+`src-tauri/src/card_programs.rs` keeps it in a file of its own. A new version
+of Sonolect then loads the large model in 1.7 s instead of 18 to 33 s, and no
+piece waits. What is still missing after a model is loaded is made ahead once,
+by a second state of the model that hears silence in every length
+(`Rehearsal` in `local_engine.rs`): only when nobody has dictated for a moment
+and the card has room for it. A dictation that comes meanwhile goes on beside
+it. It is done again for another model, a new driver and new shaders, and given
+up after three attempts that did not come to an end. The process of the engine
+says when this work begins and ends (`Ahead` in `speech_worker.rs`). If it dies
+in between, the app does not count that against the card, whatever was asked
+for at that moment, and the work is not begun again for this model. Parakeet
+has no second state: what it needs is kept as it comes.
+
+To measure it, run the ignored test `dictation_lab` in `streaming.rs` from a
+copy of the test program with a new name, with and without
+`SONOLECT_CARD_PROGRAMS`.
+
 ## Spoken commands
 
 They count only between two pauses, which the engine writes as punctuation:
@@ -128,7 +154,22 @@ On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,
   once): then Shift+Insert pastes, or the text stays on the clipboard.
 - **Terminals.** Several lines become one, unless the terminal asks before it
   runs them (Windows Terminal, mintty). An automatic Enter never goes to a
-  terminal; one that was said does.
+  terminal; one that was said does. More than 4000 characters go in with
+  several pastes, for Windows Terminal asks about more than 5 KiB. Each part
+  ends before a space, never after one. When a part is not taken, the clipboard
+  holds that one and the rest. A text that keeps its line breaks is one paste,
+  however long: the terminal can ask about each, and a second one would come
+  while the question is open.
+- **Commands.** In a terminal, one sentence is written like a command: small
+  first letter, no full stop, no space after it (`commandText.ts`). Several
+  sentences are a message to a coding tool such as Claude Code or Codex, and
+  keep their capitals, full stops and the space after them: from outside, such
+  a tool looks like any other terminal, and it reads one sentence as well
+  without them. Each dictation is judged by itself. One that follows a single
+  sentence in the same window gets a space in front, however long after it: a
+  space too many does no harm at a prompt, two words that touch do. The same
+  can be switched on for code editors, whose terminal cannot be told from the
+  text beside it, so it is off there at first.
 - **The clipboard.** The dictation is offered, not written: Windows says when
   an app reads it. Only then does the earlier clipboard come back, with its
   pictures, files and formatting (up to 64 MB). The dictation stays out of
@@ -168,8 +209,10 @@ On Windows, UI Automation tells what stands in the field of another app
 - **Learning words** (`src/learnWords.ts`, `src/wordLearning.ts`). The field is
   read every second and a half for about half a minute after a paste, until the
   next dictation starts. A near spelling of a name or term goes in the
-  dictionary, and the bubble offers to undo it. Everyday words, a sentence put
-  another way and text the user typed around the dictation teach nothing.
+  dictionary, and the bubble offers to undo it. With `learnWords` on `ask` the
+  bubble asks before anything is saved, and no answer means no. Such an entry is
+  `learned` until the user changes it. Everyday words, a sentence put another
+  way and text the user typed around the dictation teach nothing.
 - **Who is not asked.** Code editors, which take the question for a screen
   reader; terminals, remote desktops and Sonolect itself.
 - **Password fields.** Such a field is only named as one: nothing in it is read.

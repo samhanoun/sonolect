@@ -64,6 +64,53 @@ test.describe("Sonolect in Windows", () => {
     });
   });
 
+  test("shows words for scripts, and examples to copy", async ({ page }) => {
+    await openOnWindows(page);
+    await openSettings(page);
+    const card = page.getByRole("region", { name: "Sonolect in Windows" });
+    await card
+      .getByText("Control dictation from a script or another tool")
+      .click();
+    await expect(card.getByText("--copy-last", { exact: true })).toBeVisible();
+    const program =
+      "C:\\Users\\Ada\\AppData\\Local\\Sonolect\\sonolect_desktop.exe";
+    await expect(
+      card.getByText(`$sonolect = '${program}'`, { exact: false }),
+    ).toBeVisible();
+    await card
+      .getByRole("button", { name: "Copy the example for Stream Deck" })
+      .click();
+    await expect(card.getByRole("status")).toHaveText(
+      "The example for Stream Deck is copied.",
+    );
+    expect(
+      (await nativeCalls(page, "copy_text")).map(({ args }) => args.text),
+    ).toEqual([`"${program}" --toggle`]);
+  });
+
+  test("a second start opens the notes and is told so", async ({ page }) => {
+    await openOnWindows(page);
+    await expect.poll(async () => (await lastView(page))?.state).toBe("idle");
+    const ask = (action: string, number: number) =>
+      emitNativeEvent(page, "sonolect://tray/action", { action, number });
+    await ask("notes", 1);
+    await expect(
+      page.getByRole("heading", { name: "Notes", level: 1 }),
+    ).toBeVisible();
+    await ask("language:German", 2);
+    await ask("language:Klingon", 3);
+    await expect
+      .poll(async () =>
+        (await nativeCalls(page, "command_answer")).map(({ args }) => args),
+      )
+      .toEqual([
+        { number: 1, answer: "done" },
+        { number: 2, answer: "done" },
+        { number: 3, answer: "unknown" },
+      ]);
+    expect(await nativeCalls(page, "bubble_open_main")).toHaveLength(1);
+  });
+
   test("the tray says what it can do and opens the settings", async ({
     page,
   }) => {

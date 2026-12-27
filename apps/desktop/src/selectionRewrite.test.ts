@@ -4,10 +4,12 @@ import {
   DEFAULT_DICTATION_SETTINGS,
   useDictationSettings,
 } from "./dictationSettings";
+import { useOwnPrograms } from "./ownProgram";
 import {
   cancelSelectionRewrite,
   closeSelectionRewrite,
   rewriteSelection,
+  selectionThroughProgram,
   useSelectionRewrite,
 } from "./selectionRewrite";
 import { useDesktopStore } from "./store/appStore";
@@ -138,6 +140,77 @@ describe("rewriting the selection in another app", () => {
     await done;
     assert.deepEqual(asked("insert_text_into_active_app"), []);
     assert.equal(rewrite(), undefined);
+  });
+
+  describe("with a program of the user's own", () => {
+    const selected = (change: object) =>
+      Object.assign(answers, {
+        read_selection: {
+          text: " - pear\n- apple\n",
+          app: { exe: "notes.exe", name: "Notes", kind: "app" },
+          target: 7,
+          ...change,
+        },
+      });
+    beforeEach(() => {
+      // It needs no text model.
+      useDictationSettings.setState({ textModel: "" });
+      useOwnPrograms.setState({
+        programs: [
+          {
+            id: "a1",
+            path: "C:\\Scripts\\sort it.ps1",
+            each: false,
+            found: true,
+            changed: false,
+          },
+        ],
+      });
+      answers.own_program_run = { how: "text", what: "- apple\n- pear" };
+      selected({});
+    });
+
+    it("puts its answer over the selection", async () => {
+      const done = selectionThroughProgram("a1");
+      const now = rewrite();
+      assert.ok(now?.state === "working");
+      assert.equal(now.name, "sort it.ps1");
+      await done;
+      assert.deepEqual(asked("own_program_run"), [
+        { text: "- pear\n- apple", language: "", into: "notes.exe", id: "a1" },
+      ]);
+      const [paste] = asked("insert_text_into_active_app");
+      // What stood around the text still does.
+      assert.equal(paste?.text, " - apple\n- pear\n");
+      assert.equal((paste?.options as { target: number }).target, 7);
+      assert.equal(paste?.pressEnter, false);
+      assert.equal(outcome().kind, "inserted");
+    });
+
+    it("leaves the selection alone when there is nothing new", async () => {
+      answers.own_program_run = { how: "text", what: "- pear\n- apple" };
+      await selectionThroughProgram("a1");
+      assert.equal(outcome().kind, "inserted");
+      const says = async (what: RegExp) => {
+        await selectionThroughProgram("a1");
+        const now = outcome();
+        assert.ok(now.kind === "error");
+        assert.match(now.message, what);
+      };
+      answers.own_program_run = { how: "failed", what: "No such word." };
+      await says(/reported an error\. No such word\.$/);
+      answers.own_program_run = { how: "changed" };
+      await says(/no longer the file you chose/);
+      selected({ text: " " });
+      await says(/^Select a text first, then choose the program again\.$/);
+      selected({ app: { exe: "wt.exe", name: "Terminal", kind: "terminal" } });
+      await says(/terminal/i);
+      assert.equal(asked("own_program_run").length, 3);
+      assert.deepEqual(asked("insert_text_into_active_app"), []);
+      commands.length = 0;
+      await selectionThroughProgram("gone");
+      assert.deepEqual(commands, []);
+    });
   });
 
   it("says what is missing, and leaves the clipboard alone", async () => {

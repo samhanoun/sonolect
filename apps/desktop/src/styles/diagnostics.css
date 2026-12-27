@@ -19,3 +19,52 @@
 .studio-report-said:empty {
   display: none;
 }
+.studio-happened h4 {
+  margin: 18px 0 8px;
+  color: var(--n-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.studio-shell .studio-happened dl,
+.studio-shell .studio-happened ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.studio-happened dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.studio-happened dt,
+.studio-happened li span {
+  min-width: 0;
+  color: var(--n-text-2);
+  overflow-wrap: anywhere;
+}
+.studio-happened dd,
+.studio-happened time {
+  flex: none;
+  margin: 0;
+  color: var(--n-text-2);
+  font: 400 12px/1.6 var(--n-mono);
+}
+.studio-happened .studio-happened-sum {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--n-line);
+}
+.studio-happened-sum dt,
+.studio-happened-sum dd {
+  color: var(--n-text);
+}
+.studio-happened li {
+  display: flex;
+  gap: 14px;
+}
+.studio-shell .studio-happened > p:last-child {
+  margin-top: 16px;
+}

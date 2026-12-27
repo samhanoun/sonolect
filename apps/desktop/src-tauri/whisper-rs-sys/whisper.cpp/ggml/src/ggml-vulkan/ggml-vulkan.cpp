@@ -771,7 +771,7 @@ static void ggml_vk_create_pipeline_func(vk_device& device, vk_pipeline& pipelin
 #endif
 
     try {
-        pipeline->pipeline = device->device.createComputePipeline(VK_NULL_HANDLE, compute_pipeline_create_info).value;
+        pipeline->pipeline = device->device.createComputePipeline(device->pipeline_cache, compute_pipeline_create_info).value;
     } catch (const vk::SystemError& e) {
         std::cerr << "ggml_vulkan: compute pipeline creation failed for " << pipeline->name << ": " << e.what() << std::endl;
         throw;
@@ -4237,6 +4237,21 @@ static bool ggml_vk_has_rebar(const vk::PhysicalDevice & physical_device) {
     return false;
 }
 
+// what an earlier run got from `ggml_backend_vk_get_pipeline_cache`
+static std::vector<uint8_t> vk_kept_pipelines;
+
+static void ggml_vk_create_pipeline_cache(vk_device& device) {
+    vk::PipelineCacheCreateInfo create_info({}, vk_kept_pipelines.size(), vk_kept_pipelines.data());
+    try {
+        // a driver takes only what it has made itself, for this card
+        device->pipeline_cache = device->device.createPipelineCache(create_info);
+    } catch (const vk::SystemError& e) {
+        // it is quicker with one, and works without
+        std::cerr << "ggml_vulkan: no pipeline cache: " << e.what() << std::endl;
+        device->pipeline_cache = nullptr;
+    }
+}
+
 vk_device ggml_vk_get_device(size_t idx) {
     VK_LOG_DEBUG("ggml_vk_get_device(" << idx << ")");
 
@@ -5155,6 +5170,8 @@ vk_device ggml_vk_get_device(size_t idx) {
                                 ((device->vendor_id == VK_VENDOR_ID_INTEL && (device->architecture == INTEL_XE2 || (device->architecture == INTEL_XE1 && device->uma))) ||
                                  (device->subgroup_size == 32 && device->coopmat_support_16x16x16_f32acc && (getenv("GGML_VK_FORCE_XE_FA") != nullptr)));
 #endif
+
+        ggml_vk_create_pipeline_cache(device);
 
         ggml_vk_load_shaders(device);
 
@@ -15752,6 +15769,21 @@ void ggml_backend_vk_get_device_description(int device, char * description, size
     ggml_vk_get_device_description(dev_idx, description, description_size);
 }
 
+void ggml_backend_vk_set_pipeline_cache(const void * data, size_t size) {
+    const uint8_t * bytes = (const uint8_t *) data;
+    vk_kept_pipelines.assign(bytes, bytes + size);
+}
+
+size_t ggml_backend_vk_get_pipeline_cache(size_t dev_num, void * data, size_t size) {
+    // not a reason to start a card
+    vk_device device = dev_num < GGML_VK_MAX_DEVICES ? vk_instance.devices[dev_num] : nullptr;
+    if (!device || !device->pipeline_cache) {
+        return 0;
+    }
+    const auto result = vkGetPipelineCacheData(device->device, device->pipeline_cache, &size, data);
+    return result == VK_SUCCESS ? size : 0;
+}
+
 void ggml_backend_vk_get_device_memory(int device, size_t * free, size_t * total) {
     GGML_ASSERT(device < (int) vk_instance.device_indices.size());
     GGML_ASSERT(device < (int) vk_instance.device_supports_membudget.size());
@@ -17003,6 +17035,7 @@ vk_device_struct::~vk_device_struct() {
     all_pipelines.clear();
 
     device.destroyDescriptorSetLayout(dsl);
+    device.destroyPipelineCache(pipeline_cache);
 
     device.destroy();
 }

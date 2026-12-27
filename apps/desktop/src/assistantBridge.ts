@@ -3,6 +3,7 @@
  * shortcut, the tray or the palette, keeps the small window in sync and does
  * what is chosen there.
  */
+import { noteAnswer, useAnswerPace, usualMs } from "./answerPace";
 import { useAppearance } from "./appearance";
 import {
   AssistantObstacle,
@@ -10,6 +11,7 @@ import {
   type AnswerFrom,
   type AssistantModel,
   type Obstacle,
+  type TakeBack,
   type Topic,
 } from "./assistant";
 import type { DictationPlace } from "./appText";
@@ -36,6 +38,7 @@ import { dictationComesFirst } from "./dictationBusy";
 import { noticeText, useDictationNotice } from "./dictationNotices";
 import { useDictationSettings } from "./dictationSettings";
 import { takenFrom } from "./dictionaryForms";
+import { withoutChange } from "./dictionaryUndo";
 import { getLocale, getT, useI18nStore } from "./i18n";
 import { liveTextOf } from "./liveText";
 import {
@@ -101,6 +104,7 @@ async function modelNow(): Promise<AssistantModel> {
   if (obstacle) throw new AssistantObstacle(obstacle);
   const choice = choiceNow();
   const { source } = choice;
+  const took = (ms: number) => noteAnswer(choice, ms);
   if (isOnlineSource(source))
     return {
       from: {
@@ -108,6 +112,7 @@ async function modelNow(): Promise<AssistantModel> {
         name: providerName(source as "openrouter" | "opencode"),
       },
       ask: textRunner(choice, cloudAllowed),
+      took,
     };
   // Asked each time. Without an answer, and for a model that is not there, it
   // counts as one on another computer.
@@ -115,6 +120,7 @@ async function modelNow(): Promise<AssistantModel> {
   return {
     from: placeOf(status, choice),
     chat: chatRunner(choice, cloudAllowed),
+    took,
   };
 }
 
@@ -136,24 +142,57 @@ function placeOf(
   };
 }
 
-async function add(addition: Addition): Promise<void> {
+async function add(addition: Addition): Promise<TakeBack | undefined> {
   if (addition.kind === "word") {
     const { word, heardAs } = addition;
+    const before = store().dictionaryEntries;
     store().addDictionaryEntry(heardAs || word, word);
-    return;
+    const after = store().dictionaryEntries;
+    // It was there already.
+    if (JSON.stringify(before) === JSON.stringify(after)) return undefined;
+    return () => {
+      const list = withoutChange(store().dictionaryEntries, before, after);
+      if (list) store().setDictionaryEntries(list);
+      return list !== undefined;
+    };
   }
-  await addNote(addition.text);
+  const { text } = addition;
+  const id = await addNote(text);
+  return id === undefined ? undefined : () => removeNote(id, text);
 }
 
 /** The notes made from this conversation: their text, and their id. */
 const written = new Map<string, string>();
 
-/** A new note, unless the same one was just made and is still there. */
-async function addNote(text: string): Promise<void> {
+/**
+ * A new note, unless the same one was just made and is still there. Gives the
+ * id of a new one.
+ */
+async function addNote(text: string): Promise<string | undefined> {
   const { notes, keep } = useScratchpad.getState();
   const id = written.get(text);
-  if (id && notes.some((note) => note.id === id && note.text === text)) return;
-  written.set(text, await keep(text));
+  if (id && notes.some((note) => note.id === id && note.text === text))
+    return undefined;
+  const made = await keep(text);
+  written.set(text, made);
+  return made;
+}
+
+/** Deletes a note that is as it was made, without a tag. False when not. */
+async function removeNote(id: string, text: string): Promise<boolean> {
+  const { notes, deleted, remove } = useScratchpad.getState();
+  const note = notes.find((one) => one.id === id);
+  if (note?.text !== text || note.tags?.length) return false;
+  await remove(id);
+  const { error, undoRemove } = useScratchpad.getState();
+  if (error) {
+    // Its file is still there: so is the note.
+    undoRemove();
+    throw new Error(error);
+  }
+  // The notes page still offers to bring back what was deleted there.
+  useScratchpad.setState({ deleted });
+  return true;
 }
 
 export const assistant = createAssistant({
@@ -549,6 +588,8 @@ async function carryOut(action: AssistantAction) {
         action.proposal,
         action.do === "yes",
       );
+    case "undo":
+      return await assistant.undo(action.turn, action.proposal);
     case "insert":
       return await onlyOnce(() => insert(action.turn));
     case "copy": {
@@ -653,6 +694,7 @@ export function viewNow(): AssistantView {
     keys: accelerator
       ? displayAccelerator(accelerator, isMacPlatform(), shortcutKeyNames(t))
       : "",
+    usualMs: usualMs(useAnswerPace.getState(), choiceNow()),
   };
 }
 
@@ -718,6 +760,7 @@ export function startAssistantBridge(): () => void {
       // The page starts anew after it, and this window would keep its texts.
       beforeDeletingAll(close),
       useAppearance.subscribe(() => push()),
+      useAnswerPace.subscribe(() => push()),
       useI18nStore.subscribe(() => push()),
     );
     push();

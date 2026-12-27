@@ -211,22 +211,6 @@ export async function speakUsingProvider(
   });
   return new Blob([audio], { type: speechMimeType(responseFormat) });
 }
-export async function rewriteUsingProvider(
-  text: string,
-  instruction: string,
-  choice: ModelChoice,
-  allowed: () => boolean,
-) {
-  if (choice.provider === "local" || !choice.model)
-    throw new Error(getT()("provider.selectText"));
-  return withCloudConsent<string>(allowed, "provider_rewrite", {
-    provider: choice.provider,
-    model: choice.model,
-    text,
-    instruction,
-  });
-}
-
 type ProviderState = {
   preferences: ProviderPreferences;
   models: Record<ProviderId, ProviderModel[]>;

@@ -4,6 +4,7 @@ import {
   doMessageAction,
   mayKnowTray,
   messageNow,
+  offerQuietVoice,
   sayInBubble,
   tellOnce,
   unsay,
@@ -11,6 +12,10 @@ import {
   wentToTray,
 } from "./bubbleMessages";
 import { useBubblePlace } from "./bubblePlace";
+import {
+  changeDictationSettings,
+  useDictationSettings,
+} from "./dictationSettings";
 import { getT } from "./i18n";
 import { takeTarget } from "./settingsPage";
 import { useDesktopStore } from "./store/appStore";
@@ -40,6 +45,22 @@ describe("what the bubble says once", () => {
     unsay("shortcutTaken");
     unsay("staysInTray");
     assert.deepEqual(codes(), ["pageLoaded"]);
+  });
+
+  it("offers the quiet voice once, and to nobody who has it", () => {
+    const kept = storage();
+    changeDictationSettings({ quietVoice: true });
+    assert.equal(offerQuietVoice(kept), false);
+    changeDictationSettings({ quietVoice: false });
+    assert.equal(offerQuietVoice(kept), true);
+    assert.deepEqual(codes(), ["quietVoice"]);
+    doMessageAction(messageNow()!, () => undefined);
+    assert.equal(useDictationSettings.getState().quietVoice, true);
+    assert.deepEqual(codes(), []);
+    changeDictationSettings({ quietVoice: false });
+    assert.equal(offerQuietVoice(kept), false, "never again");
+    assert.equal(offerQuietVoice(undefined), false);
+    assert.deepEqual(codes(), []);
   });
 
   it("tells about the tray the first time the window is closed", () => {

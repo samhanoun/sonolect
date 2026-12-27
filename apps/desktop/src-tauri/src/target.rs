@@ -240,6 +240,11 @@ pub fn is_passing(class: &str) -> bool {
     is_one_of(class, &PASSING_CLASSES)
 }
 
+/// The desktop, the taskbar and what comes up from it.
+fn is_shell(class: &str) -> bool {
+    is_one_of(class, &DESKTOP_CLASSES) || is_passing(class)
+}
+
 /// What the app behind a window is. A program that stays unknown counts as a
 /// terminal: that is the careful guess.
 pub fn traits(class: Option<&str>, exe: Option<&str>) -> Traits {
@@ -254,7 +259,7 @@ pub fn traits(class: Option<&str>, exe: Option<&str>) -> Traits {
         guarded,
     };
     if let Some(class) = class {
-        if is_one_of(class, &DESKTOP_CLASSES) || is_passing(class) {
+        if is_shell(class) {
             return plain(Kind::Shell, Method::Copy, true);
         }
         let known = TERMINAL_CLASSES
@@ -320,6 +325,64 @@ pub struct Plan<'a> {
     pub settle: Duration,
     /// How long the app may take to read the text.
     pub patience: Duration,
+    /// The most that goes in with one paste, as Windows counts characters.
+    at_once: usize,
+}
+
+/// Windows Terminal asks about more than 5 KiB, and older terminals lose what
+/// is much longer than a line of theirs.
+const TERMINAL_AT_ONCE: usize = 4000;
+
+impl Plan<'_> {
+    /// The text as it goes in, one paste after the other. Together they are
+    /// the whole text.
+    pub fn parts(&self) -> Vec<&str> {
+        parts(&self.text, self.at_once)
+    }
+}
+
+/// Cuts `text` before a space or a line break, never after one: at the end of
+/// a paste, a terminal drops the space and takes the break as an Enter.
+fn parts(text: &str, most: usize) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut rest = text;
+    loop {
+        let mut size = 0;
+        let mut full = None;
+        let mut gap = None;
+        let mut before = ' ';
+        for (at, letter) in rest.char_indices() {
+            // A line break is two characters on the clipboard.
+            size += if letter == '\n' {
+                2
+            } else {
+                letter.len_utf16()
+            };
+            if size > most && at > 0 {
+                full = Some(at);
+                break;
+            }
+            if letter.is_whitespace() && !before.is_whitespace() {
+                gap = Some(at);
+            }
+            before = letter;
+        }
+        // The letter that no longer fits can be the gap itself.
+        let Some(full) = full else {
+            parts.push(rest);
+            return parts;
+        };
+        let next = rest[full..].chars().next().unwrap_or(' ');
+        let cut = if next.is_whitespace() && !before.is_whitespace() {
+            full
+        } else {
+            // Without any gap, a character is where it has to be.
+            gap.unwrap_or(full)
+        };
+        let (part, after) = rest.split_at(cut);
+        parts.push(part);
+        rest = after;
+    }
 }
 
 fn is_break(letter: char) -> bool {
@@ -402,6 +465,14 @@ pub fn plan<'a>(traits: Traits, rule: Option<&Rule>, text: &'a str, spoken: bool
         // The other computer must hear of the new clipboard before the keys.
         settle: Duration::from_millis(if remote { 300 } else { 0 }),
         patience: Duration::from_millis(if remote { 5000 } else { 2000 }),
+        // Typed, it goes in small groups anyway. And where line breaks stay,
+        // the terminal may ask about each paste: the next part would come while
+        // its question is open. That is one paste, and one question.
+        at_once: if terminal && method != Method::Type && !text.contains(is_break) {
+            TERMINAL_AT_ONCE
+        } else {
+            usize::MAX
+        },
         text,
     }
 }
@@ -497,6 +568,10 @@ mod system {
 
     pub fn give_back(_window: isize) {}
 
+    pub fn screen_in_front() -> Option<(f64, f64)> {
+        None
+    }
+
     pub(super) fn remember() -> Option<Remembered> {
         None
     }
@@ -508,7 +583,9 @@ mod system {
 
 #[cfg(target_os = "windows")]
 mod system {
-    use super::{bring_back, is_passing, traits, App, Desktop, Kind, Lost, Remembered, Traits};
+    use super::{
+        bring_back, is_passing, is_shell, traits, App, Desktop, Kind, Lost, Remembered, Traits,
+    };
     use std::collections::VecDeque;
     use std::ffi::c_void;
     use std::path::Path;
@@ -519,6 +596,9 @@ mod system {
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_ACCESS_DENIED, FILETIME, HANDLE, HWND, LPARAM,
+    };
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL,
     };
     use windows_sys::Win32::Security::{
         GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel,
@@ -876,6 +956,29 @@ mod system {
         Some(in_front()).filter(|window| *window != 0)
     }
 
+    /// The middle of the screen with the window in front. None for the
+    /// desktop, the taskbar and a window that is on no screen.
+    pub fn screen_in_front() -> Option<(f64, f64)> {
+        let window = front()?;
+        if class_of(window).is_none_or(|class| is_shell(&class)) {
+            return None;
+        }
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: accepts any window, and answers null for one that is on no
+        // screen. Asking about null fails. `info` is a live value that says
+        // how large it is.
+        let found = unsafe {
+            let screen = MonitorFromWindow(window as HWND, MONITOR_DEFAULTTONULL);
+            GetMonitorInfoW(screen, &mut info)
+        };
+        let area = info.rcMonitor;
+        let middle = |from: i32, to: i32| (f64::from(from) + f64::from(to)) / 2.0;
+        (found != 0).then(|| (middle(area.left, area.right), middle(area.top, area.bottom)))
+    }
+
     /// The window the user was in gets the focus back. Another app that
     /// was opened meanwhile keeps it.
     pub fn give_back(window: isize) {
@@ -1135,6 +1238,59 @@ mod tests {
             plan(guarded, Some(&typed), "one\ntwo", false).text,
             "one two"
         );
+    }
+
+    #[test]
+    fn a_long_text_goes_into_a_terminal_in_parts() {
+        let windows = of("CASCADIA_HOSTING_WINDOW_CLASS", "WindowsTerminal.exe");
+        let short = "word ".repeat(700);
+        assert_eq!(plan(windows, None, &short, false).parts(), [short.as_str()]);
+
+        let long = "Fix this, and then that. ".repeat(600);
+        let long = plan(windows, None, &long, false);
+        let parts = long.parts();
+        assert!(parts.len() > 2);
+        assert_eq!(parts.concat(), long.text);
+        for part in &parts {
+            let size = part.encode_utf16().count();
+            assert!(size <= TERMINAL_AT_ONCE, "{size}");
+        }
+        // Another app takes any length, and so does a terminal that is typed
+        // into, which goes in small groups.
+        let letter = "word ".repeat(3000);
+        let notes = of("Notes", "notes.exe");
+        assert_eq!(plan(notes, None, &letter, false).parts().len(), 1);
+        let typed = rule("windowsterminal.exe", Some(Method::Type), None);
+        assert_eq!(plan(windows, Some(&typed), &letter, false).parts().len(), 1);
+    }
+
+    #[test]
+    fn a_terminal_that_asks_about_lines_is_asked_once() {
+        let lines = "Fix this, and then that.\n".repeat(600);
+        let windows = of("CASCADIA_HOSTING_WINDOW_CLASS", "WindowsTerminal.exe");
+        let asks = plan(windows, None, &lines, false);
+        assert_eq!(asks.parts(), [lines.trim_end()]);
+        // Where they would run, they are one line, which nothing asks about.
+        for (terminal, enter) in [
+            (of("ConsoleWindowClass", "cmd.exe"), false),
+            (windows, true),
+        ] {
+            let joined = plan(terminal, None, &lines, enter);
+            assert!(joined.joined);
+            assert!(joined.parts().len() > 2);
+        }
+    }
+
+    #[test]
+    fn parts_end_before_a_space_or_where_they_have_to() {
+        assert_eq!(parts("", 5), [""]);
+        assert_eq!(parts("one two three", 7), ["one two", " three"]);
+        assert_eq!(parts("one two three", 8), ["one two", " three"]);
+        assert_eq!(parts("one two three", 6), ["one", " two", " three"]);
+        assert_eq!(parts("ab \ncd", 5), ["ab", " \ncd"]);
+        assert_eq!(parts("123456789", 4), ["1234", "5678", "9"]);
+        // No character is cut in two, however little room there is.
+        assert_eq!(parts("\u{1F600}\u{1F600}", 1), ["\u{1F600}", "\u{1F600}"]);
     }
 
     #[test]

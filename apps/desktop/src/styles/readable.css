@@ -1,0 +1,161 @@
+/*
+ * What everybody needs to be able to read: the largest texts in a small
+ * window, the contrast themes of Windows, and no see-through surfaces.
+ */
+
+/* The largest texts leave a small window about this wide. */
+@container studio (max-width: 700px) {
+  .studio-shell .studio-topbar {
+    gap: 12px;
+  }
+  .studio-shell .studio-topbar > div:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .studio-shell .studio-topbar small,
+  .studio-shell .studio-topbar > div:first-child > span,
+  .studio-shell .studio-search-button kbd {
+    display: none;
+  }
+  .studio-shell .studio-tabs {
+    flex-wrap: wrap;
+  }
+  .studio-shell .studio-editor-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-shell .studio-page-heading {
+    flex-wrap: wrap;
+  }
+  .studio-shell .studio-page-heading .studio-form-buttons {
+    justify-content: flex-start;
+  }
+  .studio-shell .studio-button {
+    max-width: 100%;
+    white-space: normal;
+  }
+  /* The keys go under their action, and what a word becomes under the word. */
+  .studio-shell .studio-keys-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-shell :is(.studio-keys-row li, .studio-keys-more) {
+    justify-content: flex-start;
+  }
+  .studio-shell .studio-vocabulary-row {
+    flex-wrap: wrap;
+  }
+  .studio-shell .studio-vocabulary-row strong {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .studio-shell .studio-vocabulary-row > p {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+@container studio (max-width: 1000px) {
+  .studio-shell .studio-editor .studio-section-heading {
+    flex-wrap: wrap;
+  }
+}
+
+/*
+ * No see-through surfaces, for those who switched "Transparency effects" off.
+ * What is live has the colours of the night in both themes.
+ */
+@media (prefers-reduced-transparency: reduce) {
+  /* Three times the root: before the colours of either theme. */
+  :root:root:root,
+  :root .studio-signal,
+  :root .studio-recording-dock,
+  :root .studio-notices,
+  :root .studio-drop-cover {
+    --n-veil: var(--n-surface);
+    --n-backdrop: var(--n-bg);
+  }
+}
+
+/*
+ * The contrast themes of Windows. They take every background and shadow away
+ * and leave texts and borders, so what is only a colour needs help: what is
+ * chosen, and what is drawn. Colours of the system stay as they are. All of
+ * it comes before whatever a part of the studio says about its colours.
+ */
+@media (forced-colors: active) {
+  :is(.studio-shell, .assistant)
+    :is(
+      [aria-current]:not([aria-current="false"]),
+      [aria-pressed="true"],
+      [role="option"][aria-selected="true"],
+      .studio-choice:has(input:checked)
+    ) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    border-color: Highlight !important;
+    color: HighlightText !important;
+    & *:not(.studio-look-picture, .studio-look-picture *) {
+      background-color: transparent !important;
+      color: HighlightText !important;
+    }
+    &::before {
+      background: HighlightText !important;
+    }
+  }
+  /* A star is chosen by its filling, a tab by the line under it. */
+  .studio-shell :is(.studio-star, .studio-library-star)[aria-pressed="true"],
+  .studio-shell .studio-tabs button.active {
+    background: Canvas !important;
+    color: Highlight !important;
+    & * {
+      color: Highlight !important;
+    }
+  }
+  .studio-shell .studio-tabs button:not(.active) {
+    border-color: Canvas;
+  }
+  .studio-shell :is(.studio-library-card, .studio-segment).selected,
+  .studio-shell .studio-segment.active {
+    border: 2px solid Highlight;
+  }
+
+  :is(
+    .studio-live-dot,
+    .studio-signal-dot,
+    .studio-signal-bars i,
+    .studio-call-strip i,
+    .studio-mic-meter > i,
+    .studio-dock-level i,
+    .studio-library-columns i,
+    .studio-library-shares i
+  ) {
+    background: CanvasText !important;
+    opacity: 1 !important;
+  }
+  .studio-live-dot.live,
+  .studio-hold-try::before {
+    background: Highlight !important;
+  }
+  .studio-mic-meter {
+    border: 1px solid CanvasText;
+  }
+  .studio-look-picture,
+  .studio-speaker-swatch {
+    forced-color-adjust: none;
+  }
+
+  :is(.studio-shell, .assistant)
+    :is(button, input, select, textarea, a, summary, [tabindex]):focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  .studio-shell .studio-new-recording,
+  .studio-recording-dock button {
+    border: 1px solid ButtonText !important;
+  }
+  :is(.studio-shell, .assistant) button:is(:disabled, [aria-disabled="true"]) {
+    border-color: GrayText !important;
+    color: GrayText !important;
+    opacity: 1 !important;
+  }
+}

@@ -280,6 +280,7 @@ export default function StudioModels() {
           <button
             key={value}
             className={value === tab ? "active" : ""}
+            aria-current={value === tab ? "true" : undefined}
             onClick={() => setTab(value)}
           >
             {value === "providers"

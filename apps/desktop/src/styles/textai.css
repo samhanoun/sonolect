@@ -40,6 +40,11 @@
   align-items: center;
   margin-top: 16px;
 }
+/* A long text in a narrow column goes on in a second line. */
+.studio-shell .studio-textai-actions .studio-button {
+  max-width: 100%;
+  white-space: normal;
+}
 .studio-textai-actions [role="status"],
 .studio-shell .studio-textai-status {
   color: var(--n-text-2);
@@ -212,6 +217,15 @@
 }
 .studio-textai-summary > .studio-textai-actions {
   margin-top: 0;
+}
+.studio-shell .studio-online-edit [role="status"]:not(:empty) {
+  margin: 10px 0 0;
+  color: var(--n-text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.studio-edit-review {
+  margin-top: 20px;
 }
 @container studio (max-width: 860px) {
   .studio-textai-kind {

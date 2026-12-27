@@ -207,7 +207,8 @@ export function createScratchpad(
         if (!note) return;
         clearTimeout(timers.get(id));
         timers.delete(id);
-        unsaved.delete(id);
+        // What was typed a moment ago goes into the trash with the rest.
+        const typed = unsaved.delete(id) && note.text.trim() !== "";
         touched.add(id);
         const left = notes.filter((one) => one !== note);
         set({
@@ -217,7 +218,9 @@ export function createScratchpad(
         });
         await enqueue(id, async () => {
           // Brought back before it was gone.
-          if (!find(id)) await call("delete_note", { id });
+          if (find(id)) return;
+          if (typed) await call("save_note", { note });
+          await call("delete_note", { id });
         });
       },
 

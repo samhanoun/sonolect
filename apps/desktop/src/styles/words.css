@@ -250,6 +250,29 @@
   overflow-wrap: anywhere;
 }
 
+.words-folder {
+  margin-bottom: 22px;
+}
+.words-folder .studio-form-buttons {
+  margin-top: 16px;
+}
+.words-folder progress {
+  width: 100%;
+  margin: 14px 0 8px;
+}
+.words-left-out {
+  margin: 12px 0;
+  font-size: 13px;
+}
+.words-left-out summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.words-left-out ul {
+  max-height: 220px;
+  overflow: auto;
+}
+
 /* Two buttons beside the heading of the Library, below each other when the
    texts are large. */
 .studio-page-heading .studio-form-buttons {

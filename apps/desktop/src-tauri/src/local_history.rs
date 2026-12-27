@@ -104,6 +104,12 @@ pub struct Local {
     /// How the text was written: "rules", or the level of the clean-up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writing: Option<String>,
+    /// A program of the user's own changed it after that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_program: Option<bool>,
+    /// It was written as a command, into a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_command: Option<bool>,
     /// How many words `final_text` has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<u32>,
@@ -226,6 +232,8 @@ struct Written {
     #[serde(skip_serializing_if = "Option::is_none")]
     writing: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    by_program: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     words: Option<u32>,
 }
 
@@ -234,6 +242,7 @@ impl Written {
         Self {
             text: local.final_text.clone(),
             writing: local.writing.clone(),
+            by_program: local.by_program,
             words: local.words,
         }
     }
@@ -1266,6 +1275,10 @@ pub struct DictationResult {
     #[serde(default)]
     writing: Option<String>,
     #[serde(default)]
+    by_program: bool,
+    #[serde(default)]
+    as_command: bool,
+    #[serde(default)]
     words: Option<u32>,
 }
 
@@ -1275,6 +1288,8 @@ fn dictation_ended(library: &Library, id: &str, result: DictationResult) -> Resu
         outcome,
         app,
         writing,
+        by_program,
+        as_command,
         words,
     } = result;
     if final_text.len() > MAX_EDIT_TRANSCRIPT_BYTES {
@@ -1295,6 +1310,8 @@ fn dictation_ended(library: &Library, id: &str, result: DictationResult) -> Resu
                 local.outcome = Some(outcome);
                 local.app = app.and_then(|app| one_line(&app, MAX_APP_CHARS));
                 local.writing = writing.and_then(|writing| one_line(&writing, 40));
+                local.by_program = by_program.then_some(true);
+                local.as_command = as_command.then_some(true);
                 local.words = words;
             },
         )?
@@ -1451,6 +1468,8 @@ fn write_again(record: &mut Capture, text: String, writing: Option<String>, word
     local.final_text = Some(text);
     local.final_is_older = None;
     local.writing = writing;
+    // No program of the user's own gets it a second time.
+    local.by_program = None;
     local.words = words;
 }
 
@@ -1490,6 +1509,7 @@ fn swap_previous(record: &mut Capture) -> bool {
         current.written = Some(Written::of(&record.local));
         record.local.final_text = written.text;
         record.local.writing = written.writing;
+        record.local.by_program = written.by_program;
         record.local.words = written.words;
     }
     record.local.previous = Some(match previous.older.take() {
@@ -1617,10 +1637,14 @@ pub fn purge_local_captures(
     match older_than_days {
         Some(days) => library.limit_trash(days, now_ms)?,
         None => {
+            {
+                let _notes = lock_notes();
+                purge_notes(&notes_directory(&app)?)?;
+            }
+            // After the notes: one that is being deleted at this moment does
+            // not get into a trash that is empty already.
             library.empty_trash()?;
             usage::remove(&usage::file(&app)?)?;
-            let _notes = lock_notes();
-            purge_notes(&notes_directory(&app)?)?;
         }
     }
     Ok(removed)
@@ -1946,25 +1970,33 @@ pub fn list_notes(app: tauri::AppHandle) -> Result<Vec<Note>, String> {
 }
 
 #[tauri::command(async)]
-pub fn save_note(app: tauri::AppHandle, note: Note) -> Result<(), String> {
+pub fn save_note(app: tauri::AppHandle, note: Note, copied: Option<bool>) -> Result<(), String> {
     let _notes = lock_notes();
+    let trash = trash::directory(&app)?;
+    // From a file, which gives the note the same id every time.
+    if copied == Some(true) {
+        trash::keep_beside(&trash, &note)?;
+    }
     write_note(&notes_directory(&app)?, &note)?;
     // An undo writes the note again.
-    trash::forget_note(&trash::directory(&app)?, &note.id);
+    trash::forget_note(&trash, &note.id);
     Ok(())
 }
 
-/// Puts a note into the trash.
+/// Puts a note into the trash, or deletes it at once with `for_good`.
 #[tauri::command(async)]
-pub fn delete_note(app: tauri::AppHandle, id: String) -> Result<(), String> {
+pub fn delete_note(
+    app: tauri::AppHandle,
+    id: String,
+    for_good: Option<bool>,
+) -> Result<(), String> {
     valid_id(&id)?;
     let _notes = lock_notes();
-    trash::throw_note_away(
-        &notes_directory(&app)?,
-        &trash::directory(&app)?,
-        &id,
-        super::sync::now_ms(),
-    )
+    let notes = notes_directory(&app)?;
+    if for_good == Some(true) {
+        return remove_note(&notes, &id);
+    }
+    trash::throw_note_away(&notes, &trash::directory(&app)?, &id, super::sync::now_ms())
 }
 
 fn remove_note(directory: &Path, id: &str) -> Result<(), String> {
@@ -3567,6 +3599,8 @@ mod tests {
             outcome: "pasted".into(),
             app: Some("  Notes\u{0}  App ".into()),
             writing: Some("rules".into()),
+            by_program: false,
+            as_command: false,
             words: Some(2),
         }
     }
@@ -3619,8 +3653,18 @@ mod tests {
         assert_eq!(kept.local.final_text.as_deref(), Some("Hello!"));
         assert_eq!(kept.local.app.as_deref(), Some("Notes App"));
         assert_eq!(kept.local.kind.as_deref(), Some("dictation"));
+        assert_eq!(kept.local.by_program, None);
+        assert_eq!(kept.local.as_command, None);
         // Nothing for the other devices.
         assert_eq!((kept.hlc, kept.updated_at_ms), (version, None));
+
+        let mut own = result("HELLO!");
+        own.by_program = true;
+        own.as_command = true;
+        dictation_ended(&notes, "1-1", own).unwrap();
+        let kept = read_record(&notes.captures, "1-1").unwrap();
+        assert_eq!(kept.local.by_program, Some(true));
+        assert_eq!(kept.local.as_command, Some(true));
 
         let mut odd = result("Hello!");
         odd.outcome = "sent".into();
@@ -3788,6 +3832,8 @@ mod tests {
             local: Local {
                 final_text: Some("Meet Ada.".into()),
                 writing: Some("light".into()),
+                by_program: Some(true),
+                as_command: Some(true),
                 words: Some(2),
                 ..Default::default()
             },
@@ -3808,6 +3854,9 @@ mod tests {
             record.local.final_text.as_deref(),
             Some("Meet Ada at noon.")
         );
+        // The program of the user's own did not see it. It is still a command.
+        assert_eq!(record.local.by_program, None);
+        assert_eq!(record.local.as_command, Some(true));
         let new = record.clone();
 
         // The one from before comes back whole, and so does the new one.
@@ -3815,6 +3864,7 @@ mod tests {
         assert_eq!(record.transcript, before.transcript);
         assert_eq!(record.local.final_text, before.local.final_text);
         assert_eq!(record.local.writing, before.local.writing);
+        assert_eq!(record.local.by_program, Some(true));
         assert_eq!(record.local.words, Some(2));
         assert!(swap_previous(&mut record));
         assert_eq!(record, new);

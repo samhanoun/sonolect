@@ -515,6 +515,25 @@ fn without_last_break(text: &str) -> &str {
     text.trim_end_matches(['\r', '\n'])
 }
 
+/// Puts the parts of a text in one after the other. `put` says whether it is
+/// unsure that the app has read its part, and so does the answer for all of
+/// them. When one fails, it and those after it come back as one text.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn in_parts<E>(
+    parts: &[&str],
+    mut put: impl FnMut(&str) -> Result<bool, E>,
+    mut pause: impl FnMut(bool),
+) -> Result<bool, (String, E)> {
+    let mut unsure = false;
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            pause(unsure);
+        }
+        unsure |= put(part).map_err(|error| (parts[index..].concat(), error))?;
+    }
+    Ok(unsure)
+}
+
 fn insert_blocking(text: &str, press_enter: bool, options: &PasteOptions) -> InsertionResult {
     // Spaces and line breaks around the text are the caller's to choose,
     // except before a terminal.
@@ -568,6 +587,9 @@ mod platform {
     /// The Enter waits this much longer when it is not known whether the app
     /// has read the text.
     const UNSURE: Duration = Duration::from_millis(180);
+    /// What a terminal gets to put one part of a long text in, before the
+    /// clipboard holds the next.
+    const BETWEEN_PARTS: Duration = Duration::from_millis(120);
 
     /// Pastes and copies of a selection wait for each other.
     pub fn one_at_a_time() -> MutexGuard<'static, ()> {
@@ -812,7 +834,45 @@ mod platform {
     }
 
     fn paste(window: &Window, plan: &Plan, keep: bool) -> Result<Taken, Report> {
-        clipboard_win::offer(&plan.text, window.processes.clone())
+        let parts = plan.parts();
+        let several = parts.len() > 1;
+        let done = super::in_parts(
+            &parts,
+            |part| paste_part(window, plan, part).map(|taken| taken == Taken::BySomeone),
+            |unsure| {
+                std::thread::sleep(BETWEEN_PARTS);
+                if unsure {
+                    std::thread::sleep(UNSURE);
+                }
+            },
+        );
+        let unsure = match done {
+            Ok(unsure) => unsure,
+            // What is in stays there: the user pastes only the rest.
+            Err((rest, report)) if several => {
+                return Err(only_copy(&rest, report.reason.unwrap_or(Reason::NotTaken)))
+            }
+            Err((_, report)) => return Err(report),
+        };
+        if !keep {
+            clipboard_win::give_back();
+        } else if several {
+            std::thread::sleep(UNSURE);
+            // Whoever wants it once more wants all of it. Without this, the
+            // last part stays, and the text is in the app in any case.
+            let _ = clipboard_win::copy(&plan.text);
+        } else {
+            clipboard_win::leave();
+        }
+        Ok(if unsure {
+            Taken::BySomeone
+        } else {
+            Taken::ByTarget
+        })
+    }
+
+    fn paste_part(window: &Window, plan: &Plan, text: &str) -> Result<Taken, Report> {
+        clipboard_win::offer(text, window.processes.clone())
             .map_err(|error| Report::from(Outcome::Failed(error)))?;
         std::thread::sleep(plan.settle);
         let pressed = match super::free_method(plan.method, plan.instead, is_reserved) {
@@ -826,15 +886,8 @@ mod platform {
         };
         let taken = pressed.map(|()| clipboard_win::wait_taken(plan.patience));
         let reason = match taken {
-            Ok(taken @ (Taken::ByTarget | Taken::BySomeone)) => {
-                if keep {
-                    clipboard_win::leave();
-                } else {
-                    clipboard_win::give_back();
-                }
-                return Ok(taken);
-            }
-            Ok(Taken::Replaced) => return Err(only_copy(&plan.text, Reason::Replaced)),
+            Ok(taken @ (Taken::ByTarget | Taken::BySomeone)) => return Ok(taken),
+            Ok(Taken::Replaced) => return Err(only_copy(text, Reason::Replaced)),
             Ok(Taken::No) => Reason::NotTaken,
             Err(reason) => reason,
         };
@@ -1169,6 +1222,41 @@ mod tests {
 
     const PRESS: bool = true;
     const LIFT: bool = false;
+
+    #[test]
+    fn parts_follow_each_other_until_one_is_not_taken() {
+        let texts = ["one", " two", " three"];
+        let mut done = Vec::new();
+        let mut pauses = Vec::new();
+        let all = in_parts::<()>(
+            &texts,
+            |part| {
+                done.push(part.to_owned());
+                Ok(part == " two")
+            },
+            |unsure| pauses.push(unsure),
+        );
+        assert_eq!((all, done.concat()), (Ok(true), texts.concat()));
+        // A pause between two of them only, longer after one that is unsure.
+        assert_eq!(pauses, [false, true]);
+
+        let stopped = in_parts(
+            &texts,
+            |part| {
+                if part == "one" {
+                    Ok(false)
+                } else {
+                    Err("left")
+                }
+            },
+            |_| (),
+        );
+        assert_eq!(stopped, Err((" two three".to_owned(), "left")));
+        assert_eq!(
+            in_parts::<()>(&["one"], |_| Ok(false), |_| panic!()),
+            Ok(false)
+        );
+    }
 
     /// `(key, pressed)` pairs, as they read best in a test.
     fn keys(strokes: Vec<Stroke>) -> Vec<(u16, bool)> {

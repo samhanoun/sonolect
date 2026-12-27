@@ -260,6 +260,61 @@ test.describe("Shortcuts", () => {
     ).toMatchObject({ pushToTalk: "CommandOrControl+Shift+Space" });
   });
 
+  test("lets the user choose how long a tap is, and try it", async ({
+    page,
+  }) => {
+    await openOnWindows(page);
+    await openSettings(page);
+    const watched = async () =>
+      (await nativeCalls(page, "shortcut_hook_set")).at(-1)?.args as {
+        accelerators: string[];
+      };
+    await expect
+      .poll(async () => (await watched()).accelerators.length)
+      .toBeGreaterThan(0);
+    const before = (await watched()).accelerators;
+
+    await page.getByText("Tap or hold", { exact: true }).click();
+    const time = page.getByRole("slider", { name: /counts as holding/ });
+    await expect(time).toHaveValue("300");
+    await expect(time).toHaveAttribute("min", "150");
+    await expect(time).toHaveAttribute("max", "800");
+    await time.fill("600");
+    await expect(
+      page.getByText("A press of 0.60 s or more counts as holding"),
+    ).toBeVisible();
+
+    const field = page.getByRole("button", { name: /^Try it/ });
+    await field.focus();
+    // Nothing is dictated meanwhile, so the real keys can be tried too.
+    await expect
+      .poll(async () => (await watched()).accelerators)
+      .not.toEqual(before);
+    await page.keyboard.press("Space", { delay: 60 });
+    await expect(page.getByText(/s: a tap\.$/)).toBeVisible();
+    await page.keyboard.press("Space", { delay: 700 });
+    await expect(page.getByText(/s: held\. Letting go/)).toBeVisible();
+    await field.hover();
+    await page.mouse.down();
+    await page.waitForTimeout(60);
+    await page.mouse.up();
+    await expect(page.getByText(/s: a tap\.$/)).toBeVisible();
+    expect(await nativeCalls(page, "capture_begin")).toEqual([]);
+    // Tab leads away, and the shortcuts are back.
+    await page.keyboard.press("Tab");
+    await expect(field).not.toBeFocused();
+    await expect
+      .poll(async () => (await watched()).accelerators)
+      .toEqual(before);
+
+    // Where a tap is nothing of its own, there is no time to choose.
+    await page
+      .getByLabel("When you only tap the hold key")
+      .selectOption("Do nothing more");
+    await expect(time).toBeDisabled();
+    await expect(field).toHaveCount(0);
+  });
+
   test("lists all shortcuts with ?", async ({ page }) => {
     await page.goto("/");
     const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });

@@ -211,7 +211,9 @@ export default function DictationBubble() {
   const label: LocaleKeys =
     phase === "error" && state.rewrite
       ? "bubble.phase.notRewritten"
-      : PHASE_LABELS[phase];
+      : state.asks
+        ? "bubble.phase.newWord"
+        : PHASE_LABELS[phase];
   const inCall = phase === "call" || phase === "callEnding";
   const thinking = phase === "transcribing" || phase === "rewriting";
   const inProgress = phase === "listening" || thinking;
@@ -354,9 +356,11 @@ export default function DictationBubble() {
           <button
             type="button"
             className="bubble__undo"
-            onClick={() => void send("forget-words")}
+            onClick={() =>
+              void send(state.asks ? "remember-words" : "forget-words")
+            }
           >
-            {t("studio.common.undo")}
+            {t(state.asks ? "bubble.remember" : "studio.common.undo")}
           </button>
         ) : phase === "cancelled" ? (
           <button

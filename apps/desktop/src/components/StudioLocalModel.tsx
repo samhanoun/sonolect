@@ -12,6 +12,7 @@ import {
 import { useDesktopStore } from "../store/appStore";
 import { GraphicsCardSettings, useGraphicsCards } from "./StudioGraphicsCard";
 import { UnheardNotice } from "./StudioModelHints";
+import { ModelInMemory } from "./StudioModelNow";
 import { SpeakerModelSettings } from "./StudioSpeakers";
 import { OwnModelFile, SpeechModelList } from "./StudioSpeechModels";
 import { useLanguagesInUse, useRecommendedModel } from "./useSpeechModel";
@@ -70,6 +71,7 @@ export function StudioLocalModel() {
           </p>
         )}
       <GraphicsCardSettings {...graphics} />
+      <ModelInMemory />
       <OwnModelFile />
       <SpeakerModelSettings />
     </section>

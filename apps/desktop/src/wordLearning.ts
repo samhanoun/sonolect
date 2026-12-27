@@ -10,10 +10,14 @@ import {
   type DictionaryEntry,
 } from "./wisprWorkflow";
 
-/** What the last correction taught, for as long as it can be taken back. */
-export const useLearnedWords = create<{ words: DictionaryEntry[] }>(() => ({
-  words: [],
-}));
+/**
+ * What the last correction taught, for as long as it can be taken back. With
+ * `asks` it is not in the dictionary yet: the user is asked.
+ */
+export const useLearnedWords = create<{
+  words: DictionaryEntry[];
+  asks: boolean;
+}>(() => ({ words: [], asks: false }));
 
 let stopFollowing: ReturnType<typeof followCorrections> | undefined;
 
@@ -22,41 +26,60 @@ function stop(unheard = false) {
   stopFollowing = undefined;
 }
 
-function learnFrom(pasted: string, watch?: Watch) {
+const nothingLearned = () =>
+  useLearnedWords.setState({ words: [], asks: false });
+
+/** Puts words in the dictionary, in the place of those of a moment ago. */
+function putIn(
+  words: readonly DictionaryEntry[],
+  before: readonly DictionaryEntry[] = [],
+) {
+  const { dictionaryEntries, setDictionaryEntries } =
+    useDesktopStore.getState();
+  setDictionaryEntries(
+    words.reduce(withWord, withoutWords(dictionaryEntries, before)),
+  );
+}
+
+const asEntry = ({ spoken, replacement }: LearnedWord) =>
+  normalizeDictionaryEntry({ spoken, replacement, learned: true }) ?? [];
+
+function learnFrom(pasted: string, asks: boolean, watch?: Watch) {
   const known = useDesktopStore.getState().dictionaryEntries;
-  let added: DictionaryEntry[] = [];
+  let found: DictionaryEntry[] = [];
   const learn = (words: LearnedWord[]) => {
     const next = words.flatMap(
-      ({ spoken, replacement }) =>
-        added.find(
+      (word) =>
+        found.find(
           (entry) =>
-            entry.spoken === spoken && entry.replacement === replacement,
-        ) ??
-        normalizeDictionaryEntry({ spoken, replacement }) ??
-        [],
+            entry.spoken === word.spoken &&
+            entry.replacement === word.replacement,
+        ) ?? asEntry(word),
     );
-    const { dictionaryEntries, setDictionaryEntries } =
-      useDesktopStore.getState();
-    setDictionaryEntries(
-      // A word learned half typed goes again.
-      next.reduce(withWord, withoutWords(dictionaryEntries, added)),
-    );
-    added = next;
-    useLearnedWords.setState({ words: next });
+    // A word learned half typed goes again.
+    if (!asks) putIn(next, found);
+    found = next;
+    useLearnedWords.setState({ words: next, asks });
   };
   stopFollowing = followCorrections(pasted, known, learn, watch);
 }
 
-/** Takes the words of the last correction out of the dictionary again. */
-export function forgetLearnedWords() {
+/** The user wants the words the bubble asks about. */
+export function rememberLearnedWords() {
   // First, because it may still have something to tell.
   stop();
-  const { dictionaryEntries, setDictionaryEntries } =
-    useDesktopStore.getState();
-  setDictionaryEntries(
-    withoutWords(dictionaryEntries, useLearnedWords.getState().words),
-  );
-  useLearnedWords.setState({ words: [] });
+  const { words, asks } = useLearnedWords.getState();
+  if (!asks) return;
+  putIn(words);
+  useLearnedWords.setState({ asks: false });
+}
+
+/** Takes the words of the last correction out of the dictionary again. */
+export function forgetLearnedWords() {
+  stop();
+  const { words, asks } = useLearnedWords.getState();
+  if (!asks) putIn([], words);
+  nothingLearned();
 }
 
 /** A transcript with its parts, before or after it was corrected. */
@@ -90,30 +113,32 @@ export function wordsCorrected(
   return [...found.values()];
 }
 
+/** Words of a transcript that are in the dictionary now, or could be. */
+export type WordsLearned = {
+  words: string[];
+} & (
+  | { undo: () => void; remember?: undefined }
+  | { remember: () => WordsLearned; undo?: undefined }
+);
+
 /**
- * Learns from a transcript that was corrected in the Studio, if the user
- * wants that. Gives the words that were new, and what takes them back.
+ * Learns from a transcript that was corrected in the Studio, as the user
+ * wants it: at once, with what takes the words back, or after a question.
  */
 export function learnFromTranscript(
   before: Corrected,
   after: Corrected,
-): { words: string[]; undo: () => void } | undefined {
-  if (!useDictationSettings.getState().learnWords) return undefined;
-  const added = wordsCorrected(before, after).flatMap(
-    (word) => normalizeDictionaryEntry(word) ?? [],
-  );
-  if (!added.length) return undefined;
-  const { dictionaryEntries, setDictionaryEntries } =
-    useDesktopStore.getState();
-  setDictionaryEntries(added.reduce(withWord, dictionaryEntries));
-  return {
-    words: [...new Set(added.map(({ replacement }) => replacement))],
-    undo: () => {
-      const { dictionaryEntries, setDictionaryEntries } =
-        useDesktopStore.getState();
-      setDictionaryEntries(withoutWords(dictionaryEntries, added));
-    },
+): WordsLearned | undefined {
+  const { learnWords } = useDictationSettings.getState();
+  if (learnWords === "off") return undefined;
+  const found = wordsCorrected(before, after).flatMap(asEntry);
+  if (!found.length) return undefined;
+  const words = [...new Set(found.map(({ replacement }) => replacement))];
+  const remember = (): WordsLearned => {
+    putIn(found);
+    return { words, undo: () => putIn([], found) };
   };
+  return learnWords === "ask" ? { words, remember } : remember();
 }
 
 /**
@@ -127,18 +152,19 @@ export function startWordLearning(watch?: Watch): () => void {
       before.recordingState !== "requesting-permission";
     if (starts) {
       stop();
-      useLearnedWords.setState({ words: [] });
+      nothingLearned();
     }
     const outcome = state.dictationOutcome;
     if (outcome === before.dictationOutcome || outcome?.kind !== "inserted")
       return;
     stop();
-    if (useDictationSettings.getState().learnWords && !outcome.secret)
-      learnFrom(outcome.text, watch);
+    const { learnWords } = useDictationSettings.getState();
+    if (learnWords !== "off" && !outcome.secret)
+      learnFrom(outcome.text, learnWords === "ask", watch);
   });
   // Switched off, it reads and learns nothing from that moment on.
   const offSettings = useDictationSettings.subscribe(({ learnWords }) => {
-    if (!learnWords) stop(true);
+    if (learnWords === "off") stop(true);
   });
   return () => {
     off();

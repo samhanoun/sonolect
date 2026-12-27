@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ListChecks, Pencil, Search, Star, Trash2 } from "lucide-react";
+import {
+  GraduationCap,
+  ListChecks,
+  Pencil,
+  Search,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { useEntryAsked } from "../entryAsked";
 import { useT } from "../i18n";
 import { lightUp } from "../lightUp";
@@ -14,6 +21,8 @@ export type ListedEntry = {
   first: string;
   second: string;
   starred?: boolean | undefined;
+  /** Not from the user: it came from a correction. */
+  learned?: boolean | undefined;
 };
 
 /** The words, or the snippets: to search, change, star and delete. */
@@ -42,12 +51,17 @@ export function StudioEntryList({
   const [rows, setRows] = useState(ROWS_AT_ONCE);
   /** The ticked ones, while several are being chosen. */
   const [chosen, setChosen] = useState<ReadonlySet<string>>();
+  const learned = entries.filter((entry) => entry.learned);
+  const [onlyLearned, setOnlyLearned] = useState(false);
+  // With the last of them gone, so is the button that shows the others.
+  const narrowed = onlyLearned && learned.length > 0;
+  const among = narrowed ? learned : entries;
   const wanted = query.trim().toLocaleLowerCase();
   const found = wanted
-    ? entries.filter((entry) =>
+    ? among.filter((entry) =>
         `${entry.first}\n${entry.second}`.toLocaleLowerCase().includes(wanted),
       )
-    : entries;
+    : among;
   // The starred, then the newest: it is the one just added.
   const newest = [...found].reverse();
   const shown = [
@@ -61,8 +75,11 @@ export function StudioEntryList({
   const place = shown.findIndex(({ id }) => id === asked);
   useEffect(() => {
     if (place < 0) {
-      // The search of this list may be what hides it.
-      if (query && entries.some(({ id }) => id === asked)) setQuery("");
+      // The search of this list, or the choice, may be what hides it.
+      if ((query || narrowed) && entries.some(({ id }) => id === asked)) {
+        setQuery("");
+        setOnlyLearned(false);
+      }
       return;
     }
     if (place >= rows) {
@@ -92,6 +109,17 @@ export function StudioEntryList({
             {t.count("studio.vocab.count", entries.length)}
           </span>
           {tools}
+          {learned.length > 0 && (
+            <button
+              type="button"
+              className="studio-button secondary"
+              aria-pressed={narrowed}
+              onClick={() => setOnlyLearned(!narrowed)}
+            >
+              <GraduationCap size={14} aria-hidden="true" />
+              {t("studio.vocab.onlyLearned", { count: learned.length })}
+            </button>
+          )}
           {entries.length > 1 && (
             <button
               type="button"
@@ -178,6 +206,16 @@ export function StudioEntryList({
               )}
               <strong>{entry.first}</strong>
               <p>{entry.second}</p>
+              {entry.learned && (
+                <span
+                  className="studio-learned"
+                  role="img"
+                  aria-label={t("studio.vocab.learned")}
+                  title={t("studio.vocab.learned")}
+                >
+                  <GraduationCap size={14} aria-hidden="true" />
+                </span>
+              )}
               <button
                 type="button"
                 className="studio-icon-button"

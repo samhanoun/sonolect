@@ -88,8 +88,22 @@ export type AssistantFault = Obstacle | "tooLong" | "empty";
 
 export type Proposal = Addition & {
   id: string;
-  state: "asked" | "adding" | "added" | "declined" | "failed";
+  state:
+    | "asked"
+    | "adding"
+    | "added"
+    | "declined"
+    | "failed"
+    /** Taken back again, or changed since then and left as it is. */
+    | "undoing"
+    | "undone"
+    | "kept";
+  /** Once it is added: whether that can be taken back, and could not be. */
+  undo?: "can" | "failed";
 };
+
+/** Takes one addition back. False when it was changed since. */
+export type TakeBack = () => Promise<boolean> | boolean;
 
 /** What a conversation is about, and where its answers can go. */
 export type Topic = {
@@ -145,6 +159,8 @@ export type AssistantModel = {
   /** For the online providers, `ask` instead. */
   chat?: ChatRunner;
   ask?: TextRunner;
+  /** Hears how long an answer took that ran to its end. */
+  took?: (ms: number) => void;
 };
 
 /** Everything around the conversation, so that tests need none of it. */
@@ -153,7 +169,10 @@ export type AssistantWorld = {
   model: () => Promise<AssistantModel>;
   permissions: () => Permissions;
   library: (call: LibraryCall) => Promise<unknown>;
-  add: (addition: Addition) => Promise<void> | void;
+  /** Adds something. What it gives back undoes just that. */
+  add: (
+    addition: Addition,
+  ) => Promise<TakeBack | undefined | void> | TakeBack | undefined | void;
   /** Whether a dictation runs. */
   busy: () => boolean;
   /** Tells when that changes. Returns what stops it. */
@@ -174,6 +193,9 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
   let run = 0;
   let made = 0;
   const newId = () => `${(made += 1)}`;
+  const takeBacks = new Map<string, TakeBack>();
+  /** Questions that a dictation held up: their time says nothing. */
+  const heldUp = new Set<string>();
   const find = (id: string) => getState().turns.find((turn) => turn.id === id);
   const update = (id: string, change: Partial<AssistantTurn>) =>
     setState(({ turns }) => ({
@@ -218,6 +240,7 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
         update(id, { phase: "waiting", answer: "" });
         await quiet();
         if (!still()) throw STALE;
+        heldUp.add(id);
         update(id, { since: now() });
       }
       update(id, { phase: "reading", answer: "" });
@@ -267,6 +290,10 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
     }
     const model = await world.model();
     if (!still()) throw STALE;
+    const answered = () => {
+      const turn = find(id);
+      if (turn && !heldUp.delete(id)) model.took?.(now() - turn.since);
+    };
     const here = model.from.place === "here";
     update(id, { from: model.from });
     // What came out of the library stays on this computer, also as a part of
@@ -296,6 +323,7 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
       const answer = withoutHidden(
         withoutMarks(withoutThinking(text), topic.selection),
       ).trim();
+      if (answer) answered();
       update(id, {
         answer,
         cut: !complete,
@@ -400,6 +428,7 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
       );
       const wantsToRead = checked.some(({ what }) => "reads" in what);
       if (additions.length && !wantsToRead) {
+        answered();
         update(id, {
           phase: "asking",
           answer: withoutHidden(withoutThinking(reply.text)).trim(),
@@ -571,6 +600,8 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
     close: () => {
       stop();
       run += 1;
+      takeBacks.clear();
+      heldUp.clear();
       setState({ turns: [] });
     },
 
@@ -581,11 +612,13 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
       );
       // Once: a second click does not add it again.
       if (!proposal || !["asked", "failed"].includes(proposal.state)) return;
-      const mark = (state: Proposal["state"]) => {
+      const mark = (state: Proposal["state"], undo?: Proposal["undo"]) => {
         const turn = find(id);
         if (!turn) return;
         const proposals = turn.proposals.map((each) =>
-          each.id === proposalId ? { ...each, state } : each,
+          each.id === proposalId
+            ? { ...each, state, ...(undo ? { undo } : {}) }
+            : each,
         );
         const open = proposals.some((each) =>
           ["asked", "adding"].includes(each.state),
@@ -598,7 +631,7 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
       if (!yes) return mark("declined");
       mark("adding");
       try {
-        await world.add(
+        const takeBack = await world.add(
           proposal.kind === "note"
             ? { kind: "note", text: proposal.text }
             : {
@@ -607,9 +640,34 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
                 heardAs: proposal.heardAs,
               },
         );
-        mark("added");
+        if (takeBack) takeBacks.set(proposalId, takeBack);
+        mark("added", takeBack ? "can" : undefined);
       } catch {
         mark("failed");
+      }
+    },
+
+    /** Takes back what a Yes added, and nothing that happened since. */
+    undo: async (id: string, proposalId: string) => {
+      const takeBack = takeBacks.get(proposalId);
+      const mark = (change: Pick<Proposal, "state" | "undo">) => {
+        const turn = find(id);
+        if (!turn) return;
+        update(id, {
+          proposals: turn.proposals.map((each) =>
+            each.id === proposalId ? { ...each, ...change } : each,
+          ),
+        });
+      };
+      if (!takeBack || !find(id)) return;
+      // Once, however often it is pressed.
+      takeBacks.delete(proposalId);
+      mark({ state: "undoing" });
+      try {
+        mark({ state: (await takeBack()) ? "undone" : "kept" });
+      } catch {
+        takeBacks.set(proposalId, takeBack);
+        mark({ state: "added", undo: "failed" });
       }
     },
   };

@@ -38,6 +38,7 @@ import {
 import { useDesktopStore } from "../store/appStore";
 import { transformName } from "../transforms";
 import { OptionalShortcut } from "./OptionalShortcut";
+import { StudioHoldTime } from "./StudioHoldTime";
 import "../styles/keys.css";
 
 const LABELS: Record<ShortcutAction | ExtraAction, LocaleKeys> = {
@@ -488,6 +489,7 @@ export function StudioShortcuts() {
           ))}
         </select>
       </label>
+      <StudioHoldTime onTry={() => edit(null)} />
       <div role="status" className="studio-keys-status">
         {!notice.action && notice.text}
       </div>

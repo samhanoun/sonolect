@@ -9,11 +9,16 @@ import { nativeProviderCall } from "./providerSettings";
 
 export const HIDE_MS = 60 * 60_000;
 
+/** The screen the bubble comes up on: that of the window in front, or of the mouse. */
+export type BubbleFollows = "window" | "mouse";
+
 export type BubblePlacement = {
   /** False where windows cannot be placed, as on Wayland. */
   movable: boolean;
   /** The same edge on every screen, or null once the bubble was dragged. */
   edge: BubbleEdge | null;
+  /** Null, or missing, where only the mouse says which screen it is. */
+  follows?: BubbleFollows | null;
 };
 
 export const useBubblePlace = create<{
@@ -31,11 +36,15 @@ export async function findBubblePlace(): Promise<void> {
   if (placement) useBubblePlace.setState({ placement });
 }
 
-/** On every screen in the middle of this edge. Places of its own are over. */
-export async function putBubble(edge: BubbleEdge): Promise<void> {
-  const placement = await nativeProviderCall<BubblePlacement>("bubble_put", {
-    edge,
-  });
+/**
+ * With an edge: on every screen in the middle of it, and places of its own are
+ * over. What is not given stays.
+ */
+export async function putBubble(to: {
+  edge?: BubbleEdge;
+  follows?: BubbleFollows;
+}): Promise<void> {
+  const placement = await nativeProviderCall<BubblePlacement>("bubble_put", to);
   useBubblePlace.setState({ placement });
 }
 

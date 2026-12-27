@@ -76,6 +76,32 @@ describe("the watchdog of a dictation", () => {
     }
   });
 
+  it("knows a whisper from a voice, from a fan and from an empty room", () => {
+    const softly = (parts: [seconds: number, level: number][]) => {
+      const { watchdog, pass } = dictation();
+      for (const [seconds, level] of parts) pass(seconds, level);
+      return watchdog.spokeSoftly;
+    };
+    assert.equal(
+      softly([
+        [1, 0.0004],
+        [1, 0.003],
+      ]),
+      true,
+    );
+    assert.equal(softly([[5, 0.0004]]), false, "an empty room");
+    assert.equal(softly([[5, 0.003]]), false, "a fan");
+    assert.equal(
+      softly([
+        [1, 0.0004],
+        [1, 0.003],
+        [1, SPEECH],
+      ]),
+      false,
+      "somebody who began softly",
+    );
+  });
+
   it("ends a forgotten dictation after the silence that is allowed", () => {
     const { reports, pass } = dictation({ stopAfterSilence: 60 });
     pass(2, SPEECH);

@@ -16,6 +16,7 @@ import {
   Square,
   TriangleAlert,
 } from "lucide-react";
+import type { StoreApi } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import {
   callTurns,
@@ -48,6 +49,7 @@ import {
   stopVoices,
   useCallVoices,
 } from "../callVoices";
+import { stopSpeakerModel } from "../speakerModel";
 import { useCallCalendar } from "../callCalendar";
 import type { SavedCapture } from "../captureStorage";
 import {
@@ -87,7 +89,8 @@ import { readsHere, textModelFrom } from "../textEngine";
 import { LiveWords } from "./LiveWords";
 import { StudioCallEvent } from "./StudioCallEvent";
 import { SpeakerField, useCapturePlayer } from "./StudioSegments";
-import { modelSize } from "./StudioSpeakers";
+import { pausedText, sizeOf } from "./StudioDownload";
+import { SpeakerModelPace } from "./StudioSpeakers";
 import { StudioOption } from "./StudioOption";
 import { StudioSummary } from "./StudioSummary";
 import "../styles/call.css";
@@ -110,25 +113,34 @@ const openSetting = (id: string) => {
 const doStep = (action: NoticeAction) =>
   void doNoticeAction(action, { open, goOn: () => undefined });
 
+const phaseOf = ({ phase }: { phase: CallPhase }) => phase;
+const voiceStepOf = ({ current }: { current: { step: string } }) =>
+  current.step;
+
 /**
  * Each step takes the button away that led to it, and the keyboard would begin
  * at the top of the window again. The next step, marked with `data-next`, gets
- * the focus then: only if the page had it, and nothing else on it has.
+ * the focus then: only if this part of the page had it, and nothing else has.
+ * `stepOf` finds the step in the store; `step` is the one on the page.
  */
-function useFocusFollows(phase: CallPhase) {
+function useFocusFollows<State>(
+  store: Pick<StoreApi<State>, "subscribe">,
+  stepOf: (state: State) => string,
+  step: string,
+) {
   const page = useRef<HTMLDivElement>(null);
   const wasHere = useRef(false);
   useEffect(
     () =>
       // Told before the page is drawn again, while the button is still there.
-      useCall.subscribe((now, before) => {
-        if (now.phase === before.phase) return;
+      store.subscribe((now, before) => {
+        if (stepOf(now) === stepOf(before)) return;
         const focused = document.activeElement;
         wasHere.current =
           page.current?.contains(focused) ||
           (wasHere.current && focused === document.body);
       }),
-    [],
+    [store, stepOf],
   );
   useEffect(() => {
     const focused = document.activeElement;
@@ -137,7 +149,7 @@ function useFocusFollows(phase: CallPhase) {
       (focused === document.body || focused?.matches(":disabled"))
     )
       page.current?.querySelector<HTMLElement>("[data-next]")?.focus();
-  }, [phase]);
+  }, [step]);
   return page;
 }
 
@@ -151,7 +163,7 @@ export function StudioCall({ captures }: { captures: SavedCapture[] }) {
       : state.phase,
   );
   const deleted = useCall((state) => state.library === "deleted");
-  const page = useFocusFollows(phase);
+  const page = useFocusFollows(useCall, phaseOf, phase);
   // Notes that were just written are saved when the page is left.
   useEffect(() => () => void keepNotes(), []);
   const calls = useMemo(
@@ -1082,6 +1094,7 @@ function Names() {
 function Voices() {
   const t = useT();
   const { current } = useCallVoices();
+  const box = useFocusFollows(useCallVoices, voiceStepOf, current.step);
   // Once the names were saved in the editor, they are in the call.
   const named = useCall(
     ({ segments }) =>
@@ -1093,31 +1106,44 @@ function Voices() {
   );
   if (current.step === "none") return null;
   return (
-    <div className="studio-call-voices" role="status">
+    <div className="studio-call-voices" role="status" ref={box}>
       {current.step === "offer" ? (
         <>
           <p>
             {current.problem ??
-              t("studio.call.voicesOffer", {
-                size: modelSize(current.sizeBytes, t.locale),
-              })}
+              (current.partialBytes
+                ? pausedText(t, current.partialBytes, current.sizeBytes)
+                : t("studio.call.voicesOffer", {
+                    size: sizeOf(current.sizeBytes, t.locale),
+                  }))}
           </p>
           <button
             className="studio-button secondary"
+            data-next
             onClick={() => void getVoicesModel()}
           >
-            {t("studio.call.voicesGet")}
+            {current.partialBytes
+              ? t("studio.modelDownload.continue")
+              : t("studio.call.voicesGet")}
           </button>
         </>
       ) : current.step === "downloading" || current.step === "listening" ? (
         <>
-          <p>
+          {/* Listening begins by itself: the focus goes to its text, for a key
+              pressed at that moment should not cancel it. */}
+          <p
+            {...(current.step === "listening" && {
+              tabIndex: -1,
+              "data-next": true,
+            })}
+          >
             {t(
               current.step === "downloading"
                 ? "studio.call.voicesDownloading"
                 : "studio.call.voicesListening",
               { percent: Math.round(current.percent) },
             )}
+            {current.step === "downloading" && <SpeakerModelPace />}
           </p>
           <progress
             className="studio-progress"
@@ -1125,14 +1151,30 @@ function Voices() {
             value={current.percent}
             aria-hidden="true"
           />
-          {current.step === "listening" && (
-            <button className="studio-link" onClick={() => void stopVoices()}>
+          <div className="studio-editor-actions">
+            {current.step === "downloading" && (
+              <button
+                className="studio-link"
+                data-next
+                onClick={() => void stopSpeakerModel(true)}
+              >
+                {t("studio.modelDownload.pause")}
+              </button>
+            )}
+            <button
+              className="studio-link"
+              onClick={() =>
+                void (current.step === "downloading"
+                  ? stopSpeakerModel(false)
+                  : stopVoices())
+              }
+            >
               {t("studio.common.cancel")}
             </button>
-          )}
+          </div>
         </>
       ) : (
-        <p>
+        <p tabIndex={-1} data-next>
           {current.step === "failed"
             ? current.problem
             : current.inEditor && !named

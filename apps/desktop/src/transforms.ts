@@ -128,6 +128,8 @@ export const SYSTEM = [
 
 /** About 1,100 tokens: the answer has to fit beside it. */
 const LONGEST_PART = 3400;
+/** How many tokens an answer to such a part may have. */
+const LONGEST_ANSWER = 2200;
 
 /**
  * Cuts a text in parts no longer than `longest`, at the end of a paragraph if
@@ -191,6 +193,10 @@ export type TransformOptions = {
   /** The name of the task, to cancel it by. */
   job: string;
   onPart?: (done: number, all: number) => void;
+  /** How long the text may be, where that is not a selection. */
+  mostWords?: number;
+  /** How much of it goes to the model at once, where that has more room. */
+  longestPart?: number;
 };
 
 /** How long the answer may be, beside the length of the text. */
@@ -211,6 +217,7 @@ export async function answerOf(
     wanted,
     growth,
     room = 80,
+    most = LONGEST_ANSWER,
   }: Pick<TextTask, "job" | "system"> & {
     run: TextRunner;
     /** What to do with the text. */
@@ -218,6 +225,7 @@ export async function answerOf(
     /** How long the answer may be, beside the length of the text. */
     growth: number;
     room?: number;
+    most?: number;
   },
 ): Promise<string> {
   const tokens = tokensOf(text);
@@ -225,7 +233,7 @@ export async function answerOf(
     job,
     system,
     text: `<text>${text.replace(/<(?=\/?text>)/gi, "‹")}</text>\n\n${wanted}`,
-    maxTokens: Math.min(2200, Math.ceil(tokens * growth) + room),
+    maxTokens: Math.min(most, Math.ceil(tokens * growth) + room),
     // The model may have to be loaded first, which can take minutes.
     budgetMs: 200_000 + tokens * 60,
   });
@@ -242,14 +250,22 @@ export async function answerOf(
 export async function transformText(
   text: string,
   id: TransformId,
-  { own, translateTo, run, job, onPart }: TransformOptions,
+  {
+    own,
+    translateTo,
+    run,
+    job,
+    onPart,
+    mostWords = MOST_WORDS,
+    longestPart = LONGEST_PART,
+  }: TransformOptions,
 ): Promise<string> {
   const language = id === "translate" ? translateTo : languageOf(text);
   const wanted = transformTask(id, own, language);
   if (!wanted) throw new TransformError("unknown");
   if (!/[\p{L}\p{N}]/u.test(text)) throw new TransformError("empty");
-  const parts = textParts(text);
-  if (tokensOf(text) > MOST_WORDS * 1.6 || (id === "reply" && parts.length > 1))
+  const parts = textParts(text, longestPart);
+  if (tokensOf(text) > mostWords * 1.6 || (id === "reply" && parts.length > 1))
     throw new TransformError("tooLong");
   let result = "";
   for (const [index, part] of parts.entries()) {
@@ -267,6 +283,7 @@ export async function transformText(
       system: SYSTEM,
       wanted,
       growth: GROWTH[id] ?? 1.8,
+      most: Math.ceil((LONGEST_ANSWER * longestPart) / LONGEST_PART),
       ...(id === "reply" ? { room: 400 } : {}),
     });
     if (isReady(id) && changed(id, body, answer, language))

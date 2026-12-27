@@ -219,13 +219,14 @@
 
 .assistant-working {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 11px;
   color: var(--n-text-2);
   font-size: 13px;
 }
 .assistant-working > span:nth-child(2) {
-  flex: 1;
+  flex: 1 1 10em;
 }
 .assistant-working time {
   margin-left: 8px;
@@ -263,6 +264,11 @@
 }
 .assistant-buttons.start {
   justify-content: flex-start;
+}
+/* A long label in a narrow window takes two lines. */
+.assistant-buttons .studio-button {
+  max-width: 100%;
+  white-space: normal;
 }
 .assistant-small,
 .assistant-from {
@@ -340,6 +346,16 @@
 }
 .assistant-done svg {
   color: var(--n-accent);
+}
+.assistant-added {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.assistant-added .assistant-warning {
+  flex-basis: 100%;
 }
 
 .assistant-empty {

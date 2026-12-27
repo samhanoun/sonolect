@@ -19,5 +19,5 @@
   var size = saved("sonolect.textSize");
   var root = document.documentElement;
   root.dataset.theme = light ? "light" : "dark";
-  root.dataset.textSize = size === "110" || size === "125" ? size : "100";
+  root.dataset.textSize = /^(110|125|150)$/.test(size || "") ? size : "100";
 })();

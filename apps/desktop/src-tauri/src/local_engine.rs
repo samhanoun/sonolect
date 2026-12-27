@@ -16,7 +16,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard, Once, OnceLock,
     },
-    thread,
+    thread::{self, JoinHandle},
     time::{Duration, Instant, SystemTime},
 };
 use tauri::{Emitter, Manager};
@@ -26,16 +26,18 @@ use whisper_rs::{
 };
 
 use super::{
+    card_programs::Kept,
     diagnostics::line,
     file_import,
     graphics_card::{self, Card, Place},
     joining::{self, Before},
     model_download::{self, DownloadError, PinnedModel},
     model_file::{self, Kind},
+    model_now::{self, State as Now},
     parakeet::{self, Parakeet},
     speech::{self, LanguageClue},
     speech_supervisor,
-    speech_worker::{Failure, SpeechEngine, Stop},
+    speech_worker::{Ahead, Failure, GoingAhead, SpeechEngine, Stop},
     streaming, WhisperResult,
 };
 
@@ -97,6 +99,16 @@ struct LoadedEngine {
     /// was not its fault, or it may do better the next time.
     try_card_again: bool,
     engine: Box<dyn SpeechEngine>,
+}
+
+impl LoadedEngine {
+    fn now(&self) -> Now {
+        if self.on_card {
+            Now::OnCard
+        } else {
+            Now::OnProcessor
+        }
+    }
 }
 
 /// A model in the memory of this process, with the engine it is for.
@@ -278,6 +290,12 @@ impl Whisper {
 pub struct Here {
     model: Option<Model>,
     sees_cards: bool,
+    /// The card the model was loaded on last, and the size of its file.
+    on: Option<(i32, u64)>,
+    /// Whether the driver has been asked for what is still missing.
+    looked_ahead: bool,
+    rehearsal: Option<Rehearsal>,
+    programs: Kept,
 }
 
 impl Here {
@@ -287,6 +305,10 @@ impl Here {
         Self {
             model: None,
             sees_cards,
+            on: None,
+            looked_ahead: false,
+            rehearsal: None,
+            programs: Kept::new(sees_cards),
         }
     }
 }
@@ -309,8 +331,12 @@ impl SpeechEngine for Here {
     }
 
     fn load(&mut self, model: &Path, card: Option<i32>) -> Result<(), Failure> {
+        self.rehearsal = None;
         self.model = None;
+        self.on = None;
         self.model = Some(Model::load(model, card)?);
+        self.on = card.map(|card| (card, size_of(model)));
+        self.looked_ahead = false;
         Ok(())
     }
 
@@ -336,6 +362,135 @@ impl SpeechEngine for Here {
             }
         })
     }
+
+    /// Has the driver make ahead what a dictation would wait for, and keeps
+    /// it: see `card_programs.rs`.
+    fn rest(&mut self, ahead: &Ahead) -> bool {
+        let Some((card, model)) = self.on else {
+            return false;
+        };
+        if let Some(rehearsal) = self.rehearsal.take() {
+            if !rehearsal
+                .thread
+                .as_ref()
+                .is_some_and(JoinHandle::is_finished)
+            {
+                self.rehearsal = Some(rehearsal);
+                // The app can be closed before all is there.
+                self.programs.keep(card);
+                return true;
+            }
+            if rehearsal.went_well() {
+                self.programs.is_complete(card, model);
+            }
+        }
+        self.programs.keep(card);
+        if std::mem::replace(&mut self.looked_ahead, true)
+            || !self.programs.needs_the_rest(card, model)
+            || graphics_card::engine_free_bytes(card) < ROOM_TO_REHEARSE
+        {
+            return false;
+        }
+        // Parakeet cannot be used twice at a time. What it needs is kept as it
+        // comes.
+        let Some(Model::Whisper(whisper)) = &self.model else {
+            return false;
+        };
+        let going = GoingAhead::begin(ahead);
+        let Ok(state) = whisper.context.create_state() else {
+            return false;
+        };
+        self.programs.begins(card, model);
+        self.rehearsal = Some(Rehearsal::begin(state, whisper.shortest_window, going));
+        true
+    }
+}
+
+/// What a second state of the largest model takes on the card, twice over.
+const ROOM_TO_REHEARSE: u64 = 600_000_000;
+
+/// Hears nothing in all the lengths a piece of a dictation can have, so that
+/// the driver makes what each of them needs. On a state and a thread of its
+/// own: a dictation that comes meanwhile goes on beside it.
+struct Rehearsal {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<bool>>,
+}
+
+impl Rehearsal {
+    fn begin(mut state: WhisperState, shortest_window: usize, going: GoingAhead) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let thread = thread::spawn(move || {
+            let started = Instant::now();
+            let whole = rehearse(&mut state, shortest_window, &stopped);
+            // The driver has work until its memory is free again.
+            drop(state);
+            drop(going);
+            let time = started.elapsed().as_millis();
+            eprintln!("graphics card programs made ahead: all {whole}, {time} ms");
+            whole
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    fn went_well(mut self) -> bool {
+        self.thread
+            .take()
+            .is_some_and(|thread| thread.join().unwrap_or(false))
+    }
+}
+
+/// The driver finishes what it is at. The memory is free then.
+impl Drop for Rehearsal {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The decoder has other programs for each of up to eight tokens at a time,
+/// and for few, for some and for many: words to expect are many. The one that
+/// takes longest comes first, for the dictation that begins right away.
+const TOKENS_AT_ONCE: [usize; 14] = [40, 4, 3, 12, 1, 2, 5, 6, 7, 8, 24, 60, 100, 200];
+
+/// Whether it came to the end.
+fn rehearse(state: &mut WhisperState, shortest_window: usize, stop: &AtomicBool) -> bool {
+    let threads = default_threads() as usize;
+    let mut hear = |window: i32| -> Option<()> {
+        limit_language_detection(state, window);
+        state.pcm_to_mel(&SILENCE, threads).ok()?;
+        state.lang_detect(0, threads).ok()?;
+        for tokens in TOKENS_AT_ONCE {
+            if stop.load(Ordering::SeqCst) {
+                return None;
+            }
+            state.decode(&vec![0; tokens], 0, threads).ok()?;
+        }
+        // On top of others, as each word is.
+        for tokens in [1, 4] {
+            state.decode(&vec![0; tokens], 37, threads).ok()?;
+        }
+        Some(())
+    };
+    [shortest_window as i32, LONGEST_PART, WHOLE_WINDOW]
+        .into_iter()
+        .all(|window| hear(window).is_some())
+}
+
+/// Lets the engine of a test do what the one of the app does between two
+/// questions.
+#[cfg(test)]
+pub fn rest() -> bool {
+    match lock_engine().as_deref_mut() {
+        Ok(Some(loaded)) => loaded.engine.rest(&(Arc::new(|_| ()) as Ahead)),
+        _ => false,
+    }
 }
 
 /// Loads the model on the graphics card if there is one to use, or else for
@@ -349,9 +504,11 @@ fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
         let loading = graphics_card::begin_loading();
         // Its first phrase takes longer than the next ones, since the driver
         // prepares its programs then. A second of silence gets that done.
-        let ready = engine
-            .load(model_path, Some(card.index))
-            .and_then(|()| engine.transcribe(&SILENCE, &Heard::in_english(), &|| false));
+        let ready = engine.load(model_path, Some(card.index)).and_then(|()| {
+            model_now::first_work(model_path, || {
+                engine.transcribe(&SILENCE, &Heard::in_english(), &|| false)
+            })
+        });
         match ready {
             Ok(_) => {
                 loading.ended();
@@ -362,12 +519,16 @@ fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
                     engine,
                 });
             }
-            Err(Failure::Died(error)) => try_card_again = loading.crashed(&error),
+            Err(failure @ (Failure::Died(_) | Failure::DiedAhead(_))) => {
+                try_card_again = loading.failed(failure);
+            }
             Err(failure) => {
                 loading.ended();
                 card_error = Some(failure.into_text());
             }
         }
+        // Not on the card, then: that takes a moment too.
+        model_now::set(model_path, Some(Now::Loading));
     }
     if !engine.is_alive() {
         engine = speech_supervisor::open(false);
@@ -386,7 +547,7 @@ fn load_where_fastest(model_path: &Path) -> Result<LoadedEngine, String> {
     })
 }
 
-fn size_of(model_path: &Path) -> u64 {
+pub fn size_of(model_path: &Path) -> u64 {
     fs::metadata(model_path).map(|m| m.len()).unwrap_or(0)
 }
 
@@ -451,6 +612,7 @@ pub fn unload(then: impl FnOnce()) {
     let engine = lock_engine();
     if let Ok(mut engine) = engine {
         *engine = None;
+        model_now::none();
         then();
     }
 }
@@ -529,7 +691,11 @@ fn free_idle_model() -> bool {
     let Some(mut engine) = ENGINE.get().and_then(|engine| engine.try_lock().ok()) else {
         return false;
     };
-    idle() && engine.take().is_some()
+    let freed = idle() && engine.take().is_some();
+    if freed {
+        model_now::none();
+    }
+    freed
 }
 
 /// A graphics card can lose what is on it while the computer sleeps. Found
@@ -593,9 +759,11 @@ fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(),
     }
     // The old model is freed first, so that both need not fit in memory.
     *engine = None;
+    model_now::set(model_path, Some(Now::Loading));
     let started = Instant::now();
     let megabytes = fs::metadata(model_path).map_or(0, |file| file.len() / 1_000_000);
     let loaded = load_where_fastest(model_path).inspect_err(|error| {
+        model_now::none();
         line("speech model not loaded")
             .number("mb", megabytes)
             .error(error)
@@ -606,6 +774,7 @@ fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(),
         .number("mb", megabytes)
         .ms("ms", started.elapsed())
         .write();
+    model_now::set(model_path, Some(loaded.now()));
     *engine = Some(loaded);
     Ok(())
 }
@@ -663,6 +832,7 @@ fn transcribe_with(
         Failed::OnProcessor(error) => {
             if !loaded.engine.is_alive() {
                 *engine = None;
+                model_now::none();
             }
             Err(error)
         }
@@ -718,9 +888,11 @@ fn again_on_processor<T>(
     phrase: graphics_card::Use,
     work: impl FnOnce(&mut dyn SpeechEngine) -> Result<T, Failure>,
 ) -> Result<(LoadedEngine, Result<T, Failure>), String> {
+    model_now::set(model_path, Some(Now::Loading));
     let mut engine = speech_supervisor::open(false);
     if let Err(failure) = engine.load(model_path, None) {
         phrase.says_nothing();
+        model_now::none();
         return Err(failure.into_text());
     }
     let result = work(engine.as_mut());
@@ -730,12 +902,7 @@ fn again_on_processor<T>(
             phrase.says_nothing();
             true
         }
-        (Ok(_), Failure::Died(error)) => phrase.crashed(&error),
-        (Ok(_), failure) => {
-            phrase.ended();
-            graphics_card::give_up(&failure.into_text());
-            false
-        }
+        (Ok(_), failure) => phrase.failed(failure),
     };
     let loaded = LoadedEngine {
         path: model_path.to_path_buf(),
@@ -743,6 +910,7 @@ fn again_on_processor<T>(
         try_card_again,
         engine,
     };
+    model_now::set(model_path, Some(loaded.now()));
     Ok((loaded, result))
 }
 
@@ -860,31 +1028,55 @@ pub fn list_local_models(app: tauri::AppHandle) -> Result<Vec<LocalModelPresetSt
         .collect())
 }
 
+/// The files of the models that were downloaded, for a script. `folder` is
+/// where Sonolect keeps its data.
+pub fn installed_files(folder: &Path) -> Vec<String> {
+    PRESETS
+        .iter()
+        .map(|preset| folder.join("models").join(preset.filename))
+        .filter(|path| is_ggml_model(path))
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
+}
+
 const UNKNOWN_MODEL: &str = "Choose a valid model from the catalog.";
 
 /// The latest download, by the number the page gives it, and whether it is to
 /// stop. A stop may arrive before the download it means.
-struct Latest(Option<(u64, Arc<AtomicBool>)>);
-static DOWNLOAD: Mutex<Latest> = Mutex::new(Latest(None));
+pub struct Latest(Mutex<Option<(u64, Arc<AtomicBool>)>>);
+static DOWNLOAD: Latest = Latest::none();
 
 impl Latest {
-    fn stop_sign(&mut self, attempt: u64) -> Arc<AtomicBool> {
-        match &self.0 {
+    pub const fn none() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    pub fn stop_sign(&self, attempt: u64) -> Arc<AtomicBool> {
+        let mut latest = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        match &*latest {
             Some((latest, sign)) if *latest == attempt => sign.clone(),
             // Too late: it is over, and the next one goes on.
             Some((latest, _)) if *latest > attempt => Arc::default(),
-            _ => self.0.insert((attempt, Arc::default())).1.clone(),
+            _ => latest.insert((attempt, Arc::default())).1.clone(),
         }
     }
 }
 
-fn stop_sign(attempt: u64) -> Arc<AtomicBool> {
-    let mut latest = DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner());
-    latest.stop_sign(attempt)
-}
-
 /// Often enough for a bar that moves, not for a page that does nothing else.
 const TELL_EVERY: Duration = Duration::from_millis(200);
+
+/// Calls `tell` with how much of `total` bytes is there, now and then and at
+/// the end.
+pub fn now_and_then(total: u64, mut tell: impl FnMut(u64)) -> impl FnMut(u64) {
+    let mut told: Option<Instant> = None;
+    move |done| {
+        let is_due = told.is_none_or(|told| told.elapsed() >= TELL_EVERY);
+        if is_due || done == total {
+            told = Some(Instant::now());
+            tell(done);
+        }
+    }
+}
 
 /// Explicit model installation only. No audio or transcript is transmitted.
 /// Answers nothing when `stop_model_download` stopped it.
@@ -900,29 +1092,26 @@ pub async fn download_local_model(
         .filter(|id| !id.is_empty())
         .unwrap_or(DEFAULT_PRESET_ID);
     let chosen = find_preset(preset_id).ok_or(UNKNOWN_MODEL)?;
-    let stopped = stop_sign(attempt);
+    let stopped = DOWNLOAD.stop_sign(attempt);
     if stopped.load(Ordering::SeqCst) {
         return Ok(None);
     }
     tauri::async_runtime::spawn_blocking(move || {
         let path = models_dir(&app)?.join(chosen.filename);
-        let mut told: Option<Instant> = None;
-        let mut progress = |done_bytes| {
-            let total_bytes = chosen.pin.size;
-            let is_due = told.is_none_or(|told| told.elapsed() >= TELL_EVERY);
-            if is_due || done_bytes == total_bytes {
-                told = Some(Instant::now());
-                let progress = ModelProgress {
-                    preset: chosen.id,
-                    done_bytes,
-                    total_bytes,
-                };
-                let _ = app.emit("local-model-progress", progress);
-            }
-        };
+        let total_bytes = chosen.pin.size;
+        let mut progress = now_and_then(total_bytes, |done_bytes| {
+            let progress = ModelProgress {
+                preset: chosen.id,
+                done_bytes,
+                total_bytes,
+            };
+            let _ = app.emit("local-model-progress", progress);
+        });
         let file = (&chosen.pin).into();
         match model_download::download_resumable(&file, &path, &stopped, &mut progress) {
-            Ok(()) => local_model_status(app, Some(path.to_string_lossy().into_owned())).map(Some),
+            Ok(()) => {
+                local_model_status(app.clone(), Some(path.to_string_lossy().into_owned())).map(Some)
+            }
             Err(DownloadError::Cancelled) => Ok(None),
             Err(DownloadError::Failed(message)) => Err(message),
         }
@@ -934,7 +1123,7 @@ pub async fn download_local_model(
 /// Stops the download of a model. What came until now is kept.
 #[tauri::command]
 pub fn stop_model_download(attempt: u64) {
-    stop_sign(attempt).store(true, Ordering::SeqCst);
+    DOWNLOAD.stop_sign(attempt).store(true, Ordering::SeqCst);
 }
 
 /// Throws away what a stopped download has left of a model.
@@ -1069,6 +1258,9 @@ fn at_least_shortest(samples: &[f32]) -> Cow<'_, [f32]> {
 }
 /// Beyond 24.32 s at 16 kHz, use Whisper's full 1500-frame encoder context (0).
 const FULL_CTX_THRESHOLD_SAMPLES: usize = 389_120;
+const WHOLE_WINDOW: i32 = 0;
+/// The largest part of it.
+const LONGEST_PART: i32 = 1280;
 
 /// Tiny has 4 encoder layers, base 6, small 12, medium 24 and large 32.
 const LAYERS_OF_BASE: i32 = 6;
@@ -1103,11 +1295,11 @@ fn shortest_window(encoder_layers: i32, on_card: bool) -> usize {
 /// `shortest_window` of the model.
 fn audio_ctx_for_samples(sample_count: usize, shortest_window: usize) -> i32 {
     if sample_count > FULL_CTX_THRESHOLD_SAMPLES {
-        return 0;
+        return WHOLE_WINDOW;
     }
     let frames = sample_count.div_ceil(320) + 64;
     let padded = frames.div_ceil(256) * 256;
-    padded.clamp(shortest_window, 1280) as i32
+    padded.clamp(shortest_window, LONGEST_PART as usize) as i32
 }
 
 /// How many threads whisper.cpp gets: one per fast core, from 4 (or all the
@@ -1678,7 +1870,7 @@ mod tests {
 
     #[test]
     fn a_stop_reaches_its_download_in_either_order_and_no_later_one() {
-        let mut latest = Latest(None);
+        let latest = Latest::none();
         let set = |sign: Arc<AtomicBool>| sign.store(true, Ordering::SeqCst);
         let stopped = |sign: Arc<AtomicBool>| sign.load(Ordering::SeqCst);
         let running = latest.stop_sign(7);
@@ -1691,6 +1883,18 @@ mod tests {
         let next = latest.stop_sign(9);
         set(latest.stop_sign(8));
         assert!(!stopped(next));
+    }
+
+    #[test]
+    fn progress_is_told_at_the_start_and_the_end_and_not_all_the_time() {
+        let mut told = Vec::new();
+        let mut progress = now_and_then(1_000, |done| told.push(done));
+        (0..=1_000).for_each(&mut progress);
+        drop(progress);
+        assert_eq!(told.first(), Some(&0));
+        assert_eq!(told.last(), Some(&1_000));
+        // The loop takes no second, unless the computer stands still.
+        assert!(told.len() < 20, "{told:?}");
     }
 
     #[test]
@@ -2178,7 +2382,9 @@ mod tests {
     /// Runs the real engine through everything that can happen to it, and
     /// prints what it takes. `LAB_MODEL` names a model, `LAB_CLIP` a WAV file
     /// of 16 kHz, `SONOLECT_GRAPHICS_CARD` a card and `SONOLECT_SPEECH_PROGRAM`
-    /// the program with the engine.
+    /// the program with the engine. With `SONOLECT_CARD_PROGRAMS`, a file that
+    /// is not there yet, it also ends while it works ahead: a copy of the
+    /// program with a new name has the most to do then.
     #[cfg(windows)]
     #[test]
     #[ignore = "needs a model, a card and a built program"]
@@ -2222,6 +2428,33 @@ mod tests {
         load_now(&model).unwrap();
         let first = step("first").unwrap().text;
         assert_eq!(step("second").unwrap().text, first);
+
+        // Ended over what it did ahead, beside a phrase. This one does not
+        // count: the card is still used after two more.
+        if let Some(file) = graphics_card::programs_file() {
+            use crate::card_programs::{tests::attempts, MOST_ATTEMPTS};
+            let size = size_of(&model);
+            let started = Instant::now();
+            while attempts(&file, size) == 0 {
+                assert!(started.elapsed().as_secs() < 10, "it works ahead");
+                thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert_eq!(step("beside the work ahead").unwrap().text, first);
+            thread::scope(|scope| {
+                scope.spawn(|| {
+                    thread::sleep(std::time::Duration::from_millis(40));
+                    kill();
+                });
+                assert!(!step("killed while it worked ahead")
+                    .unwrap()
+                    .text
+                    .is_empty());
+            });
+            assert_eq!(attempts(&file, size), MOST_ATTEMPTS, "never again");
+            load_now(&model).unwrap();
+            assert_eq!(on_card(), Some(true));
+            assert_eq!(step("the one after it").unwrap().text, first);
+        }
         kill();
         thread::sleep(std::time::Duration::from_millis(300));
         assert_eq!(step("after a kill while idle").unwrap().text, first);

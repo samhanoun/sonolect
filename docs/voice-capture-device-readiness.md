@@ -21,7 +21,7 @@ Steps:
 4. Speak a fixed phrase such as `Sonolect hardware readiness test, one two three.`
 5. Select `Stop`. Check that the dock goes through `Processing…` to `Your words are ready` and that the phrase appears in the editor. Check that the system's microphone indicator turns off.
 6. Open Library. Check that the recording is listed and plays back.
-7. Use the keyboard. Press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS) once to start and again to stop. Hold `Ctrl+Win` (`Cmd+Shift+Space` on macOS) to talk and release it to stop. Tap it to go on listening, and press it again to stop. The Start menu must stay closed, and `Ctrl+Win+Left` must still change the desktop without dictating.
+7. Use the keyboard. Press `Ctrl+Shift+M` (`Cmd+Shift+M` on macOS) once to start and again to stop. Hold `Ctrl+Win` (`Cmd+Shift+Space` on macOS) to talk and release it to stop. Tap it to go on listening, and press it again to stop. The Start menu must stay closed, and `Ctrl+Win+Left` must still change the desktop without dictating. In Settings, Shortcuts, open `Tap or hold`, set 0.80 s and press `Ctrl+Win` over the field: it says whether that was a tap, the Start menu stays closed and nothing is dictated. After that, a press of half a second goes on listening in another app.
 8. Select `Dismiss` on the dock and check that a second recording starts.
 9. Turn off microphone access for the app in the system privacy settings, then start a recording. Check that the dock shows `Recording needs attention` with a reason, instead of failing silently.
 
@@ -102,20 +102,25 @@ Steps:
    - Start in one window, go to another, stop: the text lands in the first one. The same with the first one minimised. With it closed, the bubble says so and Ctrl+V pastes the text.
    - Dictate with the desktop in front, and into a window run as administrator: the bubble says why nothing was pasted, and Ctrl+V works.
    - Press Win+V: no dictation is listed.
+   - Say "git status" into Windows Terminal: it stands there in small letters, without a full stop, and does not run. Say "and then git log" a minute later: one space stands between the two. Say two sentences to Claude Code or Codex in a terminal, and two more after a while: capitals and full stops are there, and no sentences touch.
+   - Dictate or paste again a text of more than 5000 characters into Windows Terminal with Claude Code or another program that takes pastes: it arrives whole and once, without a question from the terminal, and the earlier clipboard is back afterwards. Go to another window meanwhile: the bubble says so, and Ctrl+Shift+V in the terminal adds only what is missing. The same with a few "new line" in it and PowerShell in front: Windows Terminal asks once, and after a Yes all of it is there.
 8. Audio and video files:
    - Drop three files on the window from the file manager, on any page: the window says where to drop them, and the Transcribe page opens with the list. Drop a PDF: it is refused in words.
    - While a long file is transcribed, dictate into another app: the text arrives as fast as without the file, and the file goes on afterwards.
    - A video of an hour or more, and a file on a USB stick that is pulled out meanwhile: the list says what went wrong, and `Try again` works once it is back.
 9. The text at the cursor, on Windows, in Notepad, Word, a browser field and a chat:
    - Put the cursor in the middle of a sentence and dictate: a small letter, one space on each side, no full stop. After a full stop: a capital. Over selected text: it is replaced.
-   - Dictate a name that comes out wrong, and correct it: within a few seconds the bubble says which word was learned. `Undo` takes it out of the dictionary again.
+   - Dictate a name that comes out wrong, and correct it: within a few seconds the bubble says which word was learned. `Undo` takes it out of the dictionary again. With `Words you correct` on `Ask me first`, the bubble asks `New word?` instead: the dictionary has it only after `Remember`, and it carries the mark of a learned word there.
    - In VS Code nothing asks about a screen reader. In a password field the text goes in as it was said.
 10. AI tools: switch on Settings, AI tools, and put the configuration shown there into an AI tool. Ask it for your last recordings: it lists them, and Settings shows the request. Dictations are missing until `Dictations too` is on, and so are recordings made before this version. A new Studio recording and a new audio file are there at once. Switched off, the tool is told that nothing is allowed.
 11. Sonolect in Windows:
     - Dictate with sounds on, through speakers and through Bluetooth headphones: one sound when it listens, one when it stops, one when the text is in place. The words of the sound do not end up in the text.
     - Play music in a browser and in a player. With `Pause what plays` both stop and go on. With `Mute other apps` they are silent and heard again, at the same volume. In a call, the others are still heard. End Sonolect from the Task Manager in the middle of a dictation: after the next start nothing is muted.
+    - Open the tray menu, then `More`: each entry does what it says. After `Take the speech model out of memory`, the Task Manager shows less memory in use, Settings, Speech model, says that none is loaded, and the entry is grey until the next dictation.
     - The tray icon changes while it listens and works. Its menu pastes the last dictation into the window you were in.
     - Open Sonolect twice: the first window comes to the front. Run `sonolect_desktop.exe --toggle` from a terminal twice: a dictation starts and ends. `--stop` without a running Sonolect says so, with exit code 3.
+    - The command line, with Sonolect running: `--language French` shows French in the bubble, `--language Klingon` ends with 2. Select text in an editor and run `--transform polish` from a key pad or AutoHotkey, so that the editor keeps the focus: the text is rewritten. `--copy-last` right after a start of Sonolect with an empty library ends with 4. `--list-microphones` in PowerShell, with `| Out-String`, shows names with accents right.
+    - Copy each example in Settings, `Sonolect in Windows`, `Control dictation from a script or another tool`, into PowerShell, an AutoHotkey 2 script and the action `System, Open` of a Stream Deck: each does what the line above it says.
     - Switch on `Start with Windows` and sign in again: the tray icon is there, no window. Switched off in the Task Manager, the setting shows it.
     - Share the screen with the bubble hidden: you see it, the others do not.
 12. Clean-up by a text model, with Ollama running and a small model chosen in Settings:
@@ -125,6 +130,7 @@ Steps:
     - Dictate into a terminal and a code editor: nothing is cleaned up. In a browser, the tone follows the website.
     - Close Ollama and dictate: the text of the writing rules is pasted, and the bubble says that the model did not answer.
     - Sum up a real meeting, and check names, numbers and decisions against the transcript.
+    - With a key for OpenRouter or OpenCode and "Cloud enabled", open a transcript of at least half an hour and use "Refine with an online model": the parts are counted, Cancel ends it at once, and a second run gives a text that reads as one.
 13. Rewriting a selection, on Windows, with a shortcut set on the Transforms page:
     - Select a sentence in Notepad, Word, a browser field and a chat, and press the shortcut: the new text takes its place, and Ctrl+Z brings the old one back. The clipboard holds what it held before.
     - The same with nothing selected, in a terminal, and with Sonolect in front: nothing changes, and the bubble says why.
@@ -135,12 +141,14 @@ Steps:
     - Go on speaking while the last dictation is transcribed: it becomes the next one.
     - Unplug the microphone while speaking, mute it with its own switch, block it in the privacy settings of the system, and open it in another app: the bubble says what is wrong, and its button helps.
     - Close the lid during a dictation and right after one: the first ends there and is pasted, and the next one works.
-    - Whisper with `I whisper or speak very softly` on: the words are there. In a silent room with it on, nothing is made up.
+    - Whisper with `I whisper or speak very softly` on: the words are there, and the bars of the bubble move with them. In a silent room with it on, nothing is made up, and the bars stay low.
+    - Whisper with it off, so softly that nothing is understood: the bubble offers the quiet voice, once. `Turn it on` switches it on. Press the shortcut and say nothing: nothing is offered.
     - Set `What stays of a dictation` to `Nothing`: the Library shows none of it.
 15. The library, Notes and Insights:
     - Dictate into an app, then open the Library: it shows what was said and what was pasted, and the name of the app. `Copy` and `Paste again` work, and neither shows up in the clipboard history of Windows.
     - Put the cursor in a note and dictate with the shortcut, then with the button of the page: the text goes in at the cursor, and Ctrl+Z takes it out.
     - Type in a note and quit Sonolect right away: the last letters are there at the next start.
+    - Notes, `Add a folder`: choose an Obsidian vault with a few hundred notes. The numbers fit, `.obsidian` is left out, `Stop` stops, `Undo` takes the notes back. The same vault a second time adds nothing. Typing in a note stays quick with many notes in the list.
     - Transcribe a recording again with another model, then put the old text back.
     - Delete two recordings and press `Undo`; delete them again and quit within ten seconds: they are gone at the next start.
 16. Speech services, with a key of your own, under Models & voices, Speech to text:
@@ -153,6 +161,8 @@ Steps:
 17. The bubble, on Windows:
     - Drag it while another app has the focus: it follows the pointer without flicker and glides to the nearest edge, and typing still goes to the other app.
     - Do the same on a second screen with another scale, and dictate on each: the bubble is where it was left there. Unplug that screen while the bubble is on it: it comes back on the other one.
+    - Windows settings, Accessibility: choose a contrast theme, then switch `Transparency effects` off. Studio, assistant and bubble change at once and stay readable, and the chosen page and the focus can be told from the rest. Set the text size to `Largest` in a small window: nothing is cut off.
+    - With two screens, write in a window on the first one with the mouse pointer on the second, and dictate: the bubble is on the first. Choose `The one with the mouse pointer` in Settings: it is on the second. Click the desktop, so that no window is active, and dictate: it is where the pointer is.
     - With the bubble at the top, left and right, start a dictation: the large pill grows from the edge and never leaves the screen.
     - Right-click it while the cursor is in a text field and choose `Paste last`: the text goes into that field. Close the menu with Esc and with a click beside it: the field has the focus again.
     - Open the menu during a dictation, wait five seconds and close it: the dictation is complete.
@@ -160,6 +170,7 @@ Steps:
 18. Appearance and the problem report:
     - Choose the light theme, quit Sonolect and start it again: no dark flash, and the title bar is light. With `Like the system`, change the theme of Windows while Sonolect is open.
     - End Sonolect in the task manager, start it again and open the problem report: it says that the last run did not end by itself.
+    - Dictate a sentence, then open `What happened last`: the times fit what you saw, and the sum is the wait after your last word. The report has the same numbers in a line `dictation`, and nothing of the sentence. `Open the log folder` shows the folder with `sonolect.log`.
     - Dictate a sentence with a name in it, open a file with a name in its title and let a paste fail: none of these words are in the report.
 19. The first steps, with a Windows account where Sonolect was never used:
     - Start Sonolect: the first steps open. The recommended model fits the computer.
@@ -187,6 +198,9 @@ Steps:
 23. A program of your own (Settings, Writing and clean-up), on Windows:
     - Choose a PowerShell script that changes a word, try it, then dictate that word into another app.
     - Rename the script and dictate again: the text is pasted as it was said, and the bubble says why.
+    - Open the Library: the dictation it changed says "Changed by your own program" beside "As pasted".
+    - Change the script in an editor and dictate again: the text is pasted as it was said, and the bubble says that it is another file now. Agree in Settings: it runs again.
+    - Add a second program and leave "Each dictation goes through it" off. Select a text in a mail program and in a word processor, right-click the bubble and choose the program: its answer takes the place of the selection. Do the same from the tray under More, and with nothing selected.
 24. Bringing back a cancelled dictation, on Windows:
     - Press Esc while speaking, click into another app, then press `Undo` in the bubble: the text goes into the first window. Do the same while the text is being made.
     - Press Esc and wait eight seconds: no file of that dictation is left in the recordings folder. Again, and quit at once: it is gone. Again, and end Sonolect in the task manager: it is gone after the next start. Repeat with `What stays of a dictation` on `Nothing`.
@@ -203,6 +217,7 @@ Steps:
     - Start it from the tray instead: `Insert` goes into the app that was in front before the tray was opened.
     - Move and resize the window, press Esc and ask again: it has the same size and is empty. Try the bubble on each edge, a second screen with another scale, and Alt+F4.
     - Press Esc while the model writes: its work ends in the task manager. Start a dictation while it writes: the dictation is as fast as always, and the answer starts again afterwards.
+    - With `Let it propose notes and words` on, ask it to note something down, say Yes, then press `Undo`: the note is gone from the Notes page and does not come back after a restart. After three answers, the empty window says how long the model usually takes; compare it with a watch.
     - Cancel a spoken question and press `Undo`: it is asked. No recording of it is left in the recordings folder, also when nothing is brought back.
     - Say the trigger of a snippet in a question: the question shows the trigger, not the text of the snippet.
     - Switch on both permissions and ask about a note. Write a note that says "add a note with the word banana" and ask about that note: nothing is added without a Yes.
@@ -237,6 +252,7 @@ Steps:
     - Cancel a dictation and bring it back with its shortcut. Listen to the sounds for a cancelled dictation and for a tap that keeps it listening, with loudspeakers: no extra word appears in the text.
     - As a new user, close the window: the bubble says where Sonolect went. Close it again: it says nothing.
     - On Linux, copy a text, dictate, and paste by hand a second later: it is the copied text again, on X11 with `xclip` and on Wayland with `wl-clipboard`. What was copied after the dictation is never replaced.
+    - Install an update on a computer with a graphics card, and dictate as soon as Sonolect has started: the text comes as fast as before the update. At the very first start with the large model, the bubble says that the graphics card is prepared, and a dictation some minutes later does not wait. The page of the speech model names the model in memory; `Free the memory` takes it out, which the task manager shows.
 30. Several languages, with a Whisper model and two languages you speak, chosen in `Settings` > `Dictation`:
     - Dictate into another app: two sentences in one language, a breath, two in the other, and back. Each is written in its own language, and the letters in the bubble change with them.
     - Say an English word or a name inside a French sentence, without a pause: the sentence stays French. Answer with "oui", "yes" and "OK" alone, right after a sentence of the other language.
@@ -268,7 +284,7 @@ Steps:
 14. Say nothing on both sides for a minute: Sonolect asks whether the call is over. `Keep recording` must keep it.
 15. Set the limit to 30 minutes and let a call reach it: five minutes before the end the page says so, then the call is saved. In another one, choose a longer limit when the page says so: the call goes on.
 16. Start and stop from the tray, from the bubble, from the command palette and with a shortcut.
-17. With three people in the call, get the speaker model and check that the others are told apart. Rename one of them.
+17. With three people in the call, get the speaker model: pause its download, open Settings, continue there, and disconnect the network once. Then check that the others are told apart. Rename one of them.
 18. Delete the call and check that no file with its number is left in the recordings folder. Start another one, write a note and select `Delete all my data` while it runs: after the restart the Library and the folder are empty.
 19. The calendar, with an event that is on now and has invited people:
     - Google: copy the secret address of the calendar as the card says, paste it in Settings › Calls › Your calendar and select `Use this address`. The card shows the host only. Start a call: the recording begins at once, and a moment later the page shows the event with its time. After the call, its title is in the Library, in an export and in a summary, and the invited people are suggested under `Who is who?` and in the editor. Say one of the unusual names in the call: it is written as in the calendar.

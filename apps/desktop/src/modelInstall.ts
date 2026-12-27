@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useDictationSettings } from "./dictationSettings";
+import { percentOf, watchDownload, type DownloadState } from "./downloadWatch";
 import { spokenLanguages, unheard } from "./localModel";
 import type { LocaleKeys } from "./locales/en";
 import { lookForLocalModel } from "./preflight";
@@ -76,19 +77,13 @@ export const MODEL_TEXTS: Record<ModelId, ModelText> = {
   },
 };
 
-type ModelInstall = {
+type ModelInstall = DownloadState & {
   models: SpeechModel[];
   /** The model file in use, and whether it is there. */
   status: ModelStatus | null;
   /** The model being downloaded, and how far it is in percent. */
   installing: string | null;
   progress: number;
-  doneBytes: number;
-  totalBytes: number;
-  /** Bytes a second over the last seconds, once there is something to say. */
-  pace: number | null;
-  /** Nothing has come for a while: the connection is away. */
-  stalled: boolean;
   /** The last download failed, or the model could not be looked at. */
   error: string;
   /** The model that was installed since Sonolect started. */
@@ -110,25 +105,6 @@ export const useModelInstall = create<ModelInstall>(() => ({
 
 const reason = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
-
-/** What had arrived when. */
-export type Arrival = { at: number; bytes: number };
-
-/** A pace over less than this jumps too much to be read. */
-const PACE_FROM_MS = 1500;
-const PACE_OVER_MS = 6000;
-const STALLED_AFTER_MS = 4000;
-
-/** Bytes a second between the first and the last of `arrivals`. */
-export function paceOf(arrivals: readonly Arrival[]): number | null {
-  const first = arrivals[0];
-  const last = arrivals.at(-1);
-  if (!first || !last || last.at - first.at < PACE_FROM_MS) return null;
-  return ((last.bytes - first.bytes) * 1000) / (last.at - first.at);
-}
-
-const percentOf = (done: number, total: number) =>
-  total > 0 ? Math.floor((Math.min(done, total) * 100) / total) : 0;
 
 /** Which models are there, and how much of the others. */
 async function listModels(): Promise<void> {
@@ -194,33 +170,16 @@ export async function installModel(id: string): Promise<void> {
   });
   throwAway = false;
   attempt = Math.max(attempt + 1, Date.now());
-  let arrivals: Arrival[] = [];
-  let lastAt = performance.now();
-  const watch = setInterval(() => {
-    if (performance.now() - lastAt < STALLED_AFTER_MS) return;
-    arrivals = [];
-    useModelInstall.setState({ stalled: true, pace: null });
-  }, 1000);
-  let unlisten: (() => void) | undefined;
+  let ends: (() => void) | undefined;
   try {
-    const { listen } = await import("@tauri-apps/api/event");
-    unlisten = await listen<ModelProgress>(
+    ends = await watchDownload<ModelProgress>(
       "local-model-progress",
-      ({ payload: { preset, doneBytes, totalBytes } }) => {
-        if (preset !== id) return;
-        lastAt = performance.now();
-        arrivals = [
-          ...arrivals.filter(({ at }) => lastAt - at <= PACE_OVER_MS),
-          { at: lastAt, bytes: doneBytes },
-        ];
-        useModelInstall.setState({
-          progress: percentOf(doneBytes, totalBytes),
-          doneBytes,
-          totalBytes,
-          pace: paceOf(arrivals),
-          stalled: false,
-        });
-      },
+      ({ preset }) => preset === id,
+      (state) =>
+        useModelInstall.setState((before) => {
+          const { doneBytes, totalBytes } = { ...before, ...state };
+          return { ...state, progress: percentOf(doneBytes, totalBytes) };
+        }),
     );
     const status = await nativeProviderCall<ModelStatus | null>(
       "download_local_model",
@@ -234,8 +193,7 @@ export async function installModel(id: string): Promise<void> {
   } catch (error) {
     useModelInstall.setState({ error: reason(error) });
   } finally {
-    clearInterval(watch);
-    unlisten?.();
+    ends?.();
     await listModels();
     useModelInstall.setState({ installing: null });
   }

@@ -1,5 +1,9 @@
 import { create } from "zustand";
 import { useBubblePlace } from "./bubblePlace";
+import {
+  changeDictationSettings,
+  useDictationSettings,
+} from "./dictationSettings";
 import type { LocaleKeys, Translator } from "./i18n";
 import { askForSetting } from "./settingsPage";
 import { useDesktopStore, type ViewId } from "./store/appStore";
@@ -14,7 +18,8 @@ export type MessageCode =
   | "pageLoaded"
   | "pageLoadedRecording"
   | "pageLoadedCall"
-  | "pageLoadedFiles";
+  | "pageLoadedFiles"
+  | "quietVoice";
 
 const MESSAGES: Record<MessageCode, { text: LocaleKeys; action?: LocaleKeys }> =
   {
@@ -33,6 +38,10 @@ const MESSAGES: Record<MessageCode, { text: LocaleKeys; action?: LocaleKeys }> =
       action: "notice.action.openLibrary",
     },
     pageLoadedFiles: { text: "bubble.message.pageLoadedFiles" },
+    quietVoice: {
+      text: "bubble.message.quietVoice",
+      action: "bubble.message.useQuietVoice",
+    },
   };
 
 export type BubbleMessage = {
@@ -92,6 +101,7 @@ export function doMessageAction(
     open("settings");
   } else if (code === "pageLoadedRecording" || code === "pageLoadedCall")
     open("library");
+  else if (code === "quietVoice") changeDictationSettings({ quietVoice: true });
   unsay(code);
 }
 
@@ -140,4 +150,24 @@ export function wentToTray(storage: Storage | undefined): void {
     return;
   }
   sayInBubble("staysInTray");
+}
+
+export const OFFERED_QUIET_AT = "sonolect.offeredQuietVoice";
+
+/**
+ * Nothing was understood, and the voice was very soft: offers the mode for
+ * that. Once, for who does not want it has heard of it now. Tells whether it
+ * did.
+ */
+export function offerQuietVoice(storage: Storage | undefined): boolean {
+  if (useDictationSettings.getState().quietVoice) return false;
+  try {
+    if (!storage || storage.getItem(OFFERED_QUIET_AT) !== null) return false;
+    storage.setItem(OFFERED_QUIET_AT, "1");
+  } catch {
+    // Better never than each time.
+    return false;
+  }
+  sayInBubble("quietVoice");
+  return true;
 }

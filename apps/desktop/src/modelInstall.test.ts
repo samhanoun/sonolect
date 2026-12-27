@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { paceOf } from "./downloadWatch";
 import {
   discardPart,
   installModel,
   lookForModels,
-  paceOf,
   removeModel,
   stopInstall,
   useModelInstall,

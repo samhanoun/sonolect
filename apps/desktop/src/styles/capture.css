@@ -9,6 +9,10 @@
   margin: 16px 0 20px;
 }
 
+.studio-shell select + .studio-capture-effect {
+  display: block;
+  margin-top: 6px;
+}
 .studio-shell .studio-capture-effect {
   color: var(--n-text-2);
   margin-top: 4px;

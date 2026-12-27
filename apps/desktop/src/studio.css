@@ -237,6 +237,9 @@ body {
   color: #b9c3b3;
   margin: 0 15px;
 }
+.studio-topbar small {
+  font-size: inherit;
+}
 .studio-topbar strong {
   font-weight: 500;
   color: #344438;
@@ -1110,6 +1113,11 @@ body {
 }
 .studio-star[aria-pressed="true"] svg {
   fill: currentColor;
+}
+.studio-learned {
+  display: grid;
+  place-items: center;
+  color: var(--n-text-3);
 }
 .studio-undoable {
   display: flex;

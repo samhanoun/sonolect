@@ -22,12 +22,14 @@ function rewrite(
   id: TransformId,
   answer: (given: string) => string,
   complete = true,
+  more: { mostWords?: number; longestPart?: number } = {},
 ) {
   const asked: TextTask[] = [];
   const result = transformText(text, id, {
     own: OWN,
     translateTo: "fr",
     job: "test",
+    ...more,
     run: async (task) => {
       asked.push(task);
       const given = /^<text>([^]*)<\/text>\n\n./.exec(task.text)![1]!;
@@ -76,6 +78,12 @@ test("a long text is rewritten part by part, in order", async () => {
     rewrite("word ".repeat(9000), "polish", (given) => given).result,
     "tooLong",
   );
+  // A page for whole recordings takes more than a selection.
+  const recording = "word ".repeat(9000).trim();
+  const more = { mostWords: 40_000 };
+  const long = rewrite(recording, "transform-1", (given) => given, true, more);
+  assert.equal(await long.result, recording);
+  assert.ok(long.asked.length > 10);
 });
 
 test("a text that is no good is not given out", async () => {
@@ -124,6 +132,32 @@ test("a text is cut where it can be, and nothing of it is lost", () => {
   assert.ok(
     textParts(sentences, 301).every((part) => part.trim().endsWith(".")),
   );
+});
+
+test("a model with more room gets more at once, and may answer longer", async () => {
+  const text = "Ada and Grace talked about the plan. ".repeat(300).trim();
+  const parts = rewrite(text, "transform-1", () => "Once.");
+  await parts.result;
+  assert.equal(parts.asked.length, 4);
+  const whole = rewrite(text, "transform-1", () => "Once.", true, {
+    longestPart: 12_000,
+  });
+  assert.equal(await whole.result, "Once.");
+  assert.equal(whole.asked.length, 1);
+  // About as many tokens as the text has, and more.
+  assert.ok(whole.asked[0]!.maxTokens > text.length / 2.5);
+  const longer = rewrite(
+    `${text} ${text}`,
+    "transform-1",
+    () => "Once.",
+    true,
+    {
+      longestPart: 12_000,
+      mostWords: 40_000,
+    },
+  );
+  await longer.result;
+  assert.equal(longer.asked.length, 2);
 });
 
 test("a shortcut rewrites the selection, but not in a terminal", async () => {

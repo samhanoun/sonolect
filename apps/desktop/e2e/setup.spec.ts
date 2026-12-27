@@ -95,6 +95,39 @@ test.describe("the setup as a file", () => {
     expect(await saved(page, "shortcuts")).toMatchObject(setup.shortcuts);
   });
 
+  test("brings the look along, and takes it back", async ({ page }) => {
+    const card = await settings(page);
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await card
+      .getByLabel("Load a setup")
+      .first()
+      .setInputFiles({
+        name: "my-setup.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(
+          JSON.stringify({
+            app: "sonolect",
+            kind: "setup",
+            version: 1,
+            look: { theme: "light", textSize: 125 },
+          }),
+        ),
+      });
+    const changes = card.getByRole("group", { name: "my-setup.json" });
+    await expect(changes.getByRole("checkbox")).toHaveCount(1);
+    await expect(changes).toContainText(
+      "Theme: Light · Size of the texts: Larger",
+    );
+    await changes.getByRole("button", { name: "Load these" }).click();
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await expect(root).toHaveAttribute("data-text-size", "125");
+    await expect(page.getByRole("radio", { name: /^Larger/ })).toBeChecked();
+    await card.getByRole("button", { name: "Undo" }).click();
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await expect(root).toHaveAttribute("data-text-size", "100");
+  });
+
   test("another file changes nothing", async ({ page }) => {
     const card = await settings(page);
     await card

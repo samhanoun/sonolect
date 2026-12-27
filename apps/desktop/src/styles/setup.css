@@ -1,4 +1,5 @@
 .studio-setup-buttons {
+  flex-wrap: wrap;
   margin-top: 14px;
 }
 .studio-setup {
@@ -7,6 +8,9 @@
   margin-top: 18px;
   padding-top: 18px;
   border-top: 1px solid var(--n-line);
+}
+.studio-setup > .studio-form-buttons {
+  margin-top: 8px;
 }
 /* The grid has its own gaps. */
 .studio-setup > .studio-notice {

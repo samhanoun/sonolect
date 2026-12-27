@@ -8,7 +8,7 @@ import { loadSettings, saveSettings, SETTINGS_KEYS } from "./persistence";
 
 export const THEMES = ["dark", "light", "system"] as const;
 export type Theme = (typeof THEMES)[number];
-export const TEXT_SIZES = [100, 110, 125] as const;
+export const TEXT_SIZES = [100, 110, 125, 150] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export type Appearance = { theme: Theme; textSize: TextSize };
 

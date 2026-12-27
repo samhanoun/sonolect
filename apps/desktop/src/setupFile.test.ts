@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_DICTATION_SETTINGS } from "./dictationSettings";
+import {
+  DEFAULT_DICTATION_SETTINGS,
+  parseDictationSettings,
+} from "./dictationSettings";
 import {
   changedItems,
   changesOf,
@@ -14,6 +17,7 @@ import {
   withCombinations,
   withTransformShortcut,
 } from "./shortcuts";
+import { LONGEST_PROMPT } from "./transforms";
 
 const AT = new Date("2026-12-26T10:00:00Z");
 const BARE: Setup = {
@@ -23,6 +27,7 @@ const BARE: Setup = {
   shortcuts: defaultShortcuts(),
   sttLanguage: "auto",
   locale: "en",
+  look: { theme: "dark", textSize: 100 },
 };
 const FULL: Setup = {
   words: [
@@ -50,6 +55,7 @@ const FULL: Setup = {
   ),
   sttLanguage: "fr",
   locale: "fr",
+  look: { theme: "light", textSize: 150 },
 };
 const file = (setup: Setup, change: object = {}) =>
   JSON.stringify({
@@ -89,8 +95,33 @@ test("a setup comes back on another computer", () => {
     sttLanguage: "fr",
     locale: "fr",
   });
+  assert.deepEqual(changes.look, { theme: "light", textSize: 150 });
   // Where it is already so, nothing changes.
   assert.deepEqual(read(file(FULL), FULL), {});
+});
+
+test("the look comes along, and a file from before it had one still loads", () => {
+  assert.deepEqual(read(file(BARE), FULL).look, {
+    theme: "dark",
+    textSize: 100,
+  });
+  // One of them is as it is here already.
+  assert.deepEqual(
+    read(file(BARE, { look: { theme: "system", textSize: 150 } }), FULL).look,
+    { theme: "system" },
+  );
+  // Saved by a version without it: everything else is still taken.
+  const old = read(file(FULL, { look: undefined }));
+  assert.equal(old.look, undefined);
+  assert.equal(old.switches?.locale, "fr");
+  assert.equal(old.words?.added, 2);
+  for (const look of [
+    null,
+    "light",
+    { theme: "pink", textSize: 900 },
+    { theme: 1, textSize: "150" },
+  ])
+    assert.equal(read(file(BARE, { look })).look, undefined);
 });
 
 test("who the user is and where texts go stay out of the file", () => {
@@ -300,4 +331,34 @@ test("the user's own summaries go with the setup, and none here is lost", () => 
     withTemplates(...Array.from({ length: 20 }, (_, at) => `own-${at}`)),
   );
   assert.equal(full.transforms?.summaryTemplates?.at(-1)?.id, "own-19");
+});
+
+test("the instruction of the online edit is shown, and one that cannot be is left out", () => {
+  const written = (editInstruction: unknown) =>
+    read(file(BARE, { dictation: { editInstruction } }));
+  assert.deepEqual(setupWarnings(written("Write to Grace.")).prompts, [
+    { edit: true, text: "Write to Grace." },
+  ]);
+  assert.deepEqual(setupWarnings(written("  ")).prompts, []);
+  assert.deepEqual(setupWarnings(written(7)).prompts, []);
+  const long = "a".repeat(LONGEST_PROMPT + 1);
+  assert.equal(written(long).transforms, undefined);
+  const { editInstruction } = parseDictationSettings(
+    JSON.stringify({ editInstruction: long }),
+  );
+  assert.equal(editInstruction.length, LONGEST_PROMPT);
+});
+
+test("a file of an earlier version says the same about learning words", () => {
+  const learns = (learnWords: unknown) =>
+    read(file(BARE, { dictation: { learnWords } })).writing?.learnWords;
+  assert.equal(learns(false), "off");
+  assert.equal(learns(true), undefined, "as it is here");
+  assert.equal(learns("ask"), "ask");
+  // And a learned word is still one on the other computer.
+  const learned = { id: "1", spoken: "sono lect", replacement: "Sonolect" };
+  const { words } = read(
+    file({ ...BARE, words: [{ ...learned, learned: true }] }),
+  );
+  assert.equal(words?.list[0]?.learned, true);
 });

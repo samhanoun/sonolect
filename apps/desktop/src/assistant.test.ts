@@ -598,6 +598,44 @@ describe("the library", () => {
   });
 });
 
+describe("how long an answer took", () => {
+  it("is told once it is there, and not when it was stopped or held up", async () => {
+    const times: number[] = [];
+    let at = 1000;
+    const one = withModel(
+      [
+        () => ((at += 7000), { text: "Yes." }),
+        () => ((at += 9000), calls(["add_note", { text: "Milk" }])),
+        forever,
+        forever,
+        () => ({ text: "After the dictation." }),
+        () => ({ text: "" }),
+      ],
+      { now: () => at },
+    );
+    Object.assign(one.model, { took: (ms: number) => times.push(ms) });
+    one.ask("Is it?");
+    await one.until(over(one));
+    one.ask("Note down milk.");
+    await one.until(over(one));
+    assert.deepEqual(times, [7000, 9000]);
+    one.ask("Stopped?");
+    await one.until(() => one.tasks.length === 3);
+    one.stop();
+    one.ask("Held up?");
+    await one.until(() => one.tasks.length === 4);
+    one.setBusy(true);
+    await one.until(() => one.turn().phase === "waiting");
+    one.setBusy(false);
+    await one.until(over(one));
+    assert.equal(one.turn().answer, "After the dictation.");
+    one.ask("Empty?");
+    await one.until(over(one));
+    assert.equal(one.turn().phase, "failed");
+    assert.equal(times.length, 2);
+  });
+});
+
 describe("what the model wants to add", () => {
   const propose = () =>
     calls(
@@ -645,6 +683,49 @@ describe("what the model wants to add", () => {
     full = false;
     await one.decide(id, proposals[0]!.id, true);
     assert.equal(one.turn().proposals[0]!.state, "added");
+  });
+
+  it("can be taken back once, unless it was changed since", async () => {
+    let answer: () => boolean = () => true;
+    let undone = 0;
+    const one = withModel([propose], {
+      add:
+        ({ kind }) =>
+        () => {
+          undone += 1;
+          return kind === "note" ? answer() : false;
+        },
+    });
+    one.ask("Note down milk, and learn Lovelace.");
+    await one.until(over(one));
+    const { id, proposals } = one.turn();
+    const [note, word] = proposals.map((each) => each.id);
+    const states = () => one.turn().proposals.map(({ state }) => state);
+    await one.undo(id, note!);
+    assert.equal(undone, 0, "nothing was added yet");
+    await one.decide(id, note!, true);
+    await one.decide(id, word!, true);
+    assert.equal(one.turn().proposals[0]!.undo, "can");
+    // It can be tried again after it failed.
+    answer = () => {
+      throw new Error("The disk is gone.");
+    };
+    await one.undo(id, note!);
+    assert.deepEqual(
+      one.turn().proposals.map(({ state, undo }) => [state, undo]),
+      [
+        ["added", "failed"],
+        ["added", "can"],
+      ],
+    );
+    answer = () => true;
+    undone = 0;
+    await Promise.all([one.undo(id, note!), one.undo(id, note!)]);
+    await one.undo(id, word!);
+    assert.deepEqual(states(), ["undone", "kept"]);
+    assert.equal(undone, 2);
+    await one.decide(id, note!, true);
+    assert.deepEqual(states(), ["undone", "kept"], "a Yes counts once");
   });
 });
 

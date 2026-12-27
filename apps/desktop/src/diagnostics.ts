@@ -14,16 +14,34 @@ export type DiagnosticsReport = {
 /** The native side takes no longer name of a place. */
 const PLACE_MAX = 48;
 
-/**
- * Notes that something went wrong. `place` is a command or a part of the
- * page. Nobody waits for it, and it never fails.
- */
-export function noteProblem(place: string, error: string): void {
+/** Nobody waits for a line in the log, and it never fails. */
+function note(command: string, facts: Record<string, unknown>): void {
   if (!isTauriRuntime()) return;
   void import("@tauri-apps/api/core")
-    .then(({ invoke }) => invoke("diagnostics_note", { place, error }))
+    .then(({ invoke }) => invoke(command, facts))
     .catch(() => undefined);
 }
+
+/**
+ * Notes that something went wrong. `place` is a command or a part of the
+ * page.
+ */
+export const noteProblem = (place: string, error: string): void =>
+  note("diagnostics_note", { place, error });
+
+/** Notes how long each step of a dictation took. */
+export const noteSteps = (
+  ended: string,
+  steps: readonly { step: string; ms: number }[],
+): void =>
+  note("diagnostics_steps", {
+    ended,
+    steps: steps.map(({ step, ms }) => [step, ms]),
+  });
+
+/** Notes which kind of notice the user saw. Not its text. */
+export const noteNotice = (kind: string): void =>
+  note("diagnostics_notice", { kind });
 
 /**
  * The kind of an error and where in the code it happened. Not its message:

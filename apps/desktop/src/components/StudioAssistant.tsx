@@ -1,4 +1,5 @@
 import { MessageSquareText } from "lucide-react";
+import { roughly, useAnswerPace, usualMs } from "../answerPace";
 import { openAssistant } from "../assistantBridge";
 import { isTauriRuntime } from "../desktopNative";
 import {
@@ -9,6 +10,7 @@ import { useT } from "../i18n";
 import { askForSetting } from "../settingsPage";
 import { suggestExtra } from "../shortcuts";
 import { useDesktopStore } from "../store/appStore";
+import { textModelFrom } from "../textEngine";
 import { OptionalShortcut } from "./OptionalShortcut";
 import { StudioOption } from "./StudioOption";
 import "../styles/assistant.css";
@@ -16,7 +18,9 @@ import "../styles/assistant.css";
 /** Its shortcut, and what the assistant may see and do. */
 export function StudioAssistant() {
   const t = useT();
-  const { assistantReads, assistantAdds, textModel } = useDictationSettings();
+  const settings = useDictationSettings();
+  const { assistantReads, assistantAdds, textModel } = settings;
+  const usual = usualMs(useAnswerPace(), textModelFrom(settings));
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const states = useDesktopStore((state) => state.shortcutStates);
   if (!isTauriRuntime()) return null;
@@ -36,6 +40,14 @@ export function StudioAssistant() {
             {t("assistant.noModel.lead")}
           </button>
         </div>
+      )}
+      {textModel && usual !== undefined && (
+        <p className="studio-muted">
+          {t("studio.assistant.usual", {
+            model: textModel,
+            time: roughly(usual, t.locale),
+          })}
+        </p>
       )}
       <div className="studio-assistant-keys" role="group" aria-label={shortcut}>
         <div>

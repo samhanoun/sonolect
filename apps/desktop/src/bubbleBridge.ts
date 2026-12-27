@@ -42,6 +42,7 @@ import {
   messageAction,
   messageNow,
   messageText,
+  offerQuietVoice,
   unsay,
   useBubbleMessages,
   type BubbleMessage,
@@ -71,6 +72,7 @@ import { useDictationSettings } from "./dictationSettings";
 import { getLocale, getT, useI18nStore, type Translator } from "./i18n";
 import { liveTextOf } from "./liveText";
 import { languageTitle } from "./languageList";
+import { cardIsPreparing, useModelNow } from "./modelNow";
 import { useLanguageChange } from "./nextLanguage";
 import {
   cancelSelectionRewrite,
@@ -86,6 +88,7 @@ import {
 import { bubbleMenu } from "./trayBridge";
 import {
   forgetLearnedWords,
+  rememberLearnedWords,
   startWordLearning,
   useLearnedWords,
 } from "./wordLearning";
@@ -110,6 +113,12 @@ export function saveBubbleVisibility(visibility: BubbleVisibility): void {
   // Whoever chooses when to see it does not want it hidden any longer.
   showBubbleAgain();
   visibilityListeners.forEach((listener) => listener(visibility));
+}
+
+/** Tells when the user chooses otherwise. Returns what stops it. */
+export function onBubbleVisibility(listener: VisibilityListener): () => void {
+  visibilityListeners.add(listener);
+  return () => visibilityListeners.delete(listener);
 }
 
 /** What the bubble shows of a call, while no dictation needs it. */
@@ -339,6 +348,9 @@ export function startDictationBubbleBridge(): () => void {
           if (!st.queuedAsks) return t("bubble.queued");
           return t(st.queuedEnded ? "bubble.askedNext" : "bubble.ask");
         }
+        // Whoever waits this long should know why, and that it is once.
+        if (phase === "transcribing" && cardIsPreparing())
+          return t("bubble.preparingCard");
         // Only for a dictation: the bubble is above every other window, and a
         // Studio recording can be a meeting on a shared screen.
         if (!isDictation(st.dictationSource)) return null;
@@ -417,6 +429,7 @@ export function startDictationBubbleBridge(): () => void {
         dictation &&
         !notice &&
         !st.dictationSecret &&
+        !(phase === "transcribing" && cardIsPreparing()) &&
         useLanguageChange.getState().chosen === undefined &&
         (phase === "listening" ||
           (phase === "transcribing" && !st.queuedCapture));
@@ -458,6 +471,9 @@ export function startDictationBubbleBridge(): () => void {
         ...(language ? { language } : {}),
         edge,
         movable: useBubblePlace.getState().placement?.movable === true,
+        ...(phase === "learned" && useLearnedWords.getState().asks
+          ? { asks: true }
+          : {}),
         ...(panel ? { panel } : {}),
         ...(provisional ? { provisional } : {}),
         ...(notice ? { notice: action ? { action } : {} } : {}),
@@ -548,6 +564,16 @@ export function startDictationBubbleBridge(): () => void {
           generation += 1;
           closeSelectionRewrite();
         }
+        const { dictationOutcome: outcome } = st;
+        if (
+          outcome !== prev.dictationOutcome &&
+          outcome?.kind === "empty" &&
+          outcome.soft &&
+          isDictation(st.dictationSource) &&
+          offerQuietVoice(globalThis.localStorage)
+        )
+          // It says itself that nothing was understood.
+          dismissedGeneration = generation;
         if (st.recordingState !== previousState) {
           if (st.recordingState === "recording") startedAt = Date.now();
           if (st.recordingState === "uploading") transcribingSince = Date.now();
@@ -562,6 +588,7 @@ export function startDictationBubbleBridge(): () => void {
     cleanups.push(useDictationNotice.subscribe(() => push()));
     cleanups.push(useBubbleMessages.subscribe(() => push()));
     cleanups.push(useLanguageChange.subscribe(() => push()));
+    cleanups.push(useModelNow.subscribe(() => push()));
     cleanups.push(
       useDictationSettings.subscribe((now, before) => {
         if (now.bubbleText !== before.bubbleText) push();
@@ -606,8 +633,7 @@ export function startDictationBubbleBridge(): () => void {
       visibility = next;
       showAgain();
     };
-    visibilityListeners.add(visibilityListener);
-    cleanups.push(() => visibilityListeners.delete(visibilityListener));
+    cleanups.push(onBubbleVisibility(visibilityListener));
     cleanups.push(
       useBubblePlace.subscribe((place, before) => {
         // Without an edge for all screens it was dragged, and is on its way.
@@ -642,6 +668,9 @@ export function startDictationBubbleBridge(): () => void {
             return;
           case "forget-words":
             forgetLearnedWords();
+            return;
+          case "remember-words":
+            rememberLearnedWords();
             return;
           case "undo-cancel":
             store.undoCancel();

@@ -242,6 +242,7 @@ function Dictionary() {
           first: entry.replacement,
           second: heardAs(entry, t),
           starred: entry.starred,
+          learned: entry.learned,
         }))}
         starEffect={t(
           listens ? "studio.vocab.star.effect" : "studio.vocab.star.order",

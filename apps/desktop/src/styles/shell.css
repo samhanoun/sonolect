@@ -44,19 +44,28 @@
 .studio-shell .studio-shell-words p {
   color: var(--n-text-2);
 }
-.studio-shell-words ul {
+.studio-shell-words dl {
   display: grid;
   gap: 8px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
+  margin: 12px 0;
 }
-.studio-shell-words li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+.studio-shell-words dl > div {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 2px 14px;
 }
-.studio-shell-words code {
+.studio-shell-words dd {
+  margin: 0;
+}
+@container studio (max-width: 620px) {
+  .studio-shell-words dl > div {
+    grid-template-columns: 1fr;
+  }
+}
+.studio-shell-words h4 {
+  margin: 22px 0 4px;
+}
+.studio-shell-words dl code {
   color: var(--n-text);
   font-family: var(--n-mono);
   font-size: 12px;

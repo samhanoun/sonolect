@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
   emitNativeEvent,
@@ -20,8 +21,9 @@ async function open(
   page: Page,
   captures: MockCapture[] = [],
   settings: Record<string, unknown> = {},
+  native: Parameters<typeof installMockTauri>[2] = {},
 ) {
-  await installMockTauri(page, captures);
+  await installMockTauri(page, captures, native);
   await page.addInitScript((settings) => {
     Object.defineProperty(navigator, "platform", { get: () => "Win32" });
     // The clipboard of the computer stays as it is.
@@ -135,6 +137,101 @@ test.describe("Command palette", () => {
     const box = page.getByRole("checkbox", { name: /Start with Windows/ });
     await expect(box).toBeInViewport();
     await expect(box).toBeFocused();
+  });
+
+  test("switches the quiet voice, and takes the model out of memory", async ({
+    page,
+  }) => {
+    const modelNow = { path: "D:/models/own.bin", state: "onProcessor" };
+    await open(page, [], {}, { modelNow });
+    await ask(page, "quiet voice");
+    await expect(active(page)).toContainText("Quiet voice");
+    await expect(active(page)).toContainText("Off");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Quiet voice: On")).toBeVisible();
+
+    await ask(page, "out of memory");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/^The memory is free\./)).toBeVisible();
+    expect(await nativeCalls(page, "free_local_model")).toHaveLength(1);
+    // There is nothing to free any more.
+    await page.keyboard.press("Control+k");
+    await palette(page).getByRole("textbox").fill("out of memory");
+    await expect(
+      palette(page).getByText("Take the speech model out of memory"),
+    ).toHaveCount(0);
+  });
+
+  test("changes the speech model to one that is here", async ({ page }) => {
+    await open(
+      page,
+      [],
+      {},
+      { models: ["base-q8_0", "large-v3-turbo-q5_0"], modelReady: true },
+    );
+    await ask(page, "speech model");
+    await expect(active(page)).toContainText("Speech model");
+    await page.keyboard.press("Enter");
+    const options = palette(page).getByRole("option");
+    // Those that are installed, and the way to the others.
+    await expect(options.filter({ hasText: "More models" })).toBeVisible();
+    await expect(options.filter({ hasText: "Fast" })).toContainText("In use");
+    await page.keyboard.type("accurate");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Speech model: Accurate")).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        window.localStorage.getItem("sonolect.whisperConfig"),
+      ),
+    ).toContain("large-v3-turbo-q5_0");
+
+    await ask(page, "more models");
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Speech model", level: 3 }),
+    ).toBeInViewport();
+  });
+
+  test("offers no model while a speech service hears", async ({ page }) => {
+    await open(
+      page,
+      [],
+      {
+        "sonolect.providers.v1": {
+          stt: { provider: "groq", model: "whisper-large-v3-turbo" },
+        },
+      },
+      { models: ["base-q8_0"], speechServices: { keys: ["groq"] } },
+    );
+    const more = palette(page).getByRole("option", { name: /More models/ });
+    await ask(page, "more models");
+    await expect(more.first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Processing mode").selectOption("cloud");
+    await ask(page, "more models");
+    await expect(palette(page).getByRole("textbox")).toHaveValue("more models");
+    await expect(more).toHaveCount(0);
+  });
+
+  test("saves the open text as a file", async ({ page }) => {
+    await open(page, [capture({ title: "The first program" })]);
+    await ask(page, "export the open");
+    await expect(palette(page).getByText("Export the open text")).toHaveCount(
+      0,
+    );
+    await palette(page).getByRole("textbox").fill("first program");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Transcript editor")).toHaveValue(/Ada/);
+    await ask(page, "export the open");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("markdown");
+    const saved = page.waitForEvent("download");
+    await page.keyboard.press("Enter");
+    const file = await saved;
+    expect(file.suggestedFilename()).toBe("sonolect-transcript.md");
+    expect(readFileSync((await file.path())!, "utf8")).toBe(
+      "# The first program\n\nAda Lovelace wrote the first program for a machine.",
+    );
   });
 
   test("opens a recording by what was said, among thousands", async ({

@@ -8,11 +8,15 @@ import {
   Copy,
   CornerDownLeft,
   Download,
+  Eye,
+  EyeOff,
   FileAudio,
+  FolderOpen,
   Globe,
   Keyboard,
   Languages,
   ListChecks,
+  MemoryStick,
   MessageSquareText,
   Mic,
   Palette,
@@ -27,6 +31,7 @@ import {
   Tag,
   Trash2,
   Upload,
+  Volume1,
   X,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
@@ -37,6 +42,12 @@ import {
   useAppearance,
 } from "../appearance";
 import { askByVoice, openAssistant } from "../assistantBridge";
+import { loadBubbleVisibility } from "../bubbleBridge";
+import {
+  hideBubbleForAnHour,
+  showBubbleAgain,
+  useBubblePlace,
+} from "../bubblePlace";
 import { callIsBusy, toggleCall, useCall } from "../callStore";
 import type { SavedCapture } from "../captureStorage";
 import { CLEANUP_LEVELS } from "../cleanup";
@@ -50,6 +61,15 @@ import { askForEntry } from "../entryAsked";
 import { askForImport, type ImportKind } from "../importAsked";
 import { askForLibraryPart } from "../libraryAsked";
 import { openFirstSteps } from "../firstRun";
+import { unheard } from "../localModel";
+import {
+  MODEL_IDS,
+  MODEL_TEXTS,
+  lookForModels,
+  selectModel,
+  useModelInstall,
+} from "../modelInstall";
+import { EXPORT_FORMATS, exportOpenText } from "../openTextExport";
 import {
   createTextSearch,
   excerpt,
@@ -66,6 +86,7 @@ import {
   type Translator,
 } from "../i18n";
 import { formatDuration } from "../lib/format";
+import { nativeProviderCall } from "../providerSettings";
 import {
   changeMicOrder,
   listMicrophones,
@@ -74,6 +95,7 @@ import {
   useMicOrder,
   type Microphone,
 } from "../microphone";
+import { freeModel, modelIsLoaded, useModelNow } from "../modelNow";
 import {
   firstSections,
   foundSections,
@@ -97,6 +119,7 @@ import { lookForUpdate, openUpdates, updatesHere } from "../updates";
 import { useSettingEntries } from "./StudioSettingsGroups";
 import { saveSetup } from "./StudioSetup";
 import { useActiveOption } from "./useActiveOption";
+import { useLanguagesInUse, useServiceHears } from "./useSpeechModel";
 import "../styles/palette.css";
 
 type Icon = typeof Mic;
@@ -136,6 +159,7 @@ const IMPORT_PAGES: Record<ImportKind, ViewId> = {
   words: "dictionary",
   snippets: "snippets",
   transcripts: "library",
+  notes: "notes",
 };
 
 /** How long the recordings may be prepared before the next key is handled. */
@@ -201,11 +225,63 @@ function choice(
   };
 }
 
+/** Not a model, but the way to the page of them. */
+const MORE_MODELS = "more";
+
+/** The speech models of this computer to change to, or false without any. */
+function useModelChoice(t: Translator): Command | false {
+  const { models, status } = useModelInstall();
+  const spoken = useLanguagesInUse();
+  const elsewhere = useServiceHears();
+  useEffect(() => {
+    if (isTauriRuntime())
+      void lookForModels(store().whisperConfig.modelPath ?? "");
+  }, []);
+  return useMemo(() => {
+    // With a speech service, no model here hears a dictation.
+    if (!status || elsewhere) return false;
+    const inUse = status.ready ? status.path : "";
+    // As on their page: one that does not hear the user is not offered.
+    const known = MODEL_IDS.flatMap((id) => {
+      const model = models.find((one) => one.id === id && one.installed);
+      return model && (model.path === inUse || !unheard(model, spoken).length)
+        ? [{ id, value: model.path, name: t(MODEL_TEXTS[id].name) }]
+        : [];
+    });
+    const own =
+      inUse && !models.some(({ path }) => path === inUse)
+        ? [{ value: inUse, name: inUse.split(/[\\/]/).at(-1) ?? inUse }]
+        : [];
+    return choice(t, {
+      id: "speech-model",
+      label: "studio.settings.whisperTitle",
+      Icon: AudioLines,
+      words: "studio.words.model",
+      options: [
+        ...own,
+        ...known,
+        { value: MORE_MODELS, name: t("studio.palette.moreModels") },
+      ],
+      now: inUse,
+      choose: (value) => {
+        const model = known.find((one) => one.value === value);
+        if (model) selectModel(model.id, model.value);
+        if (value !== MORE_MODELS) return false;
+        askForSetting("model");
+        store().setActiveView("settings");
+        return true;
+      },
+    });
+  }, [elsewhere, models, spoken, status, t]);
+}
+
 function useCommands(
   pages: readonly PalettePage[],
+  captures: SavedCapture[],
   last: LastDictation | undefined,
 ): Command[] {
   const t = useT();
+  const modelChoice = useModelChoice(t);
   const settings = useSettingEntries();
   const state = useDesktopStore(
     useShallow((state) => ({
@@ -220,8 +296,12 @@ function useCommands(
       hasTranscript: state.transcript.trim() !== "",
     })),
   );
-  const { cleanupLevel, languages, textModel, transformLanguage } =
+  const { cleanupLevel, languages, quietVoice, textModel, transformLanguage } =
     useDictationSettings();
+  const bubbleHidden = useBubblePlace(
+    (place) => place.hiddenUntil !== undefined,
+  );
+  const modelLoaded = useModelNow(modelIsLoaded);
   const { theme, textSize } = useAppearance();
   const call = useCall((state) => state.phase);
   const [microphones, setMicrophones] = useState<Microphone[]>([]);
@@ -244,6 +324,8 @@ function useCommands(
       recordingState === "uploading" ||
       recordingState === "requesting-permission";
     const open = (view: ViewId) => () => store().setActiveView(view);
+    const onOrOff = (on: boolean) =>
+      t(on ? "studio.palette.quiet.on" : "studio.palette.quiet.off");
     // The hundred languages would leave no room for anything else.
     const usual = languages.length
       ? languages
@@ -432,6 +514,23 @@ function useCommands(
             void translateTranscript();
           },
         },
+      state.hasTranscript &&
+        choice(t, {
+          id: "export",
+          label: "studio.palette.export",
+          Icon: Download,
+          words: "studio.palette.export.words",
+          options: EXPORT_FORMATS.map(({ id, label }) => ({
+            value: id,
+            name: t(label),
+          })),
+          now: "",
+          choose: (value) => {
+            const format = EXPORT_FORMATS.find(({ id }) => id === value);
+            if (format) exportOpenText(format.id, captures);
+            return true;
+          },
+        }),
       choice(t, {
         id: "microphone",
         label: "studio.mic.title",
@@ -458,6 +557,24 @@ function useCommands(
           store().setMicDeviceId(id);
         },
       }),
+      modelChoice,
+      {
+        id: "do:quiet-voice",
+        kind: "action",
+        title: t("studio.tray.quiet"),
+        words: t("studio.words.quiet"),
+        hint: onOrOff(quietVoice),
+        Icon: Volume1,
+        run: () => {
+          changeDictationSettings({ quietVoice: !quietVoice });
+          store().addToast(
+            t("studio.palette.changed", {
+              name: t("studio.tray.quiet"),
+              value: onOrOff(!quietVoice),
+            }),
+          );
+        },
+      },
       choice(t, {
         id: "cleanup",
         label: "studio.cleanup.title",
@@ -527,6 +644,39 @@ function useCommands(
           if (chosen) changeAppearance({ textSize: chosen });
         },
       }),
+      bubbleHidden
+        ? {
+            id: "do:show-bubble",
+            kind: "action",
+            title: t("studio.settings.bubbleShow"),
+            words: t("studio.words.bubble"),
+            Icon: Eye,
+            run: showBubbleAgain,
+          }
+        : isTauriRuntime() &&
+          loadBubbleVisibility() !== "off" && {
+            id: "do:hide-bubble",
+            kind: "action",
+            title: t("studio.tray.hideBubble"),
+            words: t("studio.words.bubble"),
+            Icon: EyeOff,
+            run: hideBubbleForAnHour,
+          },
+      modelLoaded && {
+        id: "do:free-model",
+        kind: "action",
+        title: t("studio.tray.freeModel"),
+        words: t("studio.words.memory"),
+        Icon: MemoryStick,
+        run: () =>
+          freeModel().then(
+            () => store().addToast("studio.capture.free.done"),
+            (error: unknown) =>
+              store().addToast(
+                error instanceof Error ? error.message : String(error),
+              ),
+          ),
+      },
       {
         id: "do:shortcuts",
         kind: "action",
@@ -544,9 +694,24 @@ function useCommands(
         Icon: Download,
         run: saveSetup,
       },
-      ...(["words", "snippets", "transcripts"] as const).map(
+      isTauriRuntime() && {
+        id: "do:log-folder",
+        kind: "action",
+        title: t("studio.report.folder"),
+        words: t("studio.words.report"),
+        Icon: FolderOpen,
+        run: () =>
+          nativeProviderCall<null>("diagnostics_open_folder").then(
+            () => undefined,
+            (error: unknown) =>
+              store().addToast(
+                error instanceof Error ? error.message : String(error),
+              ),
+          ),
+      },
+      ...(["words", "snippets", "transcripts", "notes"] as const).map(
         (kind) =>
-          (kind !== "transcripts" || isTauriRuntime()) &&
+          (kind === "words" || kind === "snippets" || isTauriRuntime()) &&
           ({
             id: `do:import-${kind}`,
             kind: "action",
@@ -605,12 +770,17 @@ function useCommands(
         })),
     ];
   }, [
+    bubbleHidden,
     call,
+    captures,
     cleanupLevel,
     languages,
     last,
     microphones,
+    modelChoice,
+    modelLoaded,
     pages,
+    quietVoice,
     settings,
     state,
     t,
@@ -722,7 +892,7 @@ function Contents({
   /** The action whose choices are shown instead of everything else. */
   const [within, setWithin] = useState<string | null>(null);
   const [used] = useState(loadLastUsed);
-  const commands = useCommands(pages, last);
+  const commands = useCommands(pages, captures, last);
   const parent = commands.find((command) => command.id === within);
   const choices = parent && "choices" in parent ? parent.choices : undefined;
   // All choices can also be found directly.

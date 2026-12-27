@@ -70,7 +70,7 @@ describe("the last dictation, once more", () => {
   });
 
   it("is pasted into the app in front, and the bubble says so", async () => {
-    await repeatLast("paste", last("Hello Ada."));
+    assert.equal(await repeatLast("paste", last("Hello Ada.")), "done");
     assert.equal(pastes, 1);
     assert.deepEqual(shown(), {
       state: "over",
@@ -79,8 +79,17 @@ describe("the last dictation, once more", () => {
     });
   });
 
+  it("is not pasted when it only got to the clipboard", async () => {
+    const text = "Hello Ada.";
+    const copied = { kind: "copied", text, reason: "No text field." } as const;
+    assert.equal(await repeatLast("paste", last(text, copied)), "failed");
+    assert.deepEqual(shown()?.outcome, copied, "the bubble says why");
+    const lost = { kind: "error", message: "It did not work." } as const;
+    assert.equal(await repeatLast("paste", last(text, lost)), "failed");
+  });
+
   it("is copied", async () => {
-    await repeatLast("copy", last("Hello Ada."));
+    assert.equal(await repeatLast("copy", last("Hello Ada.")), "done");
     assert.equal(shown()?.outcome.kind, "copied");
     assert.equal(pastes, 0);
   });

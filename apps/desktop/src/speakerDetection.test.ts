@@ -2,6 +2,11 @@ import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { setLocale } from "./i18n";
 import type { SavedCaptureSegment, SpeakerTurn } from "./segmentEditor";
+import {
+  getSpeakerModel,
+  speakerModelPercent,
+  useSpeakerModel,
+} from "./speakerModel";
 import { useSpeakerDetection } from "./speakerDetection";
 import { useDesktopStore } from "./store/appStore";
 
@@ -39,7 +44,15 @@ const native = {
   pastLastCheck: false,
   /** What the next detection fails with, if anything. */
   failure: undefined as string | undefined,
+  /** What a stopped download has left. */
+  partialBytes: 0,
+  /** The download that runs was told to stop. */
+  stopped: false,
+  /** What the download fails with once it is released, if anything. */
+  downloadFails: undefined as string | undefined,
 };
+
+const MODEL_BYTES = 28_281_166;
 
 function holdDetection() {
   native.hold = held();
@@ -75,13 +88,35 @@ const tauri = {
         listeners.delete(Number(args.eventId));
         return null;
       case "speaker_model_status":
-        return { ready: native.modelReady, sizeBytes: 28_281_165 };
-      case "download_speaker_model":
-        emit("speaker-model-progress", 50);
+        return {
+          ready: native.modelReady,
+          sizeBytes: MODEL_BYTES,
+          partialBytes: native.partialBytes,
+        };
+      case "download_speaker_model": {
+        const tell = (doneBytes: number) =>
+          emit("speaker-model-progress", {
+            doneBytes,
+            totalBytes: MODEL_BYTES,
+          });
+        native.stopped = false;
+        native.partialBytes = MODEL_BYTES / 2;
+        tell(native.partialBytes);
         await native.downloading?.promise;
-        emit("speaker-model-progress", 100);
+        if (native.stopped) return null;
+        if (native.downloadFails) throw native.downloadFails;
+        tell(MODEL_BYTES);
+        native.partialBytes = 0;
         native.modelReady = true;
-        return { ready: true, sizeBytes: 28_281_165 };
+        return { ready: true, sizeBytes: MODEL_BYTES, partialBytes: 0 };
+      }
+      case "stop_speaker_model_download":
+        native.stopped = true;
+        native.downloading?.release();
+        return null;
+      case "discard_speaker_model_download":
+        native.partialBytes = 0;
+        return null;
       case "detect_speakers": {
         await native.starting?.promise;
         native.cancelled = false;
@@ -161,6 +196,9 @@ describe("speaker detection", () => {
       cancelled: false,
       pastLastCheck: false,
       failure: undefined,
+      partialBytes: 0,
+      stopped: false,
+      downloadFails: undefined,
     });
     useSpeakerDetection.setState({
       current: { step: "idle" },
@@ -246,7 +284,7 @@ describe("speaker detection", () => {
     await flow().start();
     assert.deepEqual(flow().current, {
       step: "consent",
-      sizeBytes: 28_281_165,
+      sizeBytes: MODEL_BYTES,
     });
     assert.equal(called("download_speaker_model").length, 0);
     await flow().download();
@@ -277,6 +315,65 @@ describe("speaker detection", () => {
     assert.deepEqual(flow().current, { step: "idle" });
     assert.equal(called("download_speaker_model").length, 0);
     assert.equal(called("detect_speakers").length, 0);
+  });
+
+  it("pauses the download and goes on where it was", async () => {
+    native.modelReady = false;
+    native.downloading = held();
+    await flow().start();
+    const first = flow().download();
+    await waitFor("half of the model", () => speakerModelPercent() === 50);
+    // The settings show the same download, and a second one does not begin.
+    const inSettings = getSpeakerModel();
+    await flow().pause();
+    await first;
+    assert.equal(await inSettings, false);
+    assert.equal(called("download_speaker_model").length, 1);
+    assert.deepEqual(
+      called("stop_speaker_model_download")[0]?.args.attempt,
+      called("download_speaker_model")[0]?.args.attempt,
+    );
+    assert.equal(called("discard_speaker_model_download").length, 0);
+    assert.deepEqual(flow().current, {
+      step: "consent",
+      sizeBytes: MODEL_BYTES,
+      partialBytes: MODEL_BYTES / 2,
+    });
+
+    native.downloading = undefined;
+    await flow().download();
+    assert.equal(flow().outcome?.message, "2 speakers found.");
+    const attempts = called("download_speaker_model").map(({ args }) =>
+      Number(args.attempt),
+    );
+    assert.ok(attempts[1]! > attempts[0]!);
+  });
+
+  it("throws away what came of a download that is given up", async () => {
+    native.modelReady = false;
+    native.downloading = held();
+    await flow().start();
+    const running = flow().download();
+    await waitFor("half of the model", () => speakerModelPercent() === 50);
+    await flow().cancel();
+    await running;
+    assert.equal(called("discard_speaker_model_download").length, 1);
+    assert.deepEqual(flow().current, { step: "idle" });
+    assert.equal(flow().outcome, undefined);
+    assert.equal(useSpeakerModel.getState().running, false);
+  });
+
+  it("offers to go on after the connection was lost", async () => {
+    native.modelReady = false;
+    native.downloadFails = "The download was interrupted.";
+    await flow().start();
+    await flow().download();
+    assert.deepEqual(flow().current, {
+      step: "consent",
+      sizeBytes: MODEL_BYTES,
+      partialBytes: MODEL_BYTES / 2,
+    });
+    assert.equal(flow().outcome?.message, "The download was interrupted.");
   });
 
   it("keeps typed names unless asked to replace them", async () => {
@@ -463,7 +560,7 @@ describe("speaker detection", () => {
     }
     assert.deepEqual(flow().current, {
       step: "consent",
-      sizeBytes: 28_281_165,
+      sizeBytes: MODEL_BYTES,
     });
     assert.equal(flow().outcome?.message, native.failure);
   });

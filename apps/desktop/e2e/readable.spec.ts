@@ -7,6 +7,7 @@ import {
   workFile,
 } from "./support/calls";
 import { faintThings } from "./support/contrast";
+import { crowded } from "./support/crowded";
 import { statesOfLanguages } from "./support/languages";
 import {
   libraryNotes,
@@ -15,6 +16,7 @@ import {
 } from "./support/library";
 import { installMicrophone } from "./support/microphone";
 import {
+  emitNativeEvent,
   installMockTauri,
   nativeCalls,
   releaseNative,
@@ -59,6 +61,17 @@ const DAMAGED = {
   "dictation.v1.damaged": "{",
 };
 
+/** A word of the user's own, and one that was learned. */
+const WORDS = JSON.stringify([
+  { id: "1", spoken: "Ada", replacement: "Ada" },
+  { id: "2", spoken: "sono lect", replacement: "Sonolect", learned: true },
+]);
+
+/** The model for the online edit. */
+const ONLINE_MODEL = JSON.stringify({
+  text: { provider: "opencode", model: "edit-model" },
+});
+
 /** The settings as a user left them, for the page and what runs before it. */
 async function openWith(
   page: Page,
@@ -68,13 +81,17 @@ async function openWith(
   await installMicrophone(page, false);
   await installMockTauri(page, recordings, {
     textModels: [{ id: "llama3.2" }],
+    textAnswer: "Good morning, let us begin.",
     graphicsCards: {
       names: ["Example card"],
       chosen: "Example card",
       problem: null,
     },
     update: { state: "ready", version: "0.2.0", notes: "Faster start." },
+    modelNow: { path: "D:/models/ggml-own.bin", state: "onCard" },
     calendar: { used: workFile, text: calendarOf("Plan of the week", "Lunch") },
+    notesFolder: { "Plan.md": "Write to Ada." },
+    hold: ["download_speaker_model"],
     ...more,
   });
   await page.addInitScript(() =>
@@ -85,7 +102,12 @@ async function openWith(
       for (const [name, value] of Object.entries(saved))
         window.localStorage.setItem(`sonolect.${name}`, value);
     },
-    { ...DAMAGED, ...saved },
+    {
+      ...DAMAGED,
+      dictionaryEntries: WORDS,
+      "providers.v1": ONLINE_MODEL,
+      ...saved,
+    },
   );
   await page.goto("/");
 }
@@ -138,6 +160,8 @@ async function* states(page: Page) {
     );
   await expect(page.locator(".words-columns")).toBeVisible();
   yield "words from a file";
+  await page.getByRole("button", { name: "Learned: 1" }).click();
+  yield "the learned words alone";
   await pageButton(page, library + 4).click();
   await page.getByLabel("Text to insert").fill("<{{clipboard}}> {{cursor}}");
   await page
@@ -151,6 +175,12 @@ async function* states(page: Page) {
   await page.getByRole("button", { name: "New note" }).click();
   await page.keyboard.type("Shopping");
   yield "a note";
+  await page.getByRole("button", { name: "Add a folder" }).click();
+  await page.getByText("3 left out").click();
+  yield "a folder of notes";
+  await page.getByRole("button", { name: "Add 1 note", exact: true }).click();
+  await expect(page.getByText("1 note added")).toBeVisible();
+  yield "added notes";
   await pageButton(page, PAGES - 2).click();
   await page
     .locator(".studio-tabs")
@@ -179,6 +209,42 @@ async function* states(page: Page) {
   await page.getByRole("button", { name: "Look for updates now" }).click();
   await page.getByText("What is new", { exact: true }).click();
   yield "an update";
+  await emitNativeEvent(page, "sonolect://bubble/action", "toggle");
+  await expect
+    .poll(async () => (await nativeCalls(page, "capture_append")).length)
+    .toBeGreaterThan(1);
+  await emitNativeEvent(page, "sonolect://bubble/action", "finish");
+  await page.getByText("What happened last", { exact: true }).click();
+  await expect(page.locator(".studio-happened dl")).toBeVisible();
+  yield "how long the last dictation took";
+  const programs = page.getByRole("region", { name: "Your own programs" });
+  await programs.getByRole("button", { name: "Choose a program" }).click();
+  await programs.getByRole("button", { name: "Add another one" }).click();
+  await expect(
+    programs.getByRole("combobox", { name: "Program" }),
+  ).toBeVisible();
+  yield "programs of the user's own";
+  await page.evaluate(() =>
+    (
+      window as unknown as { __sonolectE2ePrograms: (change: object) => void }
+    ).__sonolectE2ePrograms({ changed: true }),
+  );
+  await pageButton(page, 0).click();
+  await pageButton(page, PAGES - 1).click();
+  await expect(
+    programs.getByRole("button", { name: "Run it as it is now" }),
+  ).toHaveCount(2);
+  yield "programs that are other ones now";
+  const voices = page
+    .locator(".studio-model-row")
+    .filter({ has: page.getByRole("heading", { name: "Speaker model" }) });
+  await voices.getByRole("button", { name: "Reinstall" }).click();
+  await expect(voices.getByRole("button", { name: "Pause" })).toBeVisible();
+  yield "a model on its way";
+  await voices.getByRole("button", { name: "Pause" }).click();
+  await expect(voices.getByText("Paused:")).toBeVisible();
+  yield "a paused download";
+  await voices.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "See all shortcuts" }).click();
   await expect(page.locator(".studio-keys-sheet")).toBeVisible();
   yield "list of shortcuts";
@@ -191,6 +257,20 @@ async function* states(page: Page) {
   await page.getByRole("button", { name: "Segments", exact: true }).click();
   await page.getByLabel("Select segment 1", { exact: true }).check();
   yield "segments";
+  await page.getByRole("button", { name: "Text", exact: true }).click();
+  await page.getByLabel("Processing mode").selectOption("cloud");
+  const online = page.locator(".studio-online-edit");
+  await online.evaluate((more: HTMLDetailsElement) => {
+    more.open = true;
+  });
+  await online.getByRole("button", { name: "Preview online edit" }).click();
+  const suggested = page.locator(".studio-edit-review");
+  await expect(suggested).toContainText("Good morning, let us begin.");
+  await page.getByLabel("Transcript editor").fill("Good morning.");
+  await expect(suggested.locator(".studio-notice")).toBeVisible();
+  yield "a suggested edit of a text that changed";
+  await suggested.getByRole("button", { name: "Keep original" }).click();
+  await page.getByLabel("Processing mode").selectOption("local");
   await pageButton(page, library - 2).click();
   await page.getByRole("button", { name: "Start recording" }).click();
   yield "whether the others in a call agree";
@@ -531,11 +611,106 @@ for (const theme of ["dark", "light"])
       expect.soft(await faintThings(page), state).toEqual([]);
   });
 
+/** What is chosen or drawn, and cannot be told from the page behind it. */
+const lostInContrast = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    const system = (name: string) => {
+      probe.style.color = name;
+      return getComputedStyle(probe).color;
+    };
+    const [canvas, highlight] = [system("Canvas"), system("Highlight")];
+    probe.remove();
+    const shown = (all: string) =>
+      [...document.querySelectorAll(all)].filter((one) =>
+        one.checkVisibility(),
+      );
+    const chosen = shown(
+      "[aria-current]:not([aria-current='false']), [aria-pressed='true'], [aria-selected='true'], .studio-choice:has(input:checked)",
+    ).filter((one) => {
+      // A recording of the library is chosen by the frame of its card.
+      const css = getComputedStyle(
+        one.matches(".studio-library-row")
+          ? one.querySelector(".studio-library-card")!
+          : one,
+      );
+      return ![css.backgroundColor, css.color, css.borderColor].includes(
+        highlight,
+      );
+    });
+    const drawn = shown(
+      ".studio-signal-bars i, .studio-call-strip i, .studio-dock-level i, .studio-library-columns i, .studio-live-dot, .studio-look-picture i",
+    ).filter((one) => {
+      const css = getComputedStyle(one);
+      return css.backgroundColor === canvas && css.backgroundImage === "none";
+    });
+    return [...chosen, ...drawn].map((one) => one.outerHTML.slice(0, 120));
+  });
+
+for (const colorScheme of ["dark", "light"] as const)
+  test(`a contrast theme of Windows shows everything (${colorScheme})`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({
+      forcedColors: "active",
+      colorScheme,
+      // Colours change at once.
+      reducedMotion: "reduce",
+    });
+    await openWith(page, {});
+    for await (const state of states(page)) {
+      expect.soft(await lostInContrast(page), state).toEqual([]);
+      expect.soft(await faintThings(page), state).toEqual([]);
+    }
+  });
+
+test("nothing shines through once the system says so", async ({ page }) => {
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+  });
+  await openWith(page, { theme: "light" });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const palette = page.locator(".studio-command");
+  await expect(palette).toBeVisible();
+  const alpha = (css: string) =>
+    Number(/^rgba\(.*, ([\d.]+)\)$/.exec(css)?.[1] ?? 1);
+  expect(
+    alpha(
+      await palette.evaluate(
+        (dialog) => getComputedStyle(dialog, "::backdrop").backgroundColor,
+      ),
+    ),
+  ).toBe(1);
+
+  // The bubble floats over every other window.
+  const bubble = await page.context().newPage();
+  const itsClient = await bubble.context().newCDPSession(bubble);
+  await itsClient.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+  });
+  await installMockTauri(bubble, []);
+  await bubble.goto("/?window=recorder");
+  const pill = bubble.locator(".bubble");
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveCSS("opacity", "1");
+  expect(
+    await pill.evaluate((one) => {
+      const css = getComputedStyle(one);
+      return ["--glass-top", "--glass-bottom"].map((name) =>
+        css.getPropertyValue(name),
+      );
+    }),
+  ).toEqual(["#2e4638", "#0e1611"]);
+});
+
 test("the first steps fit a small window with large texts", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 900, height: 700 });
-  await openWith(page, { textSize: "125", locale: "en" });
+  await openWith(page, { textSize: "150", locale: "en" });
   for await (const step of firstSteps(page)) {
     const wider = await page
       .locator(".studio-first, .studio-main")
@@ -569,13 +744,13 @@ test("the settings change the look at once, and it is still so later", async ({
   await expect(root).toHaveAttribute("data-theme", "dark");
 
   await card.getByRole("radio", { name: /^Largest/ }).check({ force: true });
-  await expect(root).toHaveAttribute("data-text-size", "125");
+  await expect(root).toHaveAttribute("data-text-size", "150");
   expect(
     await page.evaluate(() => [
       localStorage.getItem("sonolect.theme"),
       localStorage.getItem("sonolect.textSize"),
     ]),
-  ).toEqual(["system", "125"]);
+  ).toEqual(["system", "150"]);
 });
 
 test("the first picture has the theme that was chosen", async ({ page }) => {
@@ -588,19 +763,26 @@ test("the first picture has the theme that was chosen", async ({ page }) => {
   await expect(root).toHaveAttribute("data-text-size", "110");
 });
 
-for (const [width, textSize] of [
-  [900, "125"],
-  [1200, "125"],
-  [900, "100"],
+for (const [width, textSize, locale] of [
+  [900, "125", "fr"],
+  [900, "150", "fr"],
+  // Longer words, and longer lines, than in French.
+  [900, "150", "de"],
+  [900, "150", "es"],
+  [1200, "150", "fr"],
+  [1200, "125", "fr"],
+  [900, "100", "fr"],
 ] as const)
-  test(`nothing sticks out at ${width} px and ${textSize} %`, async ({
+  test(`everything has its place at ${width} px and ${textSize} % (${locale})`, async ({
     page,
   }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 760 });
-    await openWith(page, { textSize, locale: "fr" });
+    await openWith(page, { textSize, locale });
     for (let position = 0; position < PAGES; position++) {
       await pageButton(page, position).click();
-      expect(await sticksOut(page), `page ${position + 1}`).toEqual([]);
+      const name = `page ${position + 1}`;
+      expect.soft(await sticksOut(page), name).toEqual([]);
+      expect.soft(await crowded(page), name).toEqual([]);
     }
   });

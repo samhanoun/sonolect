@@ -68,6 +68,10 @@ export type SavedCapture = {
   outcome?: "pasted" | "copied";
   /** How the text was written: "rules", or the level of the clean-up. */
   writing?: string;
+  /** A program of the user's own changed it after that. */
+  byProgram?: boolean;
+  /** It was written as a command, into a terminal. */
+  asCommand?: boolean;
   /** How many words `finalText` has. */
   words?: number;
   /** What the user wrote down during a call. */
@@ -94,7 +98,12 @@ export type SavedCapture = {
     language?: string;
     finalIsOlder?: boolean;
     /** What went out then, where a new text took its place too. */
-    final?: { text?: string; writing?: string; words?: number };
+    final?: {
+      text?: string;
+      writing?: string;
+      byProgram?: boolean;
+      words?: number;
+    };
   };
 };
 
@@ -119,11 +128,17 @@ export async function keepDictationResult(
   {
     app,
     writing,
+    byProgram = false,
+    asCommand = false,
   }: {
     /** The name of the app it went to, when that is known. */
     app?: string | undefined;
     /** "rules", or the level of the clean-up. */
     writing: string;
+    /** Whether a program of the user's own changed the text. */
+    byProgram?: boolean;
+    /** Whether it was written as a command. */
+    asCommand?: boolean;
   },
 ): Promise<boolean> {
   if (outcome.kind !== "inserted" && outcome.kind !== "copied") return false;
@@ -139,6 +154,8 @@ export async function keepDictationResult(
         // Where a copied text went is not known.
         app: pasted ? app : undefined,
         writing,
+        ...(byProgram ? { byProgram } : {}),
+        ...(asCommand ? { asCommand } : {}),
         words: countWords(finalText),
       },
     });

@@ -80,6 +80,58 @@
   margin-top: 14px;
 }
 
+/* The time that makes a tap a hold, and the field to try it. */
+.studio-keys-card .studio-hold-time {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.studio-shell .studio-hold-time input[type="range"] {
+  width: min(280px, 100%);
+  margin: 0;
+  padding: 0;
+  accent-color: var(--n-accent);
+}
+.studio-hold-try {
+  position: relative;
+  width: 100%;
+  margin-top: 14px;
+  padding: 16px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 13px;
+  color: var(--n-text-2);
+  background: var(--n-raised);
+  border: 1px dashed var(--n-line-strong);
+  border-radius: 10px;
+  touch-action: none;
+  user-select: none;
+}
+.studio-hold-try::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--n-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.studio-hold-try:focus,
+.studio-hold-try[data-press] {
+  color: var(--n-text);
+  border-style: solid;
+}
+.studio-hold-try[data-press]::before {
+  transform: scaleX(1);
+}
+.studio-hold-try + .studio-keys-status {
+  margin: 10px 0 0;
+}
+/* The line is full at the moment a tap becomes a hold. */
+.studio-hold-try[data-press="down"]::before {
+  transition: transform var(--hold) linear;
+}
+
 .studio-keys-sheet {
   zoom: var(--n-zoom);
   width: min(560px, calc(100vw / var(--n-zoom) - 32px));

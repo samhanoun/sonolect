@@ -24,6 +24,7 @@ import {
 } from "./dictationBubble";
 import { clearNotice, showNotice } from "./dictationNotices";
 import { useDictationSettings } from "./dictationSettings";
+import { useModelNow } from "./modelNow";
 import { useLanguageChange } from "./nextLanguage";
 import { useSelectionRewrite } from "./selectionRewrite";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
@@ -180,6 +181,59 @@ describe("bubble bridge: cancelling", () => {
     invocations.length = 0;
     asked.cancel = 0;
     asked.stop = 0;
+  });
+
+  it("says that the graphics card is prepared, only while a dictation waits", async () => {
+    const prepared = (state: "preparing" | "onCard") =>
+      useModelNow.setState({ now: { path: "a.bin", state } });
+    prepared("preparing");
+    capture("hotkey", "recording");
+    await settle();
+    assert.equal(lastBubbleState().detail, null, "it listens all the same");
+    capture("hotkey", "uploading");
+    await settle();
+    assert.match(lastBubbleState().detail ?? "", /graphics card.*only once/);
+    prepared("onCard");
+    await settle();
+    assert.equal(lastBubbleState().phase, "transcribing");
+    assert.equal(lastBubbleState().detail, null);
+  });
+
+  it("offers the quiet voice in the place of the error, once", async () => {
+    const kept = new Map<string, string>();
+    const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => void kept.set(key, value),
+      },
+    });
+    const whisper = async (source: DictationSource) => {
+      capture(source, "recording");
+      capture(source, "uploading");
+      useDesktopStore.setState({
+        recordingState: "completed",
+        dictationOutcome: { kind: "empty", soft: true },
+      });
+      await settle();
+      return lastBubbleState();
+    };
+    try {
+      assert.equal((await whisper("app")).phase, "idle", "not in the Studio");
+      const offer = await whisper("hotkey");
+      assert.equal(offer.phase, "message");
+      assert.match(offer.detail ?? "", /whisper/);
+      assert.deepEqual(offer.notice, { action: "Turn it on" });
+      bubbleSends("notice");
+      await settle();
+      assert.equal(useDictationSettings.getState().quietVoice, true);
+      useDictationSettings.setState({ quietVoice: false });
+      assert.equal((await whisper("hotkey")).phase, "error");
+    } finally {
+      if (had) Object.defineProperty(globalThis, "localStorage", had);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
   });
 
   it("says something once, also when the bubble is off", async () => {
@@ -739,6 +793,17 @@ describe("bubble bridge: cancelling", () => {
     assert.notEqual(lastBubbleState().phase, "learned");
     assert.deepEqual(useDesktopStore.getState().dictionaryEntries, []);
 
+    // For who is asked first, it is a question.
+    useLearnedWords.setState({ words: [entry], asks: true });
+    await settle();
+    assert.equal(lastBubbleState().phase, "learned");
+    assert.equal(lastBubbleState().asks, true);
+    bubbleSends("remember-words");
+    await settle();
+    assert.equal(lastBubbleState().phase, "learned");
+    assert.equal(lastBubbleState().asks, undefined);
+    assert.equal(useDesktopStore.getState().dictionaryEntries.length, 1);
+
     // Dismissed: the word stays, the bubble goes.
     useLearnedWords.setState({ words: [entry] });
     await settle();
@@ -780,7 +845,7 @@ describe("bubble bridge: cancelling", () => {
     assert.deepEqual(moves(), ["drag", "drop false"]);
 
     invocations.length = 0;
-    await putBubble("top");
+    await putBubble({ edge: "top" });
     await settle();
     assert.deepEqual(moves(), ["put top", "show 92"]);
     assert.equal(lastBubbleState().edge, "top");

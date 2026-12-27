@@ -104,7 +104,7 @@ export const SETTINGS: readonly SettingEntry[] = [
       ],
       quiet: [
         "studio.capture.quiet",
-        { words: ["studio.capture.quiet.effect"] },
+        { words: ["studio.capture.quiet.effect", "studio.words.quiet"] },
       ],
     },
   ),
@@ -168,7 +168,23 @@ export const SETTINGS: readonly SettingEntry[] = [
       learn: [
         "studio.dictationSettings.learnWords",
         {
-          words: ["studio.dictationSettings.learnWords.effect"],
+          words: [
+            "studio.dictationSettings.learnWords.effect",
+            "studio.dictationSettings.learnWords.ask",
+          ],
+        },
+      ],
+      terminals: [
+        "studio.commands.terminals",
+        {
+          words: ["studio.commands.terminals.effect", "studio.words.appRules"],
+          needs: "windows",
+        },
+      ],
+      editors: [
+        "studio.commands.editors",
+        {
+          words: ["studio.commands.editors.effect", "studio.commands.title"],
           needs: "windows",
         },
       ],
@@ -192,6 +208,17 @@ export const SETTINGS: readonly SettingEntry[] = [
         {
           words: ["studio.bubble.place.hint", "studio.words.bubble"],
           needs: "app",
+        },
+      ],
+      screen: [
+        "studio.bubble.screen",
+        {
+          words: [
+            "studio.bubble.screen.window",
+            "studio.bubble.screen.mouse",
+            "studio.words.bubble",
+          ],
+          needs: "windows",
         },
       ],
     },
@@ -270,6 +297,7 @@ export const SETTINGS: readonly SettingEntry[] = [
         { words: ["studio.words.shortcuts"] },
       ],
       tap: ["studio.shortcuts.tap"],
+      time: ["studio.shortcuts.holdTime", { words: ["studio.words.holdTime"] }],
       retry: [
         "studio.tray.retryFailed",
         { words: ["studio.words.shortcuts"], needs: "app" },
@@ -308,6 +336,13 @@ export const SETTINGS: readonly SettingEntry[] = [
       speakers: [
         "studio.settings.speakerModelTitle",
         { words: ["studio.settings.speakerModelMeta"] },
+      ],
+      memory: [
+        "studio.modelNow.title",
+        {
+          words: ["studio.modelNow.free", "studio.words.memory"],
+          needs: "app",
+        },
       ],
     },
   ),
@@ -483,7 +518,7 @@ export const SETTINGS: readonly SettingEntry[] = [
         "studio.startup.hideBubble",
         { words: ["studio.startup.hideBubble.effect"] },
       ],
-      script: ["studio.startup.words"],
+      script: ["studio.startup.words", { words: ["studio.words.script"] }],
     },
   ),
   ...card(
@@ -506,7 +541,11 @@ export const SETTINGS: readonly SettingEntry[] = [
     needs: "app",
   }),
   ...card("sonolect", "report", "studio.report.title", {
-    words: ["studio.report.hint", "studio.words.report"],
+    words: [
+      "studio.report.hint",
+      "studio.happened.title",
+      "studio.words.report",
+    ],
   }),
 ];
 

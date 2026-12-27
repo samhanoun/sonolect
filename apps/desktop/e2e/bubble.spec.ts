@@ -1,6 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { de } from "../src/locales/de";
+import { en } from "../src/locales/en";
+import { es } from "../src/locales/es";
+import { fr } from "../src/locales/fr";
+import { it } from "../src/locales/it";
+import { pt } from "../src/locales/pt";
 import { faintThings } from "./support/contrast";
+import { installMicrophone } from "./support/microphone";
 import {
   emitNativeEvent,
   installMockTauri,
@@ -69,6 +76,26 @@ test.describe("The bubble", () => {
     );
     await place.selectOption("bottom");
     await expect(place.locator("option")).toHaveCount(4);
+  });
+
+  test("comes up on the screen of the active window, or of the mouse", async ({
+    page,
+  }) => {
+    await installMockTauri(page, []);
+    await page.goto("/");
+    await openSettings(page);
+    const screen = bubbleCard(page).getByLabel("On which screen");
+    await expect(screen).toHaveValue("window");
+    await screen.selectOption("mouse");
+    await expect(screen).toHaveValue("mouse");
+    expect((await nativeCalls(page, "bubble_put"))[0]?.args).toEqual({
+      follows: "mouse",
+    });
+    // The edge stays, and does not take the choice along.
+    const place = bubbleCard(page).getByLabel("Where the bubble sits");
+    await expect(place).toHaveValue("bottom");
+    await place.selectOption("left");
+    await expect(screen).toHaveValue("mouse");
   });
 
   test("has no place to choose where windows cannot be placed", async ({
@@ -253,6 +280,47 @@ test.describe("What the bubble says once", () => {
     await expect.poll(() => said(page)).toEqual(["notice", "cancel"]);
   });
 
+  test("that the card is prepared, whole in every language", async ({
+    page,
+  }) => {
+    await openBubble(page, 92);
+    for (const [locale, texts] of Object.entries({ de, en, es, fr, it, pt })) {
+      const detail = texts["bubble.preparingCard"]!;
+      await show(page, {
+        phase: "transcribing",
+        startedAt: Date.now(),
+        locale,
+        detail,
+      });
+      const line = page.getByText(detail, { exact: true });
+      await expect(line).toBeVisible();
+      // The bubble has one line for it, and would end it with dots.
+      expect
+        .soft(
+          await line.evaluate((one) => one.scrollWidth - one.clientWidth),
+          locale,
+        )
+        .toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("a corrected word, as a question for who wants to be asked", async ({
+    page,
+  }) => {
+    await openBubble(page, 92);
+    const word = { phase: "learned", detail: "Sonolect" };
+    await show(page, { ...word, asks: true });
+    await expect(page.getByText("New word?")).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => faintThings(page)).toEqual([]);
+    await page.getByRole("button", { name: "Remember" }).click();
+    await show(page, word);
+    await expect(page.getByText("Word learned")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect
+      .poll(() => said(page))
+      .toEqual(["remember-words", "forget-words"]);
+  });
+
   test("where Sonolect goes when its window is closed", async ({ page }) => {
     // Somebody new here.
     await installMockTauri(page, [], { keepSettings: true, models: [] });
@@ -375,5 +443,89 @@ test.describe("The problem report", () => {
     await expect(text).not.toHaveValue(/speech model loaded/);
     await card.getByRole("button", { name: "Hide the report" }).click();
     await expect(text).toHaveCount(0);
+  });
+
+  test("says how long the last dictation took, and what the bubble said", async ({
+    page,
+  }) => {
+    await installMicrophone(page);
+    await installMockTauri(page, []);
+    await page.goto("/");
+    await openSettings(page);
+    const card = page.getByRole("region", { name: "Problem report" });
+    await card.getByText("What happened last").click();
+    await expect(
+      card.getByText("Nothing was dictated since Sonolect started."),
+    ).toBeVisible();
+    await expect(card.getByText("Nothing that you should know.")).toBeVisible();
+
+    await emitNativeEvent(page, "sonolect://bubble/action", "toggle");
+    await expect
+      .poll(async () => (await nativeCalls(page, "capture_append")).length)
+      .toBeGreaterThan(3);
+    await emitNativeEvent(page, "sonolect://bubble/action", "finish");
+    await expect(card.getByText(/^Your last dictation, /)).toBeVisible();
+    const steps = card.locator("dl > div");
+    await expect(steps.locator("dt")).toHaveText([
+      "The microphone opened",
+      "You spoke",
+      "Sonolect waited for your last word",
+      "The speech model wrote the rest",
+      "Your rules and your dictionary were applied",
+      "The text was put in its place",
+      "You waited, from your last word to the end",
+    ]);
+    for (const time of await steps.locator("dd").allTextContents())
+      expect(time).toMatch(/^\d+\.\d{1,2} s$/);
+    const [logged] = await nativeCalls(page, "diagnostics_steps");
+    expect(logged?.args).toMatchObject({ ended: "inserted" });
+    expect(JSON.stringify(logged)).not.toContain("part");
+
+    await emitNativeEvent(page, "sonolect://tray/action", "in-tray");
+    await expect(card.locator("li")).toHaveCount(0);
+    // A second time, and nothing is heard.
+    await page.evaluate(() => {
+      const { __TAURI_INTERNALS__: native } = window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
+        };
+      };
+      const { invoke } = native;
+      native.invoke = (command, ...rest) =>
+        command === "capture_finish"
+          ? Promise.resolve({ text: "", segments: [] })
+          : invoke(command, ...rest);
+    });
+    await emitNativeEvent(page, "sonolect://bubble/action", "toggle");
+    await page.waitForTimeout(900);
+    await emitNativeEvent(page, "sonolect://bubble/action", "finish");
+    await expect(card.locator("li").first()).toContainText(
+      "No speech was detected",
+    );
+    expect(await faintThings(page)).toEqual([]);
+  });
+
+  test("shows the folder of the log, or says why not", async ({ page }) => {
+    await installMockTauri(page, []);
+    await page.goto("/");
+    await openSettings(page);
+    const card = page.getByRole("region", { name: "Problem report" });
+    const open = card.getByRole("button", { name: "Open the log folder" });
+    await open.click();
+    await expect
+      .poll(async () => await nativeCalls(page, "diagnostics_open_folder"))
+      .toHaveLength(1);
+    await expect(card.getByRole("alert")).toHaveCount(0);
+    await page.evaluate(() => {
+      const { __TAURI_INTERNALS__: native } = window as unknown as {
+        __TAURI_INTERNALS__: { invoke: () => Promise<unknown> };
+      };
+      native.invoke = () =>
+        Promise.reject("The folder of the log could not be opened.");
+    });
+    await open.click();
+    await expect(card.getByRole("alert")).toHaveText(
+      "The folder of the log could not be opened.",
+    );
   });
 });

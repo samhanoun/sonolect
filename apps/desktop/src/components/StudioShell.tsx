@@ -83,6 +83,7 @@ import "../styles/paste.css";
 import "../styles/library.css";
 import "../styles/textai.css";
 import "../styles/reader.css";
+import "../styles/readable.css";
 
 type NavigationGroup = "workspace" | "personalize";
 const navigation: {
@@ -524,7 +525,7 @@ export default function StudioShell() {
       <main ref={main} className="studio-main">
         <header className="studio-topbar">
           <div>
-            {t("studio.group.workspace")} <span>/</span>
+            <small>{t("studio.group.workspace")}</small> <span>/</span>
             <strong>
               {t(
                 navigation.find((item) => item.id === activeView)?.label ??

@@ -406,6 +406,53 @@ test.describe("words", () => {
     await nav(page, "Dictionary").click();
     await expect(page.getByText("No entries yet")).toBeVisible();
   });
+
+  test("a corrected word is asked about first, and marked once it is there", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [
+      spoken("1-1", {
+        kind: "recording",
+        transcript: "We talk about kuber netties today.",
+      }),
+    ]);
+    await saved(page, {
+      dictionaryEntries: [{ id: "a", spoken: "Ada", replacement: "Ada" }],
+    });
+    await page.goto("/");
+    await nav(page, "Settings").click();
+    const way = page.getByLabel("Words you correct");
+    await expect(way).toHaveValue("learn");
+    await way.selectOption("Ask me first");
+    await nav(page, "Library").click();
+    await page.getByRole("button", { name: /^Open editor/ }).click();
+    await page
+      .getByLabel("Transcript editor")
+      .fill("We talk about Kubernetes today.");
+    await page.getByRole("button", { name: "Save to library" }).click();
+    const asks = page.getByText("Put “Kubernetes” in your dictionary?");
+    await asks.getByRole("button", { name: "Remember" }).click();
+    await expect(
+      page.getByText("“Kubernetes” is in your dictionary now."),
+    ).toBeVisible();
+
+    await nav(page, "Dictionary").click();
+    const rows = page.locator(".studio-vocabulary-row");
+    const mark = page.getByRole("img", { name: "Learned from a correction" });
+    await expect(rows).toHaveCount(2);
+    await expect(mark).toHaveCount(1);
+    const only = page.getByRole("button", { name: "Learned: 1" });
+    await only.click();
+    await expect(only).toHaveAttribute("aria-pressed", "true");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Kubernetes");
+    // Changed by the user, it is their own.
+    await rows.getByRole("button", { name: /^Edit/ }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(mark).toHaveCount(0);
+    await expect(only).toHaveCount(0);
+    await expect(rows).toHaveCount(2);
+  });
 });
 
 test.describe("transcripts of other apps", () => {

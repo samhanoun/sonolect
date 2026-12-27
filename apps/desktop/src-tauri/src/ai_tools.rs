@@ -593,7 +593,7 @@ pub(crate) fn write_whole(path: &Path, value: &Value) -> std::io::Result<()> {
 }
 
 /// Where the app keeps its data, as Tauri works it out.
-fn data_folder() -> Option<PathBuf> {
+pub(crate) fn data_folder() -> Option<PathBuf> {
     let folder = |name: &str| {
         std::env::var_os(name)
             .map(PathBuf::from)

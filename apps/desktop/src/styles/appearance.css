@@ -60,6 +60,9 @@
 .studio-look-sizes span[data-size="125"] {
   font-size: 28px;
 }
+.studio-look-sizes span[data-size="150"] {
+  font-size: 34px;
+}
 .studio-look-sizes small {
   margin-left: 4px;
   font-variant-numeric: tabular-nums;

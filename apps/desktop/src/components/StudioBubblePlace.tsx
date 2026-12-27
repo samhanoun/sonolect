@@ -4,6 +4,7 @@ import {
   putBubble,
   showBubbleAgain,
   useBubblePlace,
+  type BubbleFollows,
 } from "../bubblePlace";
 import {
   BUBBLE_EDGES,
@@ -21,9 +22,9 @@ export function StudioBubblePlace() {
 
   useEffect(() => void findBubblePlace().catch(() => undefined), []);
 
-  const put = (edge: BubbleEdge) => {
+  const put = (to: { edge?: BubbleEdge; follows?: BubbleFollows }) => {
     setProblem("");
-    putBubble(edge).catch((error: unknown) =>
+    putBubble(to).catch((error: unknown) =>
       setProblem(error instanceof Error ? error.message : String(error)),
     );
   };
@@ -55,7 +56,7 @@ export function StudioBubblePlace() {
               value={placement.edge ?? "own"}
               aria-describedby="bubble-place-hint"
               onChange={({ target }) => {
-                if (isBubbleEdge(target.value)) put(target.value);
+                if (isBubbleEdge(target.value)) put({ edge: target.value });
               }}
             >
               {placement.edge === null && (
@@ -71,6 +72,22 @@ export function StudioBubblePlace() {
           <p className="studio-muted" id="bubble-place-hint">
             {t("studio.bubble.place.hint")}
           </p>
+          {placement.follows && (
+            <label>
+              {t("studio.bubble.screen")}
+              <select
+                value={placement.follows}
+                onChange={({ target }) =>
+                  put({ follows: target.value as BubbleFollows })
+                }
+              >
+                <option value="window">
+                  {t("studio.bubble.screen.window")}
+                </option>
+                <option value="mouse">{t("studio.bubble.screen.mouse")}</option>
+              </select>
+            </label>
+          )}
         </>
       )}
       {problem && (
