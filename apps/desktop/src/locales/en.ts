@@ -2490,10 +2490,20 @@ export const en = {
   "studio.updates.ready.hint":
     "It is installed when you quit Sonolect, or now with a short restart.",
   "studio.updates.ready.busy":
-    "Sonolect can restart once your recording, your files or your audiobook are done.",
+    "Sonolect can restart once what it is working on is done: a recording, a transcription, a summary or an audiobook.",
   "studio.updates.notes": "What is new",
   "studio.updates.restart": "Restart and update",
   "studio.updates.waits": "Update to {version}",
+  "studio.updates.now": "Update now",
+  "studio.updates.now.hint":
+    "Sonolect closes, updates and opens again by itself.",
+  "studio.updates.later": "Later",
+  "studio.updates.restarting":
+    "Updating. Sonolect closes and opens again by itself.",
+  "studio.updates.failed": "Sonolect {version} was not installed",
+  "studio.updates.failed.hint":
+    "The last try did not work, and nothing was lost. Try again, or download it from github.com/samhanoun/sonolect/releases.",
+  "studio.updates.failed.again": "Try again",
   "studio.updates.ask": "May Sonolect look for updates every day?",
   "studio.updates.ask.yes": "Yes, every day",
   "studio.updates.ask.no": "No, I look myself",

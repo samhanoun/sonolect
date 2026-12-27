@@ -33,7 +33,6 @@ import {
   useDictationSettings,
 } from "./dictationSettings";
 import { dictationEnd } from "./dictationSounds";
-import { useFileQueue } from "./fileQueue";
 import { getT, useI18nStore, type Translator } from "./i18n";
 import {
   answerOf,
@@ -67,6 +66,7 @@ import {
   restartForUpdate,
   updatesHere,
   useUpdates,
+  whenRestartChanges,
 } from "./updates";
 
 export { rememberLast, type LastDictation };
@@ -764,8 +764,8 @@ export function startTrayBridge({
       useCall.subscribe((now, before) => {
         if (now.phase !== before.phase) push();
       }),
-      // Files that are being transcribed keep an update waiting.
-      useFileQueue.subscribe(push),
+      // What is going on keeps an update waiting.
+      whenRestartChanges(push),
     );
     const items = () => {
       const t = getT();

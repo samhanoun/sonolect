@@ -2562,10 +2562,20 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.updates.ready.hint":
     "Se instala cuando salga de Sonolect, o ahora con un breve reinicio.",
   "studio.updates.ready.busy":
-    "Sonolect puede reiniciarse cuando terminen su grabación, sus archivos o su audiolibro.",
+    "Sonolect puede reiniciarse cuando termine lo que está haciendo: una grabación, una transcripción, un resumen o un audiolibro.",
   "studio.updates.notes": "Novedades",
   "studio.updates.restart": "Reiniciar y actualizar",
   "studio.updates.waits": "Actualizar a {version}",
+  "studio.updates.now": "Actualizar ahora",
+  "studio.updates.now.hint":
+    "Sonolect se cierra, se actualiza y se abre de nuevo solo.",
+  "studio.updates.later": "Más tarde",
+  "studio.updates.restarting":
+    "Actualizando. Sonolect se cierra y se abre de nuevo solo.",
+  "studio.updates.failed": "Sonolect {version} no se instaló",
+  "studio.updates.failed.hint":
+    "El último intento no funcionó y no se perdió nada. Inténtelo de nuevo o descargue esta versión de github.com/samhanoun/sonolect/releases.",
+  "studio.updates.failed.again": "Intentarlo de nuevo",
   "studio.updates.ask":
     "¿Puede Sonolect buscar actualizaciones todos los días?",
   "studio.updates.ask.yes": "Sí, todos los días",

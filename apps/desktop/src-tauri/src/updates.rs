@@ -4,11 +4,12 @@
 //! when the user asks for a restart. Never in between.
 
 use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::plugin::TauriPlugin;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime};
+use tauri::{AppHandle, Emitter, Manager, PackageInfo, RunEvent, Runtime};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 const PROGRESS: &str = "app-update-progress";
@@ -16,6 +17,8 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(20);
 const FETCH_WITHIN: Duration = Duration::from_secs(30 * 60);
 /// More than a page shows of what is new.
 const LONGEST_NOTES: usize = 4000;
+/// In the local data folder: the version that a restart is to bring.
+const TRIED: &str = "update-tried";
 
 #[derive(Default)]
 struct Updates {
@@ -24,6 +27,8 @@ struct Updates {
     looking: AtomicBool,
     /// Whether Sonolect starts again after the update.
     restart: AtomicBool,
+    /// The version that the last restart was to bring, and did not.
+    failed: Option<String>,
 }
 
 struct Ready {
@@ -160,12 +165,47 @@ pub async fn update_look(app: AppHandle) -> Result<Answer, String> {
     })
 }
 
+/// Whether `tried` is newer than what runs here.
+fn did_not_come(tried: &str, here: &PackageInfo) -> bool {
+    tried.parse().is_ok_and(|tried| here.version < tried)
+}
+
+fn tried_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    let folder = app.path().app_local_data_dir().ok()?;
+    Some(folder.join(TRIED))
+}
+
+/// Read once: it is about the restart that has just been.
+fn what_failed<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    let file = tried_file(app)?;
+    let tried = std::fs::read_to_string(&file).ok()?;
+    let _ = std::fs::remove_file(&file);
+    if !did_not_come(&tried, app.package_info()) {
+        return None;
+    }
+    crate::diagnostics::line("update not installed")
+        .device("version", &tried)
+        .write();
+    Some(tried)
+}
+
+/// The version that the user wanted with the last restart, when it is not here.
+#[tauri::command]
+pub fn update_failed(app: AppHandle) -> Option<String> {
+    app.state::<Updates>().failed.clone()
+}
+
 /// Ends Sonolect, installs the update and starts Sonolect again.
 #[tauri::command]
 pub fn update_restart(app: AppHandle) -> Result<(), String> {
     let updates = app.state::<Updates>();
-    if lock(&updates.ready).is_none() {
-        return Err("There is no update to install.".into());
+    let version = lock(&updates.ready)
+        .as_ref()
+        .map(|ready| ready.update.version.clone())
+        .ok_or("There is no update to install.")?;
+    // The installer ends after Sonolect: only the next start sees how.
+    if let Some(file) = tried_file(&app) {
+        let _ = std::fs::write(file, version);
     }
     updates.restart.store(true, Ordering::SeqCst);
     crate::tray::quit(&app);
@@ -210,7 +250,10 @@ fn install<R: Runtime>(app: &AppHandle<R>) {
         eprintln!("The update was not installed: {error}");
     }
     if restart {
-        tauri::process::restart(&app.env());
+        // Without the words of this start: they may hide the next one, or
+        // begin a recording.
+        let _ = tauri::process::current_binary(&app.env())
+            .and_then(|program| std::process::Command::new(program).spawn());
     }
 }
 
@@ -242,7 +285,10 @@ fn forget_installers(app: &str) {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("sonolect-updates")
         .setup(|app, _| {
-            app.manage(Updates::default());
+            app.manage(Updates {
+                failed: what_failed(app),
+                ..Updates::default()
+            });
             let name = app.package_info().name.clone();
             std::thread::spawn(move || forget_installers(&name));
             Ok(())
@@ -265,6 +311,21 @@ mod tests {
         assert!(!may_install(true, false), "a new copy takes over");
         assert!(!may_install(false, true), "Windows ends every program");
         assert!(!may_install(true, true));
+    }
+
+    #[test]
+    fn says_only_of_a_newer_version_that_it_did_not_come() {
+        let here = PackageInfo {
+            name: "Sonolect".into(),
+            version: "0.10.0".parse().unwrap(),
+            authors: "",
+            description: "",
+            crate_name: "",
+        };
+        assert!(did_not_come("0.11.0", &here));
+        for other in ["0.10.0", "0.9.0", "", "newest"] {
+            assert!(!did_not_come(other, &here), "{other}");
+        }
     }
 
     #[test]

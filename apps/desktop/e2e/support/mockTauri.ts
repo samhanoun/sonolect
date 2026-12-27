@@ -113,6 +113,7 @@ export type HeldCommand =
   | "reader_download_voice"
   | "reader_export"
   | "text_engine_run"
+  | "update_failed"
   | "update_look"
   | "list_local_captures"
   | "save_summary"
@@ -391,6 +392,8 @@ export async function installMockTauri(
     keepSettings?: boolean;
     /** What a search for updates finds, or why it fails. */
     update?: MockUpdate;
+    /** The version that the restart before this one did not bring. */
+    updateFailed?: string;
     /** The calendar that gives calls their titles. None by default. */
     calendar?: MockCalendar;
     /** The page before this one crashed, maybe with a recording. */
@@ -450,6 +453,7 @@ export async function installMockTauri(
       models,
       keepSettings,
       update,
+      updateFailed,
       calendar,
       lostPage,
       passwordField,
@@ -1321,6 +1325,8 @@ export async function installMockTauri(
                   program:
                     "C:\\Users\\Ada\\AppData\\Local\\Sonolect\\sonolect_desktop.exe",
                 };
+              case "update_failed":
+                return updateFailed;
               case "update_look":
                 if ("fails" in update) throw update.fails;
                 if (update.state === "ready") {
@@ -2394,6 +2400,7 @@ export async function installMockTauri(
       models: options.models ?? ["base-q8_0"],
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
+      updateFailed: options.updateFailed ?? null,
       calendar: options.calendar ?? {},
       lostPage: options.lostPage ?? null,
       passwordField: options.passwordField ?? false,

@@ -47,6 +47,11 @@ const cargoToml = readFileSync(
   "utf8",
 );
 
+const cargoLock = readFileSync(
+  new URL("../apps/desktop/src-tauri/Cargo.lock", import.meta.url),
+  "utf8",
+);
+
 const releaseDocs = readFileSync(
   new URL("../docs/release.md", import.meta.url),
   "utf8",
@@ -59,6 +64,10 @@ describe("release and package readiness", () => {
     // The one the log and the problem report name.
     const [, native] = /^version = "([^"]+)"$/m.exec(cargoToml) ?? [];
     assert.equal(native, rootPackage.version);
+    // CI builds with --locked.
+    const [, locked] =
+      /name = "sonolect_desktop"\r?\nversion = "([^"]+)"/.exec(cargoLock) ?? [];
+    assert.equal(locked, rootPackage.version);
   });
 
   it("documents unsigned PR-safe signing and updater readiness", () => {
@@ -124,6 +133,49 @@ describe("release and package readiness", () => {
     );
     assert.match(install.run, /--ignore-scripts/);
     assert.equal(install.env, undefined);
+  });
+
+  it("lets nobody have a release before somebody has tried it", () => {
+    const { jobs } = parse(releaseWorkflow);
+    const { run } = jobs.publish.steps.find(({ run }) =>
+      run?.includes("release create"),
+    );
+    // A test release is none that installed copies look at.
+    assert.match(
+      run,
+      /if \[ "\$IS_PRERELEASE" = "true" \]; then\s+args\+=\(--prerelease\)\s+else\s+args\+=\(--draft\)/,
+    );
+    assert.doesNotMatch(run, /--draft=false/);
+    // A second run looks first whether installed copies fetch these files.
+    assert.match(
+      run,
+      /--json isDraft,isPrerelease[\s\S]*"\$found" != "\$replaceable"[\s\S]*exit 1[\s\S]*--clobber/,
+    );
+  });
+
+  it("installs an update also while an antivirus holds the old program", () => {
+    const { installerHooks } = tauriConfig.bundle.windows.nsis;
+    const hooks = readFileSync(
+      new URL(`../apps/desktop/src-tauri/${installerHooks}`, import.meta.url),
+      "utf8",
+    );
+    const before = /!macro NSIS_HOOK_PREINSTALL([\s\S]*?)!macroend/.exec(hooks);
+    // By hand, only while Sonolect does not run: Tauri asks to close it.
+    assert.match(
+      before[1],
+      /\$\{If\} \$UpdateMode = 1\s+\$\{OrIf\} \$R0 <> 0[\s\S]*Rename \$Program \$OldProgram/,
+    );
+    // Nothing is touched before the new one could be written.
+    assert.ok(before[1].indexOf('File "/oname=') > 0);
+    assert.ok(
+      before[1].indexOf('File "/oname=') < before[1].indexOf("Rename "),
+    );
+    assert.match(hooks, /^AllowSkipFiles off$/m);
+    // And put back if the update breaks off.
+    assert.match(
+      hooks,
+      /Function \.onInstFailed[\s\S]*Rename \$OldProgram \$Program[\s\S]*FunctionEnd/,
+    );
   });
 
   it("only takes updates that are signed for their version", () => {

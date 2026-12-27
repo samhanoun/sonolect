@@ -434,6 +434,7 @@ fn main() {
             command_line::command_answer,
             startup::starts_with_windows,
             startup::start_with_windows,
+            updates::update_failed,
             updates::update_look,
             updates::update_restart,
             transcribe_audio,

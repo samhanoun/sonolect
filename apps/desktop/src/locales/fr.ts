@@ -2633,10 +2633,20 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.updates.ready.hint":
     "La mise à jour s’installe quand vous quittez Sonolect, ou maintenant avec un court redémarrage.",
   "studio.updates.ready.busy":
-    "Sonolect pourra redémarrer quand votre enregistrement, vos fichiers ou votre livre audio seront terminés.",
+    "Sonolect pourra redémarrer quand ce qui est en cours sera terminé : un enregistrement, une transcription, un résumé ou un livre audio.",
   "studio.updates.notes": "Nouveautés",
   "studio.updates.restart": "Redémarrer et mettre à jour",
   "studio.updates.waits": "Passer à la version {version}",
+  "studio.updates.now": "Mettre à jour",
+  "studio.updates.now.hint":
+    "Sonolect se ferme, se met à jour et se rouvre tout seul.",
+  "studio.updates.later": "Plus tard",
+  "studio.updates.restarting":
+    "Mise à jour en cours. Sonolect se ferme et se rouvre tout seul.",
+  "studio.updates.failed": "Sonolect {version} n’a pas été installé",
+  "studio.updates.failed.hint":
+    "Le dernier essai n’a pas fonctionné, et rien n’est perdu. Réessayez, ou téléchargez cette version sur github.com/samhanoun/sonolect/releases.",
+  "studio.updates.failed.again": "Réessayer",
   "studio.updates.ask":
     "Sonolect peut-il chercher les mises à jour chaque jour\u00a0?",
   "studio.updates.ask.yes": "Oui, chaque jour",

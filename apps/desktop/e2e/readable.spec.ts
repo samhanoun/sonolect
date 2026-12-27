@@ -207,7 +207,10 @@ async function* states(page: Page) {
   await expect(calendar.locator(".studio-notice")).toBeVisible();
   yield "a calendar, and an address that is refused";
   await page.getByRole("button", { name: "Look for updates now" }).click();
-  await page.getByText("What is new", { exact: true }).click();
+  // In the notice above the page, and in the card.
+  const whatIsNew = page.getByText("What is new", { exact: true });
+  await expect(whatIsNew).toHaveCount(2);
+  for (const one of await whatIsNew.all()) await one.click();
   yield "an update";
   await emitNativeEvent(page, "sonolect://bubble/action", "toggle");
   await expect
