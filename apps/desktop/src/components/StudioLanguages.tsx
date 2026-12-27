@@ -19,6 +19,7 @@ const GROUP_NAMES: Record<LanguageGroup["id"], LocaleKeys> = {
   well: "studio.languages.well",
   poorly: "studio.languages.poorly",
   barely: "studio.languages.barely",
+  unmeasured: "studio.languages.unmeasured",
 };
 
 /**

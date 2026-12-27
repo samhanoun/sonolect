@@ -191,6 +191,27 @@ export function inEveryLocale(key: LocaleKeys, params?: Params): string[] {
   ];
 }
 
+/** The web view of Windows has no names for these two. */
+const MISSING_NAMES: Record<
+  string,
+  Partial<Record<SupportedLocale, string>>
+> = {
+  ba: {
+    fr: "bachkir",
+    de: "Baschkirisch",
+    es: "baskir",
+    it: "baschiro",
+    pt: "bashkir",
+  },
+  bo: {
+    fr: "tibétain",
+    de: "Tibetisch",
+    es: "tibetano",
+    it: "tibetano",
+    pt: "tibetano",
+  },
+};
+
 /** To make one takes longer than to ask it for all languages. */
 const languageNames = new Map<SupportedLocale, Intl.DisplayNames>();
 
@@ -200,6 +221,7 @@ export function languageName(
   locale: SupportedLocale,
   fallback: string,
 ): string {
+  const missing = MISSING_NAMES[code]?.[locale] ?? fallback;
   try {
     let names = languageNames.get(locale);
     if (!names) {
@@ -207,9 +229,9 @@ export function languageName(
       languageNames.set(locale, names);
     }
     const name = names.of(code);
-    return name && name !== code ? name : fallback;
+    return name && name !== code ? name : missing;
   } catch {
-    return fallback;
+    return missing;
   }
 }
 

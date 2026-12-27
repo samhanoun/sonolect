@@ -61,7 +61,7 @@ import { useServerStatus } from "../useServerStatus";
 import { shortList } from "../languageList";
 import { ServerAddress } from "./ServerAddress";
 import { WrittenLanguageOptions } from "./StudioLanguages";
-import { useModelThatHears } from "./useSpeechModel";
+import { useModelThatHears, useServiceHears } from "./useSpeechModel";
 import { StudioOption } from "./StudioOption";
 
 const LEVELS: Record<
@@ -676,8 +676,10 @@ function Suggestions({
  */
 function WhoTranslates() {
   const t = useT();
-  const { textModel, translateTo, translateWith } = useDictationSettings();
+  const { textModel, translateTo, translateWith, keepDictations } =
+    useDictationSettings();
   const model = useModelThatHears();
+  const service = useServiceHears();
   const models = useModelInstall((state) => state.models);
   const able = MODEL_IDS.filter((id) =>
     models.some((one) => one.id === id && one.translates),
@@ -725,10 +727,25 @@ function WhoTranslates() {
       )}
       {bySpeech && (
         <p id="translate-with-effect" className="studio-muted">
-          {t("studio.cleanup.translateWith.speech.effect")}
+          {t(
+            keepDictations === "all"
+              ? "studio.cleanup.translateWith.speech.effect"
+              : "studio.cleanup.translateWith.speech.notKept",
+          )}
         </p>
       )}
-      {bySpeech && model?.translates !== true ? (
+      {bySpeech && service ? (
+        <p role="status" className="studio-notice">
+          {textModel ? (
+            t("studio.cleanup.translateWith.service.text")
+          ) : (
+            <>
+              {t("studio.cleanup.translateWith.service.nobody")}{" "}
+              {choose("text-model", "studio.textModel.choose")}
+            </>
+          )}
+        </p>
+      ) : bySpeech && model?.translates !== true ? (
         <p role="status" className="studio-notice">
           {t("studio.cleanup.translateWith.unable", {
             models: new Intl.ListFormat(t.locale).format(

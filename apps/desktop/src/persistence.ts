@@ -1,5 +1,5 @@
 import type { TranscriptSegment } from "./segmentEditor";
-import type { Translated } from "./translation";
+import type { Original, Translated } from "./translation";
 
 /**
  * Settings persistence helpers using localStorage.
@@ -48,9 +48,28 @@ export type TranscriptDraft = {
 
 function parseTranslated(value: unknown): Translated | null {
   if (!value || typeof value !== "object") return null;
-  const { to, savedAs } = value as { to?: unknown; savedAs?: unknown };
+  const { to, savedAs, original } = value as Record<string, unknown>;
   if (typeof to !== "string" || !to) return null;
-  return { to, ...(typeof savedAs === "string" ? { savedAs } : {}) };
+  const said = parseOriginal(original);
+  return {
+    to,
+    ...(typeof savedAs === "string" ? { savedAs } : {}),
+    ...(said ? { original: said } : {}),
+  };
+}
+
+function parseOriginal(value: unknown): Original | null {
+  if (!value || typeof value !== "object") return null;
+  const { transcript, transcriptSegments, openedVersion } =
+    value as Partial<Original>;
+  if (typeof transcript !== "string" || !Array.isArray(transcriptSegments))
+    return null;
+  const version = parseOpenedVersion(openedVersion);
+  return {
+    transcript,
+    transcriptSegments,
+    ...(version ? { openedVersion: version } : {}),
+  };
 }
 
 function parseOpenedVersion(value: unknown): DraftOpenedVersion | null {

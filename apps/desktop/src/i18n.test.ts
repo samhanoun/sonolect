@@ -183,6 +183,29 @@ describe("i18n", () => {
       assert.equal(languageName("de", "fr", "German"), "allemand");
       assert.equal(languageName("not a code", "fr", "Fallback"), "Fallback");
     });
+
+    it("knows the languages that the web view has no names for", (t) => {
+      // Node has them: here it is as poor as the web view.
+      t.mock.method(Intl.DisplayNames.prototype, "of", (code: string) => code);
+      const names = (code: string, name: string) =>
+        LAUNCH_LOCALES.map((locale) => languageName(code, locale, name));
+      assert.deepEqual(names("ba", "Bashkir"), [
+        "Bashkir",
+        "Baschkirisch",
+        "baskir",
+        "bachkir",
+        "baschiro",
+        "bashkir",
+      ]);
+      assert.deepEqual(names("bo", "Tibetan"), [
+        "Tibetan",
+        "Tibetisch",
+        "tibetano",
+        "tibétain",
+        "tibetano",
+        "tibetano",
+      ]);
+    });
   });
 
   describe("French typography", () => {

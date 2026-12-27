@@ -20,13 +20,19 @@ export function useLanguagesInUse(): string[] {
   return useMemo(() => spokenLanguages(sttLanguage, mine), [sttLanguage, mine]);
 }
 
-/** The local model, when it is what hears dictations now. */
-export function useModelThatHears(): LocalModel | undefined {
+/** Whether a speech service hears dictations now, and no model here. */
+export function useServiceHears(): boolean {
   const cloud = useDesktopStore((state) => state.privacyLevel === "cloud");
   // Read by `usesSpeechService`: another service is another answer.
   useProviderStore((state) => state.preferences.stt);
+  return usesSpeechService(cloud);
+}
+
+/** The local model, when it is what hears dictations now. */
+export function useModelThatHears(): LocalModel | undefined {
+  const service = useServiceHears();
   const model = useLocalModel((state) => state.model);
-  return model?.ready && !usesSpeechService(cloud) ? model : undefined;
+  return model?.ready && !service ? model : undefined;
 }
 
 /**

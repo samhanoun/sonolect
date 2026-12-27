@@ -822,6 +822,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.languages.well": "Gut erkannt",
   "studio.languages.poorly": "Mit vielen Fehlern",
   "studio.languages.barely": "Kaum erkannt",
+  "studio.languages.unmeasured": "Nicht gemessen",
   "studio.languages.find": "Sprache suchen",
   "studio.languages.found.one": "{count} Sprache gefunden",
   "studio.languages.found.other": "{count} Sprachen gefunden",
@@ -1431,6 +1432,11 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Mit nur einer Sprache geht das Diktieren schneller: Es gibt nichts herauszufinden.",
   "studio.capture.languages.several":
     "Sie können beim Diktieren zwischen ihnen wechseln: Sonolect hört es nach einer kurzen Pause.",
+  "studio.capture.languages.fixed":
+    "Die Diktatsprache steht auf {language}: Alles, was Sie sagen, wird in dieser Sprache geschrieben.",
+  "studio.capture.languages.fixed.change":
+    "Um beim Diktieren zwischen ihnen zu wechseln, lassen Sie Sonolect die Sprache erkennen.",
+  "studio.capture.languages.detect": "Sprache erkennen lassen",
   "studio.capture.languages.full": "Höchstens {count} Sprachen.",
   "studio.capture.keep": "Was von einem Diktat bleibt",
   "studio.capture.keep.effect":
@@ -2468,11 +2474,17 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.translateWith.speech": "Das Erkennungsmodell",
   "studio.cleanup.translateWith.speech.effect":
     "Es schreibt auf Englisch auf, was Sie sagen, ohne Textmodell. Es macht mehr Fehler als eines. „Erneut transkribieren“ in der Bibliothek gibt Ihnen Ihre eigenen Worte.",
+  "studio.cleanup.translateWith.speech.notKept":
+    "Es schreibt auf Englisch auf, was Sie sagen, ohne Textmodell. Es macht mehr Fehler als eines. Ihre eigenen Worte bleiben nicht erhalten, weil das Audio eines Diktats gelöscht wird.",
   "studio.cleanup.translateWith.unable":
     "Das verwendete Erkennungsmodell kann nicht übersetzen. Diese können es: {models}.",
   "studio.cleanup.translateWith.untilThen":
     "Bis dahin übersetzt das Textmodell.",
   "studio.cleanup.translateWith.nobody": "Bis dahin wird nichts übersetzt.",
+  "studio.cleanup.translateWith.service.text":
+    "Der verwendete Erkennungsdienst übersetzt nicht. Das übernimmt das Textmodell.",
+  "studio.cleanup.translateWith.service.nobody":
+    "Der verwendete Erkennungsdienst übersetzt nicht. Dafür braucht es ein Textmodell oder ein Erkennungsmodell auf diesem Computer.",
   "studio.cleanup.languages.all": "Sprachen: alle",
   "studio.cleanup.languages.some": "Sprachen: {languages}",
   "studio.cleanup.languages.hint":

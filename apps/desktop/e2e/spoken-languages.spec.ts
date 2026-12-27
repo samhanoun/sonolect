@@ -111,6 +111,63 @@ test.describe("The languages somebody dictates in", () => {
     await expect(single).toHaveCount(0);
   });
 
+  test("cannot change while one of them is fixed", async ({ page }) => {
+    await open(page, {
+      dictation: { languages: ["fr", "en"] },
+      sttLanguage: "de",
+    });
+    await nav(page, "Settings").click();
+    const change = page.getByText(/^You can change from one to another while/);
+    const fixed = page.getByText(/^The dictation language is set to German/);
+    await expect(fixed).toBeVisible();
+    await expect(change).toHaveCount(0);
+    // By the keyboard alone.
+    await page.getByRole("button", { name: "Detect the language" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(change).toBeVisible();
+    await expect(fixed).toHaveCount(0);
+    expect(await saved(page, "sttLanguage")).toBe("auto");
+  });
+
+  test("are told apart once there is a second one", async ({ page }) => {
+    // The first steps fix the only one.
+    await open(page, {
+      dictation: { languages: ["fr"] },
+      sttLanguage: "fr",
+    });
+    await nav(page, "Settings").click();
+    await expect(
+      page.getByText(/^With a single language, dictation is/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/^The dictation language is set to/),
+    ).toHaveCount(0);
+    await spoken(page).getByRole("checkbox", { name: "English" }).check();
+    await expect(
+      page.getByText(/^You can change from one to another while/),
+    ).toBeVisible();
+    expect(await saved(page, "sttLanguage")).toBe("auto");
+  });
+
+  test("have a name in the language of the app, all of them", async ({
+    page,
+  }) => {
+    // The browser has none for these two.
+    await open(page);
+    await page.addInitScript(() =>
+      localStorage.setItem("sonolect.locale", "fr"),
+    );
+    await page.reload();
+    await nav(page, "Réglages").click();
+    const find = page.locator(".studio-capture-find input");
+    const mine = page.locator(".studio-capture-languages");
+    for (const name of ["tibétain", "bachkir"]) {
+      await find.fill(name);
+      await expect(mine.getByRole("checkbox")).toHaveCount(1);
+      await expect(mine).toContainText(name);
+    }
+  });
+
   test("come first in every list, and the weak ones last", async ({ page }) => {
     await open(page, { dictation: { languages: ["is", "fr"] } });
     await nav(page, "Transcribe").click();
@@ -123,7 +180,10 @@ test.describe("The languages somebody dictates in", () => {
       "The languages I speak",
     );
     await expect(groups.first().locator("option")).toHaveCount(2);
-    await expect(groups.last()).toHaveAttribute("label", "Hardly recognized");
+    await expect(groups.nth(-2)).toHaveAttribute("label", "Hardly recognized");
+    // Of these nobody knows.
+    await expect(groups.last()).toHaveAttribute("label", "Not measured");
+    await expect(groups.last().locator('option[value="la"]')).toHaveCount(1);
     await expect(list.locator('option[value="so"]')).toHaveCount(1);
     await list.selectOption("so");
     await expect(page.getByText(/Somali/).first()).toBeAttached();
@@ -316,6 +376,47 @@ test.describe("The speech model's own translation", () => {
     );
   });
 
+  test("promises one's own words only where the audio is kept", async ({
+    page,
+  }) => {
+    const speech = { translateTo: "en", translateWith: "speech" };
+    await openCleanup(page, {
+      dictation: { ...speech, keepDictations: "text" },
+    });
+    const effect = page.getByText(/^It writes in English what you say/);
+    await expect(effect).toContainText("Your own words are not kept");
+    await expect(effect).not.toContainText("Transcribe again");
+    await page.getByLabel(/^Text and audio/).check();
+    await expect(effect).toContainText("Transcribe again");
+  });
+
+  test("is not promised of a speech service", async ({ page }) => {
+    await open(page, {
+      dictation: { translateTo: "en", translateWith: "speech" },
+      speechServices: { keys: ["groq"] },
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem("sonolect.privacyLevel", "cloud");
+      localStorage.setItem(
+        "sonolect.providers.v1",
+        JSON.stringify({
+          stt: { provider: "groq", model: "whisper-large-v3-turbo" },
+        }),
+      );
+    });
+    await page.reload();
+    await nav(page, "Settings").click();
+    const notice = page.getByText(/^The speech service in use does not/);
+    await expect(notice).toContainText("It takes a text model, or a speech");
+    // Another model of this computer would not help while a service hears.
+    await expect(page.getByText(/^The speech model in use cannot/)).toHaveCount(
+      0,
+    );
+    await expect(
+      notice.getByRole("button", { name: "Choose a model" }),
+    ).toBeVisible();
+  });
+
   test("says which models can when the one in use cannot", async ({ page }) => {
     await openCleanup(page, {
       dictation: { translateTo: "en", translateWith: "speech" },
@@ -407,6 +508,64 @@ test.describe("The translation of a transcript", () => {
     await expect(
       page.getByRole("button", { name: "Save beside the original" }),
     ).toHaveCount(0);
+  });
+
+  test("leads back after a restart, and after a lot of typing", async ({
+    page,
+  }) => {
+    await openRecording(page);
+    await translate(page);
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    await expect
+      .poll(() => saved(page, "transcriptDraft"))
+      .toContain("Good morning");
+    // The stand-in of the native side starts with nothing saved.
+    const draft = (await saved(page, "transcriptDraft"))!;
+    await page.addInitScript(
+      (draft) => localStorage.setItem("sonolect.transcriptDraft", draft),
+      draft,
+    );
+    await page.reload();
+    await nav(page, "Transcribe").click();
+    await expect(editor(page)).toHaveValue(/^Good morning everyone/);
+    // More steps than can be undone.
+    for (let step = 0; step < 110; step += 1)
+      await editor(page).fill(`Good morning everyone, ${step}.`);
+    await card(page)
+      .getByRole("button", { name: "Back to the original" })
+      .click();
+    await expect(editor(page)).toHaveValue(/^Bonjour à tous/);
+  });
+
+  test("is saved again after its entry was deleted", async ({ page }) => {
+    await openRecording(page);
+    await translate(page);
+    const save = page.getByRole("button", { name: "Save beside the original" });
+    await save.click();
+    await expect(
+      page.getByText(/^The translation is in your library/).first(),
+    ).toBeVisible();
+    await page.evaluate(async () => {
+      const { invoke } = (
+        window as unknown as {
+          __TAURI_INTERNALS__: {
+            invoke: (name: string, args: object) => Promise<unknown>;
+          };
+        }
+      ).__TAURI_INTERNALS__;
+      const all = (await invoke("list_local_captures", {})) as {
+        id: string;
+      }[];
+      const added = all.find(({ id }) => id.startsWith("1700000000002-"))!;
+      await invoke("delete_local_capture", { id: added.id });
+    });
+    await editor(page).fill("Good morning Ada.");
+    await save.click();
+    await expect
+      .poll(
+        async () => (await nativeCalls(page, "add_local_transcripts")).length,
+      )
+      .toBe(2);
   });
 
   test("changes nothing when it is stopped", async ({ page }) => {

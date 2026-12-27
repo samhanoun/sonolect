@@ -74,7 +74,9 @@ export function WeakLanguages({
   if (!model || model.languages || !model.layers) return null;
   const { layers } = model;
   const larger = languages.filter((code) => needsLargerModel(code, layers));
-  const weak = languages.filter((code) => understood(code) !== "well");
+  const weak = languages.filter((code) =>
+    ["poorly", "barely"].includes(understood(code)),
+  );
   if (!larger.length && !weak.length) return null;
   return (
     <div role="status">

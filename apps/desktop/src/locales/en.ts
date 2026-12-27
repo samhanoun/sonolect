@@ -800,6 +800,7 @@ export const en = {
   "studio.languages.well": "Recognized well",
   "studio.languages.poorly": "With many mistakes",
   "studio.languages.barely": "Hardly recognized",
+  "studio.languages.unmeasured": "Not measured",
   "studio.languages.find": "Find a language",
   "studio.languages.found.one": "{count} language found",
   "studio.languages.found.other": "{count} languages found",
@@ -1372,6 +1373,11 @@ export const en = {
     "With a single language, dictation is faster: there is nothing to find out.",
   "studio.capture.languages.several":
     "You can change from one to another while you dictate: Sonolect hears it after a short pause.",
+  "studio.capture.languages.fixed":
+    "The dictation language is set to {language}: everything you say is written in it.",
+  "studio.capture.languages.fixed.change":
+    "To change from one to another while you dictate, let Sonolect detect the language.",
+  "studio.capture.languages.detect": "Detect the language",
   "studio.capture.languages.full": "{count} languages at most.",
   "studio.capture.keep": "What stays of a dictation",
   "studio.capture.keep.effect":
@@ -2340,11 +2346,17 @@ export const en = {
   "studio.cleanup.translateWith.speech": "The speech model",
   "studio.cleanup.translateWith.speech.effect":
     "It writes in English what you say, without a text model. It makes more mistakes than one. “Transcribe again” in the library gives you your own words.",
+  "studio.cleanup.translateWith.speech.notKept":
+    "It writes in English what you say, without a text model. It makes more mistakes than one. Your own words are not kept, because the audio of a dictation is not.",
   "studio.cleanup.translateWith.unable":
     "The speech model in use cannot translate. These can: {models}.",
   "studio.cleanup.translateWith.untilThen":
     "Until then, the text model translates.",
   "studio.cleanup.translateWith.nobody": "Until then, nothing is translated.",
+  "studio.cleanup.translateWith.service.text":
+    "The speech service in use does not translate. The text model does it.",
+  "studio.cleanup.translateWith.service.nobody":
+    "The speech service in use does not translate. It takes a text model, or a speech model on this computer.",
   "studio.cleanup.languages.all": "Languages: all of them",
   "studio.cleanup.languages.some": "Languages: {languages}",
   "studio.cleanup.languages.hint":

@@ -23,6 +23,21 @@ export function languageAfter(
   return next === now ? undefined : next;
 }
 
+/**
+ * The dictation language, once those of the user are `after` and no longer
+ * `before`. A single one was fixed for them, for there was nothing to find
+ * out (see the first steps). With several there is.
+ */
+export function languageForMine(
+  now: string,
+  before: readonly string[],
+  after: readonly string[],
+): string {
+  return before.length === 1 && before[0] === now && after.length > 1
+    ? "auto"
+    : now;
+}
+
 /** What was just chosen; "" when the user has no languages to go through. */
 export const useLanguageChange = create<{ chosen: string | undefined }>(() => ({
   chosen: undefined,

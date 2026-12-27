@@ -3,6 +3,8 @@
  * other. Every part keeps its times and its speaker, for only its text is new.
  */
 import { languageOf, translationFault } from "./cleanup";
+import type { DraftOpenedVersion } from "./persistence";
+import type { TranscriptSegment } from "./segmentEditor";
 import { getLanguageByCode } from "./sttLanguages";
 import type { TextRunner } from "./textEngine";
 import {
@@ -19,6 +21,17 @@ export type Translated = {
   to: string;
   /** Its own entry in the library, once it was saved. */
   savedAs?: string;
+  /**
+   * What was said. Kept here too, for the way back: the steps that can be
+   * undone are limited, and are gone after a restart.
+   */
+  original?: Original;
+};
+
+export type Original = {
+  transcript: string;
+  transcriptSegments: TranscriptSegment[];
+  openedVersion?: DraftOpenedVersion | null;
 };
 
 export type TranslateOptions = {

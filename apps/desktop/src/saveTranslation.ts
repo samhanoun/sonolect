@@ -2,6 +2,7 @@
 import type { SavedCapture } from "./captureStorage";
 import type { Translator } from "./i18n";
 import { languageTitle } from "./languageList";
+import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
 import { segmentsToSave } from "./segmentEditor";
 import type { useDesktopStore } from "./store/appStore";
@@ -17,7 +18,7 @@ const FIRST_WORDS = 60;
 
 /**
  * The first time as a new entry of the library, on the day of its recording.
- * After that, the same entry is changed.
+ * After that, the same entry is changed, unless it was deleted meanwhile.
  */
 export async function saveTranslation(
   { transcript, transcriptSegments, setTranslationSaved }: Editor,
@@ -28,8 +29,18 @@ export async function saveTranslation(
 ): Promise<void> {
   const segments = segmentsToSave(transcriptSegments);
   if (savedAs) {
-    await call("update_local_capture", { id: savedAs, transcript, segments });
-    return;
+    try {
+      await call("update_local_capture", { id: savedAs, transcript, segments });
+      return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (
+        message !==
+        localizeNativeMessage("This recording is no longer in your library.")
+      )
+        throw error;
+      setTranslationSaved(undefined);
+    }
   }
   const [id] = await call<string[]>("add_local_transcripts", {
     transcripts: [

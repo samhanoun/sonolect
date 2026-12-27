@@ -16,7 +16,7 @@ describe("the list of languages", () => {
     const groups = languageGroups(["fr", "is"], "en");
     assert.deepEqual(
       groups.map(({ id }) => id),
-      ["mine", "well", "poorly", "barely"],
+      ["mine", "well", "poorly", "barely", "unmeasured"],
     );
     assert.deepEqual(codes(groups[0]!.languages), ["fr", "is"]);
     const all = groups.flatMap(({ languages }) => codes(languages));
@@ -26,7 +26,7 @@ describe("the list of languages", () => {
       for (const { code } of languages) assert.equal(understood(code), id);
     assert.deepEqual(
       languageGroups([], "en").map(({ id }) => id),
-      ["well", "poorly", "barely"],
+      ["well", "poorly", "barely", "unmeasured"],
     );
   });
 
@@ -51,6 +51,8 @@ describe("the list of languages", () => {
     assert.equal(found("Swedish"), "sv");
     assert.equal(found("Schwedisch", "de"), "sv");
     assert.deepEqual(findLanguages("xyzzy", "fr"), []);
+    assert.equal(found("tibétain"), "bo");
+    assert.equal(found("Baschkirisch", "de"), "ba");
   });
 
   it("stays short where there is no search", () => {

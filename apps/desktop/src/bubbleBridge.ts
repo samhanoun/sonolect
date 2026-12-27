@@ -224,11 +224,11 @@ export function startDictationBubbleBridge(): () => void {
       );
       // Behind a dictation in progress, before one that is over.
       const { rewrite } = useSelectionRewrite.getState();
-      if (rewrite && phase !== "listening" && phase !== "transcribing")
-        return rewrite.state === "working"
-          ? "rewriting"
-          : phaseOfOutcome(rewrite.outcome);
       const { chosen } = useLanguageChange.getState();
+      if (rewrite && phase !== "listening" && phase !== "transcribing") {
+        if (rewrite.state === "working") return "rewriting";
+        if (chosen === undefined) return phaseOfOutcome(rewrite.outcome);
+      }
       if (
         chosen !== undefined &&
         phase !== "listening" &&
@@ -303,7 +303,7 @@ export function startDictationBubbleBridge(): () => void {
         : undefined;
     };
 
-    /** A language that was chosen while a dictation goes on. */
+    /** A language that was chosen while something else goes on. */
     const languageNext = (t: Translator): string | undefined => {
       const { chosen } = useLanguageChange.getState();
       return chosen === undefined
@@ -324,7 +324,10 @@ export function startDictationBubbleBridge(): () => void {
       if (notice) return noticeText(notice, t);
       const { rewrite } = useSelectionRewrite.getState();
       if (phase === "rewriting")
-        return rewrite?.state === "working" ? rewrite.name : null;
+        return (
+          languageNext(t) ??
+          (rewrite?.state === "working" ? rewrite.name : null)
+        );
       if (phase === "language")
         return useLanguageChange.getState().chosen
           ? null
@@ -473,9 +476,12 @@ export function startDictationBubbleBridge(): () => void {
       );
 
       const size = bubbleSizeFor(phase, Boolean(notice), panel);
+      // Who presses the shortcut for the next language wants to see which one
+      // it is, wherever the bubble is and whatever it shows.
       const visible =
-        shouldShowBubble(visibility, phase) &&
-        useBubblePlace.getState().hiddenUntil === undefined;
+        useLanguageChange.getState().chosen !== undefined ||
+        (shouldShowBubble(visibility, phase) &&
+          useBubblePlace.getState().hiddenUntil === undefined);
       if (visible) shownMessage = message;
       const key = visible ? `${size.width}x${size.height}` : "hidden";
       if (key !== lastShown) {

@@ -33,11 +33,14 @@ async function openWith(
     locale,
     theme,
     dictation,
+    saved: more = {},
     ...options
   }: {
     locale: LaunchLocale;
     theme: string;
     dictation: object;
+    /** More of what the app keeps, by name. */
+    saved?: Record<string, string>;
   } & Parameters<typeof installMockTauri>[2],
 ) {
   await installMockTauri(
@@ -67,6 +70,7 @@ async function openWith(
       theme,
       sttLanguage: "auto",
       "dictation.v1": JSON.stringify(dictation),
+      ...more,
     },
   );
   await page.goto("/");
@@ -131,6 +135,33 @@ export async function* statesOfLanguages(
     .selectOption("speech");
   await see(page, "studio.cleanup.translateWith.speech.effect");
   yield { page, state: "a translation by the speech model" };
+
+  page = await newPage();
+  await openWith(page, {
+    locale,
+    theme,
+    models: [BASE],
+    speechServices: { keys: ["groq"] },
+    saved: {
+      sttLanguage: "de",
+      privacyLevel: "cloud",
+      "providers.v1": JSON.stringify({
+        stt: { provider: "groq", model: "whisper-large-v3-turbo" },
+      }),
+    },
+    dictation: {
+      languages: ["fr", "en"],
+      keepDictations: "text",
+      translateTo: "en",
+      translateWith: "speech",
+    },
+  });
+  await go(page, "studio.nav.settings");
+  await see(page, "studio.capture.languages.fixed");
+  yield { page, state: "several languages, and one that is fixed" };
+  await see(page, "studio.cleanup.translateWith.speech.notKept");
+  await see(page, "studio.cleanup.translateWith.service.nobody");
+  yield { page, state: "a speech service that does not translate" };
 
   page = await newPage();
   await openWith(page, {

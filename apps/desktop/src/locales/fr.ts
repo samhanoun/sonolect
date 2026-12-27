@@ -827,6 +827,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.languages.well": "Bien reconnues",
   "studio.languages.poorly": "Avec beaucoup d’erreurs",
   "studio.languages.barely": "À peine reconnues",
+  "studio.languages.unmeasured": "Non mesurées",
   "studio.languages.find": "Chercher une langue",
   "studio.languages.found.one": "{count} langue trouvée",
   "studio.languages.found.other": "{count} langues trouvées",
@@ -1436,6 +1437,11 @@ export const fr: Record<LocaleKeys, string> = {
     "Avec une seule langue, la dictée est plus rapide : il n’y a rien à deviner.",
   "studio.capture.languages.several":
     "Vous pouvez passer de l’une à l’autre pendant une dictée\u00a0: Sonolect l’entend après une courte pause.",
+  "studio.capture.languages.fixed":
+    "Langue de dictée choisie\u00a0: {language}. Tout ce que vous dites est écrit dans cette langue.",
+  "studio.capture.languages.fixed.change":
+    "Pour passer de l’une à l’autre pendant une dictée, laissez Sonolect détecter la langue.",
+  "studio.capture.languages.detect": "Détecter la langue",
   "studio.capture.languages.full": "{count} langues au maximum.",
   "studio.capture.keep": "Ce qui reste d’une dictée",
   "studio.capture.keep.effect":
@@ -2481,11 +2487,17 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.cleanup.translateWith.speech": "Le modèle vocal",
   "studio.cleanup.translateWith.speech.effect":
     "Il écrit en anglais ce que vous dites, sans modèle de texte. Il se trompe plus souvent. «\u00a0Transcrire à nouveau\u00a0», dans la bibliothèque, vous rend vos propres mots.",
+  "studio.cleanup.translateWith.speech.notKept":
+    "Il écrit en anglais ce que vous dites, sans modèle de texte. Il se trompe plus souvent. Vos propres mots ne sont pas conservés, car le son d’une dictée ne l’est pas.",
   "studio.cleanup.translateWith.unable":
     "Le modèle vocal utilisé ne sait pas traduire. Ceux-ci le peuvent\u00a0: {models}.",
   "studio.cleanup.translateWith.untilThen":
     "D’ici là, le modèle de texte traduit.",
   "studio.cleanup.translateWith.nobody": "D’ici là, rien n’est traduit.",
+  "studio.cleanup.translateWith.service.text":
+    "Le service vocal utilisé ne traduit pas. Le modèle de texte s’en charge.",
+  "studio.cleanup.translateWith.service.nobody":
+    "Le service vocal utilisé ne traduit pas. Il faut un modèle de texte, ou un modèle vocal sur cet ordinateur.",
   "studio.cleanup.languages.all": "Langues\u00a0: toutes",
   "studio.cleanup.languages.some": "Langues\u00a0: {languages}",
   "studio.cleanup.languages.hint":

@@ -269,12 +269,14 @@ export function languageOfTag(tag: string): string {
  * word in four, poorly up to one in two, and barely beyond that. OpenAI itself
  * only lists the languages with fewer than half of the words wrong:
  * https://platform.openai.com/docs/guides/speech-to-text
+ * Of some nobody has published how many are wrong.
  */
-export const UNDERSTOOD = ["well", "poorly", "barely"] as const;
+export const UNDERSTOOD = ["well", "poorly", "barely", "unmeasured"] as const;
 export type Understood = (typeof UNDERSTOOD)[number];
 
 export function understood(code: string): Understood {
-  const large = ROWS[code]?.[3] ?? 100;
+  const large = ROWS[code]?.[3];
+  if (large === undefined) return "unmeasured";
   return large <= 25 ? "well" : large <= 50 ? "poorly" : "barely";
 }
 

@@ -800,6 +800,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.languages.well": "Bem reconhecidos",
   "studio.languages.poorly": "Com muitos erros",
   "studio.languages.barely": "Quase não reconhecidos",
+  "studio.languages.unmeasured": "Não medidos",
   "studio.languages.find": "Buscar um idioma",
   "studio.languages.found.one": "{count} idioma encontrado",
   "studio.languages.found.other": "{count} idiomas encontrados",
@@ -1386,6 +1387,11 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Com um só idioma, o ditado é mais rápido: não há nada a descobrir.",
   "studio.capture.languages.several":
     "Você pode passar de um para outro enquanto dita: o Sonolect percebe depois de uma pausa curta.",
+  "studio.capture.languages.fixed":
+    "O idioma do ditado está definido como {language}: tudo o que você diz é escrito nesse idioma.",
+  "studio.capture.languages.fixed.change":
+    "Para passar de um para outro enquanto dita, deixe o Sonolect detectar o idioma.",
+  "studio.capture.languages.detect": "Detectar o idioma",
   "studio.capture.languages.full": "No máximo {count} idiomas.",
   "studio.capture.keep": "O que fica de um ditado",
   "studio.capture.keep.effect":
@@ -2397,10 +2403,16 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.translateWith.speech": "O modelo de fala",
   "studio.cleanup.translateWith.speech.effect":
     "Ele escreve em inglês o que você diz, sem modelo de texto. Erra mais do que um. “Transcrever de novo”, na biblioteca, devolve as suas próprias palavras.",
+  "studio.cleanup.translateWith.speech.notKept":
+    "Ele escreve em inglês o que você diz, sem modelo de texto. Erra mais do que um. As suas próprias palavras não são guardadas, porque o áudio de um ditado também não é.",
   "studio.cleanup.translateWith.unable":
     "O modelo de fala em uso não consegue traduzir. Estes conseguem: {models}.",
   "studio.cleanup.translateWith.untilThen": "Até lá, o modelo de texto traduz.",
   "studio.cleanup.translateWith.nobody": "Até lá, nada é traduzido.",
+  "studio.cleanup.translateWith.service.text":
+    "O serviço de fala em uso não traduz. O modelo de texto cuida disso.",
+  "studio.cleanup.translateWith.service.nobody":
+    "O serviço de fala em uso não traduz. É preciso um modelo de texto ou um modelo de fala neste computador.",
   "studio.cleanup.languages.all": "Idiomas: todos",
   "studio.cleanup.languages.some": "Idiomas: {languages}",
   "studio.cleanup.languages.hint":

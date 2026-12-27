@@ -17,11 +17,8 @@ import { WrittenLanguageOptions } from "./StudioLanguages";
 /** The transcript that the notes on the page are about. */
 let about: number | undefined;
 
-/** Undoes all that was done since it is a translation. */
 function backToOriginal() {
-  const store = () => useDesktopStore.getState();
-  while (store().translated && store().canUndoTranscript)
-    store().undoTranscriptEdit();
+  useDesktopStore.getState().backToOriginal();
   clearTranslation();
 }
 
@@ -33,7 +30,6 @@ export function StudioTranslation() {
   const transcript = useDesktopStore((state) => state.transcript);
   const number = useDesktopStore((state) => state.transcriptNumber);
   const translated = useDesktopStore((state) => state.translated);
-  const canUndo = useDesktopStore((state) => state.canUndoTranscript);
   useEffect(() => {
     if (about !== undefined && about !== number) clearTranslation();
     about = number;
@@ -77,7 +73,7 @@ export function StudioTranslation() {
             {t("studio.transforms.translate")}
           </button>
         )}
-        {translated && !progress && canUndo && (
+        {translated?.original && !progress && (
           <button
             type="button"
             className="studio-button ghost"

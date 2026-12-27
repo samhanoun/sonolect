@@ -99,6 +99,27 @@ describe("persistence", () => {
     const translated = { to: "en", savedAs: "20-1" };
     saveTranscriptDraft({ ...draft, translated });
     assert.deepEqual(loadTranscriptDraft()?.translated, translated);
+    // What was said comes back with it, for the way back.
+    const original = {
+      transcript: "Bonjour.",
+      transcriptSegments: [
+        { id: "seg-1", text: "Bonjour.", startMs: 0, endMs: 900 },
+      ],
+      openedVersion: version,
+    };
+    saveTranscriptDraft({ ...draft, translated: { ...translated, original } });
+    assert.deepEqual(loadTranscriptDraft()?.translated, {
+      ...translated,
+      original,
+    });
+    saveSettings(
+      SETTINGS_KEYS.transcriptDraft,
+      JSON.stringify({
+        ...draft,
+        translated: { ...translated, original: { transcript: "Bonjour." } },
+      }),
+    );
+    assert.deepEqual(loadTranscriptDraft()?.translated, translated, "damaged");
     saveTranscriptDraft({ ...draft, translated: null });
     assert.deepEqual(loadTranscriptDraft(), draft);
     // None, or one that is not a version, is left out.

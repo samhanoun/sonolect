@@ -588,6 +588,58 @@ describe("bubble bridge: cancelling", () => {
     assert.equal(lastBubbleState().phase, "idle");
   });
 
+  it("shows the next language also where nobody sees the bubble", async () => {
+    useDictationSettings.setState({ languages: ["fr", "en"] });
+    const choose = async (chosen: string | undefined) => {
+      invocations.length = 0;
+      useLanguageChange.setState({ chosen });
+      await settle();
+      const moves = invocations.filter(({ cmd }) =>
+        /^bubble_(show|hide)$/.test(cmd),
+      );
+      return moves.at(-1)?.cmd;
+    };
+    try {
+      saveBubbleVisibility("off");
+      await settle();
+      assert.equal(await choose("fr"), "bubble_show");
+      assert.equal(lastBubbleState().phase, "language");
+      assert.equal(await choose(undefined), "bubble_hide");
+      saveBubbleVisibility("dictating");
+      hideBubbleForAnHour();
+      capture("hotkey", "recording");
+      await settle();
+      assert.equal(await choose("en"), "bubble_show");
+      assert.match(lastBubbleState().detail ?? "", /next dictation.*English/);
+      assert.equal(await choose(undefined), "bubble_hide", "still hidden");
+      capture("app", "idle");
+      showBubbleAgain();
+      // A rewrite goes on: Esc still ends it.
+      const rewrite = (state: object) =>
+        useSelectionRewrite.setState({
+          rewrite: { name: "Shorter", ...state } as never,
+        });
+      rewrite({ state: "working", since: 1 });
+      await settle();
+      assert.equal(lastBubbleState().detail, "Shorter");
+      await choose("fr");
+      assert.equal(lastBubbleState().phase, "rewriting");
+      assert.match(lastBubbleState().detail ?? "", /next dictation.*French/);
+      // Before what became of it, which comes after.
+      rewrite({ state: "over", outcome: { kind: "copied" } });
+      await settle();
+      assert.equal(lastBubbleState().phase, "language");
+      await choose(undefined);
+      assert.equal(lastBubbleState().phase, "copied");
+    } finally {
+      useSelectionRewrite.setState({ rewrite: undefined });
+      useLanguageChange.setState({ chosen: undefined });
+      useDictationSettings.setState({ languages: [] });
+      saveBubbleVisibility("dictating");
+      await settle();
+    }
+  });
+
   it("shows as much of the words as the user asked for", async () => {
     const shown = async (bubbleText: BubbleText) => {
       useDictationSettings.setState({ bubbleText });

@@ -72,8 +72,9 @@ describe("how well a language is understood", () => {
       if (code !== "auto") assert.equal(understood(code), "well", code);
     assert.equal(understood("cy"), "poorly");
     assert.equal(understood("so"), "barely");
-    // Never measured: nothing is promised.
-    assert.equal(understood("la"), "barely");
+    // Never measured: nothing is promised, and nothing held against it.
+    for (const code of ["la", "br", "nn", "bo"])
+      assert.equal(understood(code), "unmeasured", code);
   });
 
   it("says where a larger model helps", () => {

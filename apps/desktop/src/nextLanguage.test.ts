@@ -4,6 +4,7 @@ import { useDictationSettings } from "./dictationSettings";
 import {
   chooseNextLanguage,
   languageAfter,
+  languageForMine,
   useLanguageChange,
 } from "./nextLanguage";
 import { useDesktopStore } from "./store/appStore";
@@ -22,6 +23,16 @@ describe("the next language", () => {
     assert.equal(languageAfter("auto", []), undefined);
     assert.equal(languageAfter("fr", ["fr"]), undefined);
     assert.equal(languageAfter("auto", ["fr"]), "fr");
+  });
+
+  it("is found out again once a second language is spoken", () => {
+    // The first steps fix the only one.
+    assert.equal(languageForMine("fr", ["fr"], ["fr", "en"]), "auto");
+    // Another one was chosen on purpose, and so was one of several.
+    assert.equal(languageForMine("de", ["fr"], ["fr", "en"]), "de");
+    assert.equal(languageForMine("fr", ["fr", "en"], ["fr", "en", "de"]), "fr");
+    assert.equal(languageForMine("fr", ["fr"], []), "fr");
+    assert.equal(languageForMine("auto", [], ["fr"]), "auto");
   });
 
   it("says what was chosen for a moment", (t) => {

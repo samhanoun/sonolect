@@ -1,7 +1,8 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { SavedCapture } from "./captureStorage";
-import type { Translator } from "./i18n";
+import { setLocale, type Translator } from "./i18n";
+import { localizeNativeMessage } from "./nativeMessages";
 import { saveTranslation } from "./saveTranslation";
 
 const t = Object.assign(
@@ -33,14 +34,14 @@ describe("saving a translation", () => {
 
   it("makes an entry of its own first, and changes that one later", async () => {
     const calls: [string, Record<string, unknown> | undefined][] = [];
-    const saved: string[] = [];
+    const saved: (string | undefined)[] = [];
     const call = (async (name: string, args?: Record<string, unknown>) => {
       calls.push([name, args]);
       return ["20-1"];
     }) as Parameters<typeof saveTranslation>[4];
     const state = {
       ...editor,
-      setTranslationSaved: (id: string) => void saved.push(id),
+      setTranslationSaved: (id: string | undefined) => void saved.push(id),
     };
     await saveTranslation(state, { to: "en" }, original, t, call);
     assert.deepEqual(saved, ["20-1"]);
@@ -69,5 +70,38 @@ describe("saving a translation", () => {
     );
     assert.equal(calls[1]![0], "update_local_capture");
     assert.equal(calls[1]![1]!.id, "20-1", "never the recording itself");
+  });
+
+  it("makes a new entry when the first one was deleted", async () => {
+    const calls: string[] = [];
+    const saved: (string | undefined)[] = [];
+    let said = "This recording is no longer in your library.";
+    const call = (async (name: string) => {
+      calls.push(name);
+      if (name === "update_local_capture")
+        throw new Error(localizeNativeMessage(said));
+      return ["21-1"];
+    }) as Parameters<typeof saveTranslation>[4];
+    const state = {
+      ...editor,
+      setTranslationSaved: (id: string | undefined) => void saved.push(id),
+    };
+    const save = () =>
+      saveTranslation(state, { to: "en", savedAs: "20-1" }, original, t, call);
+    for (const locale of ["en", "fr"] as const) {
+      setLocale(locale);
+      await save();
+      assert.deepEqual(calls.splice(0), [
+        "update_local_capture",
+        "add_local_transcripts",
+      ]);
+      assert.deepEqual(saved.splice(0), [undefined, "21-1"]);
+    }
+    setLocale("en");
+    // Anything else is said, and the entry is still the same one.
+    said = "The disk is full.";
+    await assert.rejects(save(), /disk is full/);
+    assert.deepEqual(calls, ["update_local_capture"]);
+    assert.deepEqual(saved, []);
   });
 });
