@@ -32,6 +32,8 @@ export type Original = {
   transcript: string;
   transcriptSegments: TranscriptSegment[];
   openedVersion?: DraftOpenedVersion | null;
+  /** Which text it is, as long as the app runs (the store's `textNumber`). */
+  textNumber?: number;
 };
 
 export type TranslateOptions = {

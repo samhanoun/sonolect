@@ -51,6 +51,12 @@ import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
 import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
+import {
+  NOTHING_HELD,
+  studioText,
+  textIsSaved,
+  useSummaryDesk,
+} from "../summaryDesk";
 import { StudioSummaryTemplates } from "./StudioSummaryTemplates";
 import { StudioTranslation } from "./StudioTranslation";
 import { saveTranslation } from "../saveTranslation";
@@ -92,7 +98,7 @@ import { stopSaving } from "../persistence";
 import { deleteAllLocalData } from "../privacyControls";
 import { clearFiles } from "../fileQueue";
 import { StudioFileQueue } from "./StudioFileQueue";
-import { listSavedCaptures } from "./StudioLibrary";
+import { keepFromDeletion, listSavedCaptures } from "./StudioLibrary";
 import { getSyncController, useSyncView } from "../sync/useSync";
 import { syncActionErrorText } from "../sync/syncMessages";
 import {
@@ -469,20 +475,18 @@ export function StudioTranscribe({
     setBusy(true);
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
+    /** Unless another text is open by then: it is not the saved one. */
+    const isOpen = (...texts: (number | undefined)[]) =>
+      texts.includes(useDesktopStore.getState().textNumber);
+    keepFromDeletion(translated ? translated.savedAs : libraryCaptureId);
     if (translated) {
       try {
-        // Unless another text was started meanwhile: it is not that one.
-        const isOpen = () =>
-          useDesktopStore.getState().transcriptNumber ===
-          state.transcriptNumber;
         await saveTranslation(
           {
             ...state,
             setOpenedVersion: (...saved) => {
-              if (isOpen()) state.setOpenedVersion(...saved);
-            },
-            setTranslationSaved: (...saved) => {
-              if (isOpen()) state.setTranslationSaved(...saved);
+              if (isOpen(state.textNumber, translated.original?.textNumber))
+                state.setOpenedVersion(...saved);
             },
           },
           translated,
@@ -500,10 +504,9 @@ export function StudioTranscribe({
     }
     try {
       const saved = await saveOpenText(nativeProviderCall, state);
-      // Unless another text was started meanwhile: it is not the saved one.
-      const { transcriptNumber } = useDesktopStore.getState();
-      if (transcriptNumber === state.transcriptNumber)
+      if (isOpen(state.textNumber))
         state.setOpenedVersion(saved.id, saved.hlc, saved.own);
+      textIsSaved(studioText(state.textNumber), saved.id, state.transcript);
       setMessage(
         saved.conflictCopy
           ? t("studio.segments.savedWithCopy")
@@ -531,7 +534,10 @@ export function StudioTranscribe({
     }
   };
   const download = () => {
-    const summary = savedSummary(summarised);
+    const { here } =
+      useSummaryDesk.getState().held[studioText(state.textNumber)] ??
+      NOTHING_HELD;
+    const summary = here === undefined ? savedSummary(summarised) : here;
     const file = exportTranscript({
       ...(summary
         ? {
@@ -775,9 +781,8 @@ export function StudioTranscribe({
                 .text
             }
             said={state.transcript}
-            version={translated?.to}
+            text={studioText(state.textNumber)}
             capture={summarised}
-            original={inLibrary}
             onPlay={
               inLibrary && inLibrary.hasAudio !== false
                 ? (atMs) => void player.play(inLibrary.id, atMs)

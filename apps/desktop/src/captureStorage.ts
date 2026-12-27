@@ -228,6 +228,8 @@ export type PendingDeletes = {
   remove: (ids: readonly string[]) => void;
   /** Takes the last deletion back. */
   undo: () => void;
+  /** Leaves this one there: it was saved again. */
+  keep: (id: string) => void;
   /** Deletes at once what is still waiting. */
   flush: () => Promise<void>;
 };
@@ -318,6 +320,12 @@ export function createPendingDeletes({
     undo: () => {
       clearTimeout(timer);
       waiting = [];
+      update();
+    },
+    keep: (id) => {
+      if (!waiting.includes(id)) return;
+      waiting = waiting.filter((one) => one !== id);
+      if (!waiting.length) clearTimeout(timer);
       update();
     },
     flush,

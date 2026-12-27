@@ -22,6 +22,8 @@ export type TranscriptUndoSnapshot = {
   begins?: true;
   /** Set for a translation: undo leads back to what was said. */
   translated?: Translated | null;
+  /** Which text it is (the store's `textNumber`). */
+  textNumber?: number;
 };
 
 export type TranscriptUndoStack = {
@@ -135,7 +137,7 @@ export function createTranscriptUndoStack(
 function cloneSnapshot(
   snapshot: TranscriptUndoSnapshot,
 ): TranscriptUndoSnapshot {
-  const { openedVersion, translated } = snapshot;
+  const { openedVersion, translated, textNumber } = snapshot;
   return {
     transcript: snapshot.transcript,
     transcriptSegments: snapshot.transcriptSegments.map((segment) => ({
@@ -152,6 +154,7 @@ function cloneSnapshot(
         }
       : {}),
     ...(translated ? { translated: { ...translated } } : {}),
+    ...(textNumber !== undefined ? { textNumber } : {}),
   };
 }
 

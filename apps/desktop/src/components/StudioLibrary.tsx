@@ -144,6 +144,11 @@ function pendingDeletes(): PendingDeletes {
   return made;
 }
 
+/** A recording that is saved again is not deleted, if it was about to be. */
+export const keepFromDeletion = (id: string | undefined) => {
+  if (id) deletes?.keep(id);
+};
+
 /** Lists the library, and remembers which notes have no audio here. */
 export async function listSavedCaptures(): Promise<SavedCapture[]> {
   const captures = await nativeProviderCall<SavedCapture[]>(

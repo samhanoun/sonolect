@@ -6,6 +6,7 @@ import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
 import type { useDesktopStore } from "./store/appStore";
 import { homeOf, partsToSave, saveOpenText } from "./studioSave";
+import { studioText, textIsSaved } from "./summaryDesk";
 import type { Translated } from "./translation";
 
 type Editor = Pick<
@@ -13,6 +14,7 @@ type Editor = Pick<
   | "transcript"
   | "transcriptSegments"
   | "openedVersion"
+  | "textNumber"
   | "setOpenedVersion"
   | "setTranslationSaved"
 >;
@@ -31,6 +33,7 @@ export async function saveTranslation(
     transcript,
     transcriptSegments,
     openedVersion,
+    textNumber,
     setOpenedVersion,
     setTranslationSaved,
   }: Editor,
@@ -46,12 +49,14 @@ export async function saveTranslation(
     if (!homeOf({ transcriptSegments: parts, openedVersion: known ?? null })) {
       const saved = await saveOpenText(call, { ...said, openedVersion: null });
       setOpenedVersion(saved.id, saved.hlc, saved.own);
+      if (said.textNumber !== undefined)
+        textIsSaved(studioText(said.textNumber), saved.id, said.transcript);
     }
   }
   if (savedAs) {
     try {
       await call("update_local_capture", { id: savedAs, transcript, segments });
-      return;
+      return textIsSaved(studioText(textNumber), savedAs, transcript);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (
@@ -59,7 +64,7 @@ export async function saveTranslation(
         localizeNativeMessage("This recording is no longer in your library.")
       )
         throw error;
-      setTranslationSaved({ to, savedAs }, undefined);
+      setTranslationSaved(textNumber, undefined);
     }
   }
   const [id] = await call<string[]>("add_local_transcripts", {
@@ -80,5 +85,7 @@ export async function saveTranslation(
       },
     ],
   });
-  if (id) setTranslationSaved({ to }, id);
+  if (!id) return;
+  setTranslationSaved(textNumber, id);
+  textIsSaved(studioText(textNumber), id, transcript);
 }

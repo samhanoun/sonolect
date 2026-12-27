@@ -16,7 +16,7 @@ type OpenText = {
 };
 
 /** As local_history.rs says it. */
-const NOT_IN_LIBRARY = "This recording is no longer in your library.";
+export const NOT_IN_LIBRARY = "This recording is no longer in your library.";
 
 /**
  * Where the open text is in the library: the one recording it comes from, or

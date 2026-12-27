@@ -15,6 +15,7 @@ describe("saving a translation", () => {
   const editor = {
     transcript: "Good morning.",
     openedVersion: null,
+    textNumber: 1,
     setOpenedVersion: () => assert.fail("the recording is there already"),
     transcriptSegments: [
       {
@@ -43,7 +44,7 @@ describe("saving a translation", () => {
     }) as Parameters<typeof saveTranslation>[4];
     const state = {
       ...editor,
-      setTranslationSaved: (_: object, id: string | undefined) =>
+      setTranslationSaved: (_: number, id: string | undefined) =>
         void saved.push(id),
     };
     await saveTranslation(state, { to: "en" }, original, t, call);
@@ -176,7 +177,7 @@ describe("saving a translation", () => {
     }) as Parameters<typeof saveTranslation>[4];
     const state = {
       ...editor,
-      setTranslationSaved: (_: object, id: string | undefined) =>
+      setTranslationSaved: (_: number, id: string | undefined) =>
         void saved.push(id),
     };
     const save = () =>

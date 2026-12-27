@@ -113,6 +113,8 @@ export type HeldCommand =
   | "text_engine_run"
   | "update_look"
   | "list_local_captures"
+  | "save_summary"
+  | "add_local_transcripts"
   | "insert_text_into_active_app";
 
 /** A request the page sends to the sync server, answered by the test. */
@@ -363,6 +365,8 @@ export async function installMockTauri(
     heardAgain?: string;
     /** The text model does not stop when it is told to. */
     answersAnyway?: boolean;
+    /** Why the first summary cannot be saved. The next one can. */
+    summaryFails?: string;
     /** The languages it hears then, when there are several. */
     heardLanguages?: string[];
     notes?: MockNote[];
@@ -424,6 +428,7 @@ export async function installMockTauri(
       heardAgain,
       heardLanguages,
       answersAnyway,
+      summaryFails,
       notes: writtenNotes,
       trash: trashed,
       usage: counted,
@@ -868,11 +873,17 @@ export async function installMockTauri(
         // The user adds one in the settings of the system.
         __sonolectE2eAddVoice: (voice: ReaderVoice) =>
           void reader.voices.push(voice),
-        __sonolectE2eWaiting: (command: string, job?: string) =>
+        // Of a job, the start of its name is enough: it goes on with a number.
+        __sonolectE2eWaiting: (command: string, job = "") =>
           !!waiting
             .get(command)
-            ?.some((one) => job === undefined || one.job === job),
-        __sonolectE2eRelease: release,
+            ?.some((one) => String(one.job ?? "").startsWith(job)),
+        __sonolectE2eRelease: (command: string, job = "") => {
+          const held = waiting.get(command) ?? [];
+          for (const one of held)
+            if (String(one.job ?? "").startsWith(job))
+              release(command, one.job);
+        },
         __sonolectE2eListening: (event: string) =>
           [...listeners.values()].some((listener) => listener.event === event),
         __sonolectE2eShortcuts: () => [...shortcuts.keys()],
@@ -1172,6 +1183,7 @@ export async function installMockTauri(
               case "clipboard_text":
                 return copied;
               case "add_local_transcripts":
+                await halfway(command);
                 return (args.transcripts as Partial<MockCapture>[]).map(
                   (transcript) => {
                     const id = `1700000000002-${nextId++}`;
@@ -1648,6 +1660,12 @@ export async function installMockTauri(
                 return changed;
               }
               case "save_summary": {
+                await halfway(command);
+                if (summaryFails) {
+                  const why = summaryFails;
+                  summaryFails = "";
+                  throw why;
+                }
                 const capture = library.find((item) => item.id === args.id);
                 if (!capture)
                   throw "This recording is no longer in your library.";
@@ -2215,6 +2233,7 @@ export async function installMockTauri(
       heardAgain: options.heardAgain ?? "Transcribed again.",
       heardLanguages: options.heardLanguages ?? [],
       answersAnyway: options.answersAnyway ?? false,
+      summaryFails: options.summaryFails ?? "",
       notes: options.notes ?? [],
       trash: options.trash ?? [],
       usage: options.usage ?? null,
