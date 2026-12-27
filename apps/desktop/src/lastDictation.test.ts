@@ -1,6 +1,12 @@
 import { strict as assert } from "node:assert";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { rememberLast, repeatLast, type LastDictation } from "./lastDictation";
+import {
+  bringBackLast,
+  rememberLast,
+  repeatLast,
+  retryLast,
+  type LastDictation,
+} from "./lastDictation";
 import type { PasteOutcome } from "./pasteTarget";
 import { offerNoteField } from "./scratchpad";
 import { useSelectionRewrite } from "./selectionRewrite";
@@ -103,5 +109,71 @@ describe("the last dictation, once more", () => {
     await repeatLast("paste", last("Hello Ada."));
     assert.equal(shown(), undefined);
     assert.equal(pastes, 0);
+  });
+});
+
+describe("a dictation that failed or was cancelled, by its shortcut", () => {
+  const { retryFailed, undoCancel } = useDesktopStore.getState();
+  let front = false;
+  let tries = 0;
+  let back = 0;
+  beforeEach(() => {
+    globals.document = { hasFocus: () => front };
+    front = false;
+    tries = 0;
+    back = 0;
+    useSelectionRewrite.setState({ rewrite: undefined });
+    useDesktopStore.setState({
+      recordingState: "idle",
+      failed: { captureId: "17-1", durationMs: 2000 },
+      cancelled: { captureId: "17-2", until: Date.now() + 5000 },
+      retryFailed: () => void (tries += 1),
+      undoCancel: () => void (back += 1),
+    });
+  });
+  afterEach(() => {
+    delete globals.document;
+    useSelectionRewrite.setState({ rewrite: undefined });
+    useDesktopStore.setState({
+      recordingState: "idle",
+      failed: undefined,
+      cancelled: undefined,
+      retryFailed,
+      undoCancel,
+    });
+  });
+  const said = () => {
+    const outcome = shown()?.outcome;
+    return outcome?.kind === "error" ? outcome.message : undefined;
+  };
+
+  it("does what the button does", () => {
+    retryLast();
+    bringBackLast();
+    assert.deepEqual([tries, back, said()], [1, 1, undefined]);
+  });
+
+  it("says that there is nothing to do", () => {
+    useDesktopStore.setState({ failed: undefined, cancelled: undefined });
+    retryLast();
+    assert.equal(said(), "No dictation has failed.");
+    bringBackLast();
+    assert.match(String(said()), /no cancelled dictation/);
+    assert.deepEqual([tries, back], [0, 0]);
+  });
+
+  it("types nothing into Sonolect itself, and waits while one is running", () => {
+    front = true;
+    retryLast();
+    assert.ok(said());
+    useSelectionRewrite.setState({ rewrite: undefined });
+    front = false;
+    useDesktopStore.setState({
+      recordingState: "recording",
+      dictationSource: "hotkey",
+    });
+    retryLast();
+    assert.equal(said(), undefined);
+    assert.equal(tries, 0);
   });
 });

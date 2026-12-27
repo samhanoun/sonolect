@@ -104,6 +104,8 @@ export type BubbleState = {
   rewrite?: boolean;
   /** Epoch ms until which a cancelled dictation can be brought back. */
   until?: number;
+  /** The recording of the dictation that failed can be tried again. */
+  retry?: boolean;
   /** `detail` says that something is wrong. This helps, if anything does. */
   notice?: { action?: string };
   /**
@@ -128,6 +130,8 @@ export type BubbleAction =
   | "cancel"
   | "forget-words"
   | "undo-cancel"
+  /** Tries the dictation that failed once more. */
+  | "retry"
   | "call-stop"
   /** Does what the notice offers. */
   | "notice"
@@ -146,6 +150,7 @@ const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "cancel",
   "forget-words",
   "undo-cancel",
+  "retry",
   "call-stop",
   "notice",
   "menu",

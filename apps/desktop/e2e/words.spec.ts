@@ -4,6 +4,7 @@ import {
   emitNativeEvent,
   installMockTauri,
   nativeCalls,
+  pressShortcut,
   type MockCapture,
 } from "./support/mockTauri";
 
@@ -81,6 +82,76 @@ test.describe("the last dictation", () => {
     expect(await nativeCalls(page, "capture_cancel_over")).toEqual([]);
     await nav(page, "Library").click();
     await expect(page.locator(".studio-library-card")).toHaveCount(1);
+  });
+
+  test("is tried again when it failed, from the bubble and by a key", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], {
+      speechFails: "The local speech model stopped.",
+    });
+    await saved(page, {
+      shortcuts: {
+        toggle: "F9",
+        pushToTalk: "F8",
+        retryFailed: "Alt+Shift+R",
+      },
+    });
+    await page.goto("/");
+    await speak(page);
+    await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
+    const last = async () =>
+      (await nativeCalls(page, "plugin:event|emit_to"))
+        .map(({ args }) => args as { event: string; payload: unknown })
+        .filter(({ event }) => event === "sonolect://bubble/state")
+        .map(({ payload }) => payload)
+        .at(-1);
+    await expect.poll(last).toMatchObject({ phase: "error", retry: true });
+    expect(await pasted(page)).toEqual([]);
+
+    await emitNativeEvent(page, BUBBLE_ACTION, "retry");
+    await expect.poll(async () => (await pasted(page)).length).toBe(1);
+    expect((await pasted(page))[0]!.text).toMatch(/^Transcribed again/);
+    // It is over: there is nothing left to try.
+    await expect.poll(last).not.toMatchObject({ retry: true });
+
+    await speak(page);
+    await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
+    await expect.poll(last).toMatchObject({ phase: "error", retry: true });
+    // The third shortcut that is set.
+    await pressShortcut(page, "transform", "Pressed", false);
+    await expect.poll(async () => (await pasted(page)).length).toBe(2);
+    await nav(page, "Library").click();
+    await expect(page.locator(".studio-library-card")).toHaveCount(2);
+  });
+
+  test("the bubble has a button for that", async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 124 });
+    await installMockTauri(page, []);
+    await page.goto("/?window=recorder");
+    const sent = async () =>
+      (await nativeCalls(page, "plugin:event|emit_to")).map(
+        ({ args }) => (args as { payload: unknown }).payload,
+      );
+    await expect.poll(async () => (await sent()).length).toBeGreaterThan(0);
+    const show = (retry: boolean) =>
+      emitNativeEvent(page, "sonolect://bubble/state", {
+        phase: "error",
+        startedAt: null,
+        detail: "The local speech model stopped.",
+        hotkey: "Ctrl+Shift+M",
+        cancelKey: "Esc",
+        locale: "en",
+        dictation: true,
+        retry,
+      });
+    await show(false);
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect(page.locator(".bubble__detail")).toContainText("stopped");
+    await expect(again).toHaveCount(0);
+    await show(true);
+    await again.click();
+    await expect.poll(sent).toContain("retry");
   });
 
   test("the bubble offers that while there is time", async ({ page }) => {

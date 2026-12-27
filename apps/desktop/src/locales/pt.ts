@@ -1882,6 +1882,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.pasteLast.what":
     "De novo, no app em primeiro plano. Também depois de reiniciar.",
   "studio.shortcuts.copyLast.what": "Para você mesmo colar onde quiser.",
+  "studio.shortcuts.retryFailed.what":
+    "Transcreve o último que falhou e o cola no app que está na frente.",
+  "studio.shortcuts.undoCancel.what":
+    "Por alguns segundos depois que você o cancelou. Ele é colado como sempre.",
   "studio.shortcuts.assistant.what":
     "Diga uma pergunta ou uma pequena tarefa. A resposta aparece em uma janela pequena.",
   "studio.shortcuts.refuseKey":
@@ -2180,6 +2184,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.stopRecording": "Parar a gravação",
   "studio.tray.cancel": "Cancelar o ditado",
   "studio.tray.undoCancel": "Recuperar o ditado cancelado",
+  "studio.tray.retryFailed": "Tentar de novo o ditado que falhou",
   "studio.tray.ask": "Perguntar ao assistente",
   "studio.tray.pasteLast": "Colar o último ditado",
   "studio.tray.copyLast": "Copiar o último ditado",
@@ -2602,6 +2607,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.last.none": "Ainda não há nenhum ditado para colar.",
   "bubble.last.here":
     "Coloque o cursor no app em que o texto deve ficar e pressione o atalho de novo.",
+  "bubble.tryAgain": "Tentar de novo",
+  "bubble.failed.none": "Nenhum ditado falhou.",
+  "bubble.cancelled.none": "Não há nenhum ditado cancelado para recuperar.",
   "bubble.snippet.nothingCopied":
     "Não há nada copiado que o texto pronto possa usar.",
   "studio.setup.title": "Sua configuração",
@@ -2731,6 +2739,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.paste.words": "de novo, inserir, área de transferência",
   "studio.palette.paste.where": "no app que você usou antes",
   "studio.palette.undoCancel.words": "desfazer, recuperar, esc",
+  "studio.palette.retryFailed.words": "repetir, outra vez, erro",
   "studio.palette.import.words": "Importar palavras",
   "studio.palette.import.snippets": "Importar textos prontos",
   "studio.palette.import.transcripts": "Importar transcrições",

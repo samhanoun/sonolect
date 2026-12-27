@@ -261,6 +261,7 @@ async function transcribeAgain(
       "retry_local_capture",
       { id: capture.id, ...choice },
     );
+    useDesktopStore.getState().forgetFailed([capture.id]);
     const before = capture.transcript?.trim();
     sayInLibrary(
       t(
@@ -1032,6 +1033,7 @@ export function StudioLibrary({
     if (playing && captureId && ids.includes(captureId)) pause();
     sayInLibrary("");
     pendingDeletes().remove(ids);
+    useDesktopStore.getState().forgetFailed(ids);
     setSelected(new Set());
   }, []);
 

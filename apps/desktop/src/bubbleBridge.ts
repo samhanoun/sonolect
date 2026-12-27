@@ -405,6 +405,9 @@ export function startDictationBubbleBridge(): () => void {
         dictation,
         rewrite: rewrite?.state === "over" && !rewrite.again,
         ...(phase === "cancelled" ? { until: st.cancelled!.until } : {}),
+        ...(phase === "error" && !rewrite && st.failed && dictation
+          ? { retry: true }
+          : {}),
         edge,
         movable: useBubblePlace.getState().placement?.movable === true,
         ...(panel ? { panel } : {}),
@@ -475,6 +478,7 @@ export function startDictationBubbleBridge(): () => void {
           st.liveOpen === prev.liveOpen &&
           st.voiceError === prev.voiceError &&
           st.cancelled === prev.cancelled &&
+          st.failed === prev.failed &&
           st.shortcuts === prev.shortcuts &&
           st.shortcutsSuspended === prev.shortcutsSuspended
         ) {
@@ -484,7 +488,9 @@ export function startDictationBubbleBridge(): () => void {
           st.recordingState === "requesting-permission" ||
           (st.recordingState === "recording" &&
             previousState !== "requesting-permission") ||
-          (st.recordingState === "error" && previousState !== "error")
+          (st.recordingState === "error" && previousState !== "error") ||
+          // One that failed is tried again: what comes of it is news.
+          (st.recordingState === "uploading" && previousState === "error")
         ) {
           generation += 1;
           closeSelectionRewrite();
@@ -585,6 +591,9 @@ export function startDictationBubbleBridge(): () => void {
             return;
           case "undo-cancel":
             store.undoCancel();
+            return;
+          case "retry":
+            store.retryFailed();
             return;
           case "call-stop":
             void stopCall();

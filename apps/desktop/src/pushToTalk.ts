@@ -12,7 +12,7 @@ import { displayAccelerator, type DictationSource } from "./dictationBubble";
 import { useDictationSettings } from "./dictationSettings";
 import { createHoldOrTap } from "./holdOrTap";
 import { getT } from "./i18n";
-import { repeatLast } from "./lastDictation";
+import { bringBackLast, repeatLast, retryLast } from "./lastDictation";
 import { practiceField } from "./practice";
 import { rewriteSelection } from "./selectionRewrite";
 import { shortcutIsFine, shortcutIsTaken } from "./shortcutTrouble";
@@ -158,6 +158,8 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
       ? [
           { accelerator: config.pasteLast, run: () => repeatLast("paste") },
           { accelerator: config.copyLast, run: () => repeatLast("copy") },
+          { accelerator: config.retryFailed, run: retryLast },
+          { accelerator: config.undoCancel, run: bringBackLast },
           { accelerator: config.recordCall, run: toggleCall },
           {
             accelerator: config.assistant,

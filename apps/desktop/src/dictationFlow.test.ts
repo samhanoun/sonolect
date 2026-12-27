@@ -44,6 +44,8 @@ let modelReady = true;
 let keepsCancelled = false;
 /** What it was brought back with. */
 let broughtBackWith: Record<string, unknown> = {};
+/** What a failed one was tried again with. */
+let retriedWith: Record<string, unknown> = {};
 /** What the library was told of the last dictation. */
 let keptResult: Record<string, unknown> = {};
 /** The last recording that was deleted. */
@@ -94,6 +96,10 @@ const tauri = {
         captureId: args.id,
         ...finishedWith,
       };
+    }
+    if (command === "retry_local_capture") {
+      retriedWith = args;
+      return { text: heard, segments: [] };
     }
     if (command === "clipboard_text") return copied;
     if (command === "delete_local_capture") deleted = String(args.id);
@@ -260,6 +266,7 @@ describe("a dictation from the key press to the paste", () => {
     openMicrophones = 0;
     keepsCancelled = false;
     state().forgetCancelled();
+    state().forgetFailed([state().failed?.captureId ?? ""]);
     useDesktopStore.setState({
       recordingState: "idle",
       transcript: "",
@@ -462,6 +469,97 @@ describe("a dictation from the key press to the paste", () => {
       await pause(320);
       state().cancelVoiceCapture();
       assert.equal(state().cancelled, undefined);
+    });
+  });
+
+  describe("that failed", () => {
+    /** Speaks, and the speech engine stops. */
+    const failed = async () => {
+      failing.add("capture_finish");
+      failWith = "The speech engine stopped.";
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the error", () => state().recordingState === "error");
+      failing.clear();
+      assert.equal(state().failed?.captureId, `capture-${captures}`);
+    };
+
+    it("is tried again, and pasted into the app in front", async () => {
+      await failed();
+      front = 9;
+      state().retryFailed();
+      assert.equal(state().recordingState, "uploading");
+      // There are no last words to wait for.
+      assert.equal(state().hearsLastWords, false);
+      await pasted();
+      assert.equal(retriedWith.id, `capture-${captures}`);
+      assert.equal((pastedArgs.options as { target: number }).target, 9);
+      assert.equal(count("save_dictation_result"), 1);
+      assert.equal(count("delete_local_capture"), 0);
+      assert.equal(state().failed, undefined);
+      assert.equal(state().voiceError, undefined);
+      front = 7;
+    });
+
+    it("can fail again, and waits on", async () => {
+      await failed();
+      failing.add("retry_local_capture");
+      state().retryFailed();
+      await waitFor("the error", () => state().recordingState === "error");
+      assert.equal(state().failed?.captureId, `capture-${captures}`);
+      assert.equal(count("insert_text_into_active_app"), 0);
+      // Deleted in the library meanwhile, it is not offered any more.
+      failWith = "This recording is no longer in your library.";
+      state().retryFailed();
+      await waitFor("the error", () => state().recordingState === "error");
+      assert.equal(state().failed, undefined);
+      assert.match(String(state().voiceError), /no longer in your library/);
+    });
+
+    it("stays in the library when the second try is cancelled", async () => {
+      await failed();
+      keepsCancelled = true;
+      hold("retry_local_capture");
+      state().retryFailed();
+      await waitFor("the try", () => count("retry_local_capture") === 1);
+      state().cancelVoiceCapture();
+      assert.equal(state().recordingState, "idle");
+      release("retry_local_capture");
+      await pause(20);
+      assert.equal(count("insert_text_into_active_app"), 0);
+      assert.equal(count("delete_local_capture"), 0);
+      assert.equal(count("capture_cancel"), 0);
+      // The recording is there, and nothing says that it was thrown away.
+      assert.equal(state().cancelled, undefined);
+    });
+
+    it("is not deleted for the password field that is in front now", async () => {
+      await failed();
+      passwordField = true;
+      state().retryFailed();
+      await pasted();
+      passwordField = false;
+      assert.equal(count("delete_local_capture"), 0);
+      assert.equal(count("save_dictation_result"), 1);
+    });
+
+    it("is not offered when it holds nothing, or was deleted", async () => {
+      failing.add("capture_finish");
+      failWith = "No audio was recorded.";
+      start();
+      await recording();
+      state().stopVoiceCapture();
+      await waitFor("the error", () => state().recordingState === "error");
+      failing.clear();
+      assert.equal(state().failed, undefined);
+      commands.length = 0;
+      await failed();
+      state().forgetFailed(["another"]);
+      assert.ok(state().failed);
+      state().forgetFailed([`capture-${captures}`]);
+      state().retryFailed();
+      assert.equal(count("retry_local_capture"), 0);
     });
   });
 

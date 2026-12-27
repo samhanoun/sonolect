@@ -1837,6 +1837,10 @@ export const en = {
   "studio.shortcuts.pasteLast.what":
     "Again, in the app in front. After a restart too.",
   "studio.shortcuts.copyLast.what": "To paste it yourself, where you want.",
+  "studio.shortcuts.retryFailed.what":
+    "Transcribes the last one that failed, and pastes it into the app in front.",
+  "studio.shortcuts.undoCancel.what":
+    "For a few seconds after you cancelled it. It is pasted as usual.",
   "studio.shortcuts.assistant.what":
     "Say a question or a small task. The answer appears in a small window.",
   "studio.shortcuts.refuseKey":
@@ -2125,6 +2129,7 @@ export const en = {
   "studio.tray.stopRecording": "Stop recording",
   "studio.tray.cancel": "Cancel dictation",
   "studio.tray.undoCancel": "Bring back the cancelled dictation",
+  "studio.tray.retryFailed": "Try the failed dictation again",
   "studio.tray.ask": "Ask the assistant",
   "studio.tray.pasteLast": "Paste last dictation",
   "studio.tray.copyLast": "Copy last dictation",
@@ -2537,6 +2542,9 @@ export const en = {
   "bubble.last.none": "There is no dictation to paste yet.",
   "bubble.last.here":
     "Put the cursor in the app where the text belongs, then press the shortcut again.",
+  "bubble.tryAgain": "Try again",
+  "bubble.failed.none": "No dictation has failed.",
+  "bubble.cancelled.none": "There is no cancelled dictation to bring back.",
   "bubble.snippet.nothingCopied": "Nothing copied that the snippet could use.",
   "studio.setup.title": "Your setup",
   "studio.setup.hint":
@@ -2659,6 +2667,7 @@ export const en = {
   "studio.palette.paste.words": "again, insert, clipboard",
   "studio.palette.paste.where": "in the app you used before",
   "studio.palette.undoCancel.words": "undo, restore, escape",
+  "studio.palette.retryFailed.words": "again, retry, failed, error",
   "studio.palette.import.words": "Import words",
   "studio.palette.import.snippets": "Import snippets",
   "studio.palette.import.transcripts": "Import transcripts",

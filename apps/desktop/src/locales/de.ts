@@ -1945,6 +1945,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.pasteLast.what":
     "Noch einmal, in der App im Vordergrund. Auch nach einem Neustart.",
   "studio.shortcuts.copyLast.what": "Um es selbst einzufügen, wo Sie möchten.",
+  "studio.shortcuts.retryFailed.what":
+    "Transkribiert das letzte, das fehlgeschlagen ist, und fügt es in die App im Vordergrund ein.",
+  "studio.shortcuts.undoCancel.what":
+    "Einige Sekunden lang, nachdem Sie es abgebrochen haben. Es wird wie gewohnt eingefügt.",
   "studio.shortcuts.assistant.what":
     "Sagen Sie eine Frage oder eine kleine Aufgabe. Die Antwort erscheint in einem kleinen Fenster.",
   "studio.shortcuts.refuseKey":
@@ -2248,6 +2252,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.stopRecording": "Aufnahme beenden",
   "studio.tray.cancel": "Diktat abbrechen",
   "studio.tray.undoCancel": "Abgebrochenes Diktat zurückholen",
+  "studio.tray.retryFailed": "Fehlgeschlagenes Diktat noch einmal versuchen",
   "studio.tray.ask": "Assistenten fragen",
   "studio.tray.pasteLast": "Letztes Diktat einfügen",
   "studio.tray.copyLast": "Letztes Diktat kopieren",
@@ -2680,6 +2685,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "bubble.last.none": "Es gibt noch kein Diktat zum Einfügen.",
   "bubble.last.here":
     "Setzen Sie die Schreibmarke in die App, in die der Text gehört, und drücken Sie das Tastenkürzel noch einmal.",
+  "bubble.tryAgain": "Noch einmal",
+  "bubble.failed.none": "Es ist kein Diktat fehlgeschlagen.",
+  "bubble.cancelled.none":
+    "Es gibt kein abgebrochenes Diktat, das sich zurückholen lässt.",
   "bubble.snippet.nothingCopied":
     "Es ist nichts kopiert, was der Textbaustein verwenden könnte.",
   "studio.setup.title": "Ihre Einrichtung",
@@ -2809,6 +2818,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.paste.words": "noch einmal, einfügen, Zwischenablage",
   "studio.palette.paste.where": "in die zuvor benutzte App",
   "studio.palette.undoCancel.words": "rückgängig, zurückholen, Esc",
+  "studio.palette.retryFailed.words": "erneut, wiederholen, Fehler",
   "studio.palette.import.words": "Wörter importieren",
   "studio.palette.import.snippets": "Textbausteine importieren",
   "studio.palette.import.transcripts": "Transkripte importieren",

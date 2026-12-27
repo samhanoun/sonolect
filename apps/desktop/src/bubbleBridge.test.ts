@@ -410,6 +410,40 @@ describe("bubble bridge: cancelling", () => {
     assert.equal(lastBubbleState().phase, "idle");
   });
 
+  it("offers to try a dictation that failed again", async () => {
+    let tries = 0;
+    const { retryFailed } = useDesktopStore.getState();
+    useDesktopStore.setState({ retryFailed: () => void (tries += 1) });
+    capture("hotkey", "uploading");
+    useDesktopStore.setState({
+      recordingState: "error",
+      voiceError: "The speech engine stopped.",
+      failed: { captureId: "17-1", durationMs: 2000 },
+    });
+    await settle();
+    assert.equal(lastBubbleState().phase, "error");
+    assert.equal(lastBubbleState().retry, true);
+    bubbleSends("retry");
+    assert.equal(tries, 1);
+    // What went wrong elsewhere is not what would be tried again.
+    useSelectionRewrite.setState({
+      rewrite: {
+        state: "over",
+        outcome: { kind: "error", message: "No text." },
+      },
+    });
+    await settle();
+    assert.ok(!lastBubbleState().retry);
+    useSelectionRewrite.setState({ rewrite: undefined });
+    useDesktopStore.setState({
+      failed: undefined,
+      voiceError: undefined,
+      recordingState: "idle",
+      retryFailed,
+    });
+    await settle();
+  });
+
   it("does not call a paste that failed a rewrite", async () => {
     useSelectionRewrite.setState({
       rewrite: {

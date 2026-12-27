@@ -17,6 +17,8 @@ export type ShortcutAction =
 export const EXTRA_ACTIONS = [
   "pasteLast",
   "copyLast",
+  "retryFailed",
+  "undoCancel",
   "recordCall",
   "assistant",
 ] as const;
@@ -492,6 +494,9 @@ const SUGGESTIONS: Record<ShortcutAction, readonly string[]> = {
 const EXTRA_SUGGESTIONS: Record<ExtraAction, readonly string[]> = {
   pasteLast: ["Alt+Shift+Z", "CommandOrControl+Alt+Shift+Z"],
   copyLast: ["Alt+Shift+X", "CommandOrControl+Alt+Shift+X"],
+  // R for retry, U for undo.
+  retryFailed: ["Alt+Shift+R", "CommandOrControl+Alt+Shift+R"],
+  undoCancel: ["Alt+Shift+U", "CommandOrControl+Alt+Shift+U"],
   recordCall: ["Alt+Shift+M", "CommandOrControl+Alt+Shift+M"],
   // Q for question. The combinations with Space belong to other assistants.
   assistant: ["Alt+Shift+Q", "CommandOrControl+Alt+Shift+Q"],

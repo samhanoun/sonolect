@@ -66,6 +66,11 @@ export type DictationPlace = {
    * elsewhere, so it goes where it was started, whatever is in front.
    */
   broughtBack?: boolean;
+  /**
+   * The recording is in the library, and transcribed once more. It was not
+   * said into the field that is in front now, so nothing of it is deleted.
+   */
+  fromLibrary?: boolean;
 };
 
 /**

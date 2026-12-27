@@ -18,7 +18,7 @@ export async function isSecret(
   place: DictationPlace | undefined,
   where: "start" | "current",
 ): Promise<boolean> {
-  if (!place) return false;
+  if (!place || place.fromLibrary) return false;
   if (await beganInSecret(place)) return true;
   const [goal, last] = await Promise.all([place.target, place.atStop]);
   // Pasted where it began, another window at the end does not matter.

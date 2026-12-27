@@ -146,6 +146,7 @@ import {
   setProviderMode,
   usesSpeechService,
 } from "../providerSettings";
+import { asLiveResult, type LiveCaptureNativeResult } from "../liveCapture";
 import {
   loadCaptureSource,
   recordLive,
@@ -204,6 +205,7 @@ export type OpenedVersion = {
   own?: true;
 };
 
+type FailedDictation = { captureId: string; durationMs: number };
 /** The parts of a recording that was added to the open text. */
 type AddedToText = { captureId: string | undefined; ids: string[] };
 
@@ -344,6 +346,15 @@ export type DesktopState = {
   cancelled?: { captureId: string; until: number } | undefined;
   /** Brings it back: its text is made and pasted as usual. */
   undoCancel: () => void;
+  /** The last dictation that failed. Its recording waits in the library. */
+  failed?: FailedDictation | undefined;
+  /**
+   * Transcribes it again, as the library does, and pastes it as a dictation
+   * into the app in front.
+   */
+  retryFailed: () => void;
+  /** These were deleted or transcribed in the library. */
+  forgetFailed: (captureIds: readonly string[]) => void;
   /** Removes it at once. */
   forgetCancelled: () => void;
   resetVoiceCapture: () => void;
@@ -514,8 +525,15 @@ let undoable:
       timer: ReturnType<typeof setTimeout>;
     }
   | undefined;
+/** After these there is no recording to try again. */
+const NOTHING_KEPT = [
+  "No audio was recorded.",
+  "This recording is no longer in your library.",
+];
 /** Those offered once: whoever offers them removes them too. */
 const offeredBack = new Set<string>();
+/** Transcribed again: cancelled, they stay in the library as they were. */
+const triedAgain = new Set<string>();
 let meterContext: AudioContext | undefined;
 
 /**
@@ -525,7 +543,8 @@ let meterContext: AudioContext | undefined;
  * leaves nothing there; one that did goes from the other devices too.
  */
 function discardCancelledCapture(captureId: string | undefined) {
-  if (captureId && !offeredBack.has(captureId)) deleteCapture(captureId);
+  if (captureId && !offeredBack.has(captureId) && !triedAgain.has(captureId))
+    deleteCapture(captureId);
 }
 
 function deleteCapture(captureId: string) {
@@ -1980,6 +1999,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             discardCancelledCapture(result.captureId ?? live.captureId);
             return;
           }
+          get().forgetFailed([live.captureId]);
           const durationMs = result.durationMs || elapsedMs;
           await completeCapture(
             {
@@ -2026,16 +2046,28 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           if (isKeyRefusal(message)) showNotice("keyRefused");
           // Of a question nothing is kept: it is asked once more.
           if (keepsNothing) deleteCapture(live.captureId);
+          // Unless nothing was recorded, the audio is saved and can be
+          // transcribed again, from here or from the Library.
+          const kept =
+            !keepsNothing &&
+            !NOTHING_KEPT.some(
+              (reason) => message === localizeNativeMessage(reason),
+            );
+          get().forgetFailed([live.captureId]);
           set({
             recordingState: "error",
             liveTranscript: "",
-            // Unless nothing was recorded, the audio is saved and can be
-            // transcribed again from the Library.
-            voiceError:
-              keepsNothing ||
-              message === localizeNativeMessage("No audio was recorded.")
-                ? message
-                : getT()("capture.keptForRetry", { error: message }),
+            voiceError: kept
+              ? getT()("capture.keptForRetry", { error: message })
+              : message,
+            ...(kept && isDictation(get().dictationSource) && !place?.practice
+              ? {
+                  failed: {
+                    captureId: live.captureId,
+                    durationMs: elapsedMs,
+                  },
+                }
+              : {}),
           });
         });
       return;
@@ -2086,6 +2118,64 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     set({ hearsLastWords: false });
   },
   forgetCancelled: () => takeOffer()?.dictation.forget(),
+  retryFailed: () => {
+    const { failed, recordingState, sttLanguage, whisperConfig } = get();
+    if (!failed || !["idle", "completed", "error"].includes(recordingState))
+      return;
+    const { captureId, durationMs } = failed;
+    // As a new dictation: the one that was just cancelled is not missed.
+    get().forgetCancelled();
+    const cloud = get().privacyLevel === "cloud";
+    const online = usesSpeechService(cloud);
+    const { provider, model } = useProviderStore.getState().preferences.stt;
+    const note = noteForDictation();
+    dictationPlace = {
+      target: rememberTarget(),
+      atStart: Promise.resolve(undefined),
+      note,
+      broughtBack: true,
+      fromLibrary: true,
+    };
+    cleanupReady = warmDictationModel(dictationPlace);
+    triedAgain.add(captureId);
+    activeStartedAt = Date.now();
+    activeLive = {
+      captureId,
+      finish: async () => {
+        if (online) await setProviderMode(cloud);
+        const result = await nativeProviderCall<LiveCaptureNativeResult>(
+          "retry_local_capture",
+          {
+            id: captureId,
+            modelPath: online ? null : whisperConfig.modelPath.trim() || null,
+            language: sttLanguage,
+            ...(online ? { provider, model } : {}),
+          },
+        );
+        return { ...asLiveResult({ ...result, captureId }), durationMs };
+      },
+      cancel: async () => undefined,
+    };
+    activeLiveOnline = online;
+    stallNotice = undefined;
+    clearNotice();
+    set({
+      dictationSource: "hotkey",
+      dictationAsks: false,
+      dictationSecret: false,
+      dictationOutcome: undefined,
+      voiceError: undefined,
+      voiceCapture: undefined,
+    });
+    get().stopVoiceCapture();
+    // All of it was said long ago.
+    set({ hearsLastWords: false });
+  },
+  forgetFailed: (captureIds) => {
+    const { failed } = get();
+    if (failed && captureIds.includes(failed.captureId))
+      set({ failed: undefined });
+  },
   cancelVoiceCapture: ({ undo = true } = {}) => {
     const { recordingState } = get();
     // Waiting for the clean-up: the text is pasted at once, without it.
@@ -2131,7 +2221,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       cloudAbort?.abort();
       // What is still to be transcribed is skipped: the next dictation does
       // not wait for it.
-      if (finishingCapture && finishingWork && undo && canComeBack())
+      if (finishingCapture && triedAgain.has(finishingCapture)) {
+        // It is in the library, and can be tried once more.
+      } else if (finishingCapture && finishingWork && undo && canComeBack())
         offerBack(
           cancelWriting(
             finishingCapture,

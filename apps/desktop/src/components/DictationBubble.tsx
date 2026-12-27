@@ -352,6 +352,14 @@ export default function DictationBubble() {
           >
             {t("bubble.bringBack")}
           </button>
+        ) : phase === "error" && state.retry ? (
+          <button
+            type="button"
+            className="bubble__undo"
+            onClick={() => void send("retry")}
+          >
+            {t("bubble.tryAgain")}
+          </button>
         ) : (
           <span className="bubble__spacer" />
         )}

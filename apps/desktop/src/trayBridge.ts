@@ -73,6 +73,8 @@ export type TrayFacts = {
   cancellable: boolean;
   /** One was just cancelled, and can still be brought back. */
   undoable?: boolean;
+  /** One that failed waits in the library, and can be tried again. */
+  failed?: boolean;
   /** Whether there is a dictation to paste or copy again. */
   hasLast: boolean;
   microphones: Microphone[];
@@ -234,6 +236,15 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
       facts.undoable
         ? action("undo-cancel", t("studio.tray.undoCancel"))
         : action("cancel", t("studio.tray.cancel"), facts.cancellable),
+      ...(facts.failed
+        ? [
+            action(
+              "retry-failed",
+              t("studio.tray.retryFailed"),
+              facts.state !== "listening" && facts.state !== "working",
+            ),
+          ]
+        : []),
       shared.call,
       action("ask", t("studio.tray.ask")),
       line,
@@ -386,6 +397,7 @@ export function startTrayBridge({
         problem: state === "problem" ? problemDetail(t) : undefined,
         cancellable: cancellable(),
         undoable: store().cancelled !== undefined,
+        failed: store().failed !== undefined,
         hasLast: Boolean(lastDictation.text()),
         microphones,
         micDeviceId,
@@ -466,6 +478,8 @@ export function startTrayBridge({
           return;
         case "undo-cancel":
           return store().undoCancel();
+        case "retry-failed":
+          return store().retryFailed();
         case "call":
           return toggleCall();
         case "ask":

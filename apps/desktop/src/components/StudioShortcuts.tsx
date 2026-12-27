@@ -47,6 +47,8 @@ const LABELS: Record<ShortcutAction | ExtraAction, LocaleKeys> = {
   commandPalette: "studio.settings.shortcutNav",
   pasteLast: "studio.tray.pasteLast",
   copyLast: "studio.tray.copyLast",
+  retryFailed: "studio.tray.retryFailed",
+  undoCancel: "studio.tray.undoCancel",
   recordCall: "studio.tray.recordCall",
   assistant: "studio.tray.ask",
 };

@@ -321,6 +321,8 @@ export async function installMockTauri(
     selectionFails?: string;
     /** true: a part of each recording is not understood. */
     partMissing?: boolean;
+    /** Why a dictation cannot be transcribed. Its recording is kept. */
+    speechFails?: string;
     /** What was copied last, as a snippet may ask for it. Nothing by default. */
     copied?: string;
     speechServices?: MockSpeechServices;
@@ -371,6 +373,7 @@ export async function installMockTauri(
       selection,
       selectionFails,
       partMissing,
+      speechFails,
       copied,
       speechServices,
       placesWindows,
@@ -886,6 +889,18 @@ export async function installMockTauri(
                 if (!finished.bytes) throw "No audio was recorded.";
                 // Transcribing the end of it: the recording is saved after.
                 await halfway(command);
+                if (speechFails && command === "capture_finish") {
+                  library.unshift({
+                    id: finished.id,
+                    createdAtMs: Date.now(),
+                    durationMs: Math.round(finished.bytes / 32),
+                    transcript: null,
+                    error: speechFails,
+                    language: "en",
+                    kind: "dictation",
+                  });
+                  throw speechFails;
+                }
                 // A high-quality recording ends as its 48 kHz Opus file.
                 if (finished.high) compressed.add(finished.id);
                 const text = finished.segments
@@ -1796,6 +1811,7 @@ export async function installMockTauri(
       selection: [options.selection ?? ""].flat(),
       selectionFails: options.selectionFails ?? "",
       partMissing: options.partMissing ?? false,
+      speechFails: options.speechFails ?? "",
       copied: options.copied ?? null,
       speechServices: options.speechServices ?? {},
       placesWindows: options.placesWindows ?? true,

@@ -1958,6 +1958,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.shortcuts.pasteLast.what":
     "Encore une fois, dans l’application au premier plan. Même après un redémarrage.",
   "studio.shortcuts.copyLast.what": "Pour la coller vous-même, où vous voulez.",
+  "studio.shortcuts.retryFailed.what":
+    "Transcrit la dernière qui a échoué et la colle dans l’application au premier plan.",
+  "studio.shortcuts.undoCancel.what":
+    "Pendant quelques secondes après l’annulation. Elle est collée comme d’habitude.",
   "studio.shortcuts.assistant.what":
     "Dites une question ou une petite tâche. La réponse s’affiche dans une petite fenêtre.",
   "studio.shortcuts.refuseKey":
@@ -2260,6 +2264,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.stopRecording": "Arrêter l’enregistrement",
   "studio.tray.cancel": "Annuler la dictée",
   "studio.tray.undoCancel": "Rétablir la dictée annulée",
+  "studio.tray.retryFailed": "Réessayer la dictée qui a échoué",
   "studio.tray.ask": "Demander à l’assistant",
   "studio.tray.pasteLast": "Coller la dernière dictée",
   "studio.tray.copyLast": "Copier la dernière dictée",
@@ -2692,6 +2697,9 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.last.none": "Il n’y a pas encore de dictée à coller.",
   "bubble.last.here":
     "Placez le curseur dans l’application voulue, puis refaites le raccourci.",
+  "bubble.tryAgain": "Réessayer",
+  "bubble.failed.none": "Aucune dictée n’a échoué.",
+  "bubble.cancelled.none": "Il n’y a pas de dictée annulée à rétablir.",
   "bubble.snippet.nothingCopied":
     "Rien de copié que l’extrait puisse utiliser.",
   "studio.setup.title": "Votre configuration",
@@ -2824,6 +2832,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.palette.paste.words": "encore, insérer, presse-papiers",
   "studio.palette.paste.where": "dans l’application utilisée avant",
   "studio.palette.undoCancel.words": "annuler, récupérer, échap",
+  "studio.palette.retryFailed.words": "recommencer, échec, erreur",
   "studio.palette.import.words": "Importer des mots",
   "studio.palette.import.snippets": "Importer des extraits",
   "studio.palette.import.transcripts": "Importer des transcriptions",

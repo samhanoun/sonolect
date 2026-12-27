@@ -1896,6 +1896,10 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.pasteLast.what":
     "Otra vez, en la aplicación en primer plano. También después de reiniciar.",
   "studio.shortcuts.copyLast.what": "Para pegarlo usted mismo donde quiera.",
+  "studio.shortcuts.retryFailed.what":
+    "Transcribe el último que falló y lo pega en la aplicación que está delante.",
+  "studio.shortcuts.undoCancel.what":
+    "Durante unos segundos después de cancelarlo. Se pega como siempre.",
   "studio.shortcuts.assistant.what":
     "Diga una pregunta o una pequeña tarea. La respuesta aparece en una ventana pequeña.",
   "studio.shortcuts.refuseKey":
@@ -2194,6 +2198,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.stopRecording": "Detener la grabación",
   "studio.tray.cancel": "Cancelar el dictado",
   "studio.tray.undoCancel": "Recuperar el dictado cancelado",
+  "studio.tray.retryFailed": "Reintentar el dictado que falló",
   "studio.tray.ask": "Preguntar al asistente",
   "studio.tray.pasteLast": "Pegar el último dictado",
   "studio.tray.copyLast": "Copiar el último dictado",
@@ -2621,6 +2626,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "bubble.last.none": "Todavía no hay ningún dictado que pegar.",
   "bubble.last.here":
     "Ponga el cursor en la aplicación donde va el texto y pulse el atajo otra vez.",
+  "bubble.tryAgain": "Reintentar",
+  "bubble.failed.none": "No ha fallado ningún dictado.",
+  "bubble.cancelled.none": "No hay ningún dictado cancelado que recuperar.",
   "bubble.snippet.nothingCopied":
     "No hay nada copiado que el fragmento pueda usar.",
   "studio.setup.title": "Su configuración",
@@ -2752,6 +2760,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.paste.words": "otra vez, insertar, portapapeles",
   "studio.palette.paste.where": "en la aplicación que usaba antes",
   "studio.palette.undoCancel.words": "deshacer, recuperar, escape",
+  "studio.palette.retryFailed.words": "repetir, otra vez, error",
   "studio.palette.import.words": "Importar palabras",
   "studio.palette.import.snippets": "Importar fragmentos",
   "studio.palette.import.transcripts": "Importar transcripciones",

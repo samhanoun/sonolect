@@ -121,6 +121,14 @@ describe("tray: what it says", () => {
     assert.equal(find(view.items, "cancel"), undefined);
   });
 
+  it("offers to try a dictation again only when one failed", () => {
+    assert.equal(find(trayView(facts(), t).items, "retry-failed"), undefined);
+    const view = trayView(facts({ failed: true }), t);
+    assert.equal(action(view, "retry-failed").enabled, true);
+    const busy = trayView(facts({ failed: true, state: "listening" }), t);
+    assert.equal(action(busy, "retry-failed").enabled, false);
+  });
+
   it("starts and ends the recording of a call", () => {
     const idle = trayView(facts(), t);
     assert.equal(action(idle, "call").label, "studio.tray.recordCall");

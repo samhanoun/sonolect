@@ -1925,6 +1925,10 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.pasteLast.what":
     "Di nuovo, nell’app in primo piano. Anche dopo un riavvio.",
   "studio.shortcuts.copyLast.what": "Per incollarla dove vuoi.",
+  "studio.shortcuts.retryFailed.what":
+    "Trascrive l’ultima non riuscita e la incolla nell’app in primo piano.",
+  "studio.shortcuts.undoCancel.what":
+    "Per qualche secondo dopo che l’hai annullata. Viene incollata come al solito.",
   "studio.shortcuts.assistant.what":
     "Di’ una domanda o un piccolo compito. La risposta appare in una piccola finestra.",
   "studio.shortcuts.refuseKey":
@@ -2223,6 +2227,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.stopRecording": "Ferma la registrazione",
   "studio.tray.cancel": "Annulla la dettatura",
   "studio.tray.undoCancel": "Recupera la dettatura annullata",
+  "studio.tray.retryFailed": "Riprova la dettatura non riuscita",
   "studio.tray.ask": "Chiedi all’assistente",
   "studio.tray.pasteLast": "Incolla l’ultima dettatura",
   "studio.tray.copyLast": "Copia l’ultima dettatura",
@@ -2652,6 +2657,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "bubble.last.none": "Non c’è ancora nessuna dettatura da incollare.",
   "bubble.last.here":
     "Metti il cursore nell’app in cui va il testo, poi premi di nuovo la scorciatoia.",
+  "bubble.tryAgain": "Riprova",
+  "bubble.failed.none": "Nessuna dettatura è fallita.",
+  "bubble.cancelled.none": "Non c’è nessuna dettatura annullata da recuperare.",
   "bubble.snippet.nothingCopied":
     "Non hai copiato nulla che il frammento possa usare.",
   "studio.setup.title": "La tua configurazione",
@@ -2788,6 +2796,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.paste.words": "di nuovo, inserire, appunti",
   "studio.palette.paste.where": "nell’app usata prima",
   "studio.palette.undoCancel.words": "annullare, recuperare, esc",
+  "studio.palette.retryFailed.words": "ripetere, ancora, errore",
   "studio.palette.import.words": "Importa parole",
   "studio.palette.import.snippets": "Importa frammenti",
   "studio.palette.import.transcripts": "Importa trascrizioni",

@@ -86,6 +86,7 @@ import { shortcutKeyNames } from "../shortcuts";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { rememberLast, type LastDictation } from "../lastDictation";
+import { dictationRuns } from "../selectionRewrite";
 import { cancellable } from "../trayBridge";
 import { lookForUpdate, openUpdates, updatesHere } from "../updates";
 import { useSettingEntries } from "./StudioSettingsGroups";
@@ -203,6 +204,7 @@ function useCommands(
       locale: state.locale,
       shortcuts: state.shortcuts,
       cancelled: state.cancelled,
+      failed: state.failed,
     })),
   );
   const { cleanupLevel, languages } = useDictationSettings();
@@ -295,10 +297,23 @@ function useCommands(
         id: "do:undo-cancel",
         kind: "action",
         title: t("studio.tray.undoCancel"),
+        keys: state.shortcuts.undoCancel && keys(state.shortcuts.undoCancel),
         words: t("studio.palette.undoCancel.words"),
         Icon: RotateCcw,
         run: () => store().undoCancel(),
       },
+      Boolean(state.failed) &&
+        !dictationRuns() && {
+          id: "do:retry-failed",
+          kind: "action",
+          title: t("studio.tray.retryFailed"),
+          words: t("studio.palette.retryFailed.words"),
+          hint: t("studio.palette.paste.where"),
+          keys:
+            state.shortcuts.retryFailed && keys(state.shortcuts.retryFailed),
+          Icon: RotateCcw,
+          run: () => store().retryFailed(),
+        },
       Boolean(last?.text()) &&
         isTauriRuntime() && {
           id: "do:paste-last",
