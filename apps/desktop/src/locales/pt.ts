@@ -24,6 +24,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.filterFavourites": "Favoritos",
   "studio.library.filterFailed": "Com falha",
   "studio.library.sort": "Ordenar por",
+  "studio.library.sortBest": "Melhores resultados primeiro",
   "studio.library.sortNewest": "Mais recentes primeiro",
   "studio.library.sortOldest": "Mais antigas primeiro",
   "studio.library.sortLongest": "Mais longas primeiro",
@@ -32,6 +33,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindFile": "Arquivo",
   "studio.library.kindImported": "Transcrição importada",
   "studio.library.kindComposed": "Texto do editor",
+  "studio.library.hasSummary": "com um resumo",
+  "studio.library.keys":
+    "Percorra as gravações com as setas. Enter abre uma, Espaço seleciona, Delete exclui.",
   "studio.library.today": "Hoje",
   "studio.library.yesterday": "Ontem",
   "studio.library.showMore": "Mostrar mais",
@@ -45,13 +49,12 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.selectAll.other": "Selecionar todas as {count}",
   "studio.library.selectNone": "Limpar a seleção",
   "studio.library.deleteSelected": "Excluir a seleção",
-  "studio.library.deleted.one": "{count} gravação excluída deste dispositivo.",
-  "studio.library.deleted.other":
-    "{count} gravações excluídas deste dispositivo.",
+  "studio.library.deleted.one": "{count} gravação movida para a lixeira.",
+  "studio.library.deleted.other": "{count} gravações movidas para a lixeira.",
   "studio.library.deletedEverywhere.one":
-    "{count} gravação excluída de todos os seus dispositivos.",
+    "{count} gravação movida para a lixeira aqui e excluída dos seus outros dispositivos.",
   "studio.library.deletedEverywhere.other":
-    "{count} gravações excluídas de todos os seus dispositivos.",
+    "{count} gravações movidas para a lixeira aqui e excluídas dos seus outros dispositivos.",
   "studio.library.notDeleted":
     "Não foi possível excluir algumas gravações. Tente de novo.",
   "studio.library.favourite": "Favorita",
@@ -79,6 +82,116 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.transcribedAgain":
     "Transcrita de novo. O texto anterior está em “Antes”.",
   "studio.library.transcribedSame": "Transcrita de novo. O texto é o mesmo.",
+  "studio.tags.title": "Etiquetas",
+  "studio.tags.show": "Mostrar tudo com a etiqueta “{tag}”",
+  "studio.tags.remove": "Remover a etiqueta “{tag}”",
+  "studio.tags.new": "Nova etiqueta",
+  "studio.tags.type": "Por exemplo, um projeto ou uma pessoa",
+  "studio.tags.full": "Não cabem mais etiquetas aqui.",
+  "studio.tags.add": "Adicionar",
+  "studio.tags.addFirst": "Adicionar uma etiqueta",
+  "studio.tags.change": "Alterar as etiquetas",
+  "studio.tags.done": "Pronto",
+  "studio.tags.suggested": "Etiquetas que você já tem",
+  "studio.tags.notChanged":
+    "Não foi possível alterar algumas gravações. Tente de novo.",
+  "studio.tags.none":
+    "Ainda não há etiquetas. Adicione uma a uma gravação ou nota.",
+  "studio.tags.all.one": "Todas as {count} etiquetas",
+  "studio.tags.all.other": "Todas as {count} etiquetas",
+  "studio.tags.manage": "Gerenciar etiquetas",
+  "studio.tags.manageHint":
+    "Uma alteração vale em todo lugar de uma vez, também nas suas notas.",
+  "studio.tags.count.one": "{count} vez",
+  "studio.tags.count.other": "{count} vezes",
+  "studio.tags.renameOne": "Renomear “{tag}”",
+  "studio.tags.newName": "Novo nome de “{tag}”",
+  "studio.tags.save": "Salvar",
+  "studio.tags.join": "Juntar",
+  "studio.tags.joinHint": "“{tag}” já existe. As duas viram uma só.",
+  "studio.tags.removeOne": "Remover “{tag}” de todo lugar",
+  "studio.tags.removeEverywhere": "Remover",
+  "studio.tags.confirmRemove.one":
+    "Remover a etiqueta “{tag}” de {count} gravação ou nota? A gravação ou nota em si fica.",
+  "studio.tags.confirmRemove.other":
+    "Remover a etiqueta “{tag}” de {count} gravações e notas? Elas mesmas ficam.",
+  "studio.tags.renamed.one":
+    "A etiqueta agora se chama “{tag}”, em {count} lugar.",
+  "studio.tags.renamed.other":
+    "A etiqueta agora se chama “{tag}”, em {count} lugares.",
+  "studio.tags.removedAll.one":
+    "A etiqueta “{tag}” foi removida de {count} lugar.",
+  "studio.tags.removedAll.other":
+    "A etiqueta “{tag}” foi removida de {count} lugares.",
+  "studio.filters.title": "Filtros",
+  "studio.filters.active": "Filtros ativos",
+  "studio.filters.remove": "Remover o filtro “{name}”",
+  "studio.filters.clear": "Remover todos",
+  "studio.filters.app": "Aplicativo",
+  "studio.filters.anyApp": "Todos",
+  "studio.filters.anyLanguage": "Todos",
+  "studio.filters.time": "Período",
+  "studio.filters.anyTime": "Qualquer",
+  "studio.filters.today": "Hoje",
+  "studio.filters.week": "Últimos 7 dias",
+  "studio.filters.month": "Últimos 30 dias",
+  "studio.filters.days": "Entre dois dias",
+  "studio.filters.firstDay": "Primeiro dia",
+  "studio.filters.lastDay": "Último dia",
+  "studio.filters.fromTo": "de {from} a {to}",
+  "studio.filters.from": "A partir de {date}",
+  "studio.filters.until": "Até {date}",
+  "studio.trash.title": "Lixeira",
+  "studio.trash.toLibrary": "Voltar à biblioteca",
+  "studio.trash.subtitle.one":
+    "O que você exclui fica aqui por {count} dia. Depois some de vez.",
+  "studio.trash.subtitle.other":
+    "O que você exclui fica aqui por {count} dias. Depois some de vez.",
+  "studio.trash.synced":
+    "Seus outros dispositivos excluem na hora. Se você restaurar aqui, volta lá também.",
+  "studio.trash.empty": "Esvaziar a lixeira",
+  "studio.trash.nothing": "A lixeira está vazia",
+  "studio.trash.nothingHint": "O que você exclui pode ser recuperado aqui.",
+  "studio.trash.note": "Nota",
+  "studio.trash.left.one": "some em {count} dia",
+  "studio.trash.left.other": "some em {count} dias",
+  "studio.trash.restore": "Restaurar",
+  "studio.trash.restoreOne": "Restaurar: {name}",
+  "studio.trash.delete": "Excluir já",
+  "studio.trash.deleteOne": "Excluir já: {name}",
+  "studio.trash.confirmDelete": "Excluir de vez? Isso não pode ser desfeito.",
+  "studio.trash.confirmEmpty.one":
+    "Excluir de vez {count} item? Isso não pode ser desfeito.",
+  "studio.trash.confirmEmpty.other":
+    "Excluir de vez {count} itens? Isso não pode ser desfeito.",
+  "studio.trash.back": "Voltou para a sua biblioteca.",
+  "studio.trash.noteBack": "Voltou para as suas notas.",
+  "studio.trash.gone": "Excluído de vez.",
+  "studio.trash.emptied": "A lixeira está vazia agora.",
+  "studio.trash.failed": "Não foi possível alterar tudo. Tente de novo.",
+  "studio.retry.ownLanguage": "Cada uma no seu idioma",
+  "studio.retry.waiting": "Esperando a vez",
+  "studio.retry.dictationFirst": "Seu ditado vai primeiro…",
+  "studio.retry.cleaning": "Revisando…",
+  "studio.retry.progress": "Progresso da transcrição",
+  "studio.retry.of": "Gravação {number} de {all}",
+  "studio.retry.stopAll": "Parar tudo",
+  "studio.retry.doneAll.one": "{count} gravação transcrita de novo.",
+  "studio.retry.doneAll.other": "{count} gravações transcritas de novo.",
+  "studio.retry.changed.one": "{count} texto agora está diferente.",
+  "studio.retry.changed.other": "{count} textos agora estão diferentes.",
+  "studio.compare.title": "Texto antigo e novo",
+  "studio.compare.isNew": "Este texto é novo.",
+  "studio.compare.open": "Comparar",
+  "studio.compare.old": "Texto antigo",
+  "studio.compare.new": "Texto novo",
+  "studio.compare.words.one": "{count} palavra é diferente.",
+  "studio.compare.words.other": "{count} palavras são diferentes.",
+  "studio.compare.onlySigns": "Só espaços ou sinais são diferentes.",
+  "studio.compare.tooDifferent":
+    "Os dois textos têm pouco em comum para marcar cada mudança.",
+  "studio.compare.keepNew": "Manter o texto novo",
+  "studio.compare.keepOld": "Manter o texto antigo",
   "studio.captureText.which": "Versão do texto",
   "studio.captureText.pasted": "Como foi colado",
   "studio.captureText.copied": "Como foi copiado",
@@ -96,7 +209,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.eyebrow": "Sua voz em números",
   "studio.insights.title": "O que você ditou",
   "studio.insights.subtitle":
-    "Contado neste computador, a partir da sua biblioteca. Nada é enviado a lugar nenhum.",
+    "Contado neste computador. Nada é enviado a lugar nenhum.",
   "studio.insights.emptyTitle": "Ainda não há ditados.",
   "studio.insights.emptyBody":
     "Depois que você ditar algo, verá aqui suas palavras, sua velocidade e o tempo economizado.",
@@ -160,7 +273,17 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.typing": "Sua velocidade ao digitar",
   "studio.insights.typingSpeed": "{count} palavras por minuto",
   "studio.insights.howCounted":
-    "Só contam os ditados que ainda estão na sua biblioteca. Quando você exclui um, as palavras dele também somem daqui. Reuniões, arquivos e notas de outros dispositivos ficam de fora.",
+    "Conta cada ditado que ficou na sua biblioteca, mesmo depois de excluído. Reuniões, arquivos e notas de outros dispositivos ficam de fora.",
+  "studio.insights.weekBefore": "{count} na semana anterior",
+  "studio.insights.before": "{count} nos {days} dias anteriores",
+  "studio.insights.stay":
+    "Estes números ficam quando você exclui uma gravação. Eles não contêm textos, títulos nem nomes de notas, e nunca saem deste computador.",
+  "studio.insights.since": "Contados desde {date}.",
+  "studio.insights.forget": "Remover os números",
+  "studio.insights.confirmForget":
+    "Remover todos estes números? Suas gravações ficam. A contagem recomeça do zero.",
+  "studio.insights.emptySince":
+    "Os números foram removidos em {date}. Eles recomeçam com o seu próximo ditado.",
   "studio.notes.eyebrow": "Um lugar tranquilo para pensar",
   "studio.notes.title": "Notas",
   "studio.notes.subtitle":
@@ -624,7 +747,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.eyebrow": "Um lugar para cada ideia",
   "studio.library.title": "Sua biblioteca de voz",
   "studio.library.subtitle":
-    "Gravações salvas, prontas para rever. O áudio fica aqui até você excluir.",
+    "O que você disse, pronto para encontrar e usar de novo.",
   "studio.library.searchLabel": "Buscar nas gravações salvas",
   "studio.library.searchPlaceholder": "Buscar nas suas gravações…",
   "studio.library.noMatch": "Nenhuma gravação encontrada",
@@ -846,9 +969,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.privacy.deleteAll": "Excluir todos os meus dados",
   "studio.privacy.deleting": "Excluindo…",
   "studio.privacy.deleteAllHint":
-    "Exclui gravações, transcrições, seu dicionário e seus textos prontos, os documentos que você ouve, chaves de API salvas e configurações. Os modelos de fala e as vozes de leitura baixados são mantidos.",
+    "Exclui gravações, transcrições, o que está na lixeira, os números de Estatísticas, seu dicionário e seus textos prontos, os documentos que você ouve, chaves de API salvas e configurações. Os modelos de fala e as vozes de leitura baixados são mantidos.",
   "studio.privacy.confirmDeleteAll":
-    "Excluir deste dispositivo todas as suas gravações e transcrições, o dicionário, os textos prontos, os documentos para ouvir, as chaves de API salvas e as configurações? Isso não pode ser desfeito.",
+    "Excluir deste dispositivo todas as suas gravações e transcrições, o que está na lixeira, os números de Estatísticas, o dicionário, os textos prontos, os documentos para ouvir, as chaves de API salvas e as configurações? Isso não pode ser desfeito.",
   "studio.privacy.partialFailure":
     "Não foi possível excluir alguns dados: {problems}",
   "studio.privacy.keptForever":
@@ -860,6 +983,17 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Salvo. {count} gravações com mais de {period} foram excluídas.",
   "studio.privacy.savedAuto":
     "Salvo. Gravações com mais de {period} são excluídas automaticamente.",
+  "studio.privacy.sound": "Manter o áudio",
+  "studio.privacy.soundAsText": "Tanto quanto o texto",
+  "studio.privacy.soundStays": "O áudio fica tanto quanto o texto.",
+  "studio.privacy.soundSaved":
+    "Salvo. Gravações com mais de {period} mantêm só o texto.",
+  "studio.privacy.confirmSound.one":
+    "Manter o áudio por {period}? {count} gravação mais antiga perde o áudio agora e mantém o texto. Isso não pode ser desfeito.",
+  "studio.privacy.confirmSound.other":
+    "Manter o áudio por {period}? {count} gravações mais antigas perdem o áudio agora e mantêm o texto. Isso não pode ser desfeito.",
+  "studio.privacy.confirmSoundUnknown":
+    "Manter o áudio por {period}? As gravações mais antigas perdem o áudio agora e mantêm o texto. Isso não pode ser desfeito.",
   "studio.privacy.confirmRetention.one":
     "Manter as gravações por {period}? Isso exclui agora deste dispositivo {count} gravação mais antiga. Isso não pode ser desfeito.",
   "studio.privacy.confirmRetention.other":
@@ -1406,7 +1540,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "O áudio é excluído depois da transcrição. Se algo falhar, ele fica por um dia, para você tentar de novo.",
   "studio.capture.keep.nothing": "Nada",
   "studio.capture.keep.nothing.effect":
-    "O texto é colado e não deixa rastro no Sonolect. Se algo falhar, o áudio fica por uma hora, para você tentar de novo.",
+    "O texto é colado e não deixa rastro no Sonolect, nem nos números de Estatísticas. Se algo falhar, o áudio fica por uma hora, para você tentar de novo.",
   "studio.capture.free": "Liberar a memória do modelo de fala depois de",
   "studio.capture.free.effect":
     "Tempo sem ditar. O próximo ditado carrega o modelo de novo enquanto você fala, por isso o texto demora um pouco mais.",
@@ -1950,6 +2084,18 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.sheetPreview": "Ditado, só nesta página",
   "studio.shortcuts.sheetSonolect": "No Sonolect",
   "studio.shortcuts.sheetTranscript": "Na transcrição",
+  "studio.shortcuts.sheetLibrary": "Na biblioteca",
+  "studio.shortcuts.listMove": "Gravação seguinte ou anterior",
+  "studio.shortcuts.listOpen": "Abrir",
+  "studio.shortcuts.listCopy": "Copiar o texto",
+  "studio.shortcuts.listDelete": "Excluir",
+  "studio.shortcuts.listUndo": "Desfazer a última exclusão",
+  "studio.shortcuts.listSelect": "Selecionar",
+  "studio.shortcuts.listSelectAll": "Selecionar tudo",
+  "studio.palette.trash": "Abrir a lixeira",
+  "studio.palette.trash.words": "excluído, restaurar, recuperar, apagado",
+  "studio.palette.tags.words":
+    "tag, marcador, pasta, organizar, categoria, renomear",
   "studio.shortcuts.sheetShow": "Mostrar esta lista",
   "studio.shortcuts.undo": "Desfazer",
   "studio.shortcuts.redo": "Refazer",
@@ -2611,6 +2757,42 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.summary.section.decisions": "Decisões",
   "studio.summary.section.tasks": "Tarefas",
   "studio.summary.section.questions": "Questões em aberto",
+  "studio.summary.older":
+    "O texto mudou desde então. Resuma de novo para atualizar.",
+  "studio.summary.notKept":
+    "Salve o texto na sua biblioteca para manter o resumo.",
+  "studio.summary.remove": "Remover",
+  "studio.summary.confirmRemove":
+    "Remover este resumo? O texto fica, e você pode resumir de novo.",
+  "studio.summary.removed": "O resumo foi removido.",
+  "studio.summary.listen": "Ouvir a partir de {time}",
+  "studio.summary.ask": "Perguntar sobre este texto",
+  "studio.summary.own": "Seus próprios modelos",
+  "studio.summary.templates": "Seus próprios modelos de resumo",
+  "studio.summary.templates.hint":
+    "Diga quais títulos um resumo tem e o que importa para você. O modelo é escolhido na hora de resumir.",
+  "studio.summary.templates.add": "Novo modelo",
+  "studio.summary.templates.headings": "Títulos, um por linha",
+  "studio.summary.templates.headings.example":
+    "Decisões\nRiscos\nPróximos passos",
+  "studio.summary.templates.ready": "Títulos para adicionar",
+  "studio.summary.templates.headings.hint":
+    "No máximo {most}. O que fica em “Tarefas” pode ser marcado depois.",
+  "studio.summary.templates.wish": "O que importa para você",
+  "studio.summary.templates.wish.example":
+    "Por exemplo: citar primeiro o cliente e ser breve.",
+  "studio.words.summaries": "ata, reunião, relatório, títulos, IA",
+  "studio.words.sound": "áudio, espaço em disco, excluir, retenção, só texto",
+  "assistant.about": "Sobre “{title}”",
+  "assistant.about.untitled": "Sobre este texto",
+  "assistant.about.cut":
+    "Este texto é longo. São lidas as partes mais próximas da sua pergunta.",
+  "assistant.ask.about": "Pergunte algo sobre este texto",
+  "native.attemptStopped": "Isso foi parado. O texto fica como estava.",
+  "native.attemptRunning": "Esta gravação já está sendo transcrita.",
+  "native.notInTrash": "Isso não está mais na lixeira.",
+  "native.tagNeedsName": "Dê um nome a esta etiqueta.",
+  "native.summaryTooLong": "Este resumo é longo demais para salvar.",
   "native.textCancelled": "Cancelado.",
   "native.textTooSlow": "O modelo de texto demorou demais.",
   "native.textNoAnswer":

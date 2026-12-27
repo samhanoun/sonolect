@@ -25,6 +25,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.library.filterFavourites": "Preferiti",
   "studio.library.filterFailed": "Non riuscite",
   "studio.library.sort": "Ordina per",
+  "studio.library.sortBest": "Prima i più pertinenti",
   "studio.library.sortNewest": "Prima le più recenti",
   "studio.library.sortOldest": "Prima le meno recenti",
   "studio.library.sortLongest": "Prima le più lunghe",
@@ -33,6 +34,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindFile": "File",
   "studio.library.kindImported": "Trascrizione importata",
   "studio.library.kindComposed": "Testo dall’editor",
+  "studio.library.hasSummary": "con un riassunto",
+  "studio.library.keys":
+    "Scorri le registrazioni con le frecce. Invio ne apre una, Spazio la seleziona, Canc la elimina.",
   "studio.library.today": "Oggi",
   "studio.library.yesterday": "Ieri",
   "studio.library.showMore": "Mostra altro",
@@ -46,14 +50,12 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.library.selectAll.other": "Seleziona tutte e {count}",
   "studio.library.selectNone": "Deseleziona",
   "studio.library.deleteSelected": "Elimina la selezione",
-  "studio.library.deleted.one":
-    "{count} registrazione eliminata da questo dispositivo.",
-  "studio.library.deleted.other":
-    "{count} registrazioni eliminate da questo dispositivo.",
+  "studio.library.deleted.one": "{count} registrazione spostata nel cestino.",
+  "studio.library.deleted.other": "{count} registrazioni spostate nel cestino.",
   "studio.library.deletedEverywhere.one":
-    "{count} registrazione eliminata da tutti i tuoi dispositivi.",
+    "{count} registrazione spostata qui nel cestino ed eliminata dagli altri tuoi dispositivi.",
   "studio.library.deletedEverywhere.other":
-    "{count} registrazioni eliminate da tutti i tuoi dispositivi.",
+    "{count} registrazioni spostate qui nel cestino ed eliminate dagli altri tuoi dispositivi.",
   "studio.library.notDeleted":
     "Alcune registrazioni non sono state eliminate. Riprova.",
   "studio.library.favourite": "Preferita",
@@ -82,6 +84,117 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Trascritta di nuovo. Il testo di prima si trova in «Prima».",
   "studio.library.transcribedSame":
     "Trascritta di nuovo. Il testo è lo stesso.",
+  "studio.tags.title": "Etichette",
+  "studio.tags.show": "Mostra tutto ciò che ha l’etichetta «{tag}»",
+  "studio.tags.remove": "Rimuovi l’etichetta «{tag}»",
+  "studio.tags.new": "Nuova etichetta",
+  "studio.tags.type": "Per esempio un progetto o una persona",
+  "studio.tags.full": "Qui non c’è posto per altre etichette.",
+  "studio.tags.add": "Aggiungi",
+  "studio.tags.addFirst": "Aggiungi un’etichetta",
+  "studio.tags.change": "Modifica le etichette",
+  "studio.tags.done": "Fatto",
+  "studio.tags.suggested": "Etichette che hai già",
+  "studio.tags.notChanged":
+    "Non è stato possibile modificare alcune registrazioni. Riprova.",
+  "studio.tags.none":
+    "Ancora nessuna etichetta. Aggiungine una a una registrazione o a una nota.",
+  "studio.tags.all.one": "Tutte e {count} le etichette",
+  "studio.tags.all.other": "Tutte le {count} etichette",
+  "studio.tags.manage": "Gestisci le etichette",
+  "studio.tags.manageHint":
+    "Una modifica vale subito ovunque, anche nelle tue note.",
+  "studio.tags.count.one": "{count} volta",
+  "studio.tags.count.other": "{count} volte",
+  "studio.tags.renameOne": "Rinomina «{tag}»",
+  "studio.tags.newName": "Nuovo nome per «{tag}»",
+  "studio.tags.save": "Salva",
+  "studio.tags.join": "Unisci",
+  "studio.tags.joinHint": "«{tag}» esiste già. Le due diventano una sola.",
+  "studio.tags.removeOne": "Rimuovi «{tag}» ovunque",
+  "studio.tags.removeEverywhere": "Rimuovi",
+  "studio.tags.confirmRemove.one":
+    "Rimuovere l’etichetta «{tag}» da {count} registrazione o nota? La registrazione o la nota resta.",
+  "studio.tags.confirmRemove.other":
+    "Rimuovere l’etichetta «{tag}» da {count} registrazioni e note? Queste restano.",
+  "studio.tags.renamed.one":
+    "L’etichetta ora si chiama «{tag}», in {count} posto.",
+  "studio.tags.renamed.other":
+    "L’etichetta ora si chiama «{tag}», in {count} posti.",
+  "studio.tags.removedAll.one":
+    "L’etichetta «{tag}» è stata rimossa da {count} posto.",
+  "studio.tags.removedAll.other":
+    "L’etichetta «{tag}» è stata rimossa da {count} posti.",
+  "studio.filters.title": "Filtri",
+  "studio.filters.active": "Filtri attivi",
+  "studio.filters.remove": "Rimuovi il filtro «{name}»",
+  "studio.filters.clear": "Rimuovi tutti",
+  "studio.filters.app": "App",
+  "studio.filters.anyApp": "Tutte",
+  "studio.filters.anyLanguage": "Tutte",
+  "studio.filters.time": "Periodo",
+  "studio.filters.anyTime": "Qualsiasi",
+  "studio.filters.today": "Oggi",
+  "studio.filters.week": "Ultimi 7 giorni",
+  "studio.filters.month": "Ultimi 30 giorni",
+  "studio.filters.days": "Tra due giorni",
+  "studio.filters.firstDay": "Primo giorno",
+  "studio.filters.lastDay": "Ultimo giorno",
+  "studio.filters.fromTo": "dal {from} al {to}",
+  "studio.filters.from": "Dal {date}",
+  "studio.filters.until": "Fino al {date}",
+  "studio.trash.title": "Cestino",
+  "studio.trash.toLibrary": "Torna alla libreria",
+  "studio.trash.subtitle.one":
+    "Ciò che elimini resta qui {count} giorno. Poi sparisce per sempre.",
+  "studio.trash.subtitle.other":
+    "Ciò che elimini resta qui {count} giorni. Poi sparisce per sempre.",
+  "studio.trash.synced":
+    "Gli altri tuoi dispositivi lo eliminano subito. Se lo ripristini qui, torna anche lì.",
+  "studio.trash.empty": "Svuota il cestino",
+  "studio.trash.nothing": "Il cestino è vuoto",
+  "studio.trash.nothingHint": "Ciò che elimini si può recuperare da qui.",
+  "studio.trash.note": "Nota",
+  "studio.trash.left.one": "resta {count} giorno",
+  "studio.trash.left.other": "restano {count} giorni",
+  "studio.trash.restore": "Ripristina",
+  "studio.trash.restoreOne": "Ripristina: {name}",
+  "studio.trash.delete": "Elimina ora",
+  "studio.trash.deleteOne": "Elimina ora: {name}",
+  "studio.trash.confirmDelete":
+    "Eliminare per sempre? L’operazione non può essere annullata.",
+  "studio.trash.confirmEmpty.one":
+    "Eliminare per sempre {count} elemento? L’operazione non può essere annullata.",
+  "studio.trash.confirmEmpty.other":
+    "Eliminare per sempre {count} elementi? L’operazione non può essere annullata.",
+  "studio.trash.back": "È di nuovo nella tua libreria.",
+  "studio.trash.noteBack": "È di nuovo tra le tue note.",
+  "studio.trash.gone": "Eliminato per sempre.",
+  "studio.trash.emptied": "Ora il cestino è vuoto.",
+  "studio.trash.failed": "Non è stato possibile modificare tutto. Riprova.",
+  "studio.retry.ownLanguage": "Ognuna nella sua lingua",
+  "studio.retry.waiting": "In attesa del suo turno",
+  "studio.retry.dictationFirst": "Prima la tua dettatura…",
+  "studio.retry.cleaning": "Pulizia in corso…",
+  "studio.retry.progress": "Avanzamento della trascrizione",
+  "studio.retry.of": "Registrazione {number} di {all}",
+  "studio.retry.stopAll": "Interrompi tutto",
+  "studio.retry.doneAll.one": "{count} registrazione trascritta di nuovo.",
+  "studio.retry.doneAll.other": "{count} registrazioni trascritte di nuovo.",
+  "studio.retry.changed.one": "{count} testo ora è diverso.",
+  "studio.retry.changed.other": "{count} testi ora sono diversi.",
+  "studio.compare.title": "Testo vecchio e nuovo",
+  "studio.compare.isNew": "Questo testo è nuovo.",
+  "studio.compare.open": "Confronta",
+  "studio.compare.old": "Testo vecchio",
+  "studio.compare.new": "Testo nuovo",
+  "studio.compare.words.one": "{count} parola è diversa.",
+  "studio.compare.words.other": "{count} parole sono diverse.",
+  "studio.compare.onlySigns": "Cambiano solo spazi o segni.",
+  "studio.compare.tooDifferent":
+    "I due testi hanno troppo poco in comune per segnare ogni modifica.",
+  "studio.compare.keepNew": "Tieni il testo nuovo",
+  "studio.compare.keepOld": "Tieni il testo vecchio",
   "studio.captureText.which": "Versione del testo",
   "studio.captureText.pasted": "Come incollato",
   "studio.captureText.copied": "Come copiato",
@@ -99,7 +212,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.eyebrow": "La tua voce in cifre",
   "studio.insights.title": "Che cosa hai dettato",
   "studio.insights.subtitle":
-    "Calcolato su questo computer dalla tua libreria. Non viene inviato nulla.",
+    "Calcolato su questo computer. Non viene inviato nulla.",
   "studio.insights.emptyTitle": "Ancora nessuna dettatura.",
   "studio.insights.emptyBody":
     "Quando avrai dettato qualcosa, qui vedrai le parole, la velocità e il tempo risparmiato.",
@@ -162,7 +275,17 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.typing": "La tua velocità con la tastiera",
   "studio.insights.typingSpeed": "{count} parole al minuto",
   "studio.insights.howCounted":
-    "Contano solo le dettature ancora presenti nella libreria. Se ne elimini una, anche qui spariscono le sue parole. Riunioni, file e note di altri dispositivi non sono compresi.",
+    "Conta ogni dettatura conservata nella libreria, anche dopo che è stata eliminata. Riunioni, file e note di altri dispositivi non sono compresi.",
+  "studio.insights.weekBefore": "{count} la settimana prima",
+  "studio.insights.before": "{count} nei {days} giorni prima",
+  "studio.insights.stay":
+    "Questi numeri restano quando elimini una registrazione. Non contengono testi, titoli o nomi di note, e non lasciano mai questo computer.",
+  "studio.insights.since": "Contati dal {date}.",
+  "studio.insights.forget": "Rimuovi i numeri",
+  "studio.insights.confirmForget":
+    "Rimuovere tutti questi numeri? Le registrazioni restano. Il conteggio riparte da zero.",
+  "studio.insights.emptySince":
+    "I numeri sono stati rimossi il {date}. Ripartono con la tua prossima dettatura.",
   "studio.notes.eyebrow": "Un posto tranquillo per pensare",
   "studio.notes.title": "Note",
   "studio.notes.subtitle":
@@ -634,8 +757,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Impossibile leggere l’audio della sintesi vocale: {detail}",
   "studio.library.eyebrow": "Un posto per ogni pensiero",
   "studio.library.title": "La tua libreria vocale",
-  "studio.library.subtitle":
-    "Registrazioni salvate, pronte da riascoltare. L’audio resta qui finché non lo elimini.",
+  "studio.library.subtitle": "Ciò che hai detto, da ritrovare e riusare.",
   "studio.library.searchLabel": "Cerca nelle registrazioni salvate",
   "studio.library.searchPlaceholder": "Cerca nelle tue registrazioni…",
   "studio.library.noMatch": "Nessuna registrazione corrispondente",
@@ -857,9 +979,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.privacy.deleteAll": "Elimina tutti i miei dati",
   "studio.privacy.deleting": "Eliminazione…",
   "studio.privacy.deleteAllHint":
-    "Elimina registrazioni, trascrizioni, dizionario e frammenti, documenti da ascoltare, chiavi API salvate e impostazioni. I modelli vocali e le voci di lettura scaricati vengono conservati.",
+    "Elimina registrazioni, trascrizioni, il contenuto del cestino, i numeri di Statistiche, dizionario e frammenti, documenti da ascoltare, chiavi API salvate e impostazioni. I modelli vocali e le voci di lettura scaricati vengono conservati.",
   "studio.privacy.confirmDeleteAll":
-    "Eliminare da questo dispositivo tutte le registrazioni, le trascrizioni, il dizionario, i frammenti, i documenti da ascoltare, le chiavi API salvate e le impostazioni? L’operazione non può essere annullata.",
+    "Eliminare da questo dispositivo tutte le registrazioni, le trascrizioni, il contenuto del cestino, i numeri di Statistiche, il dizionario, i frammenti, i documenti da ascoltare, le chiavi API salvate e le impostazioni? L’operazione non può essere annullata.",
   "studio.privacy.partialFailure":
     "Impossibile eliminare alcuni dati: {problems}",
   "studio.privacy.keptForever":
@@ -871,6 +993,17 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Salvato. Eliminate {count} registrazioni più vecchie di {period}.",
   "studio.privacy.savedAuto":
     "Salvato. Le registrazioni più vecchie di {period} vengono eliminate automaticamente.",
+  "studio.privacy.sound": "Conserva l’audio",
+  "studio.privacy.soundAsText": "Quanto il testo",
+  "studio.privacy.soundStays": "L’audio resta quanto il testo.",
+  "studio.privacy.soundSaved":
+    "Salvato. Le registrazioni più vecchie di {period} conservano solo il testo.",
+  "studio.privacy.confirmSound.one":
+    "Conservare l’audio per {period}? {count} registrazione più vecchia perde ora l’audio e conserva il testo. L’operazione non può essere annullata.",
+  "studio.privacy.confirmSound.other":
+    "Conservare l’audio per {period}? {count} registrazioni più vecchie perdono ora l’audio e conservano il testo. L’operazione non può essere annullata.",
+  "studio.privacy.confirmSoundUnknown":
+    "Conservare l’audio per {period}? Le registrazioni più vecchie perdono ora l’audio e conservano il testo. L’operazione non può essere annullata.",
   "studio.privacy.confirmRetention.one":
     "Conservare le registrazioni per {period}? {count} registrazione più vecchia verrà eliminata ora da questo dispositivo. L’operazione non può essere annullata.",
   "studio.privacy.confirmRetention.other":
@@ -1430,7 +1563,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "L’audio viene eliminato dopo la trascrizione. Se qualcosa va storto resta per un giorno, così puoi riprovare.",
   "studio.capture.keep.nothing": "Nulla",
   "studio.capture.keep.nothing.effect":
-    "Il testo viene incollato e non lascia traccia in Sonolect. Se qualcosa va storto, l’audio resta per un’ora, così puoi riprovare.",
+    "Il testo viene incollato e non lascia traccia in Sonolect, nemmeno nei numeri di Statistiche. Se qualcosa va storto, l’audio resta per un’ora, così puoi riprovare.",
   "studio.capture.free": "Libera la memoria del modello vocale dopo",
   "studio.capture.free.effect":
     "Tempo senza dettature. La successiva carica di nuovo il modello mentre parli, quindi il testo arriva un po’ più tardi.",
@@ -1995,6 +2128,19 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.sheetPreview": "Dettatura, solo in questa pagina",
   "studio.shortcuts.sheetSonolect": "In Sonolect",
   "studio.shortcuts.sheetTranscript": "Nella trascrizione",
+  "studio.shortcuts.sheetLibrary": "Nella libreria",
+  "studio.shortcuts.listMove": "Registrazione successiva o precedente",
+  "studio.shortcuts.listOpen": "Aprila",
+  "studio.shortcuts.listCopy": "Copia il testo",
+  "studio.shortcuts.listDelete": "Eliminala",
+  "studio.shortcuts.listUndo": "Annulla l’ultima eliminazione",
+  "studio.shortcuts.listSelect": "Selezionala",
+  "studio.shortcuts.listSelectAll": "Seleziona tutto",
+  "studio.palette.trash": "Apri il cestino",
+  "studio.palette.trash.words":
+    "eliminato, ripristinare, recuperare, cancellato",
+  "studio.palette.tags.words":
+    "tag, cartella, organizzare, categoria, rinominare",
   "studio.shortcuts.sheetShow": "Mostra questo elenco",
   "studio.shortcuts.undo": "Annulla",
   "studio.shortcuts.redo": "Ripeti",
@@ -2657,6 +2803,45 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.summary.section.decisions": "Decisioni",
   "studio.summary.section.tasks": "Attività",
   "studio.summary.section.questions": "Domande aperte",
+  "studio.summary.older":
+    "Da allora il testo è cambiato. Riassumilo di nuovo per aggiornare.",
+  "studio.summary.notKept":
+    "Salva il testo nella libreria per conservare il riassunto.",
+  "studio.summary.remove": "Rimuovi",
+  "studio.summary.confirmRemove":
+    "Rimuovere questo riassunto? Il testo resta e puoi riassumerlo di nuovo.",
+  "studio.summary.removed": "Il riassunto è stato rimosso.",
+  "studio.summary.listen": "Ascolta da {time}",
+  "studio.summary.ask": "Fai una domanda su questo testo",
+  "studio.summary.own": "I tuoi modelli",
+  "studio.summary.templates": "I tuoi modelli di riassunto",
+  "studio.summary.templates.hint":
+    "Indica quali titoli ha un riassunto e che cosa conta per te. Il modello si sceglie quando riassumi.",
+  "studio.summary.templates.add": "Nuovo modello",
+  "studio.summary.templates.headings": "Titoli, uno per riga",
+  "studio.summary.templates.headings.example":
+    "Decisioni\nRischi\nProssimi passi",
+  "studio.summary.templates.ready": "Titoli da aggiungere",
+  "studio.summary.templates.headings.hint":
+    "Al massimo {most}. Ciò che sta sotto «Attività» si può spuntare in seguito.",
+  "studio.summary.templates.wish": "Che cosa conta per te",
+  "studio.summary.templates.wish.example":
+    "Per esempio: indicare prima il cliente ed essere breve.",
+  "studio.words.summaries": "verbale, riunione, resoconto, titoli, IA",
+  "studio.words.sound":
+    "audio, spazio su disco, eliminare, conservazione, solo testo",
+  "assistant.about": "Su «{title}»",
+  "assistant.about.untitled": "Su questo testo",
+  "assistant.about.cut":
+    "Questo testo è lungo. Vengono lette le parti più vicine alla tua domanda.",
+  "assistant.ask.about": "Chiedi qualcosa su questo testo",
+  "native.attemptStopped": "Interrotto. Il testo resta com’era.",
+  "native.attemptRunning":
+    "Questa registrazione è già in fase di trascrizione.",
+  "native.notInTrash": "Non è più nel cestino.",
+  "native.tagNeedsName": "Dai un nome a questa etichetta.",
+  "native.summaryTooLong":
+    "Questo riassunto è troppo lungo per essere salvato.",
   "native.textCancelled": "Annullato.",
   "native.textTooSlow": "Il modello di testo ci ha messo troppo.",
   "native.textNoAnswer":

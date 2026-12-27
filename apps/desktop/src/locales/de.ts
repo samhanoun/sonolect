@@ -25,6 +25,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.filterFavourites": "Favoriten",
   "studio.library.filterFailed": "Fehlgeschlagen",
   "studio.library.sort": "Sortieren nach",
+  "studio.library.sortBest": "Beste Treffer zuerst",
   "studio.library.sortNewest": "Neueste zuerst",
   "studio.library.sortOldest": "Älteste zuerst",
   "studio.library.sortLongest": "Längste zuerst",
@@ -33,6 +34,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindFile": "Datei",
   "studio.library.kindImported": "Importiertes Transkript",
   "studio.library.kindComposed": "Text aus dem Editor",
+  "studio.library.hasSummary": "mit Zusammenfassung",
+  "studio.library.keys":
+    "Mit den Pfeiltasten gehen Sie durch die Aufnahmen. Die Eingabetaste öffnet eine, die Leertaste wählt sie aus, Entf löscht sie.",
   "studio.library.today": "Heute",
   "studio.library.yesterday": "Gestern",
   "studio.library.showMore": "Mehr anzeigen",
@@ -46,13 +50,12 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.selectAll.other": "Alle {count} auswählen",
   "studio.library.selectNone": "Auswahl aufheben",
   "studio.library.deleteSelected": "Auswahl löschen",
-  "studio.library.deleted.one": "{count} Aufnahme von diesem Gerät gelöscht.",
-  "studio.library.deleted.other":
-    "{count} Aufnahmen von diesem Gerät gelöscht.",
+  "studio.library.deleted.one": "{count} Aufnahme in den Papierkorb gelegt.",
+  "studio.library.deleted.other": "{count} Aufnahmen in den Papierkorb gelegt.",
   "studio.library.deletedEverywhere.one":
-    "{count} Aufnahme von allen Ihren Geräten gelöscht.",
+    "{count} Aufnahme hier in den Papierkorb gelegt und von Ihren anderen Geräten gelöscht.",
   "studio.library.deletedEverywhere.other":
-    "{count} Aufnahmen von allen Ihren Geräten gelöscht.",
+    "{count} Aufnahmen hier in den Papierkorb gelegt und von Ihren anderen Geräten gelöscht.",
   "studio.library.notDeleted":
     "Einige Aufnahmen konnten nicht gelöscht werden. Bitte versuchen Sie es noch einmal.",
   "studio.library.favourite": "Favorit",
@@ -82,6 +85,118 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Erneut transkribiert. Der frühere Text steht unter „Vorher“.",
   "studio.library.transcribedSame":
     "Erneut transkribiert. Der Text ist derselbe.",
+  "studio.tags.title": "Schlagwörter",
+  "studio.tags.show": "Alles mit dem Schlagwort „{tag}“ zeigen",
+  "studio.tags.remove": "Schlagwort „{tag}“ entfernen",
+  "studio.tags.new": "Neues Schlagwort",
+  "studio.tags.type": "Zum Beispiel ein Projekt oder eine Person",
+  "studio.tags.full": "Mehr Schlagwörter passen hier nicht.",
+  "studio.tags.add": "Hinzufügen",
+  "studio.tags.addFirst": "Schlagwort hinzufügen",
+  "studio.tags.change": "Schlagwörter ändern",
+  "studio.tags.done": "Fertig",
+  "studio.tags.suggested": "Vorhandene Schlagwörter",
+  "studio.tags.notChanged":
+    "Einige Aufnahmen konnten nicht geändert werden. Versuchen Sie es noch einmal.",
+  "studio.tags.none":
+    "Noch keine Schlagwörter. Fügen Sie einer Aufnahme oder Notiz eines hinzu.",
+  "studio.tags.all.one": "Alle {count} Schlagwörter",
+  "studio.tags.all.other": "Alle {count} Schlagwörter",
+  "studio.tags.manage": "Schlagwörter verwalten",
+  "studio.tags.manageHint":
+    "Eine Änderung gilt sofort überall, auch in Ihren Notizen.",
+  "studio.tags.count.one": "{count}-mal",
+  "studio.tags.count.other": "{count}-mal",
+  "studio.tags.renameOne": "„{tag}“ umbenennen",
+  "studio.tags.newName": "Neuer Name für „{tag}“",
+  "studio.tags.save": "Speichern",
+  "studio.tags.join": "Zusammenführen",
+  "studio.tags.joinHint": "„{tag}“ gibt es schon. Aus beiden wird eines.",
+  "studio.tags.removeOne": "„{tag}“ überall entfernen",
+  "studio.tags.removeEverywhere": "Entfernen",
+  "studio.tags.confirmRemove.one":
+    "Schlagwort „{tag}“ von {count} Aufnahme oder Notiz entfernen? Die Aufnahme oder Notiz selbst bleibt.",
+  "studio.tags.confirmRemove.other":
+    "Schlagwort „{tag}“ von {count} Aufnahmen und Notizen entfernen? Sie selbst bleiben.",
+  "studio.tags.renamed.one":
+    "Das Schlagwort heißt jetzt „{tag}“, an {count} Stelle.",
+  "studio.tags.renamed.other":
+    "Das Schlagwort heißt jetzt „{tag}“, an {count} Stellen.",
+  "studio.tags.removedAll.one":
+    "Das Schlagwort „{tag}“ ist an {count} Stelle entfernt.",
+  "studio.tags.removedAll.other":
+    "Das Schlagwort „{tag}“ ist an {count} Stellen entfernt.",
+  "studio.filters.title": "Filter",
+  "studio.filters.active": "Aktive Filter",
+  "studio.filters.remove": "Filter „{name}“ entfernen",
+  "studio.filters.clear": "Alle entfernen",
+  "studio.filters.app": "App",
+  "studio.filters.anyApp": "Alle Apps",
+  "studio.filters.anyLanguage": "Alle Sprachen",
+  "studio.filters.time": "Zeit",
+  "studio.filters.anyTime": "Jederzeit",
+  "studio.filters.today": "Heute",
+  "studio.filters.week": "Letzte 7 Tage",
+  "studio.filters.month": "Letzte 30 Tage",
+  "studio.filters.days": "Zwischen zwei Tagen",
+  "studio.filters.firstDay": "Erster Tag",
+  "studio.filters.lastDay": "Letzter Tag",
+  "studio.filters.fromTo": "{from} bis {to}",
+  "studio.filters.from": "Ab {date}",
+  "studio.filters.until": "Bis {date}",
+  "studio.trash.title": "Papierkorb",
+  "studio.trash.toLibrary": "Zurück zur Bibliothek",
+  "studio.trash.subtitle.one":
+    "Was Sie löschen, bleibt {count} Tag hier. Danach ist es endgültig weg.",
+  "studio.trash.subtitle.other":
+    "Was Sie löschen, bleibt {count} Tage hier. Danach ist es endgültig weg.",
+  "studio.trash.synced":
+    "Ihre anderen Geräte löschen es sofort. Stellen Sie es hier wieder her, kommt es auch dort zurück.",
+  "studio.trash.empty": "Papierkorb leeren",
+  "studio.trash.nothing": "Der Papierkorb ist leer",
+  "studio.trash.nothingHint": "Was Sie löschen, können Sie hier zurückholen.",
+  "studio.trash.note": "Notiz",
+  "studio.trash.left.one": "noch {count} Tag",
+  "studio.trash.left.other": "noch {count} Tage",
+  "studio.trash.restore": "Wiederherstellen",
+  "studio.trash.restoreOne": "Wiederherstellen: {name}",
+  "studio.trash.delete": "Jetzt löschen",
+  "studio.trash.deleteOne": "Jetzt löschen: {name}",
+  "studio.trash.confirmDelete":
+    "Endgültig löschen? Das lässt sich nicht rückgängig machen.",
+  "studio.trash.confirmEmpty.one":
+    "{count} Eintrag endgültig löschen? Das lässt sich nicht rückgängig machen.",
+  "studio.trash.confirmEmpty.other":
+    "{count} Einträge endgültig löschen? Das lässt sich nicht rückgängig machen.",
+  "studio.trash.back": "Es ist wieder in Ihrer Bibliothek.",
+  "studio.trash.noteBack": "Es ist wieder bei Ihren Notizen.",
+  "studio.trash.gone": "Endgültig gelöscht.",
+  "studio.trash.emptied": "Der Papierkorb ist jetzt leer.",
+  "studio.trash.failed":
+    "Nicht alles konnte geändert werden. Versuchen Sie es noch einmal.",
+  "studio.retry.ownLanguage": "Jede in ihrer Sprache",
+  "studio.retry.waiting": "Wartet, bis sie an der Reihe ist",
+  "studio.retry.dictationFirst": "Ihr Diktat hat Vorrang…",
+  "studio.retry.cleaning": "Wird bereinigt…",
+  "studio.retry.progress": "Fortschritt der Transkription",
+  "studio.retry.of": "Aufnahme {number} von {all}",
+  "studio.retry.stopAll": "Alle anhalten",
+  "studio.retry.doneAll.one": "{count} Aufnahme neu transkribiert.",
+  "studio.retry.doneAll.other": "{count} Aufnahmen neu transkribiert.",
+  "studio.retry.changed.one": "{count} Text ist jetzt anders.",
+  "studio.retry.changed.other": "{count} Texte sind jetzt anders.",
+  "studio.compare.title": "Alter und neuer Text",
+  "studio.compare.isNew": "Dieser Text ist neu.",
+  "studio.compare.open": "Vergleichen",
+  "studio.compare.old": "Alter Text",
+  "studio.compare.new": "Neuer Text",
+  "studio.compare.words.one": "{count} Wort ist anders.",
+  "studio.compare.words.other": "{count} Wörter sind anders.",
+  "studio.compare.onlySigns": "Nur Leerzeichen oder Satzzeichen sind anders.",
+  "studio.compare.tooDifferent":
+    "Die Texte haben zu wenig gemeinsam, um jede Änderung zu markieren.",
+  "studio.compare.keepNew": "Neuen Text behalten",
+  "studio.compare.keepOld": "Alten Text behalten",
   "studio.captureText.which": "Fassung des Textes",
   "studio.captureText.pasted": "Wie eingefügt",
   "studio.captureText.copied": "Wie kopiert",
@@ -101,7 +216,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.eyebrow": "Ihre Stimme in Zahlen",
   "studio.insights.title": "Was Sie diktiert haben",
   "studio.insights.subtitle":
-    "Auf diesem Computer aus Ihrer Bibliothek gezählt. Es wird nichts gesendet.",
+    "Auf diesem Computer gezählt. Es wird nichts gesendet.",
   "studio.insights.emptyTitle": "Noch keine Diktate.",
   "studio.insights.emptyBody":
     "Sobald Sie etwas diktiert haben, sehen Sie hier Ihre Wörter, Ihr Tempo und die gesparte Zeit.",
@@ -165,7 +280,17 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.insights.typing": "So schnell tippen Sie",
   "studio.insights.typingSpeed": "{count} Wörter pro Minute",
   "studio.insights.howCounted":
-    "Gezählt werden nur Diktate, die noch in Ihrer Bibliothek sind. Löschen Sie eines, verschwinden seine Wörter auch hier. Meetings, Dateien und Notizen von anderen Geräten zählen nicht mit.",
+    "Gezählt wird jedes Diktat, das in Ihrer Bibliothek war, auch wenn es gelöscht ist. Meetings, Dateien und Notizen von anderen Geräten zählen nicht mit.",
+  "studio.insights.weekBefore": "{count} in der Woche davor",
+  "studio.insights.before": "{count} in den {days} Tagen davor",
+  "studio.insights.stay":
+    "Diese Zahlen bleiben, wenn Sie eine Aufnahme löschen. Sie enthalten keine Texte, keine Titel und keine Namen von Notizen, und sie verlassen diesen Computer nie.",
+  "studio.insights.since": "Gezählt seit {date}.",
+  "studio.insights.forget": "Zahlen entfernen",
+  "studio.insights.confirmForget":
+    "Alle diese Zahlen entfernen? Ihre Aufnahmen bleiben. Die Zählung beginnt von vorn.",
+  "studio.insights.emptySince":
+    "Die Zahlen wurden am {date} entfernt. Mit Ihrem nächsten Diktat beginnen sie von vorn.",
   "studio.notes.eyebrow": "Ein ruhiger Ort zum Nachdenken",
   "studio.notes.title": "Notizen",
   "studio.notes.subtitle":
@@ -645,7 +770,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.eyebrow": "Ein Platz für jeden Gedanken",
   "studio.library.title": "Ihre Aufnahmen",
   "studio.library.subtitle":
-    "Gespeicherte Aufnahmen zum Wiederfinden. Das Audio bleibt hier, bis Sie es löschen.",
+    "Was Sie gesagt haben, zum Wiederfinden und Weiterverwenden.",
   "studio.library.searchLabel": "Gespeicherte Aufnahmen durchsuchen",
   "studio.library.searchPlaceholder": "Aufnahmen durchsuchen…",
   "studio.library.noMatch": "Keine passenden Aufnahmen",
@@ -869,9 +994,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.privacy.deleteAll": "Alle meine Daten löschen",
   "studio.privacy.deleting": "Wird gelöscht…",
   "studio.privacy.deleteAllHint":
-    "Löscht Aufnahmen, Transkripte, Ihr Wörterbuch und Ihre Textbausteine, Ihre Dokumente zum Vorlesen, gespeicherte API-Schlüssel und Einstellungen. Heruntergeladene Erkennungsmodelle und Vorlesestimmen bleiben erhalten.",
+    "Löscht Aufnahmen, Transkripte, den Inhalt des Papierkorbs, die Zahlen der Statistik, Ihr Wörterbuch und Ihre Textbausteine, Ihre Dokumente zum Vorlesen, gespeicherte API-Schlüssel und Einstellungen. Heruntergeladene Erkennungsmodelle und Vorlesestimmen bleiben erhalten.",
   "studio.privacy.confirmDeleteAll":
-    "Alle Ihre Aufnahmen, Transkripte, das Wörterbuch, Textbausteine, Dokumente zum Vorlesen, gespeicherte API-Schlüssel und Einstellungen von diesem Gerät löschen? Das lässt sich nicht rückgängig machen.",
+    "Alle Ihre Aufnahmen, Transkripte, den Inhalt des Papierkorbs, die Zahlen der Statistik, das Wörterbuch, Textbausteine, Dokumente zum Vorlesen, gespeicherte API-Schlüssel und Einstellungen von diesem Gerät löschen? Das lässt sich nicht rückgängig machen.",
   "studio.privacy.partialFailure":
     "Einige Daten konnten nicht gelöscht werden: {problems}",
   "studio.privacy.keptForever":
@@ -883,6 +1008,17 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Gespeichert. {count} Aufnahmen gelöscht, die älter waren als {period}.",
   "studio.privacy.savedAuto":
     "Gespeichert. Aufnahmen, die älter sind als {period}, werden automatisch gelöscht.",
+  "studio.privacy.sound": "Audio behalten",
+  "studio.privacy.soundAsText": "So lange wie den Text",
+  "studio.privacy.soundStays": "Das Audio bleibt so lange wie der Text.",
+  "studio.privacy.soundSaved":
+    "Gespeichert. Von Aufnahmen, die älter als {period} sind, bleibt nur der Text.",
+  "studio.privacy.confirmSound.one":
+    "Audio {period} lang behalten? {count} ältere Aufnahme verliert jetzt ihr Audio und behält ihren Text. Das lässt sich nicht rückgängig machen.",
+  "studio.privacy.confirmSound.other":
+    "Audio {period} lang behalten? {count} ältere Aufnahmen verlieren jetzt ihr Audio und behalten ihren Text. Das lässt sich nicht rückgängig machen.",
+  "studio.privacy.confirmSoundUnknown":
+    "Audio {period} lang behalten? Ältere Aufnahmen verlieren jetzt ihr Audio und behalten ihren Text. Das lässt sich nicht rückgängig machen.",
   "studio.privacy.confirmRetention.one":
     "Aufnahmen {period} lang behalten? Damit wird jetzt {count} ältere Aufnahme von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.",
   "studio.privacy.confirmRetention.other":
@@ -1451,7 +1587,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Das Audio wird nach dem Transkribieren gelöscht. Nach einem Fehler bleibt es einen Tag lang, damit Sie es noch einmal versuchen können.",
   "studio.capture.keep.nothing": "Nichts",
   "studio.capture.keep.nothing.effect":
-    "Der Text wird eingefügt und hinterlässt keine Spur in Sonolect. Nach einem Fehler bleibt das Audio eine Stunde lang, damit Sie es noch einmal versuchen können.",
+    "Der Text wird eingefügt und hinterlässt keine Spur in Sonolect, auch nicht in den Zahlen der Statistik. Nach einem Fehler bleibt das Audio eine Stunde lang, damit Sie es noch einmal versuchen können.",
   "studio.capture.free": "Speicher des Erkennungsmodells freigeben nach",
   "studio.capture.free.effect":
     "Zeit ohne Diktat. Beim nächsten wird das Modell wieder geladen, während Sie sprechen. Der Text kommt dann etwas später.",
@@ -2014,6 +2150,18 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.sheetPreview": "Diktieren, nur auf dieser Seite",
   "studio.shortcuts.sheetSonolect": "In Sonolect",
   "studio.shortcuts.sheetTranscript": "Im Transkript",
+  "studio.shortcuts.sheetLibrary": "In der Bibliothek",
+  "studio.shortcuts.listMove": "Nächste oder vorige Aufnahme",
+  "studio.shortcuts.listOpen": "Öffnen",
+  "studio.shortcuts.listCopy": "Text kopieren",
+  "studio.shortcuts.listDelete": "Löschen",
+  "studio.shortcuts.listUndo": "Letztes Löschen rückgängig machen",
+  "studio.shortcuts.listSelect": "Auswählen",
+  "studio.shortcuts.listSelectAll": "Alle auswählen",
+  "studio.palette.trash": "Papierkorb öffnen",
+  "studio.palette.trash.words":
+    "gelöscht, wiederherstellen, zurückholen, Mülleimer",
+  "studio.palette.tags.words": "Tag, Ordner, ordnen, Kategorie, umbenennen",
   "studio.shortcuts.sheetShow": "Diese Liste zeigen",
   "studio.shortcuts.undo": "Rückgängig",
   "studio.shortcuts.redo": "Wiederholen",
@@ -2684,6 +2832,42 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.summary.section.decisions": "Entscheidungen",
   "studio.summary.section.tasks": "Aufgaben",
   "studio.summary.section.questions": "Offene Fragen",
+  "studio.summary.older":
+    "Der Text hat sich seitdem geändert. Fassen Sie ihn noch einmal zusammen, um dies zu aktualisieren.",
+  "studio.summary.notKept":
+    "Speichern Sie den Text in Ihrer Bibliothek, um die Zusammenfassung zu behalten.",
+  "studio.summary.remove": "Entfernen",
+  "studio.summary.confirmRemove":
+    "Diese Zusammenfassung entfernen? Der Text bleibt, und Sie können ihn wieder zusammenfassen.",
+  "studio.summary.removed": "Die Zusammenfassung ist entfernt.",
+  "studio.summary.listen": "Ab {time} anhören",
+  "studio.summary.ask": "Frage zu diesem Text stellen",
+  "studio.summary.own": "Eigene Vorlagen",
+  "studio.summary.templates": "Eigene Vorlagen für Zusammenfassungen",
+  "studio.summary.templates.hint":
+    "Legen Sie fest, welche Überschriften eine Zusammenfassung hat und was Ihnen wichtig ist. Die Vorlage wählen Sie beim Zusammenfassen.",
+  "studio.summary.templates.add": "Neue Vorlage",
+  "studio.summary.templates.headings": "Überschriften, eine pro Zeile",
+  "studio.summary.templates.headings.example":
+    "Entscheidungen\nRisiken\nNächste Schritte",
+  "studio.summary.templates.ready": "Überschriften zum Hinzufügen",
+  "studio.summary.templates.headings.hint":
+    "Höchstens {most}. Was unter „Aufgaben“ steht, können Sie später abhaken.",
+  "studio.summary.templates.wish": "Was Ihnen wichtig ist",
+  "studio.summary.templates.wish.example":
+    "Zum Beispiel: zuerst den Kunden nennen und kurz bleiben.",
+  "studio.words.summaries": "Protokoll, Meeting, Bericht, Überschriften, KI",
+  "studio.words.sound": "Audio, Speicherplatz, löschen, Aufbewahrung, nur Text",
+  "assistant.about": "Zu „{title}“",
+  "assistant.about.untitled": "Zu diesem Text",
+  "assistant.about.cut":
+    "Dieser Text ist lang. Gelesen werden die Stellen, die am besten zu Ihrer Frage passen.",
+  "assistant.ask.about": "Fragen Sie etwas zu diesem Text",
+  "native.attemptStopped": "Das wurde angehalten. Der Text bleibt, wie er war.",
+  "native.attemptRunning": "Diese Aufnahme wird schon transkribiert.",
+  "native.notInTrash": "Das ist nicht mehr im Papierkorb.",
+  "native.tagNeedsName": "Geben Sie diesem Schlagwort einen Namen.",
+  "native.summaryTooLong": "Diese Zusammenfassung ist zu lang zum Speichern.",
   "native.textCancelled": "Abgebrochen.",
   "native.textTooSlow": "Das Textmodell hat zu lange gebraucht.",
   "native.textNoAnswer":
