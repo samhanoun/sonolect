@@ -1610,9 +1610,18 @@ pub fn forget_old_failures(app: &tauri::AppHandle) {
 
 /// Removes the sound of a recording whose text is kept.
 fn remove_sound(directory: &Path, id: &str) {
-    for extension in local_history::SOUND_FILES {
-        let _ = fs::remove_file(directory.join(format!("{id}.{extension}")));
-    }
+    let _ = local_history::remove_sound(directory, id);
+}
+
+/// The recordings that only stay for a retry: the user keeps no sound of a
+/// dictation, or nothing at all. Deleted, they are gone at once.
+pub fn waiting_to_go(app: &tauri::AppHandle) -> Vec<String> {
+    let Ok(_one_at_a_time) = WAITING.lock() else {
+        return vec![];
+    };
+    waiting_file(app)
+        .map(|path| read_waiting(&path).into_iter().map(|one| one.id).collect())
+        .unwrap_or_default()
 }
 
 // ── Commands ──────────────────────────────────────────────────────────

@@ -102,6 +102,7 @@ pub fn init(start: Start) -> TauriPlugin<Wry> {
                 crate::media::after_crash(app);
                 crate::streaming::cancelled::after_crash(app);
                 crate::streaming::calls::after_crash(app);
+                crate::local_history::trash::after_crash(app);
             }
             if let Some(word) = word {
                 command_line::obey(app, word);
