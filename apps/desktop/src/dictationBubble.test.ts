@@ -383,6 +383,8 @@ describe("bubble window configuration", () => {
     ),
   ) as { app: { windows: Array<Record<string, unknown>> } };
   const bubble = config.app.windows.find((w) => w.label === "recorder");
+  const withFocus = ({ focus: _, ...window }: Record<string, unknown>) =>
+    window;
 
   it("never takes focus from the app being dictated into", () => {
     assert.ok(bubble);
@@ -395,11 +397,20 @@ describe("bubble window configuration", () => {
     assert.equal(bubble.transparent, true);
   });
 
+  it("lets no hidden window believe that it is in front", () => {
+    // On Windows its page would: the first dictation after a start in the
+    // tray was saved in Sonolect instead of being pasted.
+    for (const { label, visible, focus } of config.app.windows)
+      assert.deepEqual([label, visible, focus], [label, false, false]);
+  });
+
   it("keeps the Linux window list in step with the main config", () => {
     // GTK keeps a non-resizable window at its content's natural size
     // (200×200 for a webview) whatever size is asked for, so on Linux the
     // bubble is resizable. A platform config replaces the whole windows
-    // array, so everything else has to match the main config.
+    // array, so everything else has to match the main config. And a window
+    // made without the focus comes up there without the keyboard, so the main
+    // one is made with it.
     const linux = JSON.parse(
       readFileSync(
         new URL("../src-tauri/tauri.linux.conf.json", import.meta.url),
@@ -410,7 +421,7 @@ describe("bubble window configuration", () => {
     assert.deepEqual(
       linux.app.windows,
       config.app.windows.map((w) =>
-        w.label === "recorder" ? { ...w, resizable: true } : w,
+        w.label === "recorder" ? { ...w, resizable: true } : withFocus(w),
       ),
     );
   });

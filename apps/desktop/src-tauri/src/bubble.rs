@@ -558,7 +558,26 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     crate::page_watch::opened();
     let _ = main.unminimize();
     main.show().map_err(|e| e.to_string())?;
-    main.set_focus().map_err(|e| e.to_string())
+    main.set_focus().map_err(|e| e.to_string())?;
+    page_takes_keys(&main);
+    Ok(())
+}
+
+/// The windows that begin hidden are made without the focus: on Windows, their
+/// page would take itself for the one in front until it loses that again, and
+/// the first dictation would stay in Sonolect. A Mac gives the page the
+/// keyboard only here, once its window is shown. Windows does that by itself.
+///
+/// Not on Linux: a window made without the focus comes up there as one that
+/// wants no keyboard, so its windows are made with it.
+pub fn page_takes_keys<R: Runtime>(window: &WebviewWindow<R>) {
+    #[cfg(target_os = "macos")]
+    {
+        let page: &tauri::Webview<R> = window.as_ref();
+        let _ = page.set_focus();
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
 }
 
 /// Bring the main Sonolect window to the front.
