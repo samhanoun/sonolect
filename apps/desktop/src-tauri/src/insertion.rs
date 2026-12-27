@@ -35,6 +35,9 @@ pub enum Reason {
     LineBreak,
     /// Something else was copied before the app read the text.
     Replaced,
+    /// The user has not allowed macOS to let Sonolect press keys.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    NotAllowed,
 }
 
 impl Reason {
@@ -50,6 +53,7 @@ impl Reason {
             Self::KeysRefused => "the app in front does not accept keys from Sonolect",
             Self::LineBreak => "a line break could run a command here",
             Self::Replaced => "something else was copied meanwhile",
+            Self::NotAllowed => "macOS does not let Sonolect press keys yet",
         }
     }
 }
@@ -277,6 +281,8 @@ pub async fn clipboard_text() -> Option<String> {
 pub fn before_exit() {
     #[cfg(target_os = "windows")]
     crate::clipboard_win::before_exit();
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    platform::before_exit();
 }
 
 /// Windows virtual-key codes. Here, not in the Windows module, so that the
@@ -804,6 +810,7 @@ mod platform {
 #[cfg(target_os = "macos")]
 mod platform {
     use super::{EnterOutcome, Outcome, PasteOptions, Reason, Report};
+    use crate::clipboard_unix::{Lent, MacClipboard};
     use std::io::Read;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -812,7 +819,14 @@ mod platform {
 
     const COPY: &str = "set the clipboard to (system attribute \"SONOLECT_INSERT_TEXT\")";
 
+    static LENT: Lent = Lent::new();
+
+    pub(super) fn before_exit() {
+        LENT.give_back_now(&MacClipboard);
+    }
+
     pub(super) fn copy(text: &str) -> Result<(), String> {
+        LENT.forget();
         let mut command = Command::new("osascript");
         command.arg("-e").arg(COPY);
         match run(command, text) {
@@ -821,12 +835,15 @@ mod platform {
         }
     }
 
-    pub(super) fn insert(text: &str, press_enter: bool, _options: &PasteOptions) -> Report {
+    pub(super) fn insert(text: &str, press_enter: bool, options: &PasteOptions) -> Report {
         // What is in front is not known here: it may be a terminal.
         let text = super::without_last_break(text);
         if text.is_empty() && !press_enter {
             return Report::nothing(Reason::LineBreak);
         }
+        let copied = (!text.is_empty() && !options.keep_on_clipboard)
+            .then(|| LENT.look(&MacClipboard))
+            .flatten();
         let mut command = Command::new("osascript");
         let mut line = |script: &str| {
             command.arg("-e").arg(script);
@@ -839,9 +856,18 @@ mod platform {
             line("delay 0.12");
             line("tell application \"System Events\" to key code 36");
         }
+        let outcome = run(command, text);
+        match (&outcome, copied) {
+            (Outcome::Pasted, Some(copied)) => LENT.give_back_soon(MacClipboard, copied, text),
+            // The text is copied before the first key is refused.
+            (Outcome::Failed(_), _) if !text.is_empty() && !crate::accessibility::allowed() => {
+                return Report::on_the_clipboard(Reason::NotAllowed);
+            }
+            _ => {}
+        }
         Report {
             enter: press_enter.then_some(EnterOutcome::Pressed),
-            ..run(command, text).into()
+            ..outcome.into()
         }
     }
 
@@ -894,11 +920,29 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::{EnterOutcome, Outcome, PasteOptions, Reason, Report};
+    use crate::clipboard_unix::{Lent, LinuxClipboard};
     use std::io::Read;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
     const INSERT_TIMEOUT: Duration = Duration::from_secs(10);
+
+    static LENT: Lent = Lent::new();
+
+    fn clipboard(wayland: bool) -> LinuxClipboard {
+        LinuxClipboard {
+            wayland,
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn before_exit() {
+        LENT.give_back_now(&clipboard(pastes_on_wayland()));
+    }
+
+    fn pastes_on_wayland() -> bool {
+        session("WAYLAND_DISPLAY") && command_exists("wl-copy") && command_exists("wtype")
+    }
 
     fn command_exists(program: &str) -> bool {
         Command::new(program)
@@ -932,6 +976,7 @@ mod platform {
     const X11_ENTER: &str = "xdotool key --clearmodifiers Return";
 
     pub(super) fn copy(text: &str) -> Result<(), String> {
+        LENT.forget();
         let script = if session("WAYLAND_DISPLAY") && command_exists("wl-copy") {
             WAYLAND_COPY
         } else if session("DISPLAY") && command_exists("xclip") {
@@ -947,15 +992,14 @@ mod platform {
         }
     }
 
-    pub(super) fn insert(text: &str, press_enter: bool, _options: &PasteOptions) -> Report {
+    pub(super) fn insert(text: &str, press_enter: bool, options: &PasteOptions) -> Report {
         // What is in front is not known here: it may be a terminal.
         let text = super::without_last_break(text);
         if text.is_empty() && !press_enter {
             return Report::nothing(Reason::LineBreak);
         }
-        let wayland = session("WAYLAND_DISPLAY");
         let x11 = session("DISPLAY");
-        let (script, enter) = if wayland && command_exists("wl-copy") && command_exists("wtype") {
+        let (script, enter) = if pastes_on_wayland() {
             (WAYLAND, WAYLAND_ENTER)
         } else if x11 && command_exists("xclip") && command_exists("xdotool") {
             (XCLIP, X11_ENTER)
@@ -968,7 +1012,15 @@ mod platform {
             .into();
         };
         if !text.is_empty() {
+            let clipboard = clipboard(script == WAYLAND);
+            // `xsel` cannot say what is copied: there, the dictation stays.
+            let copied = (!options.keep_on_clipboard && script != XSEL)
+                .then(|| LENT.look(&clipboard))
+                .flatten();
             let outcome = run(paste(script, text));
+            if let (Outcome::Pasted, Some(copied)) = (&outcome, copied) {
+                LENT.give_back_soon(clipboard, copied, text);
+            }
             if !press_enter || outcome != Outcome::Pasted {
                 return outcome.into();
             }

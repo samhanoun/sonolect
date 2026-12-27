@@ -155,6 +155,43 @@ test.describe("Shortcuts", () => {
     });
   });
 
+  test("says in the tray and once in the bubble that another app has one", async ({
+    page,
+  }) => {
+    // Started with Windows: nobody looks at the window.
+    await page.addInitScript(() => {
+      const held = window as typeof window & { __inFront?: boolean };
+      document.hasFocus = () => held.__inFront === true;
+    });
+    await openOnWindows(page, { toggle: TAKEN, pushToTalk: "F9" });
+    const tray = async () =>
+      (await nativeCalls(page, "tray_update")).at(-1)?.args as {
+        view: { state: string; tooltip: string; items: { id?: string }[] };
+      };
+    await expect.poll(tray).toMatchObject({
+      view: {
+        state: "problem",
+        tooltip: "Sonolect: another app uses Ctrl+Shift+J",
+      },
+    });
+    const messages = async () =>
+      (await nativeCalls(page, "plugin:event|emit_to"))
+        .map(({ args }) => (args as { payload: { detail?: string } }).payload)
+        .filter(({ detail }) => detail?.startsWith("Another app uses"));
+    await expect.poll(async () => (await messages()).length).toBe(1);
+    await expect(page.getByText("Another app already uses")).toHaveCount(0);
+
+    // Its entry opens the setting, and then the user knows.
+    await page.evaluate(() => {
+      (window as typeof window & { __inFront?: boolean }).__inFront = true;
+    });
+    await emitNativeEvent(page, "sonolect://tray/action", "shortcut");
+    await expect(row(page, "Toggle recording")).toBeInViewport();
+    await expect.poll(tray).toMatchObject({ view: { state: "idle" } });
+    expect((await tray()).view.items[0]?.id).toBe("shortcut");
+    expect(await messages()).toHaveLength(1);
+  });
+
   test("keeps the shortcut when the new one is taken or refused", async ({
     page,
   }) => {

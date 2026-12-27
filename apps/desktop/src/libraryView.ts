@@ -83,7 +83,10 @@ export function captureTexts(
     if (final.trim() !== said) add("final", final);
     add("said", said);
   }
-  if (capture.previous) add("previous", whatWasSaid(capture, capture.previous));
+  const { previous } = capture;
+  // As it was shown then.
+  if (previous)
+    add("previous", previous.refinedText ?? whatWasSaid(capture, previous));
   return texts;
 }
 

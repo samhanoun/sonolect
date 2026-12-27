@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
   emitNativeEvent,
   installMockTauri,
   nativeCalls,
+  pressShortcut,
   type MockCapture,
 } from "./support/mockTauri";
 
@@ -80,6 +82,76 @@ test.describe("the last dictation", () => {
     expect(await nativeCalls(page, "capture_cancel_over")).toEqual([]);
     await nav(page, "Library").click();
     await expect(page.locator(".studio-library-card")).toHaveCount(1);
+  });
+
+  test("is tried again when it failed, from the bubble and by a key", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], {
+      speechFails: "The local speech model stopped.",
+    });
+    await saved(page, {
+      shortcuts: {
+        toggle: "F9",
+        pushToTalk: "F8",
+        retryFailed: "Alt+Shift+R",
+      },
+    });
+    await page.goto("/");
+    await speak(page);
+    await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
+    const last = async () =>
+      (await nativeCalls(page, "plugin:event|emit_to"))
+        .map(({ args }) => args as { event: string; payload: unknown })
+        .filter(({ event }) => event === "sonolect://bubble/state")
+        .map(({ payload }) => payload)
+        .at(-1);
+    await expect.poll(last).toMatchObject({ phase: "error", retry: true });
+    expect(await pasted(page)).toEqual([]);
+
+    await emitNativeEvent(page, BUBBLE_ACTION, "retry");
+    await expect.poll(async () => (await pasted(page)).length).toBe(1);
+    expect((await pasted(page))[0]!.text).toMatch(/^Transcribed again/);
+    // It is over: there is nothing left to try.
+    await expect.poll(last).not.toMatchObject({ retry: true });
+
+    await speak(page);
+    await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
+    await expect.poll(last).toMatchObject({ phase: "error", retry: true });
+    // The third shortcut that is set.
+    await pressShortcut(page, "transform", "Pressed", false);
+    await expect.poll(async () => (await pasted(page)).length).toBe(2);
+    await nav(page, "Library").click();
+    await expect(page.locator(".studio-library-card")).toHaveCount(2);
+  });
+
+  test("the bubble has a button for that", async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 124 });
+    await installMockTauri(page, []);
+    await page.goto("/?window=recorder");
+    const sent = async () =>
+      (await nativeCalls(page, "plugin:event|emit_to")).map(
+        ({ args }) => (args as { payload: unknown }).payload,
+      );
+    await expect.poll(async () => (await sent()).length).toBeGreaterThan(0);
+    const show = (retry: boolean) =>
+      emitNativeEvent(page, "sonolect://bubble/state", {
+        phase: "error",
+        startedAt: null,
+        detail: "The local speech model stopped.",
+        hotkey: "Ctrl+Shift+M",
+        cancelKey: "Esc",
+        locale: "en",
+        dictation: true,
+        retry,
+      });
+    await show(false);
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect(page.locator(".bubble__detail")).toContainText("stopped");
+    await expect(again).toHaveCount(0);
+    await show(true);
+    await again.click();
+    await expect.poll(sent).toContain("retry");
   });
 
   test("the bubble offers that while there is time", async ({ page }) => {
@@ -431,5 +503,133 @@ test.describe("transcripts of other apps", () => {
     await expect(
       preview.getByRole("button", { name: "Add 2 transcripts" }),
     ).toBeEnabled();
+  });
+});
+
+test.describe("a dictionary that cannot be read", () => {
+  const damage = (page: Page, key: string, raw: string) =>
+    page.addInitScript(
+      ([key, raw]) => {
+        if (sessionStorage.getItem("damaged")) return;
+        sessionStorage.setItem("damaged", "1");
+        localStorage.setItem(key!, raw!);
+      },
+      [key, raw],
+    );
+
+  test("is said on its page, saved as a file and dismissed for good", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    await damage(page, "sonolect.dictionaryEntries", '[{"id":"1","spoken":"lo');
+    await page.goto("/");
+    await nav(page, "Dictionary").click();
+    const card = page.getByRole("region", {
+      name: "Your dictionary could not be read",
+    });
+    await expect(card).toContainText("the list starts empty");
+    await expect(card).toContainText("A copy is kept until you dismiss this.");
+    const download = page.waitForEvent("download");
+    await card.getByRole("button", { name: "Save the copy as a file" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("sonolect-dictionary-damaged.json");
+    expect(readFileSync(await file.path(), "utf8")).toBe(
+      '[{"id":"1","spoken":"lo',
+    );
+
+    // New words do not touch the copy, nor does another start.
+    await page.getByLabel("Word or name").first().fill("Lovelace");
+    await page.getByRole("button", { name: "Add word" }).click();
+    await page.reload();
+    await nav(page, "Dictionary").click();
+    await expect(card).toBeVisible();
+
+    const chooser = page.waitForEvent("filechooser");
+    await card.getByRole("button", { name: "Bring in a backup" }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: "words.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Ada\nByron\n"),
+    });
+    await page.getByRole("button", { name: "Add 2 entries" }).click();
+    await expect(page.getByText("Byron")).toBeVisible();
+
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    await expect(card).toHaveCount(0);
+    await page
+      .getByRole("status")
+      .filter({ hasText: "The damaged copy is deleted." })
+      .getByRole("button", { name: "Undo" })
+      .click();
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    await page.reload();
+    await nav(page, "Dictionary").click();
+    await expect(page.getByText("Byron")).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
+  test("goes for the settings too, with the way to a backup", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    await damage(page, "sonolect.dictation.v1", '{"transforms":[{"na');
+    await page.goto("/");
+    await nav(page, "Transforms").click();
+    const card = page.getByRole("region", {
+      name: "Your settings could not be read",
+    });
+    await card.getByRole("button", { name: "Bring in a backup" }).click();
+    await expect(
+      page.getByRole("button", { name: "Load a setup" }),
+    ).toBeInViewport();
+    await expect(card).toHaveCount(1);
+    await nav(page, "Snippets").click();
+    await expect(page.locator(".studio-damaged")).toHaveCount(0);
+  });
+
+  test("names the shortcuts when it is them, where they are set", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    await damage(page, "sonolect.shortcuts", '{"toggle":"Al');
+    await page.goto("/");
+    await nav(page, "Transforms").click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator(".studio-damaged")).toHaveCount(0);
+    await nav(page, "Settings").click();
+    const card = page.getByRole("region", {
+      name: "Your shortcuts could not be read",
+    });
+    await expect(card).toContainText("as they were at the start");
+    await expect(card).not.toContainText("transforms");
+  });
+
+  test("is not written over when there is no room for a copy", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { keepSettings: true });
+    const raw = '[{"id":"1","spoken":"lo';
+    await damage(page, "sonolect.dictionaryEntries", raw);
+    await page.addInitScript(() => {
+      const { setItem } = Storage.prototype;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.includes(".damaged")) throw new Error("QuotaExceededError");
+        setItem.call(this, key, value);
+      };
+    });
+    await page.goto("/");
+    await nav(page, "Dictionary").click();
+    const card = page.locator(".studio-damaged");
+    await expect(card).toContainText("There is no room for a copy.");
+    await page.getByLabel("Word or name").first().fill("Lovelace");
+    await page.getByRole("button", { name: "Add word" }).click();
+    const saved = () =>
+      page.evaluate(() => localStorage.getItem("sonolect.dictionaryEntries"));
+    expect(await saved()).toBe(raw);
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    expect(await saved()).toContain("Lovelace");
   });
 });

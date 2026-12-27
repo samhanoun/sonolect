@@ -226,6 +226,17 @@ Steps:
     - Record a call and transcribe a file of ten minutes: the segments are sentences with the right times.
     - End the process of the speech engine in the task manager during a dictation: the bubble says so, and the recording can be transcribed again from the Library.
     - With a graphics card, do the first three once more on the card. An AMD or Intel card is worth a try: Parakeet was measured on NVIDIA only.
+29. Nothing is lost, on Windows, in a release build:
+    - Record in the Studio, mute the microphone, then unplug it: the recording bar says each, and what was said is kept. With a headset that is fully silent between words, the hint that it is muted comes once at most.
+    - End the WebView2 process of the page in the task manager during a dictation: the page comes back, the bubble says it once, and the recording is in the Library. A shortcut on a mouse button or Caps Lock works in other apps again at once.
+    - Do it four times within ten minutes, with a call being recorded: after the fourth the tray shows a problem. The call is in the Library with its text, and no program uses the microphone or the sound of the computer any more. Open Sonolect from the tray: the page comes back, and the bubble says that the call has ended.
+    - End all WebView2 processes of Sonolect while a call is recorded and files are transcribed, once with an update that waits to be installed: exactly one Sonolect starts again, no installer runs, and the bubble names the call and the files.
+    - Let another program take the shortcut of the dictation and start Sonolect with Windows: the bubble says it once and the tray shows it. End that program: the notice goes away within 30 seconds.
+    - Dictate into password fields in Chrome, Edge, Firefox and a Windows app: nothing is in the Library, Insights, the last dictation or the recordings folder.
+    - Make a dictation fail (take the model file away), put the model back and try again from the bubble, the tray and a shortcut, with another app in front. Do it with `Text and audio`, `Text only` and `Nothing`: afterwards the Library holds just that. Whisper one with the mode for a quiet voice.
+    - Cancel a dictation and bring it back with its shortcut. Listen to the sounds for a cancelled dictation and for a tap that keeps it listening, with loudspeakers: no extra word appears in the text.
+    - As a new user, close the window: the bubble says where Sonolect went. Close it again: it says nothing.
+    - On Linux, copy a text, dictate, and paste by hand a second later: it is the copied text again, on X11 with `xclip` and on Wayland with `wl-clipboard`. What was copied after the dictation is never replaced.
 
 ## Recording a call (hand test)
 

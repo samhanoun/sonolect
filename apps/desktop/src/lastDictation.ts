@@ -46,8 +46,8 @@ export function rememberLast(
 ): LastDictation & { stop: () => void } {
   const note = () => {
     const { dictationOutcome: outcome } = useDesktopStore.getState();
-    if (outcome?.kind === "inserted" || outcome?.kind === "copied")
-      last = outcome.text;
+    if (outcome?.kind !== "inserted" && outcome?.kind !== "copied") return;
+    if (!outcome.secret) last = outcome.text;
   };
   note();
   if (last === undefined)
@@ -108,6 +108,32 @@ export async function repeatLast(
   const outcome = await from.paste();
   // A dictation that began meanwhile has the bubble now.
   if (!dictationRuns()) say(outcome);
+}
+
+const sayFailure = (message: string) =>
+  useSelectionRewrite.setState({
+    rewrite: {
+      state: "over",
+      outcome: { kind: "error", message },
+      again: true,
+    },
+  });
+
+/** The shortcut that tries the last dictation that failed once more. */
+export function retryLast(): void {
+  if (dictationRuns()) return;
+  const { failed, retryFailed } = useDesktopStore.getState();
+  if (!failed) return sayFailure(getT()("bubble.failed.none"));
+  if (document.hasFocus() && !noteForDictation())
+    return sayFailure(getT()("bubble.last.here"));
+  retryFailed();
+}
+
+/** Brings back the dictation that was just cancelled. */
+export function bringBackLast(): void {
+  const { cancelled, undoCancel } = useDesktopStore.getState();
+  if (cancelled) return undoCancel();
+  if (!dictationRuns()) sayFailure(getT()("bubble.cancelled.none"));
 }
 
 let forShortcuts: LastDictation | undefined;

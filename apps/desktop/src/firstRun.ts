@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
+import { TOLD_TRAY_KEY, mayKnowTray } from "./bubbleMessages";
 import { isTauriRuntime } from "./desktopNative";
 import {
   LARGEST,
@@ -9,6 +10,7 @@ import {
 } from "./modelInstall";
 import { loadSettings, saveSettings } from "./persistence";
 import { nativeProviderCall } from "./providerSettings";
+import { SHORTCUTS_TAKEN_KEY } from "./shortcutTrouble";
 import { useDesktopStore } from "./store/appStore";
 
 /**
@@ -23,6 +25,7 @@ export const FIRST_STEPS = [
   "microphone",
   "shortcut",
   "practice",
+  "options",
 ] as const;
 export type FirstStep = (typeof FIRST_STEPS)[number];
 
@@ -34,6 +37,8 @@ export type FirstRun = {
   /** The user left before the end: it does not open by itself again. */
   left: boolean;
   finished: boolean;
+  /** Home does not say any more that they wait. */
+  dismissed: boolean;
 };
 
 export const FIRST_RUN_KEY = "sonolect.firstRun";
@@ -55,6 +60,7 @@ export function parseFirstRun(raw: string | null): FirstRun | null {
       ),
       left: saved.left === true,
       finished: saved.finished === true,
+      dismissed: saved.dismissed === true,
     };
   } catch {
     return null;
@@ -144,12 +150,19 @@ const BEGIN: FirstRun = {
   done: [],
   left: false,
   finished: false,
+  dismissed: false,
 };
 
-/** Whether anything of Sonolect was saved here before. */
+/** Sonolect notes these by itself, also when nobody has opened it yet. */
+const OWN_NOTES: readonly string[] = [TOLD_TRAY_KEY, SHORTCUTS_TAKEN_KEY];
+
+/** Whether somebody has set or done something in Sonolect here before. */
+export const showsUse = (keys: readonly string[]): boolean =>
+  keys.some((key) => key.startsWith("sonolect.") && !OWN_NOTES.includes(key));
+
 function usedBefore(): boolean {
   try {
-    return Object.keys(localStorage).some((key) => key.startsWith("sonolect."));
+    return showsUse(Object.keys(localStorage));
   } catch {
     return true;
   }
@@ -172,8 +185,11 @@ export const useFirstRun = create<FirstRun & { deciding: boolean }>(() => ({
 /** Saves where the user is. Only for something they did. */
 export function keepFirstRun(change: Partial<FirstRun> = {}): void {
   useFirstRun.setState(change);
-  const { step, done, left, finished } = useFirstRun.getState();
-  saveSettings(FIRST_RUN_KEY, JSON.stringify({ step, done, left, finished }));
+  const { step, done, left, finished, dismissed } = useFirstRun.getState();
+  saveSettings(
+    FIRST_RUN_KEY,
+    JSON.stringify({ step, done, left, finished, dismissed }),
+  );
 }
 
 export function stepDone(step: FirstStep): void {
@@ -184,10 +200,20 @@ export function stepDone(step: FirstStep): void {
     });
 }
 
+/**
+ * Whether Home says that the first steps wait. Not to somebody who dictates
+ * all the same: Sonolect works for them.
+ */
+export const waitsAtHome = (
+  { left, finished, dismissed }: Omit<FirstRun, "step" | "done">,
+  recordings: number,
+): boolean => left && !finished && !dismissed && recordings < 3;
+
 /** Opens them where they were left, or from the start once they were done. */
 export function openFirstSteps(): void {
   useFirstRun.setState(({ finished }) =>
-    finished ? { ...BEGIN } : { left: false },
+    // Whoever went through them once is not reminded of the second time.
+    finished ? { ...BEGIN, dismissed: true } : { left: false },
   );
   useDesktopStore.getState().setActiveView("onboarding");
 }
@@ -212,6 +238,7 @@ async function neverUsedHere(): Promise<boolean> {
 let decided: Promise<void> | undefined;
 async function decide(): Promise<void> {
   const open = start === "open" || (start === "ask" && (await neverUsedHere()));
+  mayKnowTray(open, globalThis.localStorage);
   if (open) useDesktopStore.getState().setActiveView("onboarding");
   useFirstRun.setState({ deciding: false });
 }
@@ -223,6 +250,7 @@ async function decide(): Promise<void> {
 export function useFirstStart(): boolean {
   useEffect(() => {
     if (start !== "no") decided ??= decide();
+    else if (isTauriRuntime()) mayKnowTray(false, globalThis.localStorage);
     // However they are left, they do not come back by themselves.
     return useDesktopStore.subscribe(({ activeView }, before) => {
       if (

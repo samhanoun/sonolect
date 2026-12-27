@@ -117,11 +117,56 @@ test.describe("First steps", () => {
     // Nothing is pasted into another app.
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
 
+    // What can be chosen is as it was, and nothing turns itself on.
+    await go(page, "Continue");
+    await expect(title(page)).toHaveText("The way you like it");
+    const option = (name: RegExp) => page.getByRole("checkbox", { name });
+    await expect(option(/^Start with Windows/)).toBeEnabled();
+    await expect(option(/^Start with Windows/)).not.toBeChecked();
+    await expect(option(/^Play sounds/)).toBeChecked();
+    await expect(
+      page.getByRole("radio", { name: /^Leave them/ }),
+    ).toBeChecked();
+    await expect(page.getByLabel("Keep recordings")).toHaveValue("0");
+    expect(await nativeCalls(page, "start_with_windows")).toEqual([]);
+    await option(/^Play sounds/).uncheck();
+    await page.getByLabel("Keep recordings").selectOption("30");
+    await expect(page.getByText(/older than 30 days/)).toBeVisible();
+    expect(await saved(page, "captureRetentionDays")).toBe("30");
+    expect(JSON.parse((await saved(page, "dictation.v1"))!)).toMatchObject({
+      sounds: false,
+      mediaWhileDictating: "off",
+    });
+
     await go(page, "Start using Sonolect");
     await expect(title(page)).toHaveText("Make room for your thoughts");
     await expect(page.locator(".studio-recording-dock")).toHaveCount(0);
     await page.reload();
     await expect(title(page)).toHaveText("Make room for your thoughts");
+  });
+
+  test("on a Mac, the last step asks for what pasting needs", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { models: [], macAccess: "missing" });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+      window.localStorage.setItem(
+        "sonolect.firstRun",
+        '{"step":"options","done":[]}',
+      );
+    });
+    await page.goto("/");
+    await expect(title(page)).toHaveText("The way you like it");
+    await page.getByRole("button", { name: "Open the Mac’s settings" }).click();
+    await expect
+      .poll(
+        async () =>
+          (await nativeCalls(page, "open_accessibility_settings")).length,
+      )
+      .toBe(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("Sonolect can paste now.")).toBeVisible();
   });
 
   test("can be left, and taken up again from the settings", async ({
@@ -143,8 +188,74 @@ test.describe("First steps", () => {
       .getByRole("navigation")
       .getByRole("button", { name: "Settings" })
       .click();
-    await go(page, "Go on (1 of 5 done)");
+    await go(page, "Go on (1 of 6 done)");
     await expect(current(page)).toContainText("Speech model");
+  });
+
+  test("wait on Home for whoever left them, until that is dismissed", async ({
+    page,
+  }) => {
+    await openNew(page);
+    await go(page, "Continue");
+    await go(page, "Finish later");
+    const line = page.getByRole("group", { name: "First steps" });
+    await expect(line).toContainText("The first steps are not finished yet.");
+    await line.getByRole("button", { name: "Go on (1 of 6 done)" }).click();
+    await expect(current(page)).toContainText("Speech model");
+    await go(page, "Finish later");
+    await line.getByRole("button", { name: "Dismiss" }).click();
+    await expect(line).toHaveCount(0);
+    await page.reload();
+    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(line).toHaveCount(0);
+  });
+
+  test("say nothing on Home to somebody with recordings, also at the start", async ({
+    page,
+  }) => {
+    const recordings = [1, 2, 3].map((day) => ({
+      id: `20${day}-1`,
+      createdAtMs: Date.UTC(2026, 10, day),
+      durationMs: 1000,
+      transcript: "A sentence.",
+      error: null,
+      language: "en",
+    }));
+    await installMockTauri(page, recordings, {
+      keepSettings: true,
+      hold: ["list_local_captures"],
+    });
+    await onWindows(page);
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "sonolect.firstRun",
+        JSON.stringify({ step: "model", done: ["language"], left: true }),
+      ),
+    );
+    await page.goto("/");
+    await expect(title(page)).toHaveText("Make room for your thoughts");
+    // The library is still being read.
+    const line = page.getByRole("group", { name: "First steps" });
+    await page.waitForTimeout(200);
+    await expect(line).toHaveCount(0);
+    await releaseNative(page, "list_local_captures");
+    await expect(page.getByText("A sentence.").first()).toBeVisible();
+    await expect(line).toHaveCount(0);
+  });
+
+  test("open also when Sonolect was only in the tray so far", async ({
+    page,
+  }) => {
+    await openNew(page);
+    await expect(title(page)).toHaveText("Which languages do you use?");
+    // It started with Windows: a shortcut was taken, and the window closed.
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem("sonolect.shortcutsTaken", '{"F9":"told"}');
+      localStorage.setItem("sonolect.toldTray", "1");
+    });
+    await page.reload();
+    await expect(title(page)).toHaveText("Which languages do you use?");
   });
 
   test("go on at the same step after a restart", async ({ page }) => {

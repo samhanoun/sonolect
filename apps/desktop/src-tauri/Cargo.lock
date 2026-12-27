@@ -4797,6 +4797,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "tract-onnx",
+ "webview2-com",
  "whisper-rs",
  "windows",
  "windows-sys 0.101.0",

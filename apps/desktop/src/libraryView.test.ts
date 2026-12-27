@@ -56,6 +56,13 @@ test("what was pasted is shown first, until the transcript is changed", () => {
 });
 
 test("the text from before a second transcription is still there", () => {
+  const refined = capture("2", {
+    previous: { transcript: "um yellow", refinedText: "Yellow." },
+  });
+  assert.deepEqual(captureTexts(refined).at(-1), {
+    view: "previous",
+    text: "Yellow.",
+  });
   const again = capture("1", { previous: { transcript: "yellow" } });
   assert.deepEqual(
     captureTexts(again).map(({ view }) => view),

@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { isWindowsPlatform } from "../desktopNative";
+import { isTauriRuntime, isWindowsPlatform } from "../desktopNative";
 import {
   changeDictationSettings,
   useDictationSettings,
@@ -15,6 +15,7 @@ import {
   type EnterKey,
   type PasteMethod,
 } from "../pasteTarget";
+import { StudioMacAccess } from "./StudioMacAccess";
 import { StudioOption } from "./StudioOption";
 
 const WHERE = [
@@ -50,6 +51,7 @@ export function StudioPasteSettings() {
     <section className="studio-card" aria-labelledby="paste-settings">
       <h3 id="paste-settings">{t("studio.paste.title")}</h3>
       <p className="studio-muted">{t("studio.paste.hint")}</p>
+      {autoPaste && <StudioMacAccess />}
       <StudioOption
         title={t("studio.paste.auto")}
         effect={t("studio.paste.auto.effect")}
@@ -78,17 +80,23 @@ export function StudioPasteSettings() {
               </label>
             ))}
           </div>
-          <StudioOption
-            title={t("studio.paste.keep")}
-            effect={t("studio.paste.keep.effect")}
-            checked={keepOnClipboard}
-            onChange={(keepOnClipboard) =>
-              changeDictationSettings({ keepOnClipboard })
-            }
-          />
-          <AppRules />
         </>
       )}
+      {isTauriRuntime() && autoPaste && (
+        <StudioOption
+          title={t("studio.paste.keep")}
+          effect={t(
+            windows
+              ? "studio.paste.keep.effect"
+              : "studio.paste.keep.effect.text",
+          )}
+          checked={keepOnClipboard}
+          onChange={(keepOnClipboard) =>
+            changeDictationSettings({ keepOnClipboard })
+          }
+        />
+      )}
+      {windows && autoPaste && <AppRules />}
     </section>
   );
 }

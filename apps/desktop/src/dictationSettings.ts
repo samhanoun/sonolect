@@ -1,4 +1,5 @@
 /** How dictation behaves, as the user set it. */
+import { loadWhole } from "./damagedLists";
 import { create } from "zustand";
 import { DEFAULT_APP_STYLES, parseAppStyles } from "./appStyles";
 import {
@@ -196,7 +197,7 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
 }
 
 export const useDictationSettings = create<DictationSettings>(() =>
-  parseDictationSettings(loadSettings(SETTINGS_KEYS.dictation)),
+  loadWhole(SETTINGS_KEYS.dictation, parseDictationSettings),
 );
 
 export function changeDictationSettings(change: Partial<DictationSettings>) {

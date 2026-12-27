@@ -226,6 +226,120 @@ test.describe("A call in the bubble", () => {
   });
 });
 
+/** What the main window has the bubble show. */
+const shown = async (page: Page) =>
+  (await nativeCalls(page, "plugin:event|emit_to"))
+    .map(({ args }) => args as { event: string; payload: { phase: string } })
+    .filter(({ event }) => event === "sonolect://bubble/state")
+    .at(-1)?.payload;
+
+test.describe("What the bubble says once", () => {
+  test("is a sentence with what helps, and can be dismissed", async ({
+    page,
+  }) => {
+    await openBubble(page, 156);
+    await show(page, {
+      phase: "message",
+      detail: "Another app uses Ctrl+Shift+M, so it does nothing in Sonolect.",
+      notice: { action: "Change shortcut" },
+    });
+    await expect(page.getByText("Another app uses")).toBeInViewport({
+      ratio: 1,
+    });
+    // Once the bubble has faded in.
+    await expect.poll(() => faintThings(page)).toEqual([]);
+    await page.getByRole("button", { name: "Change shortcut" }).click();
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await expect.poll(() => said(page)).toEqual(["notice", "cancel"]);
+  });
+
+  test("where Sonolect goes when its window is closed", async ({ page }) => {
+    // Somebody new here.
+    await installMockTauri(page, [], { keepSettings: true, models: [] });
+    await page.goto("/");
+    await expect.poll(() => shown(page)).toMatchObject({ phase: "idle" });
+    // The native side has hidden the window.
+    await emitNativeEvent(page, "sonolect://tray/action", "in-tray");
+    await expect
+      .poll(() => shown(page))
+      .toMatchObject({
+        phase: "message",
+        detail:
+          "Sonolect keeps running by the clock. To quit it, right-click its icon there.",
+      });
+    await emitNativeEvent(page, "sonolect://bubble/action", "cancel");
+    await expect.poll(() => shown(page)).toMatchObject({ phase: "idle" });
+
+    await page.reload();
+    await expect.poll(() => shown(page)).toMatchObject({ phase: "idle" });
+    await emitNativeEvent(page, "sonolect://tray/action", "in-tray");
+    await page.waitForTimeout(300);
+    expect(await shown(page)).toMatchObject({ phase: "idle" });
+  });
+
+  test("nothing about that to somebody who has used Sonolect before", async ({
+    page,
+  }) => {
+    await installMockTauri(page, []);
+    await page.goto("/");
+    await expect.poll(() => shown(page)).toMatchObject({ phase: "idle" });
+    await emitNativeEvent(page, "sonolect://tray/action", "in-tray");
+    await page.waitForTimeout(300);
+    expect(await shown(page)).toMatchObject({ phase: "idle" });
+  });
+
+  test("that a call is no longer recorded, and then the files", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      document.hasFocus = () => false;
+    });
+    await installMockTauri(page, [], {
+      lostPage: { recording: false, call: true, files: true },
+    });
+    await page.goto("/");
+    await expect
+      .poll(() => shown(page))
+      .toMatchObject({
+        phase: "message",
+        detail:
+          "Sonolect started again, and your call is no longer being recorded. What came before is in the library.",
+        notice: { action: "Open the Library" },
+      });
+    await emitNativeEvent(page, "sonolect://bubble/action", "cancel");
+    await expect
+      .poll(() => shown(page))
+      .toMatchObject({
+        phase: "message",
+        detail:
+          "Sonolect started again before all your files were transcribed. Add the unfinished ones again.",
+      });
+  });
+
+  test("that the window crashed, and where the recording is", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      document.hasFocus = () => false;
+    });
+    await installMockTauri(page, [], { lostPage: { recording: true } });
+    await page.goto("/");
+    await expect
+      .poll(() => shown(page))
+      .toMatchObject({
+        phase: "message",
+        detail:
+          "Sonolect stopped responding and started again. Your recording is in the library.",
+        notice: { action: "Open the Library" },
+      });
+    await emitNativeEvent(page, "sonolect://bubble/action", "notice");
+    await expect(
+      page.getByRole("heading", { name: "Library", level: 1 }),
+    ).toBeVisible();
+    await expect.poll(() => shown(page)).toMatchObject({ phase: "idle" });
+  });
+});
+
 test.describe("The problem report", () => {
   test("is read first, then copied, saved or deleted", async ({ page }) => {
     await installMockTauri(page, []);

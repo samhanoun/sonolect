@@ -1,3 +1,4 @@
+import { setAside } from "../damagedLists";
 import { create } from "zustand";
 import { kindOfApp } from "../appStyles";
 import { withSpokenNames } from "../codeNames";
@@ -45,7 +46,11 @@ import {
   type Ear,
   type MicrophoneWish,
 } from "../warmMicrophone";
-import { watchCapture, type RunningWatchdog } from "../captureWatchdog";
+import {
+  limitsFor,
+  watchCapture,
+  type RunningWatchdog,
+} from "../captureWatchdog";
 import {
   clearNotice,
   isKeyRefusal,
@@ -108,6 +113,7 @@ import {
 import { practiceField } from "../practice";
 import { questionPlace } from "../questionField";
 import { cursorAt, readCursorText, type DictationPlace } from "../appText";
+import { beganInSecret, isSecret, withoutText } from "../secretField";
 import {
   cancelSpeaking,
   cancelWriting,
@@ -140,6 +146,7 @@ import {
   setProviderMode,
   usesSpeechService,
 } from "../providerSettings";
+import { asLiveResult, type LiveCaptureNativeResult } from "../liveCapture";
 import {
   loadCaptureSource,
   recordLive,
@@ -153,6 +160,7 @@ import { localizeNativeMessage } from "../nativeMessages";
 import { useNotesChanged } from "../notesChanged";
 import { OWN_PROBLEMS, throughOwnProgram } from "../ownProgram";
 import { noteForDictation } from "../scratchpad";
+import { homeOf } from "../studioSave";
 
 export type PrivacyLevel = "local" | "cloud";
 export type RecordingState =
@@ -188,7 +196,19 @@ export type Toast = { id: string; message: string };
 
 /** A saved recording's version for sync (sync-core's `Hlc`). */
 export type CaptureVersion = { t: number; c: number; d: string };
-export type OpenedVersion = { id: string; hlc: CaptureVersion | null };
+export type OpenedVersion = {
+  id: string;
+  hlc: CaptureVersion | null;
+  /**
+   * The text was made of several recordings, or typed, and was saved as a
+   * text of its own: none of its parts belongs to it.
+   */
+  own?: true;
+};
+
+type FailedDictation = { captureId: string; durationMs: number };
+/** The parts of a recording that was added to the open text. */
+type AddedToText = { captureId: string | undefined; ids: string[] };
 
 export type SpeakerDetectionResult =
   /** The segments are labelled; `speakers` voices were found. */
@@ -216,6 +236,8 @@ export type DesktopState = {
    * meanwhile instead of overwriting it.
    */
   openedVersion: OpenedVersion | null;
+  /** What the last recording added to a text that was open, if it did. */
+  added: AddedToText | undefined;
   selectedSegmentIds: string[];
   canUndoTranscript: boolean;
   canRedoTranscript: boolean;
@@ -276,6 +298,8 @@ export type DesktopState = {
   queuedCapture?: DictationSource | undefined;
   /** The capture is a question to the assistant, and the one that waits. */
   dictationAsks: boolean;
+  /** It goes into a password field: nothing of it is shown, or kept. */
+  dictationSecret: boolean;
   queuedAsks?: boolean;
   /** The one that waits was stopped: it listens no more. */
   queuedEnded?: boolean;
@@ -290,6 +314,8 @@ export type DesktopState = {
    * go ends no other one.
    */
   startedByHold: boolean;
+  /** A tap of that key let it go on without the key. */
+  goesOnWithoutKey?: boolean;
   /** `expires`: nobody holds a key for it, so it does not wait for long. */
   queueCapture: (
     source: DictationSource | undefined,
@@ -323,6 +349,20 @@ export type DesktopState = {
   cancelled?: { captureId: string; until: number } | undefined;
   /** Brings it back: its text is made and pasted as usual. */
   undoCancel: () => void;
+  /** The last dictation that failed. Its recording waits in the library. */
+  failed?: FailedDictation | undefined;
+  /**
+   * The recording that the error on the screen is about, when it can be tried
+   * again. An older one may be `failed` while something else goes wrong.
+   */
+  errorOf?: string | undefined;
+  /**
+   * Transcribes it again, as the library does, and pastes it as a dictation
+   * into the app in front.
+   */
+  retryFailed: () => void;
+  /** These were deleted or transcribed in the library. */
+  forgetFailed: (captureIds: readonly string[]) => void;
   /** Removes it at once. */
   forgetCancelled: () => void;
   resetVoiceCapture: () => void;
@@ -330,6 +370,8 @@ export type DesktopState = {
   setPrivacyLevel: (level: PrivacyLevel) => void;
   /** Starts an empty transcript. Undo brings the last one back. */
   clearActiveSession: () => void;
+  /** Makes what the last recording added a new text, without the one before. */
+  startTextWithAdded: () => void;
   setTranscript: (value: string) => void;
   applyPolishedPreview: () => void;
   /** Adds an entry, or changes the one with this `id`. */
@@ -391,7 +433,11 @@ export type DesktopState = {
     hlc?: CaptureVersion | null;
   }) => void;
   /** The saved recording `id` now has this version (after a save, say). */
-  setOpenedVersion: (id: string, hlc: CaptureVersion | null) => void;
+  setOpenedVersion: (
+    id: string,
+    hlc: CaptureVersion | null,
+    own?: true,
+  ) => void;
   addToast: (message: string) => void;
 };
 
@@ -487,8 +533,19 @@ let undoable:
       timer: ReturnType<typeof setTimeout>;
     }
   | undefined;
+/** After these there is no recording to try again. */
+const NOTHING_KEPT = [
+  "No audio was recorded.",
+  "This recording is no longer in your library.",
+  // Its time was over, or it was removed in some other way.
+  "The audio of this recording is no longer on this device.",
+];
 /** Those offered once: whoever offers them removes them too. */
 const offeredBack = new Set<string>();
+/** Transcribed again: cancelled, they stay in the library as they were. */
+const triedAgain = new Set<string>();
+/** The last of these tries, until the native side is done with it. */
+let lastTry: { captureId: string; done: Promise<unknown> } | undefined;
 let meterContext: AudioContext | undefined;
 
 /**
@@ -498,7 +555,8 @@ let meterContext: AudioContext | undefined;
  * leaves nothing there; one that did goes from the other devices too.
  */
 function discardCancelledCapture(captureId: string | undefined) {
-  if (captureId && !offeredBack.has(captureId)) deleteCapture(captureId);
+  if (captureId && !offeredBack.has(captureId) && !triedAgain.has(captureId))
+    deleteCapture(captureId);
 }
 
 function deleteCapture(captureId: string) {
@@ -541,6 +599,7 @@ function takeOffer() {
 /** Only what is spoken into an app comes back, and not a try of the first steps. */
 const canComeBack = () =>
   isDictation(useDesktopStore.getState().dictationSource) &&
+  !useDesktopStore.getState().dictationSecret &&
   !dictationPlace?.practice;
 
 /**
@@ -584,13 +643,10 @@ function startQueuedCapture() {
 }
 
 /** The microphone the next recording wants, as the settings say. */
-const microphoneWish = (
-  source: DictationSource,
-  quality: CaptureQuality,
-): MicrophoneWish => ({
+const microphoneWish = (quality: CaptureQuality): MicrophoneWish => ({
   order: useMicOrder.getState().order,
   quality,
-  quietVoice: isDictation(source) && useDictationSettings.getState().quietVoice,
+  quietVoice: useDictationSettings.getState().quietVoice,
 });
 
 /** Without a local model, the server of the app may take short recordings. */
@@ -608,18 +664,17 @@ function letEarGo(ear: Promise<Ear> | undefined) {
   void ear?.then((open) => open.release()).catch(() => undefined);
 }
 
-/** Listens along with a dictation, and ends one that cannot go on. */
-function watchDictation() {
+/** Listens along with who speaks, and ends what cannot go on. */
+function watchSpeaker(dictation: boolean, stream: MediaStream) {
   stopWatching();
-  const { quietVoice, stopAfterSilence, longestDictation } =
-    useDictationSettings.getState();
   watchdog = watchCapture(
-    { quietVoice, stopAfterSilence, longestMinutes: longestDictation },
+    limitsFor(dictation, useDictationSettings.getState()),
     (report) => {
-      if (noticeFromWatchdog(report))
+      if (noticeFromWatchdog(report, dictation))
         useDesktopStore.getState().stopVoiceCapture();
     },
   );
+  watchdog.follow(stream.getAudioTracks?.()[0]);
 }
 
 function stopWatching() {
@@ -657,7 +712,8 @@ const asksNow = (place: DictationPlace | undefined) =>
 
 function askCursor() {
   const { autoPaste, fitCursor } = useDictationSettings.getState();
-  return autoPaste && fitCursor ? readCursorText() : Promise.resolve(undefined);
+  // Whether it is a password field is asked in any case.
+  return readCursorText(autoPaste && fitCursor);
 }
 
 /** When it stops: the user may have moved the cursor, or typed. */
@@ -790,6 +846,7 @@ function noteOf(place: DictationPlace | undefined, where: "start" | "current") {
 async function deliverDictation(
   spoken: SpokenText,
   place: DictationPlace | undefined,
+  secret: boolean,
 ): Promise<DictationOutcome> {
   if (place?.practice) {
     if (!spoken.text.trim()) return { kind: "empty" };
@@ -807,7 +864,7 @@ async function deliverDictation(
   return await pasteDictation(spoken, {
     target: pasteWhere === "start" ? (await place?.target)?.id : undefined,
     autoPaste,
-    keepOnClipboard,
+    keepOnClipboard: keepOnClipboard && !secret,
     rules: appRules,
   });
 }
@@ -853,21 +910,24 @@ export async function completeCapture(
   objectUrl: string,
 ) {
   const completedAt = new Date().toISOString();
-  const capture: VoiceCaptureResult = {
-    ...metadata,
-    objectUrl,
-    completedAt,
-    api,
-  };
   const started = capturesStarted;
   // Before anything is waited for: the next dictation has its own.
   const place = dictationPlace;
   const ready = cleanupReady;
   const { dictationSource } = useDesktopStore.getState();
+  const secret = place ? await isSecret(place, pasteWhereOf(place)) : false;
+  const capture: VoiceCaptureResult | undefined = secret
+    ? undefined
+    : { ...metadata, objectUrl, completedAt, api };
+  // The native side was told too. This is for a recorder that did not know.
+  if (secret && api.captureId) deleteCapture(api.captureId);
   // One that is not to be kept leaves nothing in the Studio either.
   const apart =
     dictationSource !== "app" &&
-    (Boolean(api.captureId) || api.notKept === true || Boolean(place?.ask));
+    (Boolean(api.captureId) ||
+      api.notKept === true ||
+      Boolean(place?.ask) ||
+      secret);
   // Sent to a transcription job: no text yet, only the message saying so.
   const pending = api.status === "submitted";
   useDesktopStore.setState((state) => {
@@ -881,6 +941,8 @@ export async function completeCapture(
         api.status === "offline" || pending ? api.message : stallNotice,
     };
     if (pending || apart) return nextBaseState;
+    // In an empty editor it is a text of its own, whatever was there before.
+    const another = state.transcript.trim() ? undefined : null;
     const savedSegments = api.captureId
       ? segmentsFromCapture({
           id: api.captureId,
@@ -902,7 +964,13 @@ export async function completeCapture(
       );
       return {
         ...nextBaseState,
-        ...withUndoSnapshot(state, next),
+        ...withUndoSnapshot(state, next, another),
+        added: state.transcript.trim()
+          ? {
+              captureId: api.captureId,
+              ids: captureSegments.map(({ id }) => id),
+            }
+          : undefined,
       };
     }
     const next = syncTranscriptText(
@@ -911,9 +979,11 @@ export async function completeCapture(
     );
     return {
       ...nextBaseState,
-      ...withUndoSnapshot(state, next),
+      ...withUndoSnapshot(state, next, another),
     };
   });
+  if (dictationSource === "app" && api.transcript?.trim())
+    clearNotice("muted", "silent");
   if (dictationSource === "app" || api.status === "offline") return;
   if (pending) {
     // Nothing to paste: the bubble says why instead.
@@ -964,6 +1034,7 @@ export async function completeCapture(
     holdSnippets(meant(spoken, { language, rules }), snippets).bodies,
   );
   const copied = wanted ? await clipboardText() : undefined;
+  const cleanup = cleanupFrom(settings, app, cloudAllowed);
   const cleaned = await cleanUpDictation(
     spoken,
     withSpokenNames(
@@ -982,13 +1053,18 @@ export async function completeCapture(
       },
       kindOfApp(app, settings.appStyles.apps) === "code",
     ),
-    { ...cleanupFrom(settings, app, cloudAllowed), ready },
+    // No model and no program gets to see a password.
+    secret
+      ? { ...cleanup, level: "off", translateTo: "" }
+      : { ...cleanup, ready },
   );
-  const { spoken: changed, problem } = place?.practice
-    ? { spoken: cleaned }
-    : await throughOwnProgram(cleaned, { language, app: app?.exe });
-  const outcome = await deliverDictation(changed, place);
-  if (api.captureId) void keepResult(api.captureId, cleaned, outcome, place);
+  const { spoken: changed, problem } =
+    place?.practice || secret
+      ? { spoken: cleaned }
+      : await throughOwnProgram(cleaned, { language, app: app?.exe });
+  const outcome = await deliverDictation(changed, place, secret);
+  if (api.captureId && !secret)
+    void keepResult(api.captureId, cleaned, outcome, place);
   // Without a word, they still say why.
   if (outcome.kind !== "empty") clearNotice("muted", "silent");
   // How the paste went matters more than why the text is as it was said.
@@ -997,8 +1073,11 @@ export async function completeCapture(
     : wanted && !copied
       ? getT()("bubble.snippet.nothingCopied")
       : cleanupNote(cleaned, settings.translateTo, getT());
-  const shown =
-    note && outcome.kind === "inserted" ? { note, ...outcome } : outcome;
+  const shown = secret
+    ? withoutText(outcome, api.partMissing === true, getT())
+    : note && outcome.kind === "inserted"
+      ? { note, ...outcome }
+      : outcome;
   // Not when the next recording has started meanwhile: that one would show
   // what became of this one.
   if (started === capturesStarted)
@@ -1120,8 +1199,9 @@ const restoredDraft = loadTranscriptDraft();
 // version sync wrote since is then kept as a conflict copy by a save.
 const restoredVersion: OpenedVersion | null =
   restoredDraft?.openedVersion &&
-  restoredDraft.openedVersion.id ===
-    singleCaptureId(restoredDraft.transcriptSegments)
+  (restoredDraft.openedVersion.own ||
+    restoredDraft.openedVersion.id ===
+      singleCaptureId(restoredDraft.transcriptSegments))
     ? restoredDraft.openedVersion
     : null;
 const initialTranscriptSnapshot: TranscriptUndoSnapshot = restoredDraft
@@ -1146,18 +1226,23 @@ function loadJsonArray<T>(
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) throw new Error("Not a list.");
-    return parsed.flatMap((item) => {
-      if (!item || typeof item !== "object") return [];
+    let damaged = false;
+    const list = parsed.flatMap((item) => {
       try {
+        if (!item || typeof item !== "object") throw new Error("No entry.");
+        // An empty entry is left out too, but nothing is lost with it.
         const normalized = normalize(item as Partial<T>);
         return normalized ? [normalized] : [];
       } catch {
+        damaged = true;
         return [];
       }
     });
+    if (damaged) setAside(key, raw, JSON.stringify(list));
+    return list;
   } catch {
     // The next entry overwrites it: what is left of it is kept aside.
-    saveSettings(`${key}.damaged`, raw);
+    setAside(key, raw, "[]");
     return [];
   }
 }
@@ -1188,18 +1273,69 @@ function snapshotFromState(state: UndoableState): TranscriptUndoSnapshot {
 }
 
 /**
+ * The version the editor has open after an edit. Nothing is left of a text
+ * that was emptied: what comes next is not written over it in the library.
+ */
+const versionAfterEdit = (
+  { openedVersion }: UndoableState,
+  { transcriptSegments }: Pick<TranscriptUndoSnapshot, "transcriptSegments">,
+): OpenedVersion | null =>
+  openedVersion?.own && !transcriptSegments.length ? null : openedVersion;
+
+/**
  * Makes `next` an undo step after `previous`. It keeps the version the
- * editor had opened, unless it opens another one (`openedVersion`): undo
+ * editor had opened, unless another text begins with it (`another`): undo
  * and redo bring that version back with the text.
  */
 function withUndoSnapshot(
   previous: UndoableState,
-  next: Omit<TranscriptUndoSnapshot, "openedVersion">,
-  openedVersion: OpenedVersion | null = previous.openedVersion,
+  next: Pick<
+    TranscriptUndoSnapshot,
+    "transcript" | "transcriptSegments" | "selectedSegmentIds"
+  >,
+  another?: OpenedVersion | null,
 ) {
+  const openedVersion =
+    another === undefined ? versionAfterEdit(previous, next) : another;
   transcriptUndoStack.push(snapshotFromState(previous));
-  transcriptUndoStack.push({ ...next, openedVersion });
+  transcriptUndoStack.push({
+    ...next,
+    openedVersion,
+    ...(another === undefined ? {} : { begins: true }),
+  });
   return { ...next, openedVersion, ...undoFlags() };
+}
+
+/** What undo or redo brought back. */
+const fromSnapshot = ({
+  transcript,
+  transcriptSegments,
+  selectedSegmentIds,
+  openedVersion,
+}: TranscriptUndoSnapshot) => ({
+  transcript,
+  transcriptSegments,
+  selectedSegmentIds,
+  // It can go back past opening a recording, or another version of it.
+  openedVersion: openedVersion ?? null,
+  ...undoFlags(),
+});
+
+/**
+ * What the last recording added to the open text, as far as it is still a part
+ * of it: undo takes it out, and redo puts it back.
+ */
+export function addedNow({
+  added,
+  transcriptSegments,
+}: Pick<DesktopState, "added" | "transcriptSegments">): TranscriptSegment[] {
+  if (!added) return [];
+  const segments = transcriptSegments.filter(
+    ({ id, captureId }) =>
+      added.ids.includes(id) ||
+      (captureId !== undefined && captureId === added.captureId),
+  );
+  return segments.length < transcriptSegments.length ? segments : [];
 }
 
 function stopActiveStream() {
@@ -1227,6 +1363,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   recordingState: "idle",
   dictationSource: "app",
   dictationAsks: false,
+  dictationSecret: false,
   dictationOutcome: undefined,
   activeView: "home",
   privacyLevel:
@@ -1236,6 +1373,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   transcript: initialTranscriptSnapshot.transcript,
   transcriptSegments: initialTranscriptSnapshot.transcriptSegments,
   openedVersion: restoredVersion,
+  added: undefined,
   selectedSegmentIds: initialTranscriptSnapshot.selectedSegmentIds,
   canUndoTranscript: false,
   canRedoTranscript: false,
@@ -1371,7 +1509,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       queuedAt = Date.now();
       if (isTauriRuntime() && !recordsOnServer()) {
         queuedEar = microphoneKeeper.take(
-          microphoneWish(source, captureQuality(loadCaptureFormat())),
+          microphoneWish(captureQuality(loadCaptureFormat())),
         );
         // What goes wrong is said when the dictation starts.
         void queuedEar.catch(() => undefined);
@@ -1454,6 +1592,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     set({
       dictationSource: source,
       dictationAsks: Boolean(dictationPlace?.ask),
+      dictationSecret: false,
+      added: undefined,
+      errorOf: undefined,
       dictationOutcome: undefined,
       queuedCapture: undefined,
       queuedAsks: false,
@@ -1466,7 +1607,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     // Live text that arrives after this recording was cancelled is dropped.
     const generation = captureGeneration;
     const onPartial = (segments: TranscriptSegment[], liveOpen: string) => {
-      if (generation !== captureGeneration) return;
+      if (generation !== captureGeneration || get().dictationSecret) return;
       set({ liveTranscript: joinPieces(segments), liveOpen });
     };
 
@@ -1488,6 +1629,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       });
       return;
     }
+
+    // What was wrong with the last recording is not wrong with this one.
+    clearNotice();
 
     // A recording started in the Studio can take what is playing on this
     // computer instead of the microphone. A dictation is always spoken.
@@ -1599,8 +1743,6 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       liveTranscript: "",
     });
 
-    clearNotice();
-
     // Only the app's own recorder keeps a high-quality copy; the browser
     // preview records what MediaRecorder gives.
     const liveFormat = isTauriRuntime() ? loadCaptureFormat() : "wav";
@@ -1636,8 +1778,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           showNotice("micAsks");
           await nativeProviderCall("bubble_open_main").catch(() => undefined);
         }
-        ear = await (early ??
-          microphoneKeeper.take(microphoneWish(source, quality)));
+        ear = await (early ?? microphoneKeeper.take(microphoneWish(quality)));
         clearNotice("micAsks");
       }
       const opened =
@@ -1667,20 +1808,32 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       }
       openingStream = stream;
       const openedAt = early ? queuedAt : Date.now();
+      // Asked when the dictation began: the answer is there by now, or is
+      // given up in a moment.
+      const secret = await beganInSecret(dictationPlace);
+      if (secret) set({ dictationSecret: true });
+      if (secret && !ear) {
+        // The server of the app would keep the sound.
+        letGo();
+        showNotice("noModel");
+        set({ recordingState: "error", voiceError: "notice.noModel" });
+        return;
+      }
       if (ear) {
         // The app's own recorder: no length limit short of four hours, the
         // audio goes to disk as it is spoken, and text arrives at each pause.
         if (online) await setProviderMode(get().privacyLevel === "cloud");
-        if (isDictation(source)) watchDictation();
+        watchSpeaker(isDictation(source), stream);
         const live = await recordLive(
           stream,
           {
             language: captureSettings.language,
             modelPath: captureSettings.modelPath,
-            quality,
+            quality: secret ? "speech" : quality,
             tailMs: useDictationSettings.getState().tailMs,
             intoApp: isDictation(source),
             ...(get().dictationAsks ? { forget: true } : {}),
+            ...(secret ? { secret } : {}),
             ...(online
               ? { provider: onlineChoice.provider, model: onlineChoice.model }
               : {}),
@@ -1728,8 +1881,17 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           }
           return;
         }
-        // The webview gives no samples: it can still record by itself.
+        // The webview gives no samples: it can still record by itself. What
+        // it records goes through a file, so not for a password field.
         stopWatching();
+        if (secret) {
+          letGo();
+          set({
+            recordingState: "error",
+            voiceError: "error.recordingError",
+          });
+          return;
+        }
       }
       const mimeType = supportedAudioMimeType();
       activeStream = stream;
@@ -1761,6 +1923,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           set({ recordingState: "idle" });
           return;
         }
+        // It ends by itself when the microphone is unplugged.
+        if (stream.getAudioTracks?.()[0]?.readyState === "ended")
+          showNotice("unplugged");
         const recorderMimeType =
           activeRecorder?.mimeType || mimeType || "audio/webm";
         const durationMs = Date.now() - activeStartedAt;
@@ -1775,28 +1940,37 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         activeRecorder = undefined;
         activeChunks = [];
         const generation = captureGeneration;
+        const signal = cloudAbort?.signal;
+        // It can end by itself too: then nobody has asked yet.
+        if (!dictationPlace?.atStop) askCursorAgain();
+        const place = dictationPlace;
         set({ recordingState: "uploading" });
 
-        void submitCapturedAudioCloud(blob, metadata, {
-          ...captureSettings,
-          canUseCloud: () => get().privacyLevel === "cloud",
-          signal: cloudAbort?.signal,
-          ...(onlineChoice.provider !== "local"
-            ? {
-                cloudTranscriber: (
-                  audio: Blob,
-                  metadata: VoiceCaptureMetadata,
-                ) =>
-                  transcribeUsingProvider(
-                    audio,
-                    metadata,
-                    onlineChoice,
-                    captureSettings.language,
-                    () => get().privacyLevel === "cloud",
-                  ),
-              }
-            : {}),
-        })
+        void isSecret(place, pasteWhereOf(place))
+          .then((secret) => {
+            // The user went into a password field while they spoke.
+            if (secret) throw new Error("error.recordingError");
+            return submitCapturedAudioCloud(blob, metadata, {
+              ...captureSettings,
+              canUseCloud: () => get().privacyLevel === "cloud",
+              signal,
+              ...(onlineChoice.provider !== "local"
+                ? {
+                    cloudTranscriber: (
+                      audio: Blob,
+                      metadata: VoiceCaptureMetadata,
+                    ) =>
+                      transcribeUsingProvider(
+                        audio,
+                        metadata,
+                        onlineChoice,
+                        captureSettings.language,
+                        () => get().privacyLevel === "cloud",
+                      ),
+                  }
+                : {}),
+            });
+          })
           .then(async (api) => {
             if (generation !== captureGeneration) {
               discardCancelledCapture(api.captureId);
@@ -1865,6 +2039,17 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       const online = activeLiveOnline;
       const format = activeLiveFormat;
       const asks = get().dictationAsks;
+      const place = dictationPlace;
+      const secret = isSecret(place, pasteWhereOf(place));
+      void secret.then((yes) => {
+        if (!yes || get().dictationSecret) return;
+        // The user went into such a field while they spoke.
+        if (generation === captureGeneration)
+          set({ dictationSecret: true, liveTranscript: "", liveOpen: "" });
+        void nativeProviderCall("capture_secret", { id: live.captureId }).catch(
+          () => undefined,
+        );
+      });
       // Closing the audio feed comes first, then the microphone itself.
       const finishing = live.finish(() => {
         if (generation === captureGeneration) set({ hearsLastWords: false });
@@ -1884,6 +2069,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             discardCancelledCapture(result.captureId ?? live.captureId);
             return;
           }
+          // Tried again and nothing was heard, it waits on in the library.
+          if (result.text.trim() || !triedAgain.has(live.captureId))
+            get().forgetFailed([live.captureId]);
           const durationMs = result.durationMs || elapsedMs;
           await completeCapture(
             {
@@ -1904,7 +2092,9 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             "",
           );
           // Of a question no recording is left to look at: its window says it.
-          if (result.problem && asks) return startQueuedCapture();
+          // Nor of one into a password field: the bubble says it.
+          if (result.problem && (asks || (await secret)))
+            return startQueuedCapture();
           if (result.problem) {
             showNotice("partMissing");
             get().addToast("notice.partMissing");
@@ -1914,7 +2104,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           }
           startQueuedCapture();
         })
-        .catch((error: unknown) => {
+        .catch(async (error: unknown) => {
+          const keepsNothing = asks || (await secret);
           // A recording that could not be transcribed is kept for a retry,
           // unless the dictation was cancelled.
           if (generation !== captureGeneration) {
@@ -1926,22 +2117,36 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           get().queueCapture(undefined);
           if (isKeyRefusal(message)) showNotice("keyRefused");
           // Of a question nothing is kept: it is asked once more.
-          if (asks) deleteCapture(live.captureId);
+          if (keepsNothing) deleteCapture(live.captureId);
+          // Unless nothing was recorded, the audio is saved and can be
+          // transcribed again, from here or from the Library.
+          const kept =
+            !keepsNothing &&
+            !NOTHING_KEPT.some(
+              (reason) => message === localizeNativeMessage(reason),
+            );
+          get().forgetFailed([live.captureId]);
           set({
             recordingState: "error",
             liveTranscript: "",
-            // Unless nothing was recorded, the audio is saved and can be
-            // transcribed again from the Library.
-            voiceError:
-              asks ||
-              message === localizeNativeMessage("No audio was recorded.")
-                ? message
-                : getT()("capture.keptForRetry", { error: message }),
+            voiceError: kept
+              ? getT()("capture.keptForRetry", { error: message })
+              : message,
+            ...(kept && isDictation(get().dictationSource) && !place?.practice
+              ? {
+                  failed: {
+                    captureId: live.captureId,
+                    durationMs: elapsedMs,
+                  },
+                  errorOf: live.captureId,
+                }
+              : {}),
           });
         });
       return;
     }
     if (activeRecorder?.state === "recording") {
+      askCursorAgain();
       activeRecorder.stop();
       return;
     }
@@ -1979,6 +2184,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       dictationSource: source,
       dictationAsks: Boolean(place?.ask),
       dictationOutcome: undefined,
+      errorOf: undefined,
       voiceError: undefined,
       voiceCapture: undefined,
     });
@@ -1987,6 +2193,89 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     set({ hearsLastWords: false });
   },
   forgetCancelled: () => takeOffer()?.dictation.forget(),
+  retryFailed: () => {
+    const { failed, recordingState } = get();
+    if (!failed || !["idle", "completed", "error"].includes(recordingState))
+      return;
+    const { captureId, durationMs } = failed;
+    // As a new dictation: the one that was just cancelled is not missed.
+    get().forgetCancelled();
+    const mayGoOnline = () => get().privacyLevel === "cloud";
+    const note = noteForDictation();
+    dictationPlace = {
+      target: rememberTarget(),
+      atStart: Promise.resolve(undefined),
+      note,
+      broughtBack: true,
+      fromLibrary: true,
+    };
+    cleanupReady = warmDictationModel(dictationPlace);
+    triedAgain.add(captureId);
+    activeStartedAt = Date.now();
+    activeLive = {
+      captureId,
+      finish: async () => {
+        const generation = captureGeneration;
+        // One that was given up ends first. Sent before that, this one would
+        // wait on the native side, where nothing could stop it.
+        if (lastTry?.captureId === captureId) await lastTry.done;
+        // Only now: the user may have chosen "Local only" while it waited.
+        const cloud = mayGoOnline();
+        let online = usesSpeechService(cloud);
+        if (online) {
+          await setProviderMode(cloud);
+          if (mayGoOnline() !== cloud) {
+            await setProviderMode(mayGoOnline());
+            online = usesSpeechService(mayGoOnline());
+          }
+        }
+        // Given up before it began: nothing was sent that could be stopped.
+        if (generation !== captureGeneration) throw new Error("Cancelled");
+        const { sttLanguage, whisperConfig } = get();
+        const { provider, model } = useProviderStore.getState().preferences.stt;
+        const trying = nativeProviderCall<LiveCaptureNativeResult>(
+          "retry_local_capture",
+          {
+            id: captureId,
+            modelPath: online ? null : whisperConfig.modelPath.trim() || null,
+            language: sttLanguage,
+            ...(online ? { provider, model } : {}),
+            // It ends like a dictation, also in what stays of it.
+            dictation: true,
+          },
+        );
+        lastTry = { captureId, done: trying.catch(() => undefined) };
+        const result = await trying;
+        if (result.notKept) {
+          // It was in the library, which may be open.
+          useNotesChanged.getState().bump();
+          return { ...asLiveResult(result), durationMs };
+        }
+        return { ...asLiveResult({ ...result, captureId }), durationMs };
+      },
+      cancel: async () => undefined,
+    };
+    activeLiveOnline = usesSpeechService(mayGoOnline());
+    stallNotice = undefined;
+    clearNotice();
+    set({
+      dictationSource: "hotkey",
+      dictationAsks: false,
+      dictationSecret: false,
+      dictationOutcome: undefined,
+      errorOf: undefined,
+      voiceError: undefined,
+      voiceCapture: undefined,
+    });
+    get().stopVoiceCapture();
+    // All of it was said long ago.
+    set({ hearsLastWords: false });
+  },
+  forgetFailed: (captureIds) => {
+    const { failed } = get();
+    if (failed && captureIds.includes(failed.captureId))
+      set({ failed: undefined });
+  },
   cancelVoiceCapture: ({ undo = true } = {}) => {
     const { recordingState } = get();
     // Waiting for the clean-up: the text is pasted at once, without it.
@@ -2032,7 +2321,13 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       cloudAbort?.abort();
       // What is still to be transcribed is skipped: the next dictation does
       // not wait for it.
-      if (finishingCapture && finishingWork && undo && canComeBack())
+      if (finishingCapture && triedAgain.has(finishingCapture)) {
+        // It stays in the library, and can be tried once more. Tried to its
+        // end, it would go as a dictation goes, without a text for anybody.
+        void nativeProviderCall("capture_cancel", {
+          id: finishingCapture,
+        }).catch(() => undefined);
+      } else if (finishingCapture && finishingWork && undo && canComeBack())
         offerBack(
           cancelWriting(
             finishingCapture,
@@ -2089,6 +2384,19 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         null,
       ),
       draftRestored: false,
+      added: undefined,
+    }));
+  },
+  startTextWithAdded: () => {
+    const segments = addedNow(get());
+    if (!segments.length) return set({ added: undefined });
+    set((state) => ({
+      transcriptNumber: state.transcriptNumber + 1,
+      activeSessionId: null,
+      // As with "New": undo brings back the text it was added to.
+      ...withUndoSnapshot(state, syncSegments(segments, []), null),
+      draftRestored: false,
+      added: undefined,
     }));
   },
   setTranscript: (value) =>
@@ -2148,22 +2456,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
   },
   undoTranscriptEdit: () => {
     const snapshot = transcriptUndoStack.undo();
-    if (!snapshot) return;
-    set((state) => ({
-      ...snapshot,
-      ...undoFlags(),
-      // Undo can go back past opening a recording, or another version of it.
-      openedVersion: snapshot.openedVersion ?? null,
-    }));
+    if (snapshot) set(fromSnapshot(snapshot));
   },
   redoTranscriptEdit: () => {
     const snapshot = transcriptUndoStack.redo();
-    if (!snapshot) return;
-    set((state) => ({
-      ...snapshot,
-      ...undoFlags(),
-      openedVersion: snapshot.openedVersion ?? null,
-    }));
+    if (snapshot) set(fromSnapshot(snapshot));
   },
   toggleSegmentSelection: (segmentId) =>
     set((state) => ({
@@ -2305,9 +2602,24 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
       );
     }),
   clearSegmentSelection: () => set({ selectedSegmentIds: [] }),
-  setOpenedVersion: (id, hlc) =>
+  setOpenedVersion: (id, hlc, own) =>
     set((state) => {
-      const opened = { id, hlc };
+      const opened = { id, hlc, ...(own ? { own } : {}) };
+      if (own && state.openedVersion?.id !== id) {
+        // All steps of this text go there from now on: one that undo brings
+        // back would be saved as a second text otherwise. A step that has a
+        // place of its own keeps it, like the recording the text began with.
+        const home = homeOf(state);
+        transcriptUndoStack.rewriteText((snapshot) =>
+          homeOf({
+            transcriptSegments: snapshot.transcriptSegments,
+            openedVersion: snapshot.openedVersion ?? null,
+          }) === home
+            ? { ...snapshot, openedVersion: opened }
+            : snapshot,
+        );
+        return { openedVersion: opened };
+      }
       const was = state.openedVersion?.id === id ? state.openedVersion : null;
       // The editor itself took the recording from `was` to this version: it
       // saved it, or read the version of one it did not know. The text that
@@ -2321,7 +2633,14 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             : snapshot.openedVersion?.id !== id &&
               singleCaptureId(snapshot.transcriptSegments) === id
         )
-          ? { ...snapshot, openedVersion: opened }
+          ? {
+              ...snapshot,
+              // A text of several recordings has no other place to go.
+              openedVersion:
+                was && snapshot.openedVersion?.own
+                  ? { ...opened, own: true }
+                  : opened,
+            }
           : snapshot,
       );
       return { openedVersion: opened };
@@ -2339,6 +2658,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         ),
         transcriptNumber: state.transcriptNumber + 1,
         activeSessionId: null,
+        added: undefined,
       };
     }),
   addToast: (message) => {

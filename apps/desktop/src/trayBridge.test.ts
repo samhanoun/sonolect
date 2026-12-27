@@ -1,9 +1,12 @@
 import { strict as assert } from "node:assert";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { messageNow, unsay } from "./bubbleMessages";
 import { showBubbleAgain, useBubblePlace } from "./bubblePlace";
 import { useDictationSettings } from "./dictationSettings";
 import type { DictationOutcome, DictationSource } from "./dictationBubble";
 import type { Translator } from "./i18n";
+import { takeTarget } from "./settingsPage";
+import { shortcutIsFine, shortcutIsTaken } from "./shortcutTrouble";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
 import {
   bubbleItems,
@@ -64,6 +67,30 @@ function action(view: TrayView, id: string) {
 }
 
 describe("tray: what it says", () => {
+  it("shows a shortcut that another app has, below everything else", () => {
+    const view = trayView(facts({ shortcut: { keys: "F9", mark: true } }), t);
+    assert.equal(view.state, "problem");
+    assert.equal(view.tooltip, "studio.tray.shortcutTaken F9");
+    const [first] = view.items;
+    assert.ok(first?.kind === "action" && first.id === "shortcut");
+    assert.equal(first.label, "studio.tray.changeShortcut F9");
+    // The user has looked at it: the icon is as always, the entry stays.
+    const seen = trayView(facts({ shortcut: { keys: "F9", mark: false } }), t);
+    assert.equal(seen.state, "idle");
+    assert.ok(find(seen.items, "shortcut"));
+    const busy = trayView(
+      facts({ state: "listening", shortcut: { keys: "F9", mark: true } }),
+      t,
+    );
+    assert.equal(busy.state, "listening");
+    assert.equal(busy.tooltip, "studio.tray.listening");
+    assert.equal(find(trayView(facts(), t).items, "shortcut"), undefined);
+  });
+
+  it("tells the native side what to say without a page", () => {
+    assert.equal(trayView(facts(), t).stopped, "studio.tray.stopped");
+  });
+
   it("offers what fits the moment", () => {
     const idle = trayView(facts(), t);
     assert.equal(idle.tooltip, "Sonolect");
@@ -92,6 +119,14 @@ describe("tray: what it says", () => {
     const view = trayView(facts({ undoable: true }), t);
     assert.equal(action(view, "undo-cancel").enabled, true);
     assert.equal(find(view.items, "cancel"), undefined);
+  });
+
+  it("offers to try a dictation again only when one failed", () => {
+    assert.equal(find(trayView(facts(), t).items, "retry-failed"), undefined);
+    const view = trayView(facts({ failed: true }), t);
+    assert.equal(action(view, "retry-failed").enabled, true);
+    const busy = trayView(facts({ failed: true, state: "listening" }), t);
+    assert.equal(action(busy, "retry-failed").enabled, false);
   });
 
   it("starts and ends the recording of a call", () => {
@@ -318,6 +353,43 @@ describe("tray: what is chosen there", () => {
     await settle();
     asked.length = 0;
     commands.length = 0;
+  });
+
+  it("opens the setting of a shortcut that another app has", async () => {
+    shortcutIsTaken("F9", false);
+    await settle();
+    assert.equal(latest().state, "problem");
+    choose("shortcut");
+    await settle();
+    assert.deepEqual(asked, ["view settings"]);
+    assert.deepEqual(commands, ["bubble_open_main"]);
+    assert.equal(takeTarget(), "shortcuts");
+    assert.equal(latest().state, "idle", "the user knows");
+    shortcutIsFine("F9", true);
+    await settle();
+    assert.equal(find(latest().items, "shortcut"), undefined);
+  });
+
+  it("has the bubble say where a closed window went", async () => {
+    const kept = new Map<string, string>();
+    const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => kept.set(key, value),
+      },
+    });
+    try {
+      choose("in-tray");
+      assert.equal(messageNow()?.code, "staysInTray");
+      unsay("staysInTray");
+      choose("in-tray");
+      assert.equal(messageNow(), undefined);
+    } finally {
+      if (had) Object.defineProperty(globalThis, "localStorage", had);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
   });
 
   it("follows a dictation, and says each thing once", async () => {

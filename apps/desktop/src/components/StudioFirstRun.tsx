@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Keyboard, Mic, RotateCcw } from "lucide-react";
+import { Check, Keyboard, Mic, RotateCcw, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import {
   hooksAvailable,
@@ -22,6 +22,7 @@ import {
   stepDone,
   stepFrom,
   useFirstRun,
+  waitsAtHome,
   type FirstStep,
 } from "../firstRun";
 import { LAUNCH_LOCALES, LOCALE_NAMES, useT, type LocaleKeys } from "../i18n";
@@ -48,6 +49,7 @@ import { goesToService } from "../speechServices";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore } from "../store/appStore";
 import { useGraphicsCards } from "./StudioGraphicsCard";
+import { StudioMacAccess } from "./StudioMacAccess";
 import { MicrophoneChoice } from "./StudioMicrophone";
 import { UnheardNotice } from "./StudioModelHints";
 import {
@@ -61,6 +63,9 @@ import {
   OwnModelFile,
   sizeOf,
 } from "./StudioSpeechModels";
+import { MediaChoice, SoundsOption } from "./StudioSoundSettings";
+import { StartsWithWindows } from "./StudioStartupSettings";
+import { RetentionChoice } from "./StudioRetention";
 import { useMicrophoneTest } from "./useMicrophoneTest";
 import {
   useLanguagesInUse,
@@ -678,6 +683,29 @@ function PracticeStep({
   );
 }
 
+/* 6. What can be chosen */
+
+function OptionsStep() {
+  const t = useT();
+  const [message, setMessage] = useState("");
+  return (
+    <>
+      <StudioMacAccess />
+      <div className="studio-first-options">
+        <StartsWithWindows />
+        <SoundsOption />
+      </div>
+      <div>
+        <MediaChoice />
+      </div>
+      <RetentionChoice onMessage={setMessage} />
+      <p className="studio-muted" role="status">
+        {message}
+      </p>
+    </>
+  );
+}
+
 /* All of them */
 
 const NAMES: Record<FirstStep, LocaleKeys> = {
@@ -686,6 +714,7 @@ const NAMES: Record<FirstStep, LocaleKeys> = {
   microphone: "studio.mic.title",
   shortcut: "studio.firstRun.shortcut.name",
   practice: "studio.firstRun.practice.name",
+  options: "studio.firstRun.options.name",
 };
 
 /**
@@ -736,13 +765,17 @@ export function StudioFirstRun() {
   const works = done.includes(step);
   const goTo = (next: FirstStep) => keepFirstRun({ step: next });
   const end = () => {
+    stepDone(step);
     keepFirstRun({ finished: true });
     store().setActiveView("home");
   };
   const next = stepFrom(step, 1);
   const before = stepFrom(step, -1);
   const passes =
-    works || step === "language" || (step === "model" && installing !== null);
+    works ||
+    step === "language" ||
+    step === "options" ||
+    (step === "model" && installing !== null);
   return (
     <main
       className="studio-first"
@@ -815,6 +848,7 @@ export function StudioFirstRun() {
           {step === "practice" && (
             <PracticeStep done={works} onModel={() => goTo("model")} />
           )}
+          {step === "options" && <OptionsStep />}
         </div>
         <footer>
           {before && (
@@ -842,9 +876,7 @@ export function StudioFirstRun() {
           >
             {t(
               !next
-                ? works
-                  ? "studio.firstRun.finish"
-                  : "studio.firstRun.finishWithout"
+                ? "studio.firstRun.finish"
                 : passes
                   ? "studio.firstRun.next"
                   : "studio.firstRun.skip",
@@ -853,6 +885,40 @@ export function StudioFirstRun() {
         </footer>
       </section>
     </main>
+  );
+}
+
+/** On Home, for somebody who left them early: one quiet line. */
+export function FirstStepsReminder({ recordings }: { recordings: number }) {
+  const t = useT();
+  const state = useFirstRun();
+  if (!isTauriRuntime() || !waitsAtHome(state, recordings)) return null;
+  return (
+    <div
+      role="group"
+      aria-label={t("studio.firstRun.card")}
+      className="studio-first-waits"
+    >
+      <p>{t("studio.firstRun.waits")}</p>
+      <button
+        type="button"
+        className="studio-button secondary"
+        onClick={openFirstSteps}
+      >
+        {t("studio.firstRun.resume", {
+          done: state.done.length,
+          all: FIRST_STEPS.length,
+        })}
+      </button>
+      <button
+        type="button"
+        className="studio-icon-button"
+        aria-label={t("studio.dock.dismiss")}
+        onClick={() => keepFirstRun({ dismissed: true })}
+      >
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

@@ -410,3 +410,85 @@ test.describe("segment editor", () => {
     await context.close();
   });
 });
+
+test.describe("a second recording in the Studio", () => {
+  const editor = (page: Page) => page.getByLabel("Transcript editor");
+  const bar = (page: Page) => page.locator(".studio-recording-dock");
+  const save = (page: Page) =>
+    page.getByRole("button", { name: "Save to library" });
+
+  /** Records one sentence. */
+  async function record(page: Page) {
+    const sent = (await nativeCalls(page, "capture_append")).length;
+    await page.getByRole("button", { name: "Record to add text" }).click();
+    await expect
+      .poll(async () => (await nativeCalls(page, "capture_append")).length, {
+        timeout: 15_000,
+      })
+      .toBeGreaterThan(sent + 6);
+    await page.getByRole("button", { name: "Stop recording" }).click();
+    await expect(bar(page)).toContainText("Your words are ready");
+  }
+
+  test("is added to the open text, which can be saved as one of its own", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [meeting]);
+    await page.goto("/");
+    await nav(page, "Transcribe").click();
+    // It is there from the start, and says by its state what it can do.
+    await expect(save(page)).toBeDisabled();
+    await record(page);
+    await expect(bar(page)).not.toContainText("Added to the open text.");
+    const first = await editor(page).inputValue();
+    await record(page);
+    await expect(bar(page)).toContainText("Added to the open text.");
+    const both = await editor(page).inputValue();
+    expect(both.startsWith(`${first}\n\nPart`)).toBe(true);
+
+    await save(page).click();
+    await expect(
+      page.getByText("Saved to your library as a text of its own."),
+    ).toBeVisible();
+    expect(await nativeCalls(page, "update_local_capture")).toEqual([]);
+    // The next time it is the same text, and no second one.
+    await editor(page).fill(`${both}\n\nThe end.`);
+    await save(page).click();
+    await expect(page.getByText("Saved to your library.")).toBeVisible();
+    expect(await nativeCalls(page, "add_local_transcripts")).toHaveLength(1);
+
+    await page.getByRole("button", { name: "Segments", exact: true }).click();
+    await expect(
+      page.getByText("Speakers can only be detected in a text from one"),
+    ).toBeVisible();
+
+    await nav(page, "Library").click();
+    const card = page
+      .locator(".studio-library-card")
+      .filter({ hasText: "The end." });
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("Text from the editor");
+    // The two recordings are there as they were, and the meeting.
+    await expect(page.locator(".studio-library-card")).toHaveCount(4);
+  });
+
+  test("can begin a new text instead, and undo brings the old one back", async ({
+    page,
+  }) => {
+    await installMockTauri(page, []);
+    await page.goto("/");
+    await nav(page, "Transcribe").click();
+    await editor(page).fill("Something typed before.");
+    await record(page);
+    const both = await editor(page).inputValue();
+    expect(both).toMatch(/^Something typed before\.\n\nPart 1\./);
+    await nav(page, "Library").click();
+    await page
+      .getByRole("button", { name: "Start a new text with it" })
+      .click();
+    await expect(editor(page)).toHaveValue(/^Part 1\./);
+    await expect(bar(page)).not.toContainText("Added to the open text.");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(editor(page)).toHaveValue(both);
+  });
+});

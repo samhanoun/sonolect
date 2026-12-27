@@ -4,6 +4,7 @@ import {
   BookPlus,
   Check,
   ClipboardCheck,
+  Info,
   Mic,
   Phone,
   Square,
@@ -61,6 +62,7 @@ const PHASE_LABELS: Record<BubblePhase, LocaleKeys> = {
   call: "bubble.phase.call",
   callEnding: "bubble.phase.callEnding",
   callNoticed: "bubble.phase.callNoticed",
+  message: "bubble.phase.message",
 };
 
 async function send(action: BubbleAction) {
@@ -284,6 +286,7 @@ export default function DictationBubble() {
                 <ClipboardCheck size={15} strokeWidth={2.2} />
               )}
               {phase === "error" && <AlertCircle size={15} strokeWidth={2.2} />}
+              {phase === "message" && <Info size={15} strokeWidth={2.2} />}
               {phase === "learned" && <BookPlus size={15} strokeWidth={2.2} />}
               {phase === "cancelled" && <Trash2 size={14} strokeWidth={2.2} />}
               {phase === "call" && (
@@ -348,6 +351,14 @@ export default function DictationBubble() {
             onClick={() => void send("undo-cancel")}
           >
             {t("bubble.bringBack")}
+          </button>
+        ) : phase === "error" && state.retry ? (
+          <button
+            type="button"
+            className="bubble__undo"
+            onClick={() => void send("retry")}
+          >
+            {t("bubble.tryAgain")}
           </button>
         ) : (
           <span className="bubble__spacer" />

@@ -79,6 +79,10 @@ pub struct Local {
     /// older, and is kept as long as what was recorded here on that day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added_at_ms: Option<u64>,
+    /// A text that was put together in the Studio from several recordings, or
+    /// typed there. It never had a sound of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composed: Option<bool>,
     /// The text as it left Sonolect: after the rules, the dictionary, the
     /// snippets and the clean-up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,7 +106,8 @@ pub struct Local {
     /// this down.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub took_over: Option<bool>,
-    /// The text before the recording was last transcribed again.
+    /// The text before the recording was last transcribed again, or before an
+    /// edit took the place of a refined text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Previous>,
     /// What the user wrote down during a call, or added to it later.
@@ -175,6 +180,55 @@ pub struct Previous {
     final_is_older: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     took_over: Option<bool>,
+    /// The text that the phone made of it, which is shown in its place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refined_text: Option<String>,
+    /// One from before it. Nothing here can make a refined text again, so it
+    /// is not given up for the next change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    older: Option<Box<Previous>>,
+}
+
+impl Previous {
+    /// The texts of `record`, before others take their place, and behind them
+    /// what was set aside earlier and holds a refined text.
+    fn of(record: &Capture) -> Self {
+        Self {
+            older: record.local.previous.clone().and_then(Self::if_refined),
+            transcript: record.transcript.clone().unwrap_or_default(),
+            segments: record.segments.clone(),
+            language: record.language.clone(),
+            final_is_older: record.local.final_is_older,
+            took_over: record.local.took_over,
+            refined_text: record.refined_text.clone(),
+        }
+    }
+
+    /// Those of it and of the ones behind it that hold a refined text.
+    fn if_refined(mut self) -> Option<Box<Self>> {
+        let older = self.older.take().and_then(|older| older.if_refined());
+        if self.refined_text.is_none() {
+            return older;
+        }
+        self.older = older;
+        Some(Box::new(self))
+    }
+
+    /// Puts `last` behind all of them.
+    fn followed_by(mut self, last: Self) -> Self {
+        self.older = Some(Box::new(match self.older.take() {
+            Some(older) => older.followed_by(last),
+            None => last,
+        }));
+        self
+    }
+}
+
+impl Capture {
+    /// Whether it was dictated into another app, on this computer.
+    pub(super) fn is_dictation(&self) -> bool {
+        self.local.kind.as_deref() == Some("dictation")
+    }
 }
 
 impl Local {
@@ -526,16 +580,10 @@ fn keep_replaced_text(before: &Capture, record: &mut Capture) {
     if same_words(old, record.transcript.as_deref().unwrap_or_default()) {
         return;
     }
-    record.local.previous = Some(Previous {
-        transcript: old.to_owned(),
-        segments: before.segments.clone(),
-        language: before.language.clone(),
-        final_is_older: before.local.final_is_older,
-        took_over: before.local.took_over,
-    });
+    record.local.previous = Some(Previous::of(before));
     record.local.transcript_changed();
     // The phone shows the refined text of a note that has one, and this one
-    // was made from the text that is gone.
+    // was made from the text before: it is kept with it.
     record.refined_text = None;
 }
 
@@ -1035,14 +1083,18 @@ fn update_record(
     keep_segment_extras(&record.segments, &mut segments);
     // The studio edits the transcript, and the phone shows a note's refined
     // text when it has one. Once a word is edited here, that refined text
-    // no longer says what the note says: it is dropped, so the phone shows
-    // the edit too. A save that changes no word keeps it.
+    // no longer says what the note says, so the phone shows the edit too. It
+    // is kept with the text it was made from, and comes back with that. A
+    // save that changes no word leaves it where it is.
     if !record
         .transcript
         .as_deref()
         .is_some_and(|saved| same_words(saved, &transcript))
     {
-        record.refined_text = None;
+        if record.refined_text.is_some() {
+            record.local.previous = Some(Previous::of(&record));
+            record.refined_text = None;
+        }
         record.local.transcript_changed();
     }
     record.transcript = Some(transcript);
@@ -1167,6 +1219,9 @@ pub struct Transcript {
     transcript: String,
     #[serde(default)]
     segments: Vec<super::WhisperSegment>,
+    /// Put together in the Studio, and not from a file.
+    #[serde(default)]
+    composed: bool,
 }
 
 /// How many files are taken in at once.
@@ -1189,6 +1244,10 @@ fn add_transcripts(library: &Library, added: Vec<Transcript>) -> Result<Vec<Stri
         let mut begun =
             super::streaming::begun(&id, added.created_at_ms, added.language, Some(""), None);
         begun.local.added_at_ms = Some(now.as_millis() as u64);
+        if added.composed {
+            begun.local.kind = Some("recording".into());
+            begun.local.composed = Some(true);
+        }
         // Another app may have made it from a dictation, and nobody can tell.
         begun.extra.remove("dictated");
         records.push(Capture {
@@ -1259,31 +1318,29 @@ pub fn update_capture_details(
     Ok(())
 }
 
-/// Lets the current text and the one before it change places. Says whether
-/// there was one before it.
+/// Lets the current text and the one before it change places. When there are
+/// more, each of them comes back in turn. Says whether there was one.
 fn swap_previous(record: &mut Capture) -> bool {
-    let Some(previous) = record.local.previous.take() else {
+    let Some(mut previous) = record.local.previous.take() else {
         return false;
     };
-    let final_is_older = record.local.final_is_older;
-    record.local.final_is_older = previous.final_is_older;
-    let took_over = std::mem::replace(&mut record.local.took_over, previous.took_over);
-    record.local.previous = Some(Previous {
-        transcript: record
-            .transcript
-            .replace(previous.transcript)
-            .unwrap_or_default(),
-        segments: std::mem::replace(&mut record.segments, previous.segments),
-        language: std::mem::replace(&mut record.language, previous.language),
-        final_is_older,
-        took_over,
+    let current = Previous::of(record);
+    record.local.previous = Some(match previous.older.take() {
+        Some(older) => older.followed_by(current),
+        None => current,
     });
-    record.refined_text = None;
+    record.transcript = Some(previous.transcript);
+    record.segments = previous.segments;
+    record.language = previous.language;
+    record.local.final_is_older = previous.final_is_older;
+    record.local.took_over = previous.took_over;
+    record.refined_text = previous.refined_text;
     record.error = None;
     true
 }
 
-/// Puts back the text a recording had before it was transcribed again. The
+/// Puts back the text a recording had before it was transcribed again, or
+/// before its refined text gave way to an edit. The
 /// newer one is kept in its place, so this can be undone the same way.
 #[tauri::command(async)]
 pub fn restore_previous_text(app: tauri::AppHandle, id: String) -> Result<(), String> {
@@ -1479,7 +1536,9 @@ fn can_be_transcribed(directory: &Path, id: &str) -> Result<(), String> {
 
 /// Transcribes a saved recording again with the local engine. Recordings of
 /// any length are handled chunk by chunk, with the same live text events as a
-/// recording in progress.
+/// recording in progress. With `dictation`, one that failed is tried again for
+/// the app that waits for its text, and ends like a dictation: it stays in the
+/// library only as far as the user keeps those.
 #[tauri::command]
 pub async fn retry_local_capture(
     app: tauri::AppHandle,
@@ -1488,13 +1547,20 @@ pub async fn retry_local_capture(
     language: Option<String>,
     provider: Option<String>,
     model: Option<String>,
-) -> Result<super::WhisperResult, String> {
+    dictation: Option<bool>,
+) -> Result<super::streaming::Finished, String> {
     valid_id(&id)?;
     tauri::async_runtime::spawn_blocking(move || {
         // A synced note has no audio here: there is nothing to transcribe,
         // and its text stays as it is.
         can_be_transcribed(&directory(&app)?, &id)?;
+        if dictation == Some(true) {
+            return super::streaming::again::try_again(
+                &app, &id, language, model_path, provider, model,
+            );
+        }
         super::streaming::retranscribe(&app, &id, model_path, language, provider, model)
+            .map(Into::into)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1819,6 +1885,7 @@ mod tests {
         assert_eq!(saved.segments[0].speaker.as_deref(), Some("Ada"));
         assert_eq!(saved.error, None);
         assert_eq!(saved.local.kind.as_deref(), Some("file"));
+        assert_eq!(saved.local.composed, None);
         // AI tools get it only with the dictations.
         assert!(!saved.extra.contains_key("dictated"));
         let listed = list_directory(folder.path(), &[], &mut Shelf::default()).unwrap();
@@ -1830,6 +1897,32 @@ mod tests {
         let keep = |now| purge_directory(folder.path(), Some(30), now, &mut Shelf::default());
         assert_eq!(keep(now + 29 * day), Ok(0));
         assert_eq!(keep(now + 31 * day), Ok(2));
+    }
+
+    #[test]
+    fn a_text_of_several_recordings_is_kept_as_one_of_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        let text = serde_json::from_value(serde_json::json!({
+            "title": "",
+            "createdAtMs": 5_000,
+            "durationMs": 3_000,
+            "transcript": "One.\n\nTwo.",
+            "segments": [
+                { "text": "One.", "startMs": 0, "endMs": 2_000, "approx": true },
+                { "text": "Two.", "startMs": 2_000, "endMs": 3_000, "approx": true },
+            ],
+            "composed": true,
+        }))
+        .unwrap();
+        let id = add_transcripts(&notes, vec![text]).unwrap().remove(0);
+        let saved = read_record(folder.path(), &id).unwrap();
+        assert_eq!((saved.title, saved.error), (None, None));
+        assert_eq!(saved.local.kind.as_deref(), Some("recording"));
+        assert_eq!(saved.local.composed, Some(true));
+        // The version before knows it as a transcript that came in.
+        assert!(saved.local.added_at_ms.is_some());
+        assert_eq!(saved.segments.len(), 2);
     }
 
     #[test]
@@ -2559,7 +2652,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_edit_drops_the_refined_text_the_phone_would_show_instead() {
+    fn a_text_edit_sets_the_refined_text_aside_and_it_comes_back() {
         let folder = tempfile::tempdir().unwrap();
         let notes = synced_library(folder.path());
         sync_on(notes.sync.as_ref().unwrap(), "desk");
@@ -2585,6 +2678,68 @@ mod tests {
         let edited = read_record(&notes.captures, "3-1").unwrap();
         assert_eq!(edited.transcript.as_deref(), Some("Buy oat milk and eggs."));
         assert_eq!(edited.refined_text, None);
+        // The next edit leaves alone what was set aside.
+        update_record(&notes, "3-1", "Buy oat milk.".into(), vec![], None).unwrap();
+        let swap = || {
+            let swapped = notes.change("3-1", || None, swap_previous);
+            assert!(swapped.unwrap().unwrap().0);
+            read_record(&notes.captures, "3-1").unwrap()
+        };
+        let back = swap();
+        assert_eq!(back.transcript.as_deref(), Some("um buy milk"));
+        assert_eq!(back.refined_text.as_deref(), Some("Buy milk."));
+        assert_eq!(back.segments[0].speaker.as_deref(), Some("Ana"));
+        // And the edit is not lost for it.
+        let forth = swap();
+        assert_eq!(forth.transcript.as_deref(), Some("Buy oat milk."));
+        assert_eq!(forth.refined_text, None);
+    }
+
+    #[test]
+    fn a_refined_text_that_was_set_aside_outlives_the_next_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let notes = library(folder.path());
+        record(folder.path(), "3-1", 5);
+        let mut dictated = read_record(folder.path(), "3-1").unwrap();
+        dictated.transcript = Some("um buy milk".into());
+        dictated.refined_text = Some("Buy milk.".into());
+        store(folder.path(), &dictated).unwrap();
+        update_record(&notes, "3-1", "Buy oat milk.".into(), vec![], None).unwrap();
+        // It is transcribed again, with one model after the other.
+        for text in ["buy oat milk now", "Buy oat milk, now!"] {
+            let again = |record: &mut Capture| {
+                let before = record.clone();
+                record.transcript = Some(text.into());
+                keep_replaced_text(&before, record);
+            };
+            notes.change("3-1", || None, again).unwrap().unwrap();
+        }
+        let shown = |record: &Capture| {
+            record
+                .refined_text
+                .clone()
+                .or(record.transcript.clone())
+                .unwrap()
+        };
+        let mut seen = vec![shown(&read_record(folder.path(), "3-1").unwrap())];
+        for _ in 0..3 {
+            let swapped = notes.change("3-1", || None, swap_previous);
+            assert!(swapped.unwrap().unwrap().0);
+            seen.push(shown(&read_record(folder.path(), "3-1").unwrap()));
+        }
+        let (newest, before) = ("Buy oat milk, now!", "buy oat milk now");
+        assert_eq!(seen, [newest, before, "Buy milk.", newest]);
+    }
+
+    #[test]
+    fn a_record_from_before_a_refined_text_was_set_aside_is_read() {
+        let old = r#"{"transcript":"One.","segments":[],"tookOver":true}"#;
+        let read: Previous = serde_json::from_str(old).unwrap();
+        assert_eq!((read.refined_text, read.took_over), (None, Some(true)));
+        // Without one, it is written as the version before writes it, which
+        // skips what it does not know.
+        let plain = serde_json::to_value(Previous::default()).unwrap();
+        assert_eq!(plain, serde_json::json!({"transcript": "", "segments": []}));
     }
 
     #[test]
@@ -3129,6 +3284,9 @@ mod tests {
         let notes = library(folder.path());
         record(folder.path(), "1-1", 5);
         dictation_ended(&notes, "1-1", result("Hello!")).unwrap();
+        let mut refined = read_record(folder.path(), "1-1").unwrap();
+        refined.refined_text = Some("Hello.".into());
+        store(folder.path(), &refined).unwrap();
         let again = |text: Option<&str>, error: Option<&str>| {
             notes
                 .change(
@@ -3153,10 +3311,12 @@ mod tests {
         assert_eq!((failed.error, failed.language), (None, None));
         assert_eq!(failed.local.previous, None);
         assert_eq!(failed.local.took_over, None);
+        assert_eq!(failed.refined_text.as_deref(), Some("Hello."));
 
         let done = again(Some("bonjour"), None);
         assert_eq!(done.transcript.as_deref(), Some("bonjour"));
         assert_eq!(done.local.final_is_older, Some(true));
+        assert_eq!(done.refined_text, None);
         assert_eq!(done.local.previous.unwrap().transcript, "hello");
 
         let swap = || {
@@ -3172,6 +3332,7 @@ mod tests {
         let back = swap();
         assert_eq!(back.transcript.as_deref(), Some("hello"));
         assert_eq!((back.language, back.local.final_is_older), (None, None));
+        assert_eq!(back.refined_text.as_deref(), Some("Hello."));
         // What wrote a text down belongs to that text.
         assert_eq!(back.local.took_over, None);
         assert_eq!(back.local.previous.unwrap().transcript, "bonjour");

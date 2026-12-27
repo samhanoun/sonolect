@@ -1,3 +1,4 @@
+import { StudioDamaged } from "./StudioDamaged";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
@@ -15,11 +16,7 @@ import {
   Upload,
   WandSparkles,
 } from "lucide-react";
-import {
-  type CaptureVersion,
-  subscribeMicLevel,
-  useDesktopStore,
-} from "../store/appStore";
+import { subscribeMicLevel, useDesktopStore } from "../store/appStore";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { shortcutKeyNames } from "../shortcuts";
 import {
@@ -44,7 +41,7 @@ import { StudioSoundSettings } from "./StudioSoundSettings";
 import { StudioAppearance } from "./StudioAppearance";
 import { StudioBubblePlace } from "./StudioBubblePlace";
 import { StudioDiagnostics } from "./StudioDiagnostics";
-import { FirstStepsCard } from "./StudioFirstRun";
+import { FirstStepsCard, FirstStepsReminder } from "./StudioFirstRun";
 import { StudioStartupSettings } from "./StudioStartupSettings";
 import { StudioShortcuts } from "./StudioShortcuts";
 import { StudioWritingRules } from "./StudioWritingRules";
@@ -52,6 +49,7 @@ import { StudioCallSettings } from "./StudioCallSettings";
 import { StudioCleanup } from "./StudioCleanup";
 import { StudioSettingsGroups } from "./StudioSettingsGroups";
 import { StudioSetup } from "./StudioSetup";
+import { RetentionChoice } from "./StudioRetention";
 import { StudioSummary } from "./StudioSummary";
 import { StudioUpdates, UpdateQuestion } from "./StudioUpdates";
 import { StudioModelSelector } from "./StudioModels";
@@ -59,7 +57,7 @@ import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
 import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageHint } from "./StudioModelHints";
-import { segmentsToSave, singleCaptureId } from "../segmentEditor";
+import { homeOf, sameWords, saveOpenText } from "../studioSave";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
@@ -86,16 +84,7 @@ import {
 } from "../transcriptExport";
 import { saveTextFile } from "../saveTextFile";
 import { stopSaving } from "../persistence";
-import {
-  RETENTION_DAY_CHOICES,
-  applyCaptureRetention,
-  countExpiredCaptures,
-  deleteAllLocalData,
-  loadCaptureRetentionDays,
-  retentionLabel,
-  saveCaptureRetentionDays,
-  type RetentionDays,
-} from "../privacyControls";
+import { deleteAllLocalData } from "../privacyControls";
 import { clearFiles } from "../fileQueue";
 import { StudioFileQueue } from "./StudioFileQueue";
 import { listSavedCaptures } from "./StudioLibrary";
@@ -185,7 +174,13 @@ function SignalMeter({ live }: { live: boolean }) {
   );
 }
 
-export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
+export function StudioOverview({
+  captures,
+  loaded,
+}: {
+  captures: SavedCapture[];
+  loaded: boolean;
+}) {
   const recordingState = useDesktopStore((state) => state.recordingState);
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const { setActiveView, toggleRecording } = useDesktopStore.getState();
@@ -211,6 +206,7 @@ export function StudioOverview({ captures }: { captures: SavedCapture[] }) {
         <span className="studio-chip">{t("studio.overview.chip")}</span>
       </div>
       <UpdateQuestion recordings={captures.length} />
+      {loaded && <FirstStepsReminder recordings={captures.length} />}
       <div className="studio-hero">
         <div>
           <span className="studio-eyebrow">
@@ -450,39 +446,39 @@ export function StudioTranscribe({
   const [learned, setLearned] =
     useState<ReturnType<typeof learnFromTranscript>>();
   useEffect(() => setLearned(undefined), [state.transcriptNumber]);
-  // An edited transcript can go back to the one recording it came from.
-  const libraryCaptureId = isTauriRuntime()
-    ? singleCaptureId(state.transcriptSegments)
-    : undefined;
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    // What was just recorded is at the end.
+    if (state.added && editor.current)
+      editor.current.scrollTop = editor.current.scrollHeight;
+  }, [state.added]);
+  // An edited transcript goes back to the one recording it came from, and a
+  // text of several becomes one of its own.
+  const libraryCaptureId = isTauriRuntime() ? homeOf(state) : undefined;
   const libraryTitle = captures.find(
     ({ id }) => id === libraryCaptureId,
   )?.title;
   const saveToLibrary = async () => {
-    if (!libraryCaptureId) return;
     setBusy(true);
     setLearned(undefined);
     const before = captures.find(({ id }) => id === libraryCaptureId);
     try {
-      // The version the editor opened: if sync changed the recording since,
-      // the save keeps that version as a conflict copy.
-      const opened =
-        state.openedVersion?.id === libraryCaptureId
-          ? state.openedVersion
-          : null;
-      const saved = await nativeProviderCall<{
-        hlc?: CaptureVersion;
-        conflictCopy?: string;
-      } | null>("update_local_capture", {
-        ...(opened ? { base: { hlc: opened.hlc } } : {}),
-        id: libraryCaptureId,
-        transcript: state.transcript,
-        segments: segmentsToSave(state.transcriptSegments),
-      });
-      state.setOpenedVersion(libraryCaptureId, saved?.hlc ?? null);
+      const saved = await saveOpenText(nativeProviderCall, state);
+      // Unless another text was started meanwhile: it is not the saved one.
+      const { transcriptNumber } = useDesktopStore.getState();
+      if (transcriptNumber === state.transcriptNumber)
+        state.setOpenedVersion(saved.id, saved.hlc, saved.own);
       setMessage(
-        saved?.conflictCopy
+        saved.conflictCopy
           ? t("studio.segments.savedWithCopy")
-          : t("studio.segments.saved"),
+          : saved.id !== libraryCaptureId
+            ? t("studio.segments.savedAsText")
+            : t(
+                before?.refinedText &&
+                  !sameWords(before.transcript, state.transcript)
+                  ? "studio.segments.savedRefined"
+                  : "studio.segments.saved",
+              ),
       );
       if (before)
         setLearned(
@@ -588,6 +584,7 @@ export function StudioTranscribe({
           </div>
           {view === "text" ? (
             <textarea
+              ref={editor}
               data-transcript-editor
               aria-label={t("studio.transcribe.editorLabel")}
               placeholder={t("studio.transcribe.placeholder")}
@@ -668,7 +665,7 @@ export function StudioTranscribe({
             >
               <Download size={17} />
             </button>
-            {libraryCaptureId && (
+            {isTauriRuntime() && (
               <button
                 className="studio-button secondary"
                 disabled={busy || !state.transcript.trim()}
@@ -843,9 +840,6 @@ function PrivacyControls({
 }) {
   const recordingState = useDesktopStore((s) => s.recordingState);
   const t = useT();
-  const [retention, setRetention] = useState<RetentionDays>(() =>
-    loadCaptureRetentionDays(),
-  );
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const native = isTauriRuntime();
@@ -853,62 +847,6 @@ function PrivacyControls({
     recordingState === "recording" ||
     recordingState === "uploading" ||
     recordingState === "requesting-permission";
-  // One question at a time: on Windows each arrow key on the closed list
-  // is a change.
-  const askingRetention = useRef(false);
-  const changeRetention = async (days: RetentionDays) => {
-    if (askingRetention.current) return;
-    if (native && days !== 0) {
-      // A period shorter than the recordings deletes them now, for good, so
-      // it is asked first. Declined, the list keeps the old choice.
-      askingRetention.current = true;
-      try {
-        let expired: number | undefined;
-        try {
-          expired = countExpiredCaptures(await listSavedCaptures(), days);
-        } catch {
-          expired = undefined;
-        }
-        const period = retentionLabel(days);
-        if (
-          expired !== 0 &&
-          !window.confirm(
-            expired === undefined
-              ? t("studio.privacy.confirmRetentionUnknown", { period })
-              : t.count("studio.privacy.confirmRetention", expired, {
-                  period,
-                }),
-          )
-        )
-          return;
-      } finally {
-        askingRetention.current = false;
-      }
-    }
-    setRetention(days);
-    saveCaptureRetentionDays(days);
-    if (!native || days === 0) {
-      setMessage(
-        days === 0
-          ? t("studio.privacy.keptForever")
-          : t("studio.privacy.savedPreview"),
-      );
-      return;
-    }
-    try {
-      const removed = await applyCaptureRetention(nativeProviderCall, days);
-      if (removed) void onLibraryChanged?.();
-      setMessage(
-        removed
-          ? t.count("studio.privacy.savedDeleted", removed, {
-              period: retentionLabel(days),
-            })
-          : t("studio.privacy.savedAuto", { period: retentionLabel(days) }),
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  };
   const [format, setFormat] = useState<CaptureFormat>(() =>
     loadCaptureFormat(),
   );
@@ -1004,21 +942,7 @@ function PrivacyControls({
         </div>
       </div>
       <div className="studio-privacy-actions">
-        <label>
-          {t("studio.privacy.keep")}
-          <select
-            value={retention}
-            onChange={(event) =>
-              void changeRetention(Number(event.target.value) as RetentionDays)
-            }
-          >
-            {RETENTION_DAY_CHOICES.map((days) => (
-              <option key={days} value={days}>
-                {retentionLabel(days)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <RetentionChoice onMessage={setMessage} onRemoved={onLibraryChanged} />
         <label className="studio-storage-format">
           {t("studio.storage.format")}
           <select
@@ -1190,6 +1114,7 @@ export function StudioSettings({
           <p>{t("studio.settings.subtitle")}</p>
         </div>
       </div>
+      <StudioDamaged kind="settings" />
       <StudioSettingsGroups
         groups={{
           dictation: (

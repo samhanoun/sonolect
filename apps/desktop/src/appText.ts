@@ -10,8 +10,16 @@ import type { NoteField } from "./scratchpad";
 import type { DictionaryEntry } from "./wisprWorkflow";
 import { wordsToLearn, type LearnedWord } from "./learnWords";
 
-/** `window` names the window it was read in, only to tell it from another. */
-export type AppText = CursorText & { password: boolean; window: number };
+/**
+ * `window` names the window it was read in, only to tell it from another.
+ * `secret`: the app says that a password goes in. `password`: no text is told,
+ * for that reason or because the app says nothing.
+ */
+export type AppText = CursorText & {
+  password: boolean;
+  secret?: boolean;
+  window: number;
+};
 /** `field` names the field itself: one window can have many. */
 export type FieldText = { text: string; window: number; field: string };
 
@@ -29,8 +37,12 @@ async function ask<T>(
   }
 }
 
-/** What stands around the cursor now, in the app in front. */
-export const readCursorText = () => ask<AppText>("cursor_text");
+/**
+ * What stands around the cursor now, in the app in front. Without `text`, only
+ * whether a password goes in there: no text is read then.
+ */
+export const readCursorText = (text: boolean) =>
+  ask<AppText>("cursor_text", { text });
 const readField = (field?: string) => ask<FieldText>("field_text", { field });
 
 /** Where a dictation goes, asked when it starts and again when it stops. */
@@ -54,6 +66,11 @@ export type DictationPlace = {
    * elsewhere, so it goes where it was started, whatever is in front.
    */
   broughtBack?: boolean;
+  /**
+   * The recording is in the library, and transcribed once more. It was not
+   * said into the field that is in front now, so nothing of it is deleted.
+   */
+  fromLibrary?: boolean;
 };
 
 /**

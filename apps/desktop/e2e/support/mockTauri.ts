@@ -33,6 +33,7 @@ export type MockCapture = {
   /** The event of the calendar that a call belongs to. */
   event?: CalendarEvent;
   addedAtMs?: number;
+  composed?: boolean;
   finalText?: string;
   finalIsOlder?: boolean;
   app?: string;
@@ -40,7 +41,8 @@ export type MockCapture = {
   writing?: string;
   words?: number;
   tookOver?: boolean;
-  previous?: { transcript: string };
+  refinedText?: string;
+  previous?: { transcript: string; refinedText?: string };
 };
 
 /** The speech services, and the user's own server among them. */
@@ -82,6 +84,7 @@ export type HeldCommand =
   | "reader_download_voice"
   | "reader_export"
   | "update_look"
+  | "list_local_captures"
   | "insert_text_into_active_app";
 
 /** A request the page sends to the sync server, answered by the test. */
@@ -319,6 +322,8 @@ export async function installMockTauri(
     selectionFails?: string;
     /** true: a part of each recording is not understood. */
     partMissing?: boolean;
+    /** Why a dictation cannot be transcribed. Its recording is kept. */
+    speechFails?: string;
     /** What was copied last, as a snippet may ask for it. Nothing by default. */
     copied?: string;
     speechServices?: MockSpeechServices;
@@ -332,6 +337,12 @@ export async function installMockTauri(
     update?: MockUpdate;
     /** The calendar that gives calls their titles. None by default. */
     calendar?: MockCalendar;
+    /** The page before this one crashed, maybe with a recording. */
+    lostPage?: { recording: boolean; call?: boolean; files?: boolean };
+    /** The app in front says that a password goes into its field. */
+    passwordField?: boolean;
+    /** On a Mac: what the user allowed so far. Opening its settings allows it. */
+    macAccess?: "missing" | "allowed";
   } = {},
 ) {
   await page.addInitScript(
@@ -365,6 +376,7 @@ export async function installMockTauri(
       selection,
       selectionFails,
       partMissing,
+      speechFails,
       copied,
       speechServices,
       placesWindows,
@@ -372,6 +384,9 @@ export async function installMockTauri(
       keepSettings,
       update,
       calendar,
+      lostPage,
+      passwordField,
+      macAccess,
       callId,
     }) => {
       if (!keepSettings || !window.sessionStorage.getItem("__sonolectE2eOn"))
@@ -862,6 +877,7 @@ export async function installMockTauri(
                   bytes: 0,
                   segments: [],
                   high: args.quality === "high",
+                  secret: args.secret === true,
                 };
                 return live.id;
               // Undone, a dictation goes on as one that ended.
@@ -877,11 +893,25 @@ export async function installMockTauri(
                 if (!finished.bytes) throw "No audio was recorded.";
                 // Transcribing the end of it: the recording is saved after.
                 await halfway(command);
+                if (speechFails && command === "capture_finish") {
+                  library.unshift({
+                    id: finished.id,
+                    createdAtMs: Date.now(),
+                    durationMs: Math.round(finished.bytes / 32),
+                    transcript: null,
+                    error: speechFails,
+                    language: "en",
+                    kind: "dictation",
+                  });
+                  throw speechFails;
+                }
                 // A high-quality recording ends as its 48 kHz Opus file.
                 if (finished.high) compressed.add(finished.id);
                 const text = finished.segments
                   .map((segment) => segment.text)
                   .join(" ");
+                if (finished.secret)
+                  return { text, segments: finished.segments, notKept: true };
                 library.unshift({
                   id: finished.id,
                   createdAtMs: Date.now(),
@@ -1046,7 +1076,7 @@ export async function installMockTauri(
                       error: null,
                       language: null,
                       ...transcript,
-                      kind: "file",
+                      kind: transcript.composed ? "recording" : "file",
                       addedAtMs: Date.now(),
                       hasAudio: false,
                       id,
@@ -1163,6 +1193,11 @@ export async function installMockTauri(
                       ]
                     : [],
                 };
+              case "page_was_lost": {
+                const lost = lostPage;
+                lostPage = null;
+                return lost;
+              }
               case "bubble_put":
                 bubbleEdge = args.edge as string;
                 return { movable: placesWindows, edge: bubbleEdge };
@@ -1211,6 +1246,18 @@ export async function installMockTauri(
                     onCard: online ? 0 : 100,
                   })),
                 };
+              case "cursor_text":
+                return passwordField
+                  ? {
+                      before: "",
+                      after: "",
+                      selected: "",
+                      oneLine: false,
+                      password: true,
+                      secret: true,
+                      window: 7,
+                    }
+                  : null;
               case "dictation_target_remember":
                 return selectionFails
                   ? {
@@ -1278,6 +1325,7 @@ export async function installMockTauri(
                   status: "Inserted dictation into the active app.",
                 };
               case "list_local_captures":
+                await halfway(command);
                 return structuredClone(library);
               case "read_local_capture_audio": {
                 const sent = audio(args.id, args.format);
@@ -1308,6 +1356,16 @@ export async function installMockTauri(
                     conflictOf: capture.id,
                     hasAudio: false,
                   });
+                }
+                if (
+                  capture.refinedText &&
+                  capture.transcript !== args.transcript
+                ) {
+                  capture.previous = {
+                    transcript: capture.transcript ?? "",
+                    refinedText: capture.refinedText,
+                  };
+                  delete capture.refinedText;
                 }
                 capture.transcript = args.transcript as string;
                 capture.segments = args.segments as NonNullable<
@@ -1369,6 +1427,17 @@ export async function installMockTauri(
                 Object.assign(capture, args.result, { kind: "dictation" });
                 return null;
               }
+              case "check_accessibility_permission":
+                return {
+                  status:
+                    macAccess === "allowed" ? "granted" : "not-determined",
+                  platform: /Mac/.test(navigator.platform)
+                    ? "macos"
+                    : "windows",
+                };
+              case "open_accessibility_settings":
+                macAccess = "allowed";
+                return null;
               case "retry_local_capture": {
                 // As local_history.rs: the text from before is kept.
                 const capture = library.find((item) => item.id === args.id);
@@ -1376,7 +1445,11 @@ export async function installMockTauri(
                   throw "This recording is no longer in your library.";
                 const text = "Transcribed again.";
                 if (capture.transcript && capture.transcript !== text) {
-                  capture.previous = { transcript: capture.transcript };
+                  capture.previous = {
+                    transcript: capture.transcript,
+                    refinedText: capture.refinedText,
+                  };
+                  delete capture.refinedText;
                   if (capture.finalText) capture.finalIsOlder = true;
                 }
                 capture.transcript = text;
@@ -1387,9 +1460,13 @@ export async function installMockTauri(
                 const capture = library.find((item) => item.id === args.id);
                 if (!capture?.previous)
                   throw "There is no earlier text for this recording.";
-                const { transcript } = capture.previous;
-                capture.previous = { transcript: capture.transcript ?? "" };
+                const { transcript, refinedText } = capture.previous;
+                capture.previous = {
+                  transcript: capture.transcript ?? "",
+                  refinedText: capture.refinedText,
+                };
                 capture.transcript = transcript;
+                capture.refinedText = refinedText;
                 return null;
               }
               case "list_notes":
@@ -1750,6 +1827,7 @@ export async function installMockTauri(
       selection: [options.selection ?? ""].flat(),
       selectionFails: options.selectionFails ?? "",
       partMissing: options.partMissing ?? false,
+      speechFails: options.speechFails ?? "",
       copied: options.copied ?? null,
       speechServices: options.speechServices ?? {},
       placesWindows: options.placesWindows ?? true,
@@ -1757,6 +1835,9 @@ export async function installMockTauri(
       keepSettings: options.keepSettings ?? false,
       update: options.update ?? { state: "newest" as const },
       calendar: options.calendar ?? {},
+      lostPage: options.lostPage ?? null,
+      passwordField: options.passwordField ?? false,
+      macAccess: options.macAccess ?? "allowed",
       callId: CALL_ID,
     },
   );

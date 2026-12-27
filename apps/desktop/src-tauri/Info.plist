@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Tauri adds these to the Info.plist of the app. macOS shows them when it asks the user. -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Sonolect listens while you dictate or record, and writes down what you say.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Sonolect presses Command-V for you, so that your words appear in the app you are writing in.</string>
+</dict>
+</plist>

@@ -385,6 +385,7 @@ html[data-edge="right"] .bubble {
 
 /* What went wrong and what to do about it: up to three lines. */
 .bubble--copied + .bubble__detail,
+.bubble--message + .bubble__detail,
 .bubble--notice + .bubble__detail,
 .bubble--error + .bubble__detail {
   display: -webkit-box;

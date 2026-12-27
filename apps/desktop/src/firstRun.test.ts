@@ -8,7 +8,9 @@ import {
   neverUsed,
   parseFirstRun,
   recommendedModel,
+  showsUse,
   stepFrom,
+  waitsAtHome,
   type FirstRun,
 } from "./firstRun";
 
@@ -17,6 +19,7 @@ const BEGUN: FirstRun = {
   done: ["language", "model"],
   left: false,
   finished: false,
+  dismissed: false,
 };
 
 describe("when the first steps open by themselves", () => {
@@ -37,6 +40,14 @@ describe("when the first steps open by themselves", () => {
     // Not known is not the same as none.
     assert.equal(neverUsed(undefined, []), false);
     assert.equal(neverUsed([], undefined), false);
+  });
+
+  it("does not take what Sonolect notes by itself for a use", () => {
+    // Started with Windows, it was in the tray, where a shortcut was taken.
+    const own = ["sonolect.toldTray", "sonolect.shortcutsTaken", "other"];
+    assert.equal(showsUse([]), false);
+    assert.equal(showsUse(own), false);
+    assert.equal(showsUse([...own, "sonolect.theme"]), true);
   });
 
   it("goes on after a restart, but not once it was left or finished", () => {
@@ -67,8 +78,25 @@ describe("what is saved of the first steps", () => {
     assert.equal(parseFirstRun('{"step":"payment"}'), null);
     assert.deepEqual(
       parseFirstRun('{"step":"model","done":["payment","model"],"left":1}'),
-      { step: "model", done: ["model"], left: false, finished: false },
+      { ...BEGUN, step: "model", done: ["model"] },
     );
+  });
+
+  it("is read from before Home could say that they wait", () => {
+    const { dismissed: _, ...before } = BEGUN;
+    assert.deepEqual(parseFirstRun(JSON.stringify(before)), BEGUN);
+  });
+});
+
+describe("the line on Home", () => {
+  it("is there for whoever left early, until it is dismissed", () => {
+    assert.equal(waitsAtHome(BEGUN, 0), false);
+    const left = { ...BEGUN, left: true };
+    assert.equal(waitsAtHome(left, 0), true);
+    assert.equal(waitsAtHome({ ...left, dismissed: true }, 0), false);
+    assert.equal(waitsAtHome({ ...left, finished: true }, 0), false);
+    // Sonolect works for them all the same.
+    assert.equal(waitsAtHome(left, 3), false);
   });
 });
 

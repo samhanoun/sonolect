@@ -29,6 +29,7 @@ export const en = {
   "studio.library.kindRecording": "Recording",
   "studio.library.kindFile": "File",
   "studio.library.kindImported": "Imported transcript",
+  "studio.library.kindComposed": "Text from the editor",
   "studio.library.today": "Today",
   "studio.library.yesterday": "Yesterday",
   "studio.library.showMore": "Show more",
@@ -211,9 +212,29 @@ export const en = {
   "studio.dock.processing": "Processing…",
   "studio.dock.error": "Recording needs attention",
   "studio.dock.ready": "Your words are ready",
+  "studio.dock.added": "Added to the open text.",
+  "studio.dock.newText": "Start a new text with it",
   "studio.dock.stop": "Stop",
   "studio.dock.cancel": "Cancel",
   "studio.dock.dismiss": "Dismiss",
+  "studio.damaged.words": "Your dictionary could not be read",
+  "studio.damaged.words.part": "Some of your words could not be read",
+  "studio.damaged.snippets": "Your snippets could not be read",
+  "studio.damaged.snippets.part": "Some of your snippets could not be read",
+  "studio.damaged.settings": "Your settings could not be read",
+  "studio.damaged.hint": "What was saved is damaged, so the list starts empty.",
+  "studio.damaged.part.hint": "What is damaged was left out.",
+  "studio.damaged.settings.hint":
+    "What was saved is damaged, so transforms, rules for apps and other choices are as they were at the start.",
+  "studio.damaged.shortcuts": "Your shortcuts could not be read",
+  "studio.damaged.shortcuts.hint":
+    "The shortcuts are as they were at the start.",
+  "studio.damaged.noRoom":
+    "There is no room for a copy. What you change here is not saved until you dismiss this, so save it as a file first.",
+  "studio.damaged.kept": "A copy is kept until you dismiss this.",
+  "studio.damaged.save": "Save the copy as a file",
+  "studio.damaged.backup": "Bring in a backup",
+  "studio.damaged.dismissed": "The damaged copy is deleted.",
   "studio.dictation.new": "New dictation",
   "studio.dictation.start": "Start dictating",
   "studio.dictation.stop": "Stop dictation",
@@ -1053,6 +1074,9 @@ export const en = {
   "bubble.phase.error": "Couldn't dictate",
   "bubble.queued": "Go on: the next dictation follows this one.",
   "bubble.ask": "Ask your question.",
+  "bubble.secret": "Password field: nothing is kept.",
+  "bubble.secret.done": "Nothing of it was kept.",
+  "bubble.secret.partly": "A part is missing. Nothing was kept.",
   "bubble.askedNext": "Your question comes right after this dictation.",
   "bubble.copiedDetail": "Copied. Press {key} to paste.",
   "bubble.pasteFailed": "Couldn't paste. Your words are saved in Sonolect.",
@@ -1084,6 +1108,8 @@ export const en = {
   "notice.silent": "No voice is heard. Speak closer, or check the microphone.",
   "notice.unplugged": "The microphone stopped. What you said before is kept.",
   "notice.slept": "The computer went to sleep, so the dictation ended there.",
+  "notice.sleptRecording":
+    "The computer went to sleep, so the recording ended there.",
   "notice.endsSoon": "This dictation ends in one minute.",
   "notice.stoppedSilence": "Stopped: nobody had spoken for a while.",
   "notice.stoppedLength": "Stopped: the dictation reached its time limit.",
@@ -1270,6 +1296,20 @@ export const en = {
   "bubble.phase.call": "Call",
   "bubble.phase.callEnding": "Writing down the call",
   "bubble.phase.callNoticed": "Record this call?",
+  "bubble.phase.message": "Sonolect",
+  "bubble.message.staysInTray":
+    "Sonolect keeps running by the clock. To quit it, right-click its icon there.",
+  "bubble.message.shortcutTaken":
+    "Another app uses {keys}, so it does nothing in Sonolect.",
+  "bubble.message.changeShortcut": "Change shortcut",
+  "bubble.message.pageLoaded":
+    "Sonolect stopped responding and started again. It works now.",
+  "bubble.message.pageLoadedRecording":
+    "Sonolect stopped responding and started again. Your recording is in the library.",
+  "bubble.message.pageLoadedCall":
+    "Sonolect started again, and your call is no longer being recorded. What came before is in the library.",
+  "bubble.message.pageLoadedFiles":
+    "Sonolect started again before all your files were transcribed. Add the unfinished ones again.",
   "bubble.callNoticed": "{app} uses the microphone.",
   "bubble.callRecord": "Record it",
   "bubble.callSideSilent": "{name}: nothing is heard",
@@ -1468,6 +1508,10 @@ export const en = {
   "studio.segments.approx": "Estimated time",
   "studio.segments.saveToLibrary": "Save to library",
   "studio.segments.saved": "Saved to your library.",
+  "studio.segments.savedAsText":
+    "Saved to your library as a text of its own. The recordings stay as they are.",
+  "studio.segments.savedRefined":
+    "Saved to your library. The cleaned-up text is kept there under “Before”.",
   "studio.segments.learned.one": "{words} is in your dictionary now.",
   "studio.segments.learned.other": "In your dictionary now: {words}.",
   "studio.segments.savedWithCopy":
@@ -1586,6 +1630,8 @@ export const en = {
   "native.syncInvalidNote": "Invalid synced note.",
   // Speaker detection
   "studio.speakers.detect": "Detect speakers",
+  "studio.speakers.oneRecording":
+    "Speakers can only be detected in a text from one recording.",
   "studio.speakers.count": "Speakers",
   "studio.speakers.auto": "Auto",
   "studio.speakers.label": "Speaker {number}",
@@ -1800,6 +1846,10 @@ export const en = {
   "studio.shortcuts.pasteLast.what":
     "Again, in the app in front. After a restart too.",
   "studio.shortcuts.copyLast.what": "To paste it yourself, where you want.",
+  "studio.shortcuts.retryFailed.what":
+    "Transcribes the last one that failed, and pastes it into the app in front.",
+  "studio.shortcuts.undoCancel.what":
+    "For a few seconds after you cancelled it. It is pasted as usual.",
   "studio.shortcuts.assistant.what":
     "Say a question or a small task. The answer appears in a small window.",
   "studio.shortcuts.refuseKey":
@@ -1849,6 +1899,8 @@ export const en = {
     "Copied. Another window came to the front. Press {key} where you want the text.",
   "bubble.paste.replaced":
     "Something else was copied meanwhile. Your dictation is on the clipboard now: press {key}.",
+  "bubble.paste.notAllowed":
+    "Copied. macOS does not let Sonolect paste yet: see “Where your words go” in Settings. Until then, press {key}.",
   "bubble.paste.lineBreak":
     "Not pasted: a line break alone could run a command here.",
   "bubble.paste.enterMissed": "Pasted. Press Enter yourself.",
@@ -1871,6 +1923,13 @@ export const en = {
   "studio.paste.keep": "Leave the dictation on the clipboard",
   "studio.paste.keep.effect":
     "Off: what you had copied before comes back. A dictation never shows up in Win+V.",
+  "studio.paste.keep.effect.text":
+    "Off: the text you had copied before comes back.",
+  "studio.macAccess.title": "Let Sonolect paste",
+  "studio.macAccess.hint":
+    "To paste, Sonolect presses ⌘V for you. macOS allows that once you switch Sonolect on under Privacy & Security, Accessibility. Until then, your words are only copied.",
+  "studio.macAccess.open": "Open the Mac’s settings",
+  "studio.macAccess.done": "Sonolect can paste now.",
   "studio.paste.rules.title": "Apps that need something else",
   "studio.paste.rules.hint":
     "Sonolect knows most terminals and editors. Add an app if pasting fails there, or to press Enter after each dictation. In a terminal, Enter is never automatic.",
@@ -2080,11 +2139,15 @@ export const en = {
   "studio.tray.recording": "Sonolect: recording",
   "studio.tray.working": "Sonolect: transcribing",
   "studio.tray.problem": "Sonolect: {detail}",
+  "studio.tray.stopped": "Sonolect: stopped responding. Click to try again.",
+  "studio.tray.shortcutTaken": "Sonolect: another app uses {keys}",
+  "studio.tray.changeShortcut": "Change {keys} (used by another app)",
   "studio.tray.start": "Start dictation",
   "studio.tray.stop": "Stop dictation",
   "studio.tray.stopRecording": "Stop recording",
   "studio.tray.cancel": "Cancel dictation",
   "studio.tray.undoCancel": "Bring back the cancelled dictation",
+  "studio.tray.retryFailed": "Try the failed dictation again",
   "studio.tray.ask": "Ask the assistant",
   "studio.tray.pasteLast": "Paste last dictation",
   "studio.tray.copyLast": "Copy last dictation",
@@ -2101,7 +2164,7 @@ export const en = {
   "studio.sounds.title": "Sounds and music",
   "studio.sounds.on": "Play sounds while dictating",
   "studio.sounds.on.effect":
-    "When the microphone listens, when it stops, when the text is in place, and when something went wrong. Recordings made in the Studio stay silent.",
+    "When the microphone listens, when a tap keeps it listening, when it stops, when you cancel, when the text is in place, and when something went wrong. Recordings made in Sonolect stay silent.",
   "studio.sounds.volume": "Volume",
   "studio.sounds.try": "Listen",
   "studio.sounds.media": "Music and other apps while you dictate",
@@ -2497,6 +2560,9 @@ export const en = {
   "bubble.last.none": "There is no dictation to paste yet.",
   "bubble.last.here":
     "Put the cursor in the app where the text belongs, then press the shortcut again.",
+  "bubble.tryAgain": "Try again",
+  "bubble.failed.none": "No dictation has failed.",
+  "bubble.cancelled.none": "There is no cancelled dictation to bring back.",
   "bubble.snippet.nothingCopied": "Nothing copied that the snippet could use.",
   "studio.setup.title": "Your setup",
   "studio.setup.hint":
@@ -2595,6 +2661,7 @@ export const en = {
   "studio.firstRun.card": "First steps",
   "studio.firstRun.card.hint":
     "Language, speech model, microphone and shortcut, one after the other, and a first dictation to try them.",
+  "studio.firstRun.waits": "The first steps are not finished yet.",
   "studio.palette.last": "Used last",
   "studio.palette.actions": "Actions",
   "studio.palette.pages": "Pages",
@@ -2618,6 +2685,7 @@ export const en = {
   "studio.palette.paste.words": "again, insert, clipboard",
   "studio.palette.paste.where": "in the app you used before",
   "studio.palette.undoCancel.words": "undo, restore, escape",
+  "studio.palette.retryFailed.words": "again, retry, failed, error",
   "studio.palette.import.words": "Import words",
   "studio.palette.import.snippets": "Import snippets",
   "studio.palette.import.transcripts": "Import transcripts",
@@ -2634,7 +2702,6 @@ export const en = {
   "studio.firstRun.next": "Continue",
   "studio.firstRun.skip": "Skip for now",
   "studio.firstRun.finish": "Start using Sonolect",
-  "studio.firstRun.finishWithout": "Finish without trying",
   "studio.firstRun.open": "Go through the first steps",
   "studio.firstRun.again": "Go through them again",
   "studio.firstRun.resume": "Go on ({done} of {all} done)",
@@ -2722,6 +2789,10 @@ export const en = {
     "In every other app, the text appears where your cursor is.",
   "studio.firstRun.practice.kept":
     "This dictation is in your library, like all others.",
+  "studio.firstRun.options.name": "Preferences",
+  "studio.firstRun.options.title": "The way you like it",
+  "studio.firstRun.options.text":
+    "Nothing has to be changed here. All of it is in the settings too.",
   "studio.firstRun.practice.nothing":
     "Nothing was heard. Try again, a little louder.",
   "studio.firstRun.practice.wait":

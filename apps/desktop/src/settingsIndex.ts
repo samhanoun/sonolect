@@ -137,7 +137,7 @@ export const SETTINGS: readonly SettingEntry[] = [
       ],
       keep: [
         "studio.paste.keep",
-        { words: ["studio.paste.keep.effect"], needs: "windows" },
+        { words: ["studio.paste.keep.effect"], needs: "app" },
       ],
       rules: [
         "studio.paste.rules.title",
@@ -270,6 +270,14 @@ export const SETTINGS: readonly SettingEntry[] = [
         { words: ["studio.words.shortcuts"] },
       ],
       tap: ["studio.shortcuts.tap"],
+      retry: [
+        "studio.tray.retryFailed",
+        { words: ["studio.words.shortcuts"], needs: "app" },
+      ],
+      undo: [
+        "studio.tray.undoCancel",
+        { words: ["studio.words.shortcuts"], needs: "app" },
+      ],
       call: [
         "studio.tray.recordCall",
         {

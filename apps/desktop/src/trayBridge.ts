@@ -9,6 +9,7 @@ import {
   showBubbleAgain,
   useBubblePlace,
 } from "./bubblePlace";
+import { unsay, wentToTray } from "./bubbleMessages";
 import { callIsBusy, toggleCall, useCall } from "./callStore";
 import { CLEANUP_LEVELS, type CleanupLevel } from "./cleanup";
 import { isTauriRuntime } from "./desktopNative";
@@ -30,6 +31,12 @@ import { rememberLast, type LastDictation } from "./lastDictation";
 import { listMicrophones, microphoneName, type Microphone } from "./microphone";
 import { nativeProviderCall } from "./providerSettings";
 import { pasteKeys } from "./shortcuts";
+import { askForSetting } from "./settingsPage";
+import {
+  shortcutTrouble,
+  shortcutTroubleSeen,
+  useShortcutTrouble,
+} from "./shortcutTrouble";
 import { STT_LANGUAGES, type STTLanguage } from "./sttLanguages";
 import { useDesktopStore } from "./store/appStore";
 import { mayRestartNow, restartForUpdate, useUpdates } from "./updates";
@@ -48,7 +55,13 @@ export type TrayItem =
   | { kind: "choice"; id: string; label: string; checked: boolean }
   | { kind: "menu"; id: string; label: string; items: TrayItem[] };
 
-export type TrayView = { state: TrayState; tooltip: string; items: TrayItem[] };
+export type TrayView = {
+  state: TrayState;
+  tooltip: string;
+  items: TrayItem[];
+  /** The tooltip should the window crash for good. */
+  stopped: string;
+};
 
 /** Everything the tray says something about. */
 export type TrayFacts = {
@@ -60,6 +73,8 @@ export type TrayFacts = {
   cancellable: boolean;
   /** One was just cancelled, and can still be brought back. */
   undoable?: boolean;
+  /** One that failed waits in the library, and can be tried again. */
+  failed?: boolean;
   /** Whether there is a dictation to paste or copy again. */
   hasLast: boolean;
   microphones: Microphone[];
@@ -72,15 +87,19 @@ export type TrayFacts = {
   bubbleHidden: boolean;
   /** Whether a call is recorded, or on its way from or to that. */
   call?: "recording" | "busy" | undefined;
+  /** Keys that another app has. `mark`: the user has not looked at it yet. */
+  shortcut?: { keys: string; mark: boolean } | undefined;
   /** The version that waits to be installed, and whether it may be now. */
   update?: { version: string; free: boolean } | undefined;
 };
 
 function tooltipFor(
-  { state, dictation, problem, call }: TrayFacts,
+  { state, dictation, problem, call, shortcut }: TrayFacts,
   t: Translator,
 ) {
   if (state === "idle" && call === "recording") return t("studio.tray.inCall");
+  if (state === "idle" && shortcut)
+    return t("studio.tray.shortcutTaken", { keys: shortcut.keys });
   switch (state) {
     case "listening":
       return t(dictation ? "studio.tray.listening" : "studio.tray.recording");
@@ -109,12 +128,11 @@ const action = (id: string, label: string, enabled = true): TrayItem => ({
 const line: TrayItem = { kind: "line" };
 
 /** The icon: a call that is recorded looks like a dictation. */
-const iconFor = ({ state, call }: TrayFacts): TrayState =>
-  state !== "idle" || !call
-    ? state
-    : call === "recording"
-      ? "listening"
-      : "working";
+const iconFor = ({ state, call, shortcut }: TrayFacts): TrayState => {
+  if (state !== "idle") return state;
+  if (call) return call === "recording" ? "listening" : "working";
+  return shortcut?.mark ? "problem" : "idle";
+};
 
 /** What the menus of the tray and of the bubble have in common. */
 function sharedItems(facts: TrayFacts, t: Translator) {
@@ -203,11 +221,30 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
   return {
     state: iconFor(facts),
     tooltip: tooltipFor(facts, t),
+    stopped: t("studio.tray.stopped"),
     items: [
+      ...(facts.shortcut
+        ? [
+            action(
+              "shortcut",
+              t("studio.tray.changeShortcut", { keys: facts.shortcut.keys }),
+            ),
+            line,
+          ]
+        : []),
       action("toggle", toggleLabel(facts, t)),
       facts.undoable
         ? action("undo-cancel", t("studio.tray.undoCancel"))
         : action("cancel", t("studio.tray.cancel"), facts.cancellable),
+      ...(facts.failed
+        ? [
+            action(
+              "retry-failed",
+              t("studio.tray.retryFailed"),
+              facts.state !== "listening" && facts.state !== "working",
+            ),
+          ]
+        : []),
       shared.call,
       action("ask", t("studio.tray.ask")),
       line,
@@ -360,6 +397,7 @@ export function startTrayBridge({
         problem: state === "problem" ? problemDetail(t) : undefined,
         cancellable: cancellable(),
         undoable: store().cancelled !== undefined,
+        failed: store().failed !== undefined,
         hasLast: Boolean(lastDictation.text()),
         microphones,
         micDeviceId,
@@ -373,6 +411,7 @@ export function startTrayBridge({
         cleanupLevel,
         bubbleHidden: useBubblePlace.getState().hiddenUntil !== undefined,
         call: call === "recording" ? call : callIsBusy() ? "busy" : undefined,
+        shortcut: shortcutTrouble(t),
         update: waiting && {
           version: waiting.version,
           free: mayRestartNow(),
@@ -439,6 +478,8 @@ export function startTrayBridge({
           return;
         case "undo-cancel":
           return store().undoCancel();
+        case "retry-failed":
+          return store().retryFailed();
         case "call":
           return toggleCall();
         case "ask":
@@ -470,6 +511,13 @@ export function startTrayBridge({
           return showBubbleAgain();
         case "settings":
           return openSettings();
+        case "shortcut":
+          shortcutTroubleSeen();
+          askForSetting("shortcuts");
+          return openSettings();
+        // The window was closed, and went to the tray.
+        case "in-tray":
+          return wentToTray(globalThis.localStorage);
         case "update":
           return void restartForUpdate();
       }
@@ -516,6 +564,7 @@ export function startTrayBridge({
       // Other languages may be offered now.
       useDictationSettings.subscribe(push),
       useBubblePlace.subscribe(push),
+      useShortcutTrouble.subscribe(push),
       useUpdates.subscribe(push),
       useCall.subscribe((now, before) => {
         if (now.phase !== before.phase) push();
@@ -531,6 +580,12 @@ export function startTrayBridge({
     cleanups.push(() => {
       if (itemsNow === items) itemsNow = undefined;
     });
+    // It is open again: where it went is old news.
+    const opened = () => unsay("staysInTray");
+    globalThis.window?.addEventListener?.("focus", opened);
+    cleanups.push(() =>
+      globalThis.window?.removeEventListener?.("focus", opened),
+    );
     const devices = globalThis.navigator?.mediaDevices;
     if (devices?.addEventListener) {
       const changed = () => void findMicrophones();

@@ -7,6 +7,7 @@ import {
   workFile,
 } from "./support/calls";
 import { faintThings } from "./support/contrast";
+import { installMicrophone } from "./support/microphone";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 
 const PAGES = 12;
@@ -41,12 +42,19 @@ const recordings: MockCapture[] = [
   },
 ];
 
+/** Copies of what could not be read: their pages say so. */
+const DAMAGED = {
+  "snippets.damaged": '[{"trigger":"my link"',
+  "dictation.v1.damaged": "{",
+};
+
 /** The settings as a user left them, for the page and what runs before it. */
 async function openWith(
   page: Page,
   saved: Record<string, string>,
   more: Parameters<typeof installMockTauri>[2] = {},
 ) {
+  await installMicrophone(page, false);
   await installMockTauri(page, recordings, {
     textModels: [{ id: "llama3.2" }],
     graphicsCards: {
@@ -61,10 +69,13 @@ async function openWith(
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
   );
-  await page.addInitScript((saved) => {
-    for (const [name, value] of Object.entries(saved))
-      window.localStorage.setItem(`sonolect.${name}`, value);
-  }, saved);
+  await page.addInitScript(
+    (saved) => {
+      for (const [name, value] of Object.entries(saved))
+        window.localStorage.setItem(`sonolect.${name}`, value);
+    },
+    { ...DAMAGED, ...saved },
+  );
   await page.goto("/");
 }
 
@@ -194,6 +205,11 @@ async function* states(page: Page) {
   await expect(page.locator(".studio-recording-dock")).toBeVisible();
   await page.waitForTimeout(250);
   yield "a recording";
+  await expect(page.locator(".studio-dock-notice")).toBeVisible();
+  yield "a recording that hears nothing";
+  await page.locator(".studio-recording-dock button").last().click();
+  await expect(page.locator(".studio-dock-help")).toBeVisible();
+  yield "a recording that was added to the open text";
 }
 
 /** The first steps, from the settings to the practice field. */
@@ -203,12 +219,15 @@ async function* firstSteps(page: Page) {
     .getByRole("button", { name: "Go through the first steps" })
     .click();
   const steps = page.locator(".studio-first ol button");
-  await expect(steps).toHaveCount(5);
-  for (let position = 0; position < 5; position++) {
+  await expect(steps).toHaveCount(6);
+  for (let position = 0; position < 6; position++) {
     await steps.nth(position).click();
     await page.waitForTimeout(250);
     yield `step ${position + 1}`;
   }
+  await page.getByRole("button", { name: "Finish later" }).click();
+  await expect(page.locator(".studio-first-waits")).toBeVisible();
+  yield "the first steps wait on Home";
 }
 
 /** How far the studio is wider than its window, or a text than its card. */
@@ -238,6 +257,36 @@ for (const theme of ["dark", "light"])
     await openWith(page, { theme });
     for await (const step of firstSteps(page))
       expect.soft(await faintThings(page), step).toEqual([]);
+  });
+
+for (const theme of ["dark", "light"])
+  test(`what a Mac has to allow is easy to read in the ${theme} theme`, async ({
+    page,
+  }) => {
+    await installMockTauri(page, [], { macAccess: "missing" });
+    await page.addInitScript((theme) => {
+      Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+      window.localStorage.setItem("sonolect.theme", theme);
+    }, theme);
+    await page.goto("/");
+    await pageButton(page, PAGES - 1).click();
+    const card = page.getByRole("region", { name: "Where your words go" });
+    const missing = card.getByRole("group", { name: "Let Sonolect paste" });
+    await expect(missing).toBeVisible();
+    await page.waitForTimeout(250);
+    expect.soft(await faintThings(page), "missing").toEqual([]);
+
+    // Back from the settings of the Mac, where the user switched it on.
+    await missing.getByRole("button").click();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(card.getByText("Sonolect can paste now.")).toBeVisible();
+    await expect(missing).toHaveCount(0);
+    expect.soft(await faintThings(page), "allowed").toEqual([]);
+    // Nobody is told again.
+    await pageButton(page, 0).click();
+    await pageButton(page, PAGES - 1).click();
+    await expect(card.getByText("Paste automatically")).toBeVisible();
+    await expect(card.locator(".studio-mac-access")).toHaveCount(0);
   });
 
 for (const theme of ["dark", "light"])
@@ -288,7 +337,7 @@ test("the first steps fit a small window with large texts", async ({
   await openWith(page, { textSize: "125", locale: "en" });
   for await (const step of firstSteps(page)) {
     const wider = await page
-      .locator(".studio-first")
+      .locator(".studio-first, .studio-main")
       .evaluate((all) => all.scrollWidth - all.clientWidth);
     expect(wider, step).toBeLessThanOrEqual(1);
   }

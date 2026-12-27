@@ -5,6 +5,7 @@ import {
   doNoticeAction,
   noticeActionLabel,
   noticeFromWatchdog,
+  noticeInBar,
   noticeText,
   showNotice,
   useDictationNotice,
@@ -52,6 +53,29 @@ describe("what the user is told about a dictation", () => {
       assert.equal(noticeFromWatchdog(report), true, report);
       assert.equal(shown(), code);
     }
+  });
+
+  it("does not call a recording of the Studio a dictation", () => {
+    assert.equal(noticeFromWatchdog("slept", false), true);
+    assert.equal(shown(), "sleptRecording");
+    assert.equal(noticeFromWatchdog("gone", false), true);
+    assert.equal(shown(), "unplugged");
+  });
+
+  it("is in the recording bar while it helps there", () => {
+    const inBar = (
+      code: Parameters<typeof showNotice>[0],
+      state: Parameters<typeof noticeInBar>[1],
+    ) => noticeInBar(showNotice(code), state)?.code;
+    assert.equal(inBar("muted", "recording"), "muted");
+    assert.equal(inBar("muted", "uploading"), undefined);
+    assert.equal(inBar("muted", "completed"), "muted");
+    assert.equal(inBar("unplugged", "completed"), "unplugged");
+    assert.equal(inBar("unplugged", "recording"), undefined);
+    // Its error is there already, and this one has a toast.
+    assert.equal(inBar("micBlocked", "error"), undefined);
+    assert.equal(inBar("micOther", "recording"), undefined);
+    assert.equal(noticeInBar(undefined, "recording"), undefined);
   });
 
   it("does the step, and opens the app's settings where the system has no page", async () => {

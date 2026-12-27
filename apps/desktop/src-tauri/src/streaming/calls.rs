@@ -103,6 +103,7 @@ impl TwoSides {
             gives_way: dictating,
             silence: SILENCE_RMS,
             stopped: Arc::clone(stopped),
+            in_memory: false,
         };
         let path = |side| directory.join(format!("{}.wav", sides::stem(id, side)));
         let theirs = path(Side::Others);
@@ -644,7 +645,7 @@ pub fn call_begin(
             model_path.clone(),
             provider.clone(),
             model.clone(),
-            false,
+            Utterance::Recording,
         )?;
         let preview = model_for_words
             .clone()
@@ -857,30 +858,56 @@ pub fn call_in_progress() -> Option<CallInProgress> {
 #[tauri::command]
 pub async fn call_finish(app: tauri::AppHandle, id: String) -> Result<Finished, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let ending = Ending::begin(&id)?;
-        let call = take_call(&id, is_finishing)?;
-        let result = finish_call(&app, call, ending);
-        if let Ok(mut finishing) = FINISHING.lock() {
-            finishing.retain(|finishing| finishing.id != id);
-        }
-        // Nobody waits for this.
-        thread::spawn(move || tidy(&app));
-        result
+        let (call, ending) = stop(&id)?;
+        write_down(app, call, ending)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
+/// Ends the call that is recorded although nobody asks for it: its page is
+/// gone for good. Its last words are written down in the background. Returns
+/// whether there was one.
+pub fn end_without_page(app: &tauri::AppHandle) -> bool {
+    let recorded = call().as_ref().map(|call| call.record.id.clone());
+    let Some((call, ending)) = recorded.and_then(|id| stop(&id).ok()) else {
+        return false;
+    };
+    line("call ends without its page").write();
+    if let Ok(mut finishing) = FINISHING.lock() {
+        lose_page(&mut finishing);
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        // It can hold what a speech service answered.
+        if let Err(error) = write_down(app, call, ending) {
+            line("problem").own_words(&error).write();
+        }
+    });
+    true
+}
+
+/// Nothing more is recorded of the call from now on.
+fn stop(id: &str) -> Result<(Call, Ending), String> {
+    let ending = Ending::begin(id)?;
+    Ok((take_call(id, is_finishing)?, ending))
+}
+
+/// Waits for the last words of a call that was stopped, and saves it.
+fn write_down(app: tauri::AppHandle, call: Call, ending: Ending) -> Result<Finished, String> {
+    let id = call.record.id.clone();
+    let result = finish_call(&app, call, ending);
+    has_ended(&app, &id);
+    // Nobody waits for this.
+    thread::spawn(move || tidy(&app));
+    result
+}
+
 /// Its last words are written down from now on.
 fn is_finishing(call: &Call) {
     if let Ok(mut finishing) = FINISHING.lock() {
-        finishing.push(Finishing {
-            id: call.record.id.clone(),
-            source: Source::Call,
-            keep: Keep::All,
-            abandoned: Arc::clone(&call.stopped),
-            stage: Stage::Transcribing,
-        });
+        let id = &call.record.id;
+        finishing.push(Finishing::new(id, Source::Call, Keep::All, &call.stopped));
     }
 }
 
@@ -1041,7 +1068,7 @@ pub(super) fn transcribe_again(
             model_path.clone(),
             provider.clone(),
             model.clone(),
-            false,
+            Utterance::Recording,
         )?;
         let on_partial = side_sink(app, id, side, name, Text::default());
         Ok((

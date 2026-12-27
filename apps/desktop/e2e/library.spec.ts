@@ -118,6 +118,41 @@ test.describe("library", () => {
     );
   });
 
+  test("a text refined on the phone comes back after an edit", async ({
+    page,
+  }) => {
+    await installMockTauri(page, [
+      {
+        ...LIBRARY[0]!,
+        id: "9-1",
+        kind: "recording",
+        transcript: "um buy milk",
+        finalText: undefined,
+        refinedText: "Buy milk.",
+      } as MockCapture,
+    ]);
+    await page.goto("/");
+    await nav(page, "Library").click();
+    const card = cards(page).first();
+    const shown = card.locator(".studio-transcript-preview");
+    await expect(shown).toHaveText("Buy milk.");
+    await card.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Transcript editor").fill("um buy oat milk");
+    await page.getByRole("button", { name: "Save to library" }).click();
+    await expect(
+      page.getByText("The cleaned-up text is kept there under “Before”."),
+    ).toBeVisible();
+
+    await nav(page, "Library").click();
+    await expect(shown).toHaveText("um buy oat milk");
+    await card.getByRole("button", { name: "Before" }).click();
+    await expect(shown).toHaveText("Buy milk.");
+    await card.getByRole("button", { name: "Use this text again" }).click();
+    await expect(shown).toHaveText("Buy milk.");
+    await card.getByRole("button", { name: "Before" }).click();
+    await expect(shown).toHaveText("um buy oat milk");
+  });
+
   test("a recording gets a title and a star, and several are deleted at once", async ({
     page,
   }) => {

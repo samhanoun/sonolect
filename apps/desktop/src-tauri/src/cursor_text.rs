@@ -22,8 +22,11 @@ pub struct CursorText {
     pub selected: String,
     /// The field takes one line only, as a search box does.
     pub one_line: bool,
-    /// A password goes in here: nothing else is told.
+    /// Nothing else is told: a password may go in here, or nobody asked for
+    /// the text.
     pub password: bool,
+    /// The app says that a password goes in here.
+    pub secret: bool,
     /// The window it was read in, only to tell it from another.
     pub window: i64,
 }
@@ -37,13 +40,14 @@ pub struct FieldText {
 }
 
 /// What stands around the cursor, if the app in front tells it in time. Only
-/// the main window is answered: no other part of Sonolect needs it.
+/// the main window is answered: no other part of Sonolect needs it. Without
+/// `text`, no text is read: only whether a password goes in is told.
 #[tauri::command]
-pub async fn cursor_text(window: tauri::WebviewWindow) -> Option<CursorText> {
+pub async fn cursor_text(window: tauri::WebviewWindow, text: bool) -> Option<CursorText> {
     if window.label() != "main" {
         return None;
     }
-    ask(system::around).await
+    ask(move || system::around(text)).await
 }
 
 /// All the text of the field the user is in, unless it is long or a password.
@@ -67,7 +71,7 @@ async fn ask<T: Send + 'static>(
 
 #[cfg(not(windows))]
 mod system {
-    pub fn around() -> Option<super::CursorText> {
+    pub fn around(_text: bool) -> Option<super::CursorText> {
         None
     }
     pub fn whole(_field: Option<String>) -> Option<super::FieldText> {
@@ -104,15 +108,17 @@ mod system {
     const LONGEST_FIELD: i32 = 10_000;
 
     enum Question {
-        Around(Sender<CursorText>),
+        /// With the text, or only whether a password goes in.
+        Around(bool, Sender<CursorText>),
         /// Of this field only, if one is named. Answered with its name.
         Whole(Option<String>, Sender<(String, String)>),
     }
 
     static WORKER: Mutex<Option<Sender<(Instant, Question)>>> = Mutex::new(None);
 
-    pub fn around() -> Option<CursorText> {
-        let (text, window) = in_window(|| answer(PATIENCE, Question::Around))?;
+    pub fn around(text: bool) -> Option<CursorText> {
+        let ask = || answer(PATIENCE, |reply| Question::Around(text, reply));
+        let (text, window) = in_window(ask)?;
         Some(CursorText { window, ..text })
     }
 
@@ -179,8 +185,13 @@ mod system {
                     continue;
                 };
                 match question {
-                    Question::Around(reply) => {
-                        if let Some(text) = around_in(&field) {
+                    Question::Around(text, reply) => {
+                        let found = if text {
+                            around_in(&field)
+                        } else {
+                            Some(without_text(&field))
+                        };
+                        if let Some(text) = found {
                             let _ = reply.send(text);
                         }
                     }
@@ -215,22 +226,33 @@ mod system {
         }
     }
 
-    /// Whether a password goes in. One that does not say so is taken for one:
-    /// a wrong guess costs a space, not a secret.
-    unsafe fn is_password(field: &IUIAutomationElement) -> bool {
-        field
+    /// Whether a password goes in, if the app tells it.
+    unsafe fn told_password(field: &IUIAutomationElement) -> Option<bool> {
+        let told = field
             .GetCurrentPropertyValue(UIA_IsPasswordPropertyId)
-            .ok()
-            .and_then(|value| bool::try_from(&value).ok())
-            .unwrap_or(true)
+            .ok()?;
+        bool::try_from(&told).ok()
+    }
+
+    /// One that does not say so is taken for one: a wrong guess costs a
+    /// space, not a secret.
+    unsafe fn is_password(field: &IUIAutomationElement) -> bool {
+        told_password(field).unwrap_or(true)
+    }
+
+    /// Only whether a password goes in.
+    pub(super) unsafe fn without_text(field: &IUIAutomationElement) -> CursorText {
+        CursorText {
+            password: true,
+            // Not a guess here: the dictation would be lost.
+            secret: told_password(field) == Some(true),
+            ..CursorText::default()
+        }
     }
 
     pub(super) unsafe fn around_in(field: &IUIAutomationElement) -> Option<CursorText> {
         if is_password(field) {
-            return Some(CursorText {
-                password: true,
-                ..CursorText::default()
-            });
+            return Some(without_text(field));
         }
         let selection = selection_in(field)?;
         let before = selection.Clone().ok()?;
@@ -344,7 +366,7 @@ mod system {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::system::{around_in, automation, name_of, whole_of};
+    use super::system::{around_in, automation, name_of, whole_of, without_text};
     use super::CursorText;
     use std::sync::mpsc::channel;
     use std::sync::Mutex;
@@ -464,17 +486,31 @@ mod tests {
 
     #[test]
     fn never_reads_a_password() {
-        let (around, whole) = with_field("secret", PASSWORD, (6, 6), |field| unsafe {
-            (around_in(field), whole_of(field))
+        let (around, whole, asked) = with_field("secret", PASSWORD, (6, 6), |field| unsafe {
+            (around_in(field), whole_of(field), without_text(field))
+        });
+        let named = CursorText {
+            password: true,
+            secret: true,
+            ..CursorText::default()
+        };
+        assert_eq!(around.as_ref(), Some(&named));
+        assert_eq!(asked, named);
+        assert_eq!(whole, None);
+    }
+
+    #[test]
+    fn reads_no_text_when_only_a_password_is_asked_for() {
+        let asked = with_field("Hello Ada", 0, (6, 9), |field| unsafe {
+            without_text(field)
         });
         assert_eq!(
-            around,
-            Some(CursorText {
+            asked,
+            CursorText {
                 password: true,
                 ..CursorText::default()
-            })
+            }
         );
-        assert_eq!(whole, None);
     }
 
     #[test]

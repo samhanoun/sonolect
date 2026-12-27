@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
   CaptureWatchdog,
+  limitsFor,
   watchCapture,
   type WatchdogLimits,
   type WatchdogReport,
@@ -95,6 +96,94 @@ describe("the watchdog of a dictation", () => {
     assert.deepEqual(reports, ["endsSoon", "endsSoon", "stopLength"]);
   });
 
+  it("notices a microphone that is muted later on", () => {
+    const { reports, pass } = dictation();
+    pass(5, SPEECH);
+    pass(9, 0);
+    assert.deepEqual(reports, []);
+    pass(30, 0);
+    assert.deepEqual(reports, ["muted"], "once");
+    pass(1, SPEECH);
+    assert.deepEqual(reports, ["muted", "heard"]);
+  });
+
+  it("knows a microphone that cuts off the noise in every pause", () => {
+    const { reports, pass } = dictation();
+    pass(5, SPEECH);
+    pass(3, 0);
+    pass(5, SPEECH);
+    pass(50, 0);
+    pass(5, SPEECH);
+    assert.deepEqual(reports, []);
+    pass(70, 0);
+    assert.deepEqual(reports, ["muted"]);
+  });
+
+  it("says only once that such a microphone is muted, unless the system does", () => {
+    const { reports, pass, watchdog, now } = dictation();
+    pass(5, SPEECH);
+    // The first pause is a long one: nothing tells it from a switch yet.
+    pass(12, 0);
+    pass(5, SPEECH);
+    assert.deepEqual(reports, ["muted", "heard"]);
+    for (let pause = 0; pause < 3; pause += 1) {
+      pass(90, 0);
+      pass(5, SPEECH);
+    }
+    assert.deepEqual(reports, ["muted", "heard"], "it came back by itself");
+    watchdog.muted(true, now());
+    pass(5, 0);
+    assert.deepEqual(reports, ["muted", "heard", "muted"]);
+  });
+
+  it("lets a recording of the Studio last, and hears a quiet voice there too", () => {
+    const settings = {
+      quietVoice: true,
+      stopAfterSilence: 60,
+      longestDictation: 10,
+      tailMs: 0,
+    };
+    assert.deepEqual(limitsFor(true, settings), {
+      quietVoice: true,
+      stopAfterSilence: 60,
+      longestMinutes: 10,
+    });
+    assert.deepEqual(limitsFor(false, settings), {
+      quietVoice: true,
+      stopAfterSilence: 0,
+      longestMinutes: 0,
+    });
+  });
+
+  it("believes the system that says it is muted", () => {
+    const { reports, pass, watchdog, now } = dictation();
+    pass(5, SPEECH);
+    watchdog.muted(true, now());
+    pass(1, ROOM);
+    watchdog.muted(false, now());
+    pass(5, ROOM);
+    assert.deepEqual(reports, [], "a moment is no reason to worry");
+    watchdog.muted(true, now());
+    pass(5, ROOM);
+    assert.deepEqual(reports, ["muted"]);
+  });
+
+  it("takes the slow timer of a hidden window for no sleep", () => {
+    const reports: WatchdogReport[] = [];
+    const watchdog = new CaptureWatchdog(
+      { quietVoice: false, stopAfterSilence: 0, longestMinutes: 0 },
+      (report) => reports.push(report),
+      0,
+    );
+    for (let ms = 0; ms < 600_000; ms += 64) {
+      watchdog.hear(SPEECH, ms);
+      if (ms % 60_032 === 0) watchdog.check(ms);
+    }
+    assert.deepEqual(reports, []);
+    for (let ms = 600_000; ms < 620_000; ms += 64) watchdog.hear(0, ms);
+    assert.deepEqual(reports, ["muted"], "and it is still watched");
+  });
+
   it("notices a microphone that went away, and a computer that slept", () => {
     const gone = dictation();
     gone.pass(2, SPEECH);
@@ -131,5 +220,32 @@ describe("the watchdog of a dictation", () => {
     assert.deepEqual(reports, ["muted"]);
     watching.stop();
     assert.equal(stopped, true);
+  });
+
+  it("hears at once from a microphone that was unplugged, and only then", () => {
+    const track = Object.assign(new EventTarget(), {
+      readyState: "live" as MediaStreamTrackState,
+      muted: false,
+    });
+    const watch = () => {
+      const reports: WatchdogReport[] = [];
+      const watching = watchCapture(
+        { quietVoice: false, stopAfterSilence: 0, longestMinutes: 0 },
+        (report) => reports.push(report),
+        () => 0,
+        () => () => {},
+      );
+      watching.follow(track);
+      return { reports, watching };
+    };
+    const over = watch();
+    over.watching.stop();
+    const { reports } = watch();
+    track.dispatchEvent(new Event("ended"));
+    track.dispatchEvent(new Event("ended"));
+    assert.deepEqual(reports, ["gone"]);
+    assert.deepEqual(over.reports, [], "this one had ended before");
+    track.readyState = "ended";
+    assert.deepEqual(watch().reports, ["gone"], "it was gone already");
   });
 });

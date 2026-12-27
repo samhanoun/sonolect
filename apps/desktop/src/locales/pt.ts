@@ -31,6 +31,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindRecording": "Gravação",
   "studio.library.kindFile": "Arquivo",
   "studio.library.kindImported": "Transcrição importada",
+  "studio.library.kindComposed": "Texto do editor",
   "studio.library.today": "Hoje",
   "studio.library.yesterday": "Ontem",
   "studio.library.showMore": "Mostrar mais",
@@ -215,9 +216,30 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.dock.processing": "Processando…",
   "studio.dock.error": "Houve um problema com a gravação",
   "studio.dock.ready": "Seu texto está pronto",
+  "studio.dock.added": "Adicionado ao texto aberto.",
+  "studio.dock.newText": "Começar um texto novo",
   "studio.dock.stop": "Parar",
   "studio.dock.cancel": "Cancelar",
   "studio.dock.dismiss": "Fechar",
+  "studio.damaged.words": "Não foi possível ler o seu dicionário",
+  "studio.damaged.words.part": "Não foi possível ler algumas das suas palavras",
+  "studio.damaged.snippets": "Não foi possível ler os seus textos prontos",
+  "studio.damaged.snippets.part":
+    "Não foi possível ler alguns dos seus textos prontos",
+  "studio.damaged.settings": "Não foi possível ler as suas configurações",
+  "studio.damaged.hint":
+    "O que estava salvo está danificado, por isso a lista começa vazia.",
+  "studio.damaged.part.hint": "O que está danificado ficou de fora.",
+  "studio.damaged.settings.hint":
+    "O que estava salvo está danificado, por isso transformações, regras para aplicativos e outras opções estão como no início.",
+  "studio.damaged.shortcuts": "Não foi possível ler os seus atalhos",
+  "studio.damaged.shortcuts.hint": "Os atalhos estão como no início.",
+  "studio.damaged.noRoom":
+    "Não há espaço para uma cópia. O que você mudar aqui não será salvo até fechar este aviso, por isso salve primeiro um arquivo.",
+  "studio.damaged.kept": "Uma cópia é mantida até você fechar este aviso.",
+  "studio.damaged.save": "Salvar a cópia como arquivo",
+  "studio.damaged.backup": "Carregar um backup",
+  "studio.damaged.dismissed": "A cópia danificada foi excluída.",
   "studio.dictation.new": "Novo ditado",
   "studio.dictation.start": "Começar a ditar",
   "studio.dictation.stop": "Parar o ditado",
@@ -1062,6 +1084,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.error": "Não foi possível ditar",
   "bubble.queued": "Continue: o próximo ditado vem depois deste.",
   "bubble.ask": "Faça sua pergunta.",
+  "bubble.secret": "Campo de senha: nada é guardado.",
+  "bubble.secret.done": "Nada foi guardado.",
+  "bubble.secret.partly": "Falta uma parte. Nada foi guardado.",
   "bubble.askedNext": "Sua pergunta vem logo depois deste ditado.",
   "bubble.copiedDetail": "Copiado. Pressione {key} para colar.",
   "bubble.pasteFailed":
@@ -1095,6 +1120,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "notice.unplugged": "O microfone parou. O que você disse antes foi mantido.",
   "notice.slept":
     "O computador entrou em suspensão, por isso o ditado terminou ali.",
+  "notice.sleptRecording":
+    "O computador entrou em suspensão, por isso a gravação terminou ali.",
   "notice.endsSoon": "Este ditado termina em um minuto.",
   "notice.stoppedSilence": "Parado: ninguém falava havia algum tempo.",
   "notice.stoppedLength": "Parado: o ditado atingiu o tempo máximo.",
@@ -1282,6 +1309,20 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.phase.call": "Chamada",
   "bubble.phase.callEnding": "Transcrevendo a chamada",
   "bubble.phase.callNoticed": "Gravar esta chamada?",
+  "bubble.phase.message": "Sonolect",
+  "bubble.message.staysInTray":
+    "O Sonolect continua ativo perto do relógio. Para sair, clique com o botão direito no ícone dele.",
+  "bubble.message.shortcutTaken":
+    "Outro aplicativo usa {keys}, por isso o atalho não funciona no Sonolect.",
+  "bubble.message.changeShortcut": "Alterar o atalho",
+  "bubble.message.pageLoaded":
+    "O Sonolect parou de responder e reiniciou. Já está funcionando de novo.",
+  "bubble.message.pageLoadedRecording":
+    "O Sonolect parou de responder e reiniciou. Sua gravação está na biblioteca.",
+  "bubble.message.pageLoadedCall":
+    "O Sonolect reiniciou e não está mais gravando sua chamada. O que veio antes está na biblioteca.",
+  "bubble.message.pageLoadedFiles":
+    "O Sonolect reiniciou antes de transcrever todos os seus arquivos. Adicione novamente os que não foram concluídos.",
   "bubble.callNoticed": "{app} está usando o microfone.",
   "bubble.callRecord": "Gravar",
   "bubble.callSideSilent": "{name}: nenhum som",
@@ -1493,6 +1534,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.segments.approx": "Tempo estimado",
   "studio.segments.saveToLibrary": "Salvar na biblioteca",
   "studio.segments.saved": "Salvo na sua biblioteca.",
+  "studio.segments.savedAsText":
+    "Salvo na sua biblioteca como um texto à parte. As gravações ficam como estão.",
+  "studio.segments.savedRefined":
+    "Salvo na sua biblioteca. O texto revisado continua lá em “Antes”.",
   "studio.segments.learned.one": "{words} agora está no seu dicionário.",
   "studio.segments.learned.other": "Agora no seu dicionário: {words}.",
   "studio.segments.savedWithCopy":
@@ -1623,6 +1668,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "native.syncInvalidNote": "Nota sincronizada inválida.",
   // Speaker detection
   "studio.speakers.detect": "Detectar falantes",
+  "studio.speakers.oneRecording":
+    "Os falantes só são detectados em um texto de uma única gravação.",
   "studio.speakers.count": "Falantes",
   "studio.speakers.auto": "Automático",
   "studio.speakers.label": "Falante {number}",
@@ -1843,6 +1890,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.pasteLast.what":
     "De novo, no app em primeiro plano. Também depois de reiniciar.",
   "studio.shortcuts.copyLast.what": "Para você mesmo colar onde quiser.",
+  "studio.shortcuts.retryFailed.what":
+    "Transcreve o último que falhou e o cola no app que está na frente.",
+  "studio.shortcuts.undoCancel.what":
+    "Por alguns segundos depois que você o cancelou. Ele é colado como sempre.",
   "studio.shortcuts.assistant.what":
     "Diga uma pergunta ou uma pequena tarefa. A resposta aparece em uma janela pequena.",
   "studio.shortcuts.refuseKey":
@@ -1892,6 +1943,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Copiado. Outra janela veio para a frente. Pressione {key} onde quiser o texto.",
   "bubble.paste.replaced":
     "Enquanto isso, outra coisa foi copiada. Agora seu ditado está na área de transferência: pressione {key}.",
+  "bubble.paste.notAllowed":
+    "Copiado. O macOS ainda não deixa o Sonolect colar: veja “Para onde vão suas palavras” nas configurações. Até lá, pressione {key}.",
   "bubble.paste.lineBreak":
     "Não colado: aqui, uma simples quebra de linha poderia executar um comando.",
   "bubble.paste.enterMissed": "Colado. Pressione Enter você mesmo.",
@@ -1916,6 +1969,13 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.paste.keep": "Deixar o ditado na área de transferência",
   "studio.paste.keep.effect":
     "Desativado: volta o que você tinha copiado antes. Um ditado nunca aparece em Win+V.",
+  "studio.paste.keep.effect.text":
+    "Desativado: volta o texto que você tinha copiado antes.",
+  "studio.macAccess.title": "Permitir que o Sonolect cole",
+  "studio.macAccess.hint":
+    "Para colar, o Sonolect pressiona ⌘V por você. O macOS permite isso quando você ativa o Sonolect em Privacidade e Segurança, Acessibilidade. Até lá, suas palavras são apenas copiadas.",
+  "studio.macAccess.open": "Abrir os ajustes do Mac",
+  "studio.macAccess.done": "Agora o Sonolect pode colar.",
   "studio.paste.rules.title": "Apps que precisam de outra coisa",
   "studio.paste.rules.hint":
     "O Sonolect conhece a maioria dos terminais e editores. Adicione um app se não conseguir colar nele, ou para pressionar Enter depois de cada ditado. Em um terminal, Enter nunca é automático.",
@@ -2132,11 +2192,16 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.recording": "Sonolect: gravando",
   "studio.tray.working": "Sonolect: transcrevendo",
   "studio.tray.problem": "Sonolect: {detail}",
+  "studio.tray.stopped":
+    "Sonolect: parou de responder. Clique para tentar de novo.",
+  "studio.tray.shortcutTaken": "Sonolect: outro aplicativo usa {keys}",
+  "studio.tray.changeShortcut": "Alterar {keys} (em uso por outro aplicativo)",
   "studio.tray.start": "Começar a ditar",
   "studio.tray.stop": "Parar o ditado",
   "studio.tray.stopRecording": "Parar a gravação",
   "studio.tray.cancel": "Cancelar o ditado",
   "studio.tray.undoCancel": "Recuperar o ditado cancelado",
+  "studio.tray.retryFailed": "Tentar de novo o ditado que falhou",
   "studio.tray.ask": "Perguntar ao assistente",
   "studio.tray.pasteLast": "Colar o último ditado",
   "studio.tray.copyLast": "Copiar o último ditado",
@@ -2153,7 +2218,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.sounds.title": "Sons e música",
   "studio.sounds.on": "Tocar sons durante o ditado",
   "studio.sounds.on.effect":
-    "Quando o microfone ouve, quando ele para, quando o texto está no lugar e quando algo deu errado. As gravações feitas no estúdio ficam em silêncio.",
+    "Quando o microfone ouve, quando um toque o deixa ouvindo, quando ele para, quando você cancela, quando o texto está no lugar e quando algo deu errado. As gravações feitas no Sonolect ficam em silêncio.",
   "studio.sounds.volume": "Volume",
   "studio.sounds.try": "Ouvir",
   "studio.sounds.media": "Música e outros apps enquanto você dita",
@@ -2559,6 +2624,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.last.none": "Ainda não há nenhum ditado para colar.",
   "bubble.last.here":
     "Coloque o cursor no app em que o texto deve ficar e pressione o atalho de novo.",
+  "bubble.tryAgain": "Tentar de novo",
+  "bubble.failed.none": "Nenhum ditado falhou.",
+  "bubble.cancelled.none": "Não há nenhum ditado cancelado para recuperar.",
   "bubble.snippet.nothingCopied":
     "Não há nada copiado que o texto pronto possa usar.",
   "studio.setup.title": "Sua configuração",
@@ -2664,6 +2732,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.card": "Primeiros passos",
   "studio.firstRun.card.hint":
     "Idioma, modelo de fala, microfone e atalho, um depois do outro, e um primeiro ditado para testar tudo.",
+  "studio.firstRun.waits": "Os primeiros passos ainda não terminaram.",
   "studio.palette.last": "Usados por último",
   "studio.palette.actions": "Ações",
   "studio.palette.pages": "Páginas",
@@ -2687,6 +2756,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.paste.words": "de novo, inserir, área de transferência",
   "studio.palette.paste.where": "no app que você usou antes",
   "studio.palette.undoCancel.words": "desfazer, recuperar, esc",
+  "studio.palette.retryFailed.words": "repetir, outra vez, erro",
   "studio.palette.import.words": "Importar palavras",
   "studio.palette.import.snippets": "Importar textos prontos",
   "studio.palette.import.transcripts": "Importar transcrições",
@@ -2703,7 +2773,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.firstRun.next": "Continuar",
   "studio.firstRun.skip": "Pular por enquanto",
   "studio.firstRun.finish": "Começar a usar o Sonolect",
-  "studio.firstRun.finishWithout": "Terminar sem testar",
   "studio.firstRun.open": "Seguir os primeiros passos",
   "studio.firstRun.again": "Seguir de novo",
   "studio.firstRun.resume": "Continuar ({done} de {all} feitos)",
@@ -2793,6 +2862,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Em todos os outros apps, o texto aparece onde está o cursor.",
   "studio.firstRun.practice.kept":
     "Este ditado está na sua biblioteca, como todos os outros.",
+  "studio.firstRun.options.name": "Preferências",
+  "studio.firstRun.options.title": "Do jeito que você gosta",
+  "studio.firstRun.options.text":
+    "Não é preciso mudar nada aqui. Tudo também está nas configurações.",
   "studio.firstRun.practice.nothing":
     "Nada foi ouvido. Tente de novo, um pouco mais alto.",
   "studio.firstRun.practice.wait":

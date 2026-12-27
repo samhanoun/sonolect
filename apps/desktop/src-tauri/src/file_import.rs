@@ -188,6 +188,12 @@ struct Job {
 
 static JOBS: Mutex<Vec<Job>> = Mutex::new(Vec::new());
 
+/// Whether a file is being transcribed. The page hands over one after the
+/// other, so more of them may wait there.
+pub fn is_busy() -> bool {
+    JOBS.lock().is_ok_and(|jobs| !jobs.is_empty())
+}
+
 /// Takes the job off the list, however it ends.
 struct Running {
     file: String,
@@ -325,6 +331,7 @@ fn record(
         None,
         None,
         Some(name),
+        None,
         None,
         None,
     )?;

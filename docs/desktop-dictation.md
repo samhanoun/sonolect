@@ -1,7 +1,8 @@
 # Desktop dictation
 
 What happens between the words you say and the text in the app in front. All of
-it runs on the computer, without a language model.
+it runs on the computer. A speech service, a text model for the clean-up and a
+program of your own can take part, once you have chosen them.
 
 1. The speech engine writes the words (`src-tauri/src/streaming.rs`,
    `local_engine.rs`).
@@ -14,7 +15,14 @@ it runs on the computer, without a language model.
 
 A dictation is saved in the Library and does not touch the text open in the
 Studio. Only one that could not be saved is added there, so that it is not
-lost.
+lost. One that is started while Sonolect is in front is a recording of the
+Studio, and is never pasted into another app.
+
+When a dictation fails, its sound stays in the Library. "Try again" in the
+bubble, in the tray or with a shortcut transcribes it once more and pastes it
+where "Paste last dictation" would. What stays of it then is what the user keeps
+of any dictation (`streaming/again.rs`). When nothing is heard, or the user
+gives up, it stays in the Library as it was.
 
 It ends with a space, so that the next one does not touch it (Settings,
 Dictation). Not after a line break, "press enter", a snippet said alone, or
@@ -65,7 +73,18 @@ On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,
 - **Held keys.** The shortcut of the next phrase may be held already: its keys
   are lifted for the paste and put back.
 
-macOS and Linux paste into the window in front, and put back text only.
+macOS and Linux paste into the window in front. A second later, text that was
+copied before comes back (`clipboard_unix.rs`), unless something else was copied
+since then. Pictures, files and what a password manager marks as private do not
+come back there, and with `xsel` nothing does: install `xclip` or
+`wl-clipboard`.
+
+On a Mac, the keys that paste need the accessibility right. The first steps and
+Settings › Where your words go ask for it; until then a dictation is only
+copied, and the bubble says so. `Info.plist` gives the reasons macOS shows when
+it asks for the microphone, and `Entitlements.plist` holds what a signed app
+needs to ask at all. None of this has been tried by hand on a Mac or on Linux
+yet: CI builds both, and runs the tests on Linux.
 
 ### The text at the cursor
 
@@ -86,8 +105,10 @@ On Windows, UI Automation tells what stands in the field of another app
   dictionary, and the bubble offers to undo it. Everyday words, a sentence put
   another way and text the user typed around the dictation teach nothing.
 - **Who is not asked.** Code editors, which take the question for a screen
-  reader; terminals, remote desktops and Sonolect itself. A password field is
-  only named as one: nothing in it is read.
+  reader; terminals, remote desktops and Sonolect itself.
+- **Password fields.** Such a field is only named as one: nothing in it is read.
+  The dictation into it is kept in memory, and nothing of it stays
+  (`src/secretField.ts`, `Keep::Secret` in `streaming.rs`).
 
 Both can be switched off in Settings, Dictation.
 

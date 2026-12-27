@@ -15,6 +15,8 @@ mod bubble;
 mod bubble_place;
 mod calendar;
 mod call_watch;
+#[cfg(any(unix, test))]
+mod clipboard_unix;
 #[cfg(target_os = "windows")]
 mod clipboard_win;
 mod command_line;
@@ -39,6 +41,7 @@ mod model_file;
 mod natural_voice;
 mod online;
 mod own_program;
+mod page_watch;
 mod parakeet;
 mod reader_books;
 mod reader_voices;
@@ -120,19 +123,59 @@ struct PermissionResult {
     platform: String,
 }
 
+/// Whether macOS lets Sonolect press the keys that paste in another app.
+#[cfg(target_os = "macos")]
+mod accessibility {
+    use std::ffi::c_void;
+    use std::ptr::null;
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        static kAXTrustedCheckOptionPrompt: *const c_void;
+        fn AXIsProcessTrustedWithOptions(options: *const c_void) -> u8;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        static kCFBooleanTrue: *const c_void;
+        fn CFDictionaryCreate(
+            allocator: *const c_void,
+            keys: *const *const c_void,
+            values: *const *const c_void,
+            count: isize,
+            key_callbacks: *const c_void,
+            value_callbacks: *const c_void,
+        ) -> *const c_void;
+        fn CFRelease(object: *const c_void);
+    }
+
+    /// Asks nothing of the user.
+    pub fn allowed() -> bool {
+        // SAFETY: without options, the function only answers.
+        unsafe { AXIsProcessTrustedWithOptions(null()) != 0 }
+    }
+
+    /// macOS puts Sonolect on its list and asks the user. Until it has done
+    /// so, there is nothing in the list to switch on.
+    pub fn ask() {
+        // SAFETY: the key and the value are constants of the system, which a
+        // dictionary without callbacks neither keeps nor frees. It is ours.
+        unsafe {
+            let (key, value) = (kAXTrustedCheckOptionPrompt, kCFBooleanTrue);
+            let options = CFDictionaryCreate(null(), &key, &value, 1, null(), null());
+            if !options.is_null() {
+                AXIsProcessTrustedWithOptions(options);
+                CFRelease(options);
+            }
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn check_accessibility() -> PermissionResult {
-    // On macOS, try a benign AppleScript "System Events" call to detect
-    // whether accessibility access has been granted.  The command
-    // `tell application "System Events" to get name of first process`
-    // requires Accessibility privileges.
-    let output = Command::new("osascript")
-        .arg("-e")
-        .arg("tell application \"System Events\" to get name of first process")
-        .output();
-    let status = match output {
-        Ok(ref o) if o.status.success() => "granted",
-        _ => "not-determined",
+    let status = if accessibility::allowed() {
+        "granted"
+    } else {
+        "not-determined"
     };
     PermissionResult {
         status: status.to_owned(),
@@ -173,6 +216,7 @@ fn check_accessibility_permission() -> PermissionResult {
 fn open_accessibility_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
+        accessibility::ask();
         Command::new("open")
             .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
             .output()
@@ -311,7 +355,10 @@ fn main() {
             std::process::exit(leave.code);
         }
     };
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(page_watch::process_ended);
+    builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(diagnostics::init())
         .plugin(keychain::init())
@@ -319,6 +366,8 @@ fn main() {
         .plugin(bubble::init())
         // After the bubble, which installs the tray.
         .plugin(startup::init(start))
+        // After the start, which lets go of the one copy that may run.
+        .plugin(page_watch::init())
         .plugin(graphics_card::init())
         .plugin(reader_voices::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -346,6 +395,8 @@ fn main() {
             diagnostics::diagnostics_note,
             media::media_quiet,
             media::media_restore,
+            page_watch::page_was_lost,
+            page_watch::page_asks,
             startup::starts_with_windows,
             startup::start_with_windows,
             updates::update_look,
@@ -455,6 +506,7 @@ fn main() {
             streaming::capture_left_behind,
             streaming::capture_finish,
             streaming::capture_cancel,
+            streaming::capture_secret,
             streaming::cancelled::capture_cancel_over,
             streaming::cancelled::capture_cancel_undo,
             streaming::calls::call_begin,

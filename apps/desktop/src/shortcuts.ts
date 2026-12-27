@@ -1,3 +1,4 @@
+import { loadWhole } from "./damagedLists";
 import {
   DEFAULT_TOGGLE_SHORTCUT,
   hooksAvailable,
@@ -16,6 +17,8 @@ export type ShortcutAction =
 export const EXTRA_ACTIONS = [
   "pasteLast",
   "copyLast",
+  "retryFailed",
+  "undoCancel",
   "recordCall",
   "assistant",
 ] as const;
@@ -178,8 +181,8 @@ export function serializeShortcuts(config: ShortcutConfig): string {
  * changed keeps the one they know, also if they never touched the settings.
  */
 export function loadShortcuts(): ShortcutConfig {
-  const saved = loadSettings(SETTINGS_KEYS.shortcuts);
-  if (saved) return parseShortcuts(saved);
+  if (loadSettings(SETTINGS_KEYS.shortcuts))
+    return loadWhole(SETTINGS_KEYS.shortcuts, parseShortcuts);
   const usedBefore = Object.values(SETTINGS_KEYS).some(
     (key) => loadSettings(key) !== null,
   );
@@ -491,6 +494,9 @@ const SUGGESTIONS: Record<ShortcutAction, readonly string[]> = {
 const EXTRA_SUGGESTIONS: Record<ExtraAction, readonly string[]> = {
   pasteLast: ["Alt+Shift+Z", "CommandOrControl+Alt+Shift+Z"],
   copyLast: ["Alt+Shift+X", "CommandOrControl+Alt+Shift+X"],
+  // R for retry, U for undo.
+  retryFailed: ["Alt+Shift+R", "CommandOrControl+Alt+Shift+R"],
+  undoCancel: ["Alt+Shift+U", "CommandOrControl+Alt+Shift+U"],
   recordCall: ["Alt+Shift+M", "CommandOrControl+Alt+Shift+M"],
   // Q for question. The combinations with Space belong to other assistants.
   assistant: ["Alt+Shift+Q", "CommandOrControl+Alt+Shift+Q"],

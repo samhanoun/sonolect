@@ -68,6 +68,12 @@ fn second_copy_allowed(setting: Option<&OsStr>) -> bool {
     setting.is_some_and(|value| value == "1")
 }
 
+/// Whether this copy may share what Windows has only once with another one.
+#[cfg(target_os = "windows")]
+pub fn runs_beside() -> bool {
+    second_copy_allowed(std::env::var_os(ALLOW_SECOND_COPY).as_deref())
+}
+
 /// To be called before Tauri starts, with the arguments after the program's
 /// name. `Err` when this start is over already.
 pub fn begin(args: &[String]) -> Result<Start, Leave> {

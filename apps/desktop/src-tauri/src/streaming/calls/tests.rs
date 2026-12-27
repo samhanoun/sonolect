@@ -403,13 +403,7 @@ fn a_dictation_meanwhile_comes_first_in_the_engine() {
     // The others wait while somebody dictates, and lose nothing.
     let folder = tempfile::tempdir().unwrap();
     let counts = Counts::default();
-    let dictation = Finishing {
-        id: "a-dictation".into(),
-        source: Source::Dictation,
-        keep: Keep::All,
-        abandoned: Arc::default(),
-        stage: Stage::Transcribing,
-    };
+    let dictation = Finishing::new("a-dictation", Source::Dictation, Keep::All, &Arc::default());
     FINISHING.lock().unwrap().push(dictation);
     let mut sides = TwoSides::begin(
         folder.path(),
@@ -438,13 +432,12 @@ fn a_dictation_meanwhile_comes_first_in_the_engine() {
 fn a_call_nobody_waits_for_does_not_wait_for_a_dictation() {
     let folder = tempfile::tempdir().unwrap();
     let counts = Counts::default();
-    FINISHING.lock().unwrap().push(Finishing {
-        id: "a-long-dictation".into(),
-        source: Source::Dictation,
-        keep: Keep::All,
-        abandoned: Arc::default(),
-        stage: Stage::Transcribing,
-    });
+    FINISHING.lock().unwrap().push(Finishing::new(
+        "a-long-dictation",
+        Source::Dictation,
+        Keep::All,
+        &Arc::default(),
+    ));
     let stopped = Arc::<AtomicBool>::default();
     let mut sides = TwoSides::begin(
         folder.path(),
@@ -757,13 +750,10 @@ fn deleting_everything_ends_the_call_and_forgets_it() {
     let heard = recorded(folder, "13-1");
     // The one before it still writes down its last words.
     let last_words = Arc::new(AtomicBool::new(false));
-    FINISHING.lock().unwrap().push(Finishing {
-        id: "12-9".into(),
-        source: Source::Call,
-        keep: Keep::All,
-        abandoned: Arc::clone(&last_words),
-        stage: Stage::Transcribing,
-    });
+    FINISHING
+        .lock()
+        .unwrap()
+        .push(Finishing::new("12-9", Source::Call, Keep::All, &last_words));
     // The time limit of the library leaves a call alone.
     local_history::purge(folder, Some(30), 5).unwrap();
     assert_eq!(id_now().as_deref(), Some("13-1"));
@@ -858,8 +848,10 @@ fn what_is_understood_after_stop_is_saved_until_the_note_is_finished() {
     let folder = folder.path();
     let heard = recorded(folder, "19-1");
     let record = || local_history::read_record(folder, "19-1").unwrap();
-    let ending = Ending::begin("19-1").unwrap();
-    let call = take_call("19-1", is_finishing).unwrap();
+    let (call, ending) = stop("19-1").unwrap();
+    // Another can begin, and nobody can stop this one twice.
+    assert!(!is_on() && stop("19-1").is_err());
+    assert!(ids().iter().any(|id| id == "19-1"));
     // The next pieces are understood while the user waits.
     insert(&heard, &[sentence(2_000, "And one more.")]);
     assert!(is_ending("19-1"));
@@ -1033,7 +1025,7 @@ fn a_call_with_the_real_engine() {
     write("you", &[vec![0; others.len()], user.clone()].concat());
     write("others", &[others, vec![0; user.len()]].concat());
     let model = PathBuf::from(var("LAB_MODEL"));
-    let hears = || ear(local_transcriber(None, model.clone(), false));
+    let hears = || ear(local_transcriber(None, model.clone(), Utterance::Recording));
     let outcome =
         sides::transcribe_saved_sides(folder.path(), "9-1", hears(), hears(), &names()).unwrap();
     for segment in &outcome.segments {

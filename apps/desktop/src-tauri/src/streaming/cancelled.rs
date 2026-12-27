@@ -76,6 +76,9 @@ fn set_listed(app: &tauri::AppHandle, id: &str, listed: bool) -> Result<(), Stri
 /// Keeps the dictation `id` for an undo. Not when the list cannot be written:
 /// after a crash nothing would remove it.
 pub(super) fn keep(app: &tauri::AppHandle, id: &str, keep: Keep) -> bool {
+    if keep == Keep::Secret {
+        return false;
+    }
     if set_listed(app, id, true).is_err() {
         return false;
     }
@@ -162,7 +165,7 @@ pub(super) fn can_be_saved(id: &str) -> bool {
 }
 
 /// When a recording was made, which its id begins with (see `capture_begin`).
-fn made_at_ms(id: &str) -> u64 {
+pub(super) fn made_at_ms(id: &str) -> u64 {
     id.split('-')
         .next()
         .and_then(|nanoseconds| nanoseconds.parse::<u128>().ok())
@@ -189,32 +192,18 @@ pub async fn capture_cancel_undo(
     model: Option<String>,
 ) -> Result<Finished, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let ending = |id: &str| {
-            FINISHING
-                .lock()
-                .is_ok_and(|finishing| finishing.iter().any(|one| one.id == id))
-        };
         let one = take(&id).ok_or(NOT_IN_PROGRESS)?;
         // As if it had never been cancelled, also should the app crash now.
         if one.keep == Keep::Nothing {
             forget_after(&app, &id, one.keep.wait_for_retry());
         }
         let _ = set_listed(&app, &id, false);
-        // Its first transcription may still be at a piece.
-        while ending(&id) {
-            thread::sleep(STILL_ENDING);
-        }
+        wait_for_end(&id);
         let abandoned = Arc::new(AtomicBool::new(false));
         FINISHING
             .lock()
             .map_err(|_| "Speech engine unavailable".to_owned())?
-            .push(Finishing {
-                id: id.clone(),
-                source: Source::Dictation,
-                keep: one.keep,
-                abandoned: Arc::clone(&abandoned),
-                stage: Stage::Transcribing,
-            });
+            .push(Finishing::new(&id, Source::Dictation, one.keep, &abandoned));
         let result = finish_again(
             &app, &id, one.keep, language, model_path, provider, model, abandoned,
         );
@@ -227,8 +216,21 @@ pub async fn capture_cancel_undo(
     .map_err(|e| e.to_string())?
 }
 
+/// A transcription of `id` that was given up may still be at a piece.
+pub(super) fn wait_for_end(id: &str) {
+    while FINISHING
+        .lock()
+        .is_ok_and(|finishing| finishing.iter().any(|one| one.id == id))
+    {
+        thread::sleep(STILL_ENDING);
+    }
+}
+
 /// Stops between two pieces once `abandoned` says so.
-fn until_abandoned(mut transcribe: Transcriber, abandoned: Arc<AtomicBool>) -> Transcriber {
+pub(super) fn until_abandoned(
+    mut transcribe: Transcriber,
+    abandoned: Arc<AtomicBool>,
+) -> Transcriber {
     Box::new(move |samples| {
         if abandoned.load(Ordering::SeqCst) {
             return Err(INTERRUPTED.into());
@@ -253,23 +255,24 @@ fn finish_again(
     // Without a record while nothing of it is to be kept.
     let mut record = local_history::read_record(&directory, id)
         .unwrap_or_else(|| begun(id, made_at_ms(id), language.clone(), None, Some(true)));
-    let silence = if options().quiet_voice {
-        QUIET_SILENCE_RMS
-    } else {
-        SILENCE_RMS
-    };
     let asked = Instant::now();
-    let made = transcriber(app, language, model_path, provider, model, true).and_then(
-        |(transcribe, took_over)| {
-            transcribe_saved(
-                &sound,
-                silence,
-                until_abandoned(transcribe, abandoned),
-                partial_sink(app, id),
-            )
-            .map(|outcome| (outcome, took_over))
-        },
-    );
+    let made = transcriber(
+        app,
+        language,
+        model_path,
+        provider,
+        model,
+        Utterance::Dictation,
+    )
+    .and_then(|(transcribe, took_over)| {
+        transcribe_saved(
+            &sound,
+            silence_of_dictations(),
+            until_abandoned(transcribe, abandoned),
+            partial_sink(app, id),
+        )
+        .map(|outcome| (outcome, took_over))
+    });
     match made {
         Ok((outcome, took_over)) => {
             note_end(Source::Dictation, &outcome, asked.elapsed());
@@ -325,11 +328,8 @@ mod tests {
     #[test]
     fn nothing_is_saved_of_a_dictation_that_was_cancelled_while_it_ended() {
         let entry = |id: &str, stage| Finishing {
-            id: id.into(),
-            source: Source::Dictation,
-            keep: Keep::All,
-            abandoned: Arc::default(),
             stage,
+            ..Finishing::new(id, Source::Dictation, Keep::All, &Arc::default())
         };
         FINISHING.lock().unwrap().extend([
             entry("test-cancelled", Stage::Cancelled),

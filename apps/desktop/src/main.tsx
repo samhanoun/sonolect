@@ -22,6 +22,7 @@ import { startQuietMedia } from "./mediaWhileDictating";
 import { restoreBubbleSharing, startTrayBridge } from "./trayBridge";
 import { startUpdates } from "./updates";
 import { startCalls } from "./callStore";
+import { startPageWatch } from "./pageWatch";
 import { useSyncLifecycle } from "./sync/useSync";
 import { watchProblems } from "./watchProblems";
 import "./tailwind.css";
@@ -240,7 +241,10 @@ const Page =
 
 // From the first moment on: what fails now shows nothing at all. The small
 // windows say nothing: an answer has no place in a problem report.
-if (Page === App) watchProblems();
+if (Page === App) {
+  watchProblems();
+  startPageWatch();
+}
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

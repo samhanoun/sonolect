@@ -246,6 +246,7 @@ export const nativeLiveCapture: LiveCaptureTransport = {
       dictation: settings.dictation,
       intoApp: settings.intoApp,
       ...(settings.forget ? { forget: true } : {}),
+      ...(settings.secret ? { secret: true } : {}),
     });
   },
   append: (captureId, pcm, format) =>

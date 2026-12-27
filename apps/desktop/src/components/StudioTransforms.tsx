@@ -1,3 +1,4 @@
+import { StudioDamaged } from "./StudioDamaged";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Copy, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import {
@@ -6,6 +7,7 @@ import {
 } from "../dictationSettings";
 import { languageName, useT, type LocaleKeys } from "../i18n";
 import { copyText } from "../pasteTarget";
+import { SETTINGS_KEYS } from "../persistence";
 import { useDesktopStore } from "../store/appStore";
 import { STT_LANGUAGES } from "../sttLanguages";
 import { cancelTextTask, textModelFrom, textRunner } from "../textEngine";
@@ -63,6 +65,7 @@ export function StudioTransforms({
         </div>
       </div>
       <div className="studio-textai-stack">
+        <StudioDamaged kind="settings" about={SETTINGS_KEYS.dictation} />
         <section className="studio-card" aria-labelledby="transforms-try">
           <h3 id="transforms-try">{t("studio.transforms.try")}</h3>
           <Choice chosen={current} onChoose={setChosen} />

@@ -185,6 +185,13 @@ fn computer_ends() -> bool {
     false
 }
 
+/// A new copy that takes over from a page that is gone would be closed by the
+/// installer, which starts nothing again unless the user asked for a restart.
+/// The update is found again the next time.
+fn may_install(starts_again: bool, computer_ends: bool) -> bool {
+    !starts_again && !computer_ends
+}
+
 fn install<R: Runtime>(app: &AppHandle<R>) {
     let Some(updates) = app.try_state::<Updates>() else {
         return;
@@ -192,7 +199,7 @@ fn install<R: Runtime>(app: &AppHandle<R>) {
     let Some(Ready { update, package }) = lock(&updates.ready).take() else {
         return;
     };
-    if computer_ends() {
+    if !may_install(crate::page_watch::starts_again(), computer_ends()) {
         return;
     }
     let restart = updates.restart.load(Ordering::SeqCst);
@@ -251,6 +258,14 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_one_of_two_acts_when_sonolect_ends() {
+        assert!(may_install(false, false));
+        assert!(!may_install(true, false), "a new copy takes over");
+        assert!(!may_install(false, true), "Windows ends every program");
+        assert!(!may_install(true, true));
+    }
 
     #[test]
     fn tells_the_page_what_was_found() {

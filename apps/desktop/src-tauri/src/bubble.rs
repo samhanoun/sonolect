@@ -537,6 +537,7 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let main = app
         .get_webview_window(MAIN_LABEL)
         .ok_or_else(|| "The main window is missing".to_owned())?;
+    crate::page_watch::opened();
     let _ = main.unminimize();
     main.show().map_err(|e| e.to_string())?;
     main.set_focus().map_err(|e| e.to_string())
@@ -585,6 +586,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                     if let Some(window) = app.get_webview_window(MAIN_LABEL) {
                         let _ = window.hide();
                     }
+                    // It is told once where Sonolect went.
+                    crate::command_line::tell_page(app, "in-tray");
                 } else {
                     app.exit(0);
                 }

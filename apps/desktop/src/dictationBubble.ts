@@ -51,7 +51,9 @@ export type BubblePhase =
   /** Its last words are being written down. */
   | "callEnding"
   /** Another app seems to be in a call: whether to record it. */
-  | "callNoticed";
+  | "callNoticed"
+  /** Something to know that is about no dictation. Said once. */
+  | "message";
 
 export type DictationSource = "app" | "hotkey" | "bubble";
 
@@ -68,8 +70,15 @@ export function isBubbleEdge(value: unknown): value is BubbleEdge {
  * is what the bubble says about it when the usual line would not do.
  */
 export type DictationOutcome =
-  | { kind: "inserted"; text: string; note?: string }
-  | { kind: "copied"; text: string; reason: string; note?: string }
+  /** `secret`: it went into a password field, and its text is not told. */
+  | { kind: "inserted"; text: string; note?: string; secret?: true }
+  | {
+      kind: "copied";
+      text: string;
+      reason: string;
+      note?: string;
+      secret?: true;
+    }
   | { kind: "empty" }
   /** It was a question: the window of the assistant has the answer. */
   | { kind: "asked" }
@@ -95,6 +104,8 @@ export type BubbleState = {
   rewrite?: boolean;
   /** Epoch ms until which a cancelled dictation can be brought back. */
   until?: number;
+  /** The recording of the dictation that failed can be tried again. */
+  retry?: boolean;
   /** `detail` says that something is wrong. This helps, if anything does. */
   notice?: { action?: string };
   /**
@@ -119,6 +130,8 @@ export type BubbleAction =
   | "cancel"
   | "forget-words"
   | "undo-cancel"
+  /** Tries the dictation that failed once more. */
+  | "retry"
   | "call-stop"
   /** Does what the notice offers. */
   | "notice"
@@ -137,6 +150,7 @@ const BUBBLE_ACTIONS: readonly BubbleAction[] = [
   "cancel",
   "forget-words",
   "undo-cancel",
+  "retry",
   "call-stop",
   "notice",
   "menu",
@@ -323,8 +337,9 @@ export function shouldShowBubble(
   visibility: BubbleVisibility,
   phase: BubblePhase,
 ): boolean {
-  // Only asked by who turned the reminder on, bubble or not.
-  if (phase === "callNoticed") return true;
+  // Only asked by who turned the reminder on, bubble or not. A message comes
+  // once, and there is no other place for it while the window is closed.
+  if (phase === "callNoticed" || phase === "message") return true;
   if (visibility === "off") return false;
   if (visibility === "always") return true;
   return phase !== "idle";
@@ -335,6 +350,8 @@ export function shouldShowBubble(
  * and a learned word can be taken back.
  */
 export function lingerMsFor(phase: BubblePhase, notice = false): number {
+  // Nobody waits for it, so it takes a moment to be noticed.
+  if (phase === "message") return 12_000;
   return notice || phase === "error" || phase === "learned" ? 7000 : 2200;
 }
 
@@ -362,7 +379,9 @@ export function bubbleSizeFor(
   if (notice) return BUBBLE_NOTICE_SIZE;
   if (panel) return BUBBLE_PANEL_SIZE;
   if (phase === "idle") return BUBBLE_IDLE_SIZE;
-  return phase === "error" ? BUBBLE_ERROR_SIZE : BUBBLE_ACTIVE_SIZE;
+  return phase === "error" || phase === "message"
+    ? BUBBLE_ERROR_SIZE
+    : BUBBLE_ACTIVE_SIZE;
 }
 
 /** Root-mean-square of a block of PCM samples, scaled to a 0..1 meter value. */

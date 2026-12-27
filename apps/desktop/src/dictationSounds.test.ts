@@ -92,6 +92,53 @@ describe("dictation sounds: which one", () => {
     }
   });
 
+  it("tells a cancelled dictation from a finished one", () => {
+    const idle = moment("idle");
+    assert.equal(soundBetween(moment("recording"), idle), "cancelled");
+    assert.equal(soundBetween(moment("uploading"), idle), "cancelled");
+    // Before the microphone listened nothing was heard that could end.
+    assert.equal(
+      soundBetween(moment("requesting-permission"), idle),
+      undefined,
+    );
+    assert.equal(soundBetween(moment("completed", inserted), idle), undefined);
+    assert.equal(soundBetween(moment("error"), idle), undefined);
+    const tune = (name: "stop" | "cancelled" | "done" | "problem") =>
+      SOUNDS[name].map(({ hz }) => hz).join();
+    assert.equal(
+      new Set(
+        (["stop", "cancelled", "done", "problem"] as const).map((name) =>
+          tune(name),
+        ),
+      ).size,
+      4,
+    );
+  });
+
+  it("says that a tap lets it go on without the key", () => {
+    const held = { ...moment("recording"), startedByHold: true };
+    const free = { ...held, goesOnWithoutKey: true };
+    assert.equal(soundBetween(held, free), "locked");
+    assert.equal(soundBetween(free, { ...free }), undefined);
+    // The key was let go before the microphone was open.
+    const opening = {
+      ...free,
+      recordingState: "requesting-permission",
+    } as const;
+    assert.equal(soundBetween(opening, free), "startLocked");
+    assert.ok(SOUNDS.startLocked.length > SOUNDS.start.length);
+    // Left from the last time, for one that another shortcut started.
+    const toggled = { ...free, startedByHold: false };
+    assert.equal(
+      soundBetween({ ...toggled, recordingState: "idle" }, toggled),
+      "start",
+    );
+    // Somebody speaks already.
+    assert.ok(
+      SOUNDS.locked.every(({ soft, lasts }) => soft! < 1 && lasts < 0.2),
+    );
+  });
+
   it("tells a problem from a text that was only to be copied", () => {
     const copied = { kind: "copied", text: "Hello", reason: "copied" } as const;
     assert.equal(dictationEnd(moment("completed", copied)), "done");

@@ -4,6 +4,7 @@ import {
   saveBubbleVisibility,
   startDictationBubbleBridge,
 } from "./bubbleBridge";
+import { sayInBubble, useBubbleMessages } from "./bubbleMessages";
 import {
   hideBubbleForAnHour,
   putBubble,
@@ -14,6 +15,7 @@ import { useCall } from "./callStore";
 import { SILENT_SIDE } from "./calls";
 import {
   BUBBLE_ACTION_EVENT,
+  BUBBLE_NOTICE_SIZE,
   BUBBLE_STATE_EVENT,
   type BubbleAction,
   type BubbleState,
@@ -177,6 +179,53 @@ describe("bubble bridge: cancelling", () => {
     invocations.length = 0;
     asked.cancel = 0;
     asked.stop = 0;
+  });
+
+  it("says something once, also when the bubble is off", async () => {
+    saveBubbleVisibility("off");
+    await settle();
+    sayInBubble("shortcutTaken", { keys: "F9" });
+    await settle();
+    const state = lastBubbleState();
+    assert.equal(state.phase, "message");
+    assert.match(state.detail ?? "", /F9/);
+    assert.deepEqual(state.notice, { action: "Change shortcut" });
+    assert.deepEqual(lastShownSize(), BUBBLE_NOTICE_SIZE);
+    assert.equal(escapeHeld, false, "Esc stays with the other apps");
+    bubbleSends("cancel");
+    await settle();
+    assert.equal(lastBubbleState().phase, "idle");
+    assert.equal(useBubbleMessages.getState().waiting.length, 0);
+    saveBubbleVisibility("always");
+  });
+
+  it("does not come back to a message that had to give way", async () => {
+    sayInBubble("staysInTray");
+    await settle();
+    assert.equal(lastBubbleState().phase, "message");
+    capture("hotkey", "recording");
+    await settle();
+    assert.equal(lastBubbleState().phase, "listening");
+    capture("hotkey", "idle");
+    await settle();
+    assert.equal(lastBubbleState().phase, "idle");
+  });
+
+  it("keeps a message for later while a dictation or the hour lasts", async () => {
+    capture("hotkey", "recording");
+    await settle();
+    sayInBubble("pageLoaded");
+    await settle();
+    assert.equal(lastBubbleState().phase, "listening");
+    hideBubbleForAnHour();
+    capture("hotkey", "idle");
+    await settle();
+    assert.equal(useBubbleMessages.getState().waiting.length, 1);
+    showBubbleAgain();
+    await settle();
+    assert.equal(lastBubbleState().phase, "message");
+    bubbleSends("cancel");
+    await settle();
   });
 
   it("leaves Esc alone during a recording made in the Studio", async () => {
@@ -361,6 +410,51 @@ describe("bubble bridge: cancelling", () => {
     assert.equal(lastBubbleState().phase, "idle");
   });
 
+  it("offers to try a dictation that failed again", async () => {
+    let tries = 0;
+    const { retryFailed } = useDesktopStore.getState();
+    useDesktopStore.setState({ retryFailed: () => void (tries += 1) });
+    capture("hotkey", "uploading");
+    useDesktopStore.setState({
+      recordingState: "error",
+      voiceError: "The speech engine stopped.",
+      failed: { captureId: "17-1", durationMs: 2000 },
+      errorOf: "17-1",
+    });
+    await settle();
+    assert.equal(lastBubbleState().phase, "error");
+    assert.equal(lastBubbleState().retry, true);
+    bubbleSends("retry");
+    assert.equal(tries, 1);
+    // What went wrong elsewhere is not what would be tried again.
+    useSelectionRewrite.setState({
+      rewrite: {
+        state: "over",
+        outcome: { kind: "error", message: "No text." },
+      },
+    });
+    await settle();
+    assert.ok(!lastBubbleState().retry);
+    useSelectionRewrite.setState({ rewrite: undefined });
+    await settle();
+    assert.equal(lastBubbleState().retry, true);
+    // Nor is an older one, when the next dictation has another problem.
+    useDesktopStore.setState({
+      errorOf: undefined,
+      voiceError: "The microphone is blocked.",
+    });
+    await settle();
+    assert.equal(lastBubbleState().phase, "error");
+    assert.ok(!lastBubbleState().retry);
+    useDesktopStore.setState({
+      failed: undefined,
+      voiceError: undefined,
+      recordingState: "idle",
+      retryFailed,
+    });
+    await settle();
+  });
+
   it("does not call a paste that failed a rewrite", async () => {
     useSelectionRewrite.setState({
       rewrite: {
@@ -432,6 +526,17 @@ describe("bubble bridge: cancelling", () => {
       assert.equal(lastBubbleState().detail, words, source);
       useDesktopStore.setState({ liveTranscript: "" });
     }
+  });
+
+  it("shows nothing of what goes into a password field, and says so", async () => {
+    capture("hotkey", "recording");
+    useDesktopStore.setState({ dictationSecret: true, liveOpen: "horse" });
+    await settle();
+    const state = lastBubbleState();
+    assert.equal(state.detail, "Password field: nothing is kept.");
+    assert.equal(state.panel, undefined);
+    assert.equal(state.provisional, undefined);
+    useDesktopStore.setState({ dictationSecret: false, liveOpen: "" });
   });
 
   it("shows as much of the words as the user asked for", async () => {

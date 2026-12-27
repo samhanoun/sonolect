@@ -4,7 +4,11 @@ import { useT } from "../i18n";
 import { isTauriRuntime } from "../desktopNative";
 import { hasPlayableAudio, useAudiolessCaptures } from "../captureAudio";
 import { formatSize } from "../captureStorage";
-import { singleCaptureId, type TranscriptSegment } from "../segmentEditor";
+import {
+  fromSeveralRecordings,
+  singleCaptureId,
+  type TranscriptSegment,
+} from "../segmentEditor";
 import { useSpeakerDetection } from "../speakerDetection";
 import {
   SPEAKER_COUNTS,
@@ -30,11 +34,14 @@ export function SpeakerTools({ segments }: { segments: TranscriptSegment[] }) {
   const t = useT();
   const { current, speakers, setSpeakers, start } = useSpeakerDetection();
   const audioless = useAudiolessCaptures((state) => state.ids);
-  if (
-    !isTauriRuntime() ||
-    !hasPlayableAudio(singleCaptureId(segments), audioless)
-  )
-    return null;
+  if (!isTauriRuntime()) return null;
+  if (fromSeveralRecordings(segments))
+    return (
+      <p className="studio-muted studio-speaker-tools">
+        {t("studio.speakers.oneRecording")}
+      </p>
+    );
+  if (!hasPlayableAudio(singleCaptureId(segments), audioless)) return null;
   const busy = current.step !== "idle";
   return (
     <div className="studio-speaker-tools">

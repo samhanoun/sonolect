@@ -83,6 +83,9 @@ windows-sys = { version = "0.101", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# The web view's news about a page that crashed or hangs (page_watch.rs), in the
+# version that Tauri is built with.
+webview2-com = "0.39"
 # COM, which windows-sys leaves raw: the text around the cursor (UI Automation),
 # pausing what plays (WinRT), muting other apps (Core Audio) and the voices of
 # the reader (WinRT and SAPI).

@@ -10,20 +10,44 @@ import {
 import { useDictationSettings } from "./dictationSettings";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
 
-export type SoundName = "start" | "stop" | "done" | "problem";
+export type SoundName =
+  | "start"
+  | "startLocked"
+  | "locked"
+  | "stop"
+  | "cancelled"
+  | "done"
+  | "problem";
 
-/** A tone: its pitch, when it comes and how long it rings, in seconds. */
-type Note = { hz: number; at: number; lasts: number };
+/**
+ * A tone: its pitch, when it comes and how long it rings, in seconds. `soft`
+ * is the part of the volume it gets, all of it when nothing is said.
+ */
+type Note = { hz: number; at: number; lasts: number; soft?: number };
 
-/** Up for "speak now", down for "that was it", low for "look here". */
+const START: readonly Note[] = [
+  { hz: 587, at: 0, lasts: 0.09 },
+  { hz: 880, at: 0.07, lasts: 0.15 },
+];
+/** The user speaks already: it must not startle, or be heard as a word. */
+const locked = (at: number): Note => ({ hz: 698, at, lasts: 0.11, soft: 0.4 });
+
+/**
+ * Up for "speak now", down for "that was it", twice the same for "never
+ * mind", low for "look here".
+ */
 export const SOUNDS: Record<SoundName, readonly Note[]> = {
-  start: [
-    { hz: 587, at: 0, lasts: 0.09 },
-    { hz: 880, at: 0.07, lasts: 0.15 },
-  ],
+  start: START,
+  // The microphone took longer to open than the tap.
+  startLocked: [...START, locked(0.3)],
+  locked: [locked(0)],
   stop: [
     { hz: 880, at: 0, lasts: 0.09 },
     { hz: 587, at: 0.07, lasts: 0.15 },
+  ],
+  cancelled: [
+    { hz: 440, at: 0, lasts: 0.08 },
+    { hz: 440, at: 0.12, lasts: 0.13 },
   ],
   done: [
     { hz: 784, at: 0, lasts: 0.1 },
@@ -78,13 +102,13 @@ export async function playSound(
     );
     if (Date.now() - asked > TOO_LATE_MS) return;
     const start = context.currentTime + LEAD;
-    for (const { hz, at, lasts } of SOUNDS[name]) {
+    for (const { hz, at, lasts, soft = 1 } of SOUNDS[name]) {
       const tone = context.createOscillator();
       const level = context.createGain();
       const from = start + at;
       tone.frequency.value = hz;
       level.gain.setValueAtTime(0, from);
-      level.gain.linearRampToValueAtTime(peak, from + FADE_IN);
+      level.gain.linearRampToValueAtTime(peak * soft, from + FADE_IN);
       level.gain.exponentialRampToValueAtTime(0.0001, from + lasts);
       tone.connect(level).connect(context.destination);
       tone.start(from);
@@ -101,6 +125,8 @@ export type DictationMoment = {
   recordingState: RecordingState;
   dictationSource: DictationSource;
   dictationOutcome: DictationOutcome | undefined;
+  startedByHold?: boolean;
+  goesOnWithoutKey?: boolean;
 };
 
 /**
@@ -120,6 +146,10 @@ export function dictationEnd({
   return outcome.kind === "copied" && !outcome.note ? "done" : "problem";
 }
 
+/** Whether it goes on without the key that started it. */
+const isLocked = ({ startedByHold, goesOnWithoutKey }: DictationMoment) =>
+  startedByHold === true && goesOnWithoutKey === true;
+
 /** The sound between two moments, if any. A Studio recording has none. */
 export function soundBetween(
   before: DictationMoment,
@@ -127,8 +157,16 @@ export function soundBetween(
 ): SoundName | undefined {
   if (!isDictation(now.dictationSource)) return undefined;
   const wasRecording = before.recordingState === "recording";
-  if (now.recordingState === "recording")
-    return wasRecording ? undefined : "start";
+  if (now.recordingState === "recording") {
+    if (!wasRecording) return isLocked(now) ? "startLocked" : "start";
+    return isLocked(now) && !isLocked(before) ? "locked" : undefined;
+  }
+  // Nothing else ends without a word.
+  if (
+    now.recordingState === "idle" &&
+    (wasRecording || before.recordingState === "uploading")
+  )
+    return "cancelled";
   const end = dictationEnd(now);
   if (
     end &&

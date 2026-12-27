@@ -141,6 +141,8 @@ export function useSavedCaptures() {
   const changed = useNotesChanged((state) => state.version);
   const hidden = useLibraryWork((state) => state.hidden);
   const [listed, setListed] = useState<SavedCapture[]>([]);
+  // Until then, an empty list says nothing.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   // The newest load wins: an older one that ends later is out of date.
   const load = useRef(0);
@@ -150,6 +152,7 @@ export function useSavedCaptures() {
       const captures = await list();
       if (mine !== load.current) return;
       setListed(captures);
+      setLoaded(true);
       setError("");
     } catch (error) {
       if (mine !== load.current) return;
@@ -194,7 +197,7 @@ export function useSavedCaptures() {
     () => (hidden.size ? listed.filter(({ id }) => !hidden.has(id)) : listed),
     [listed, hidden],
   );
-  return { captures, refresh, error };
+  return { captures, loaded, refresh, error };
 }
 
 const FILTER_NAMES: Record<LibraryFilter, LocaleKeys> = {
@@ -261,11 +264,14 @@ async function transcribeAgain(
       "retry_local_capture",
       { id: capture.id, ...choice },
     );
+    useDesktopStore.getState().forgetFailed([capture.id]);
     const before = capture.transcript?.trim();
     sayInLibrary(
       t(
         !before
-          ? "studio.library.transcribed"
+          ? result?.text?.trim()
+            ? "studio.library.transcribed"
+            : "studio.transcribe.noSpeech"
           : before === result?.text?.trim()
             ? "studio.library.transcribedSame"
             : "studio.library.transcribedAgain",
@@ -677,7 +683,11 @@ const CaptureCard = memo(function CaptureCard({
             (capture.durationMs > 0 || !imported) &&
               timeSpan(capture.durationMs, t.locale),
             imported
-              ? t("studio.library.kindImported")
+              ? t(
+                  capture.composed
+                    ? "studio.library.kindComposed"
+                    : "studio.library.kindImported",
+                )
               : (capture.kind || capture.extra?.dictated) &&
                 t(KIND_NAMES[captureKind(capture)]),
           ]
@@ -1028,6 +1038,7 @@ export function StudioLibrary({
     if (playing && captureId && ids.includes(captureId)) pause();
     sayInLibrary("");
     pendingDeletes().remove(ids);
+    useDesktopStore.getState().forgetFailed(ids);
     setSelected(new Set());
   }, []);
 
