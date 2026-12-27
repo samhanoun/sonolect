@@ -213,12 +213,15 @@ test.describe("First steps", () => {
   test("open also when Sonolect was only in the tray so far", async ({
     page,
   }) => {
+    await openNew(page);
+    await expect(title(page)).toHaveText("Which languages do you use?");
     // It started with Windows: a shortcut was taken, and the window closed.
-    await page.addInitScript(() => {
+    await page.evaluate(() => {
+      localStorage.clear();
       localStorage.setItem("sonolect.shortcutsTaken", '{"F9":"told"}');
       localStorage.setItem("sonolect.toldTray", "1");
     });
-    await openNew(page);
+    await page.reload();
     await expect(title(page)).toHaveText("Which languages do you use?");
   });
 

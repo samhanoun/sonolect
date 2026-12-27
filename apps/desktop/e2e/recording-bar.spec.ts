@@ -4,7 +4,11 @@ import {
   microphoneIsLoud,
   unplugMicrophone,
 } from "./support/microphone";
-import { installMockTauri, nativeCalls } from "./support/mockTauri";
+import {
+  installMockTauri,
+  nativeCalls,
+  pressShortcut,
+} from "./support/mockTauri";
 
 const bar = (page: Page) => page.locator(".studio-recording-dock");
 const notice = (page: Page) => bar(page).locator(".studio-dock-notice");
@@ -78,23 +82,37 @@ test.describe("the recording bar", () => {
   });
 
   test("lets the sound of the computer be silent", async ({ page }) => {
-    await installMicrophone(page);
-    await installMockTauri(page, [], { systemAudio: true });
-    // The bar still says what was wrong with a microphone before.
-    await record(page);
-    await expect(bar(page).locator(".studio-dock-live")).toContainText(
-      "Part 1.",
-      { timeout: 15_000 },
+    await installMicrophone(page, false);
+    await installMockTauri(page, [], {
+      systemAudio: true,
+      speechFails: "The speech engine stopped.",
+    });
+    // Shortcuts that every system has a hotkey for.
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "sonolect.shortcuts",
+        JSON.stringify({
+          toggle: "CommandOrControl+Shift+M",
+          pushToTalk: "CommandOrControl+Shift+Space",
+        }),
+      ),
     );
-    await unplugMicrophone(page);
-    await expect(notice(page)).toHaveText(
-      "The microphone stopped. What you said before is kept.",
-    );
+    await page.goto("/");
     await page
       .getByRole("navigation")
       .getByRole("button", { name: "Settings" })
       .click();
     await page.getByLabel("Record from").selectOption("system");
+    // A dictation into another app takes the microphone all the same. It was
+    // muted, and nothing came of it.
+    await pressShortcut(page, "toggle", "Pressed", false);
+    await expect(notice(page)).toHaveText(
+      "The microphone gives no sound at all. Is it muted?",
+      { timeout: 15_000 },
+    );
+    await pressShortcut(page, "toggle", "Released", false);
+    await pressShortcut(page, "toggle", "Pressed", false);
+    await expect(bar(page)).toContainText("The speech engine stopped.");
     await page.locator(".studio-new-recording").click();
     await expect(bar(page)).toContainText("Recording computer sound…");
     await expect(notice(page)).toHaveCount(0);
