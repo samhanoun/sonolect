@@ -40,7 +40,19 @@ values.set(
   }),
 );
 
-const { newestText, useDesktopStore } = await import("./store/appStore");
+/** The versions that the library has, as far as it is asked. */
+const versions = new Map<string, unknown>();
+Object.assign(globalThis, {
+  window: {
+    __TAURI_INTERNALS__: {
+      invoke: async (_: string, { id }: { id?: string } = {}) =>
+        versions.has(id ?? "") ? { hlc: versions.get(id!) } : null,
+    },
+  },
+});
+
+const { completeCapture, newestText, useDesktopStore } =
+  await import("./store/appStore");
 const { singleCaptureId } = await import("./segmentEditor");
 const { homeOf } = await import("./studioSave");
 const store = () => useDesktopStore.getState();
@@ -53,6 +65,18 @@ function open(id: string, text: string, hlc: typeof v1 | null) {
     segments: [{ startMs: 0, endMs: 2000, text, speaker: null }],
     hlc,
   });
+}
+
+/** Records into the text that is open. */
+async function record(id: string, text: string, hlc: typeof v1) {
+  versions.set(id, hlc);
+  await completeCapture(
+    { status: "completed", captureId: id, transcript: text, message: "" },
+    { durationMs: 1000, mimeType: "audio/wav", sizeBytes: 1 },
+    "",
+  );
+  for (let turn = 0; turn < 20; turn += 1)
+    await new Promise((resolve) => setImmediate(resolve));
 }
 
 function edit(text: string) {
@@ -245,6 +269,149 @@ describe("the version the editor opened", () => {
     store().clearActiveSession();
   });
 
+  it("comes back when a text was only cut and put back", () => {
+    store().clearActiveSession();
+    store().setTranscript("Keep this one.");
+    store().setOpenedVersion("96-3", v1, true);
+    const { textNumber } = store();
+    store().setTranscript("");
+    store().setTranscript("Keep this one.");
+    assert.equal(homeOf(store()), "96-3", "it is there already");
+    assert.equal(store().textNumber, textNumber);
+    // A recording gets its times and its place again.
+    open("60-3", "The garden.", v1);
+    const { transcriptSegments } = store();
+    store().setTranscript("");
+    store().setTranscript("The garden.");
+    assert.deepEqual(store().transcriptSegments, transcriptSegments);
+    assert.deepEqual(store().openedVersion, { id: "60-3", hlc: v1 });
+    // And a translation is one again.
+    const { transcriptSegments: parts } = store();
+    store().setTranslation(parts, ["Le jardin."], "fr");
+    store().setTranscript("");
+    assert.equal(store().translated, null);
+    store().setTranscript("Le jardin.");
+    assert.equal(store().translated?.to, "fr");
+  });
+
+  it("does not come back with a text that begins the same", () => {
+    store().clearActiveSession();
+    store().setTranscript("K");
+    store().setTranscript("Keep this one.");
+    store().setOpenedVersion("96-4", v1, true);
+    // Taken away letter by letter, and another text is written.
+    store().setTranscript("K");
+    store().setTranscript("");
+    store().setTranscript("K");
+    assert.equal(homeOf(store()), undefined);
+    // "New" is meant: the same words are another text.
+    store().setTranscript("Keep it twice.");
+    store().setOpenedVersion("96-5", v1, true);
+    store().clearActiveSession();
+    store().setTranscript("Keep it twice.");
+    assert.equal(homeOf(store()), undefined);
+  });
+
+  it("is known for what was just recorded, also when only that is left", async () => {
+    store().clearActiveSession();
+    await record("60-4", "The garden.", v1);
+    assert.deepEqual(store().openedVersion, { id: "60-4", hlc: v1 });
+    open("60-5", "The house.", v1);
+    const v2 = { ...v1, c: 2 };
+    await record("60-6", "The roof.", v2);
+    assert.deepEqual(store().openedVersion, { id: "60-5", hlc: v1 });
+    store().setTranscript("The roof.");
+    assert.equal(homeOf(store()), "60-6");
+    assert.deepEqual(store().openedVersion, { id: "60-6", hlc: v2 });
+  });
+
+  it("is that of the typed text when a recording is taken out again", async () => {
+    store().clearActiveSession();
+    store().setTranscript("My notes.");
+    const { textNumber } = store();
+    await record("60-7", "The garden.", v1);
+    store().setTranscript("My notes.");
+    assert.equal(store().textNumber, textNumber);
+    store().setOpenedVersion("96-6", v1, true);
+    // With the recording again, and without it once more.
+    store().undoTranscriptEdit();
+    assert.equal(homeOf(store()), "60-7");
+    store().setTranscript("My notes.");
+    assert.equal(homeOf(store()), "96-6", "it is not added twice");
+  });
+
+  it("stays that of a text of its own when only one recording is left", () => {
+    const own = { id: "96-7", hlc: v1, own: true };
+    open("60-8", "The garden.", v1);
+    open("60-9", "The roof.", v1);
+    store().setTranscript("The roof. And the house.");
+    store().setOpenedVersion("96-7", v1, true);
+    // The version of the recording is read only now.
+    store().setOpenedVersion("60-9", { ...v1, c: 5 }, undefined, {
+      transcriptSegments: [],
+      newest: newestText(),
+    });
+    assert.deepEqual(store().openedVersion, own);
+  });
+
+  it("is that of the typed text when two recordings are taken out", async () => {
+    store().clearActiveSession();
+    store().setTranscript("My notes.");
+    const typed = { ...store(), newest: newestText() };
+    // It is saved while the first one comes in.
+    await record("60-13", "The garden.", v1);
+    store().setOpenedVersion("96-10", v1, true, typed);
+    await record("60-14", "The roof.", v1);
+    store().setTranscript("My notes.\n\nThe roof.");
+    store().setTranscript("My notes.");
+    assert.equal(store().textNumber, typed.textNumber);
+    assert.equal(homeOf(store()), "96-10", "it is not added twice");
+  });
+
+  it("does not make another opening of the entry a text of its own", async () => {
+    store().clearActiveSession();
+    store().setTranscript("My notes.");
+    store().setOpenedVersion("96-8", v1, true);
+    const from = { ...store(), newest: newestText() };
+    // Opened from the library while that is saved again, and recorded into.
+    open("96-8", "My notes.", v1);
+    const opened = store().openedAs;
+    await record("60-11", "The garden.", v1);
+    store().setOpenedVersion("96-8", { ...v1, c: 2 }, true, {
+      ...from,
+      newest: opened ?? from.newest,
+    });
+    assert.equal(homeOf(store()), undefined, "it is not saved over the notes");
+    store().undoTranscriptEdit();
+    assert.equal(homeOf(store()), "96-8");
+  });
+
+  it("goes to what was typed before a recording that was deleted", async () => {
+    store().clearActiveSession();
+    store().setTranscript("My notes.");
+    await record("60-12", "The garden.", v1);
+    assert.equal(homeOf(store()), "60-12");
+    // That is not in the library any more: the text is saved as its own.
+    store().setOpenedVersion("96-9", v1, true, store());
+    store().undoTranscriptEdit();
+    assert.equal(store().transcript, "My notes.");
+    assert.equal(homeOf(store()), "96-9", "it is not added twice");
+  });
+
+  it("goes to the translation that was changed as a text of its own", () => {
+    const v2 = { ...v1, c: 2 };
+    open("60-10", "The garden.", v1);
+    const { transcriptSegments } = store();
+    store().setTranslation(transcriptSegments, ["Le jardin."], "fr");
+    store().setTranslationSaved(store().textNumber, "20-1", v1);
+    open("20-1", "Le jardin.", v1);
+    edit("Le grand jardin.");
+    store().setOpenedVersion("20-1", v2, undefined, store());
+    while (!store().translated) store().undoTranscriptEdit();
+    assert.equal(store().translated?.savedAs, "20-1");
+    assert.deepEqual(store().translated?.savedVersion, v2, "no copy is due");
+  });
+
   describe("after a save, while the editor went on", () => {
     const v2 = { ...v1, c: 2 };
     const saved = { id: "60-2", hlc: v2 };
@@ -318,6 +485,19 @@ describe("the version the editor opened", () => {
       store().undoTranscriptEdit();
       assert.deepEqual(goesOn, { id: "60-2", hlc: v1 });
       assert.deepEqual(store().openedVersion, saved);
+    });
+
+    it("is known also when the text was undone until it was typed", async () => {
+      store().clearActiveSession();
+      store().setTranscript("My notes.");
+      await record("60-8", "The garden.", v1);
+      const from = store();
+      store().undoTranscriptEdit();
+      assert.equal(store().openedVersion, null);
+      store().setOpenedVersion("60-8", v2, undefined, from);
+      assert.equal(store().openedVersion, null);
+      store().redoTranscriptEdit();
+      assert.deepEqual(store().openedVersion, { id: "60-8", hlc: v2 });
     });
 
     it("is not that of another text without a place", () => {

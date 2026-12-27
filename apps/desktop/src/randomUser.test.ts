@@ -6,13 +6,15 @@ import type { CaptureVersion } from "./store/appStore";
 
 /**
  * A user who does anything in any order: opens, types, records, translates,
- * undoes, saves, deletes and sums up, while saves are slow and sync writes.
- * Behind the real store is a small library, which knows what must not happen:
- * a text is there once, none is written over another, and a summary is
- * neither lost nor with another text. A fault is shown with all its steps.
- * `RANDOM_USERS=5000` tries more of them than the ones here.
+ * undoes, saves, deletes and sums up, while saves are slow or fail and sync
+ * writes. Behind the real store is a small library, which knows what must not
+ * happen: a text is there once, none is written over another, a summary is
+ * neither lost nor with another text, and the page shows what the library
+ * has. A fault is shown with all its steps. `RANDOM_USERS=5000` tries more of
+ * them than the ones here, and `FIRST_USER=5001` others.
  */
 const USERS = Number(process.env.RANDOM_USERS ?? 600);
+const FIRST = Number(process.env.FIRST_USER ?? 1);
 const STEPS = 30;
 
 type Entry = {
@@ -27,6 +29,7 @@ type Entry = {
 type Args = Record<string, unknown>;
 
 const NOT_THERE = "This recording is no longer in your library.";
+const DISK = "The disk is full.";
 let steps: string[] = [];
 let faults: string[] = [];
 let seed = 1;
@@ -35,6 +38,8 @@ let library = new Map<string, Entry>();
 let trash = new Map<string, Entry>();
 /** The texts that the library has, and as which entries. */
 let entriesOf = new Map<number, Set<string>>();
+/** The recording that is not there any more, whose text this entry has. */
+let savedFrom = new Map<string, string>();
 /** The text that each summary was made of, and the recording that it was. */
 let madeOf = new Map<string, { text: number; id: string | undefined }>();
 /** Those that nobody removed or made anew. */
@@ -43,6 +48,20 @@ let alive = new Set<string>();
 let saving: number | undefined;
 /** Opened when the list was out of date: they are from before a save. */
 let openedLate = new Set<number>();
+/** The texts that an entry was changed to. */
+let savedOnce = new Set<number>();
+/** What each text was when it was opened (`openedAs`). */
+let openedAs = new Map<number, number>();
+const isLate = (text: Entry["by"] | undefined) =>
+  openedLate.has(openedAs.get(Number(text)) ?? Number(text));
+/** The summaries that the model works on. */
+type Work = { line: string; text: number; id: string | undefined };
+let works: Work[] = [];
+let asks: { job: string; work: Work; answer: () => void }[] = [];
+/** What cannot be read or written at the moment. */
+let failing = "";
+/** Something could not be since all was well. */
+let isBehind = false;
 
 const fault = (what: string) => {
   faults.push(what);
@@ -61,6 +80,12 @@ const version = (d = "desk"): CaptureVersion => ({
 });
 const lineOf = (summary: SavedSummary | null | undefined) =>
   summary?.parts[0]!.lines[0];
+/** A summary with its tasks, as somebody sees it. */
+const seen = (summary: SavedSummary | null | undefined) =>
+  summary ? [lineOf(summary), ...summary.done].join(" done ") : "nothing";
+/** A word for a line of a summary, which a digit would make unsure. */
+const inLetters = (name: string) =>
+  `${name}${[...`${(serial += 1)}`].map((digit) => "abcdefghij"[+digit]).join("")}`;
 const sameVersion = (one: unknown, other: unknown) =>
   JSON.stringify(one) === JSON.stringify(other);
 
@@ -85,7 +110,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       hlc,
       ...(summary ? { extra: { summary: structuredClone(summary) } } : {}),
     })),
-  save_summary: ({ id, summary }) => {
+  save_summary: ({ id, summary, known }) => {
     const entry = library.get(String(id));
     const made = summary as SavedSummary | null;
     const line = lineOf(made);
@@ -93,11 +118,21 @@ const commands: Record<string, (args: Args) => unknown> = {
     if (
       origin &&
       origin.id !== id &&
+      origin.id !== savedFrom.get(String(id)) &&
       !entriesOf.get(origin.text)?.has(String(id))
     )
       fault(`${line} of text ${origin.text} goes to ${String(id)}`);
     if (!entry) throw NOT_THERE;
-    if (made && entry.summary && entry.summary.madeAtMs > made.madeAtMs)
+    // Nobody can know of one that came with sync and was not listed yet, or
+    // while the one from here was on its way.
+    const isKnown =
+      entry.summary?.model !== "phone" || lineOf(entry.summary) === known;
+    if (
+      made &&
+      entry.summary &&
+      entry.summary.madeAtMs > made.madeAtMs &&
+      isKnown
+    )
       fault(`${line} replaces ${lineOf(entry.summary)}, which is newer`);
     entry.summary = made ? structuredClone(made) : undefined;
     return null;
@@ -114,18 +149,26 @@ const commands: Record<string, (args: Args) => unknown> = {
       // With the summary that it had.
       const origin = madeOf.get(lineOf(entry.summary) ?? "");
       if (origin) entriesOf.get(origin.text)?.add(copy);
-      const isLate = [saving, entry.by].some((by) =>
-        openedLate.has(Number(by)),
-      );
-      if (!isLate && !missing(entry, text, /sync\d+/g))
+      if (
+        !isLate(saving) &&
+        !isLate(entry.by) &&
+        !missing(entry, text, /sync\d+/g)
+      )
         fault(`a copy is kept of ${entry.id}, which nobody else wrote`);
     } else if (opened && entry.by !== saving) {
       // What sync wrote, or the user before this text was opened.
       const word =
         entry.by === "sync"
           ? missing(entry, text, /sync\d+/g)
-          : openedLate.has(saving!) && missing(entry, text, /word\d+/g);
+          : isLate(saving) &&
+            // Saved before, it is up to date: what its user undoes is not lost.
+            !savedOnce.has(saving!) &&
+            missing(entry, text, /word\d+/g);
       if (word) fault(`${word} is written over in ${entry.id}, without a copy`);
+    } else if (!opened && entry.by === "sync") {
+      const word = missing(entry, text, /sync\d+/g);
+      if (word)
+        fault(`${word} is written over in ${entry.id}, and not noticed`);
     }
     Object.assign(entry, {
       text,
@@ -133,6 +176,7 @@ const commands: Record<string, (args: Args) => unknown> = {
       hlc: version(),
       by: saving,
     });
+    savedOnce.add(saving!);
     return { hlc: entry.hlc, ...(isCopied ? { conflictCopy: "a copy" } : {}) };
   },
   add_local_transcripts: ({ transcripts }) => {
@@ -158,16 +202,43 @@ const commands: Record<string, (args: Args) => unknown> = {
 /** What the native side was asked and has not answered yet. */
 let asked: (() => void)[] = [];
 let isSlow = false;
+/** The recordings whose summaries are being saved. */
+const onTheirWay: unknown[] = [];
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 function answer(all: boolean): void {
   for (let next = asked.shift(); next; next = all ? asked.shift() : undefined)
     next();
 }
 const SLOW = Object.keys(commands).filter((name) => name !== "read_sync_note");
+const FAILS: Record<string, string> = {
+  list_local_captures: "list",
+  save_summary: "summary",
+  update_local_capture: "text",
+  add_local_transcripts: "text",
+};
 const invoke = async (name: string, args: Args = {}): Promise<unknown> => {
+  if (name === "text_engine_cancel")
+    asks = asks.filter(({ job }) => job !== args.job);
+  if (name === "text_engine_run")
+    return new Promise((resolve) => {
+      const work = works.at(-1)!;
+      const text = `# Summary\n${work.line}`;
+      asks.push({
+        job: String(args.job),
+        work,
+        answer: () => resolve({ text, complete: true, ms: 1 }),
+      });
+    });
   const command = commands[name];
   if (!command) return undefined;
   if (!SLOW.includes(name)) return command(args);
+  const isSummary = name === "save_summary";
+  if (isSummary) {
+    const listed = captures.find(({ id }) => id === args.id);
+    const isFirst = !onTheirWay.includes(args.id);
+    onTheirWay.push(args.id);
+    args = { ...args, known: isFirst && lineOf(savedSummary(listed)) };
+  }
   return new Promise((resolve, reject) => {
     // A list can be read long before it arrives.
     const early =
@@ -175,7 +246,12 @@ const invoke = async (name: string, args: Args = {}): Promise<unknown> => {
         ? command(args)
         : undefined;
     asked.push(() => {
+      if (isSummary) onTheirWay.splice(onTheirWay.indexOf(args.id), 1);
       try {
+        if (failing.includes(FAILS[name]!)) {
+          isBehind = true;
+          throw DISK;
+        }
         resolve(early ?? command(args));
       } catch (error) {
         reject(error);
@@ -187,16 +263,19 @@ const invoke = async (name: string, args: Args = {}): Promise<unknown> => {
 Object.assign(globalThis, {
   window: { __TAURI_INTERNALS__: { invoke } },
 });
+// One clock for all, so that later is later.
+Date.now = () => (serial += 1);
 
-const { completeCapture, newestText, useDesktopStore } =
+const { completeCapture, learnOpenedVersion, newestText, useDesktopStore } =
   await import("./store/appStore");
+const { changeDictationSettings } = await import("./dictationSettings");
 const { homeOf, saveOpenText } = await import("./studioSave");
 const { saveTranslation } = await import("./saveTranslation");
 const { getT } = await import("./i18n");
 const { nativeProviderCall } = await import("./providerSettings");
 const { onLibraryChange, reloadLibrary } = await import("./libraryWork");
 const { segmentsToText } = await import("./segmentEditor");
-const { savedSummary, ticked } = await import("./savedSummary");
+const { savedSummary, textMark, ticked } = await import("./savedSummary");
 const {
   changeSummary,
   heldAt,
@@ -205,9 +284,11 @@ const {
   placeOf,
   sendWaiting,
   studioText,
+  sumUp,
   textIsSaved,
   useSummaryDesk,
 } = await import("./summaryDesk");
+changeDictationSettings({ textModel: "llama3.2" });
 const store = () => useDesktopStore.getState();
 type Store = ReturnType<typeof store>;
 
@@ -234,7 +315,7 @@ function draw(): void {
 }
 function list(): void {
   captures = listed.filter(({ id }) => !hidden.has(id));
-  libraryIsListed(captures);
+  libraryIsListed(listed, hidden);
   draw();
 }
 const summaryShown = () => {
@@ -244,7 +325,8 @@ const summaryShown = () => {
     : (here ?? undefined);
 };
 
-/** As the page saves (`saveToLibrary` in StudioWorkbench.tsx). */
+/** As the page saves (`saveToLibrary` in StudioWorkbench.tsx), until the
+ * button is there again: the list is read after that. */
 async function save(): Promise<void> {
   const state = store();
   const { translated } = state;
@@ -274,13 +356,25 @@ async function save(): Promise<void> {
       (entry) =>
         entry.startsWith("own") && library.has(entry) && !hidden.has(entry),
     );
-    if (name === "add_local_transcripts" && before.length)
-      fault(`text ${text} is added again, it is ${before.join()} already`);
+    if (name === "add_local_transcripts") {
+      const { transcript } = one as unknown as { transcript: string };
+      const twin = [...library.values()].find(
+        ({ id, text }) =>
+          id.startsWith("own") && !hidden.has(id) && text === transcript,
+      );
+      if (before.length)
+        fault(`text ${text} is added again, it is ${before.join()} already`);
+      else if (twin) fault(`the words of ${twin.id} are added as text ${text}`);
+    }
     saving = text;
+    openedAs.set(text, state.openedAs);
     const answered = await nativeProviderCall<unknown>(name, args);
     if (name === "update_local_capture") entries.add(String(args.id));
-    if (name === "add_local_transcripts")
-      entries.add((answered as string[])[0]!);
+    if (name === "add_local_transcripts") {
+      const [added] = answered as string[];
+      entries.add(added!);
+      if (id && !translated) savedFrom.set(added!, id);
+    }
     return answered;
   }) as typeof nativeProviderCall;
   if (translated)
@@ -291,16 +385,30 @@ async function save(): Promise<void> {
     state.setOpenedVersion(saved.id, saved.hlc, saved.own, from);
     const text = studioText(state.textNumber);
     textIsSaved(text, id, saved.id, state.transcript);
+    const entry = library.get(saved.id);
+    if (entry?.by === state.textNumber && entry.text !== state.transcript)
+      fault(`${saved.id} has "${entry.text}", which was not shown`);
   }
   draw();
-  await reloadLibrary();
 }
 
 let running: Promise<void> | undefined;
 let cut = "";
 const word = (name: string) => `${name}${(serial += 1)}`;
-const forget = (summary: SavedSummary | undefined) =>
+const entryOf = (id = "") => library.get(id) ?? trash.get(id);
+const forget = (summary: SavedSummary | null | undefined) =>
   alive.delete(lineOf(summary) ?? "");
+const summaryOf = (line: string, of: string, model = "llama3.2") => ({
+  template: "meeting" as const,
+  language: "",
+  model,
+  madeAtMs: serial,
+  of,
+  parts: [{ key: "summary", lines: [line] }],
+  done: [],
+});
+const isBeingMade = () =>
+  Boolean(heldAt(useSummaryDesk.getState(), placeNow()).progress);
 
 /** What the user does. Each answers what it did, or nothing. */
 const deeds: Record<string, () => string | undefined> = {
@@ -339,6 +447,17 @@ const deeds: Record<string, () => string | undefined> = {
     void reloadLibrary();
     return id;
   },
+  // As the list of files opens one that was just transcribed.
+  file: () => {
+    const id = `${word("file")}-1`;
+    const text = `said in ${id}`;
+    const segments = [{ startMs: 0, endMs: 1000, text, speaker: null }];
+    library.set(id, { id, text, segments, hlc: version(), by: "recorded" });
+    store().openCapture({ id, durationMs: 1000, transcript: text, segments });
+    learnOpenedVersion(id);
+    void reloadLibrary();
+    return id;
+  },
   takeOut: () => {
     const { transcriptSegments, setTranscript } = store();
     const parts = new Set(transcriptSegments.map(({ captureId }) => captureId));
@@ -363,12 +482,18 @@ const deeds: Record<string, () => string | undefined> = {
     return "what was cut";
   },
   begin: () => {
+    // What is put in after this is another text, whatever it is.
+    cut = "";
     store().clearActiveSession();
     return "anew";
   },
   undo: () => {
     const times = 1 + Math.floor(chance() * 3);
-    for (let at = 0; at < times; at += 1) store().undoTranscriptEdit();
+    for (let at = 0; at < times; at += 1) {
+      store().undoTranscriptEdit();
+      // Before the text was there, the same words begin another one.
+      if (!store().transcript.trim()) cut = "";
+    }
     return `${times} times`;
   },
   redo: () => {
@@ -391,38 +516,92 @@ const deeds: Record<string, () => string | undefined> = {
     // The button waits for the save before.
     if (running || !store().transcript.trim()) return;
     const { textNumber, transcript } = store();
-    running = save().finally(() => (running = undefined));
+    running = save()
+      .catch((error: unknown) => {
+        if (!String(error).includes("disk")) throw error;
+        steps.push("   (which fails)");
+      })
+      .finally(() => {
+        running = undefined;
+        void reloadLibrary();
+      });
     return `text ${textNumber} "${transcript}" at ${homeNow() ?? "no place"}`;
   },
   sumUp: () => {
-    if (!store().transcript.trim()) return;
+    if (!store().transcript.trim() || isBeingMade()) return;
     const line = word("sum");
     const id = homeNow();
     forget(summaryShown());
-    forget(library.get(id ?? "")?.summary);
+    // A deleted one can be restored: the newer summary stays then.
+    if (placeNow() === id) forget(entryOf(id)?.summary);
     madeOf.set(line, { text: store().textNumber, id });
     alive.add(line);
-    const made: SavedSummary = {
+    changeSummary(
+      placeNow(),
+      summaryOf(line, textMark(store().transcript)),
+      true,
+    );
+    return `${line} of text ${store().textNumber} at ${placeNow()}`;
+  },
+  askModel: () => {
+    if (!store().transcript.trim() || isBeingMade()) return;
+    const { textNumber, transcript } = store();
+    const work = {
+      line: `${inLetters("Made")}.`,
+      text: textNumber,
+      id: homeNow(),
+    };
+    works.push(work);
+    madeOf.set(work.line, work);
+    void sumUp(placeNow(), {
+      title: undefined,
+      // One that is very short is not summed up.
+      transcript: `${transcript}. ${"and so on ".repeat(20)}`,
+      said: transcript,
       template: "meeting",
       language: "",
-      model: "llama3.2",
-      madeAtMs: serial,
-      of: "1",
-      parts: [{ key: "summary", lines: [line] }],
-      done: [],
-    };
-    changeSummary(placeNow(), made, true);
-    return `${line} of text ${store().textNumber} at ${placeNow()}`;
+    });
+    return `${work.line} of text ${textNumber} at ${placeNow()}`;
+  },
+  modelAnswers: () => {
+    const ask = asks.shift();
+    if (!ask) return;
+    const { line, text, id } = ask.work;
+    const { held } = useSummaryDesk.getState();
+    const places = [studioText(text), ...(entriesOf.get(text) ?? []), id ?? ""];
+    for (const place of places)
+      if (held[place]?.progress) {
+        forget(held[place].here);
+        forget(entryOf(place)?.summary);
+        alive.add(line);
+      }
+    ask.answer();
+    return line;
+  },
+  leavePage: () => {
+    leaveSummaries();
+    shownPlace = "";
+    return "and come back";
+  },
+  syncSummary: () => {
+    const entry = pick([...library.values()]);
+    if (!entry) return;
+    forget(entry.summary);
+    forget(useSummaryDesk.getState().held[entry.id]?.here);
+    const line = inLetters("phone");
+    entry.summary = summaryOf(line, textMark(entry.text), "phone");
+    void reloadLibrary();
+    return `${line} at ${entry.id}`;
   },
   tick: () => {
     const summary = summaryShown();
-    if (!summary) return;
+    if (!summary || isBeingMade()) return;
     changeSummary(placeNow(), ticked(summary, "x"));
     return lineOf(summary);
   },
   remove: () => {
     const summary = summaryShown();
-    if (!summary) return;
+    if (!summary || isBeingMade()) return;
     forget(summary);
     changeSummary(placeNow(), null);
     return lineOf(summary);
@@ -484,6 +663,8 @@ const OFTEN: Record<string, number> = {
   redo: 5,
   sumUp: 5,
   record: 4,
+  askModel: 4,
+  modelAnswers: 4,
   takeOut: 3,
   translate: 3,
   putBack: 3,
@@ -497,6 +678,8 @@ const DEEDS = Object.keys(deeds).flatMap((name) =>
 /** Everything is answered, and nothing waits any more. */
 async function settle(): Promise<void> {
   isSlow = false;
+  // What was just done asks before anything else is answered.
+  await turn();
   for (
     let quiet = 0;
     quiet < 4;
@@ -517,14 +700,25 @@ function checkSummaries(): void {
     ),
   ]);
   for (const line of alive) if (!there.has(line)) fault(`${line} is lost`);
+  // What the page shows is what the library has, as far as it can know.
+  const id = homeNow();
+  const { here, problem } = heldAt(useSummaryDesk.getState(), placeNow());
+  const entry = hidden.has(id ?? "") ? undefined : library.get(id ?? "");
+  if (!entry || placeNow() !== id || failing || (isBehind && problem)) return;
+  if (here && !problem) fault(`${seen(here)} waits, and nothing says why`);
+  if (seen(summaryShown()) !== seen(entry.summary))
+    fault(`shown is ${seen(summaryShown())}, not ${seen(entry.summary)}`);
 }
 
 async function user(number: number): Promise<void> {
   [steps, faults, asked] = [[], [], []];
   [library, trash] = [new Map(), new Map()];
   [entriesOf, madeOf, alive] = [new Map(), new Map(), new Set()];
-  openedLate = new Set();
-  [seed, serial, cut, hidden] = [number * 7919, 0, "", new Set()];
+  savedFrom = new Map();
+  [openedLate, savedOnce, openedAs] = [new Set(), new Set(), new Map()];
+  [works, asks, failing, isBehind] = [[], [], "", false];
+  // The app knows the recordings of the users before: these have other names.
+  [seed, serial, cut, hidden] = [number * 7919, number * 1000, "", new Set()];
   for (const id of ["a-1", "b-1"])
     library.set(id, {
       id,
@@ -536,6 +730,7 @@ async function user(number: number): Promise<void> {
       by: "recorded",
     });
   // Nothing leads back to the user before.
+  leaveSummaries();
   store().clearActiveSession();
   for (let step = 0; step < 101; step += 1) store().setTranscript(`${step}`);
   store().clearActiveSession();
@@ -546,6 +741,14 @@ async function user(number: number): Promise<void> {
   for (let step = 0; step < STEPS && !faults.length; step += 1) {
     isSlow = chance() < 0.4;
     const wait = isSlow;
+    const failed = failing;
+    failing = chance() < 0.1 ? pick(["list", "summary", "text"])! : "";
+    if (failing !== failed)
+      steps.push(failing ? `-- now fails: ${failing}` : "-- all works again");
+    if (failed && !failing) {
+      void reloadLibrary();
+      if (!isSlow) await settle();
+    }
     const name = pick(DEEDS)!;
     const did = deeds[name]!();
     if (did) steps.push(`${name}: ${did}${wait ? " (slow)" : ""}`);
@@ -563,6 +766,9 @@ async function user(number: number): Promise<void> {
       draw();
     }
   }
+  failing = "";
+  while (deeds.modelAnswers!()) await settle();
+  void reloadLibrary();
   await settle();
   checkSummaries();
 }
@@ -573,14 +779,14 @@ describe("a random user", () => {
       const mine = (load += 1);
       const found = await nativeProviderCall<SavedCapture[]>(
         "list_local_captures",
-      );
+      ).catch(() => undefined);
       // The newest load wins, as in `useSavedCaptures`.
-      if (mine !== load) return;
+      if (mine !== load || !found) return;
       listed = found;
       list();
     });
     const found = new Map<string, { steps: string[]; times: number }>();
-    for (let number = 1; number <= USERS; number += 1) {
+    for (let number = FIRST; number < FIRST + USERS; number += 1) {
       await user(number);
       if (!faults.length) continue;
       const kind = faults[0]!.replace(/\d+/g, "");

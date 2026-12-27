@@ -15,11 +15,14 @@ import {
   useProviderStore,
 } from "./providerSettings";
 import {
-  singleCaptureId,
   type SavedCaptureSegment,
   type TranscriptSegment,
 } from "./segmentEditor";
-import { useDesktopStore, type CaptureVersion } from "./store/appStore";
+import {
+  learnOpenedVersion,
+  useDesktopStore,
+  type CaptureVersion,
+} from "./store/appStore";
 
 /** A file as the native side names it. */
 export type FileOfUser = { id: string; name: string; sizeBytes: number };
@@ -142,29 +145,6 @@ function openResult(file: QueuedFile | undefined) {
     segments: file.result.segments,
   });
   learnOpenedVersion(file.captureId);
-}
-
-/**
- * A recording just transcribed into the editor: reads the version it was
- * saved with, so that a later save keeps a version that sync wrote
- * meanwhile. Unknown until then (and when it cannot be read): the first
- * save then overwrites as before.
- */
-export function learnOpenedVersion(id: string) {
-  void nativeProviderCall<{ hlc?: CaptureVersion } | null>("read_sync_note", {
-    id,
-  })
-    .then((note) => {
-      const { openedVersion, transcriptSegments, setOpenedVersion } =
-        useDesktopStore.getState();
-      if (
-        note &&
-        openedVersion === null &&
-        singleCaptureId(transcriptSegments) === id
-      )
-        setOpenedVersion(id, note.hlc ?? null);
-    })
-    .catch(() => undefined);
 }
 
 async function transcribe(id: string) {

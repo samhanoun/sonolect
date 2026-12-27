@@ -89,8 +89,10 @@ const [A, B] = [studioText(1), studioText(2)];
 let entries: SavedCapture[] = [];
 /** Whether the list can be read. */
 let isReadable = true;
+/** What the page got last. */
+let listed: SavedCapture[] = [];
 const list = (captures: SavedCapture[]) => {
-  entries = captures;
+  entries = listed = captures;
   libraryIsListed(captures);
 };
 const recording = (id: string, kept?: SavedSummary): SavedCapture => ({
@@ -274,6 +276,73 @@ describe("the summaries of the open texts", () => {
     assert.deepEqual(saved, []);
     assert.equal(held(place(A, "1-1")).here, undefined);
     assert.equal(held(place(A)).here?.parts[0]!.lines[0], "Typed");
+  });
+
+  it("of a part do not replace that of the whole text", async () => {
+    list([recording("1-1", { ...summary("Whole"), madeAtMs: 2 })]);
+    // The recording was taken out with an undo, and is back with a redo.
+    changeSummary(A, { ...summary("Part"), madeAtMs: 3 }, true);
+    assert.equal(place(A, "1-1"), "1-1");
+    textIsSaved(A, "1-1", "1-1", TEXT);
+    await settle();
+    assert.deepEqual(saved, []);
+    assert.equal(held(place(A)).here?.parts[0]!.lines[0], "Part");
+  });
+
+  it("give way to one that another device made meanwhile", async () => {
+    problems.push("The disk is full.");
+    changeSummary("1-1", { ...summary("Mine"), madeAtMs: 2 }, true);
+    await settle();
+    assert.ok(held("1-1").problem);
+    list([recording("1-1", { ...summary("Phone"), madeAtMs: 3 })]);
+    assert.equal(held("1-1").here, undefined, "the page shows the later one");
+    sendWaiting("1-1");
+    await settle();
+    assert.deepEqual(saved, []);
+    assert.equal(held("1-1").here, undefined);
+    assert.equal(held("1-1").problem, undefined);
+    // Also when it waits for the save before it.
+    changeSummary("1-1", { ...summary("First"), madeAtMs: 4 }, true);
+    changeSummary("1-1", { ...summary("Second"), madeAtMs: 5 }, true);
+    list([recording("1-1", { ...summary("Phone again"), madeAtMs: 6 })]);
+    await settle();
+    assert.ok(!lines().some(([, line]) => line === "Second"));
+    assert.equal(held("1-1").here, undefined);
+  });
+
+  it("are sent when they come from their text during another save", async () => {
+    changeSummary(A, { ...summary("Of the text"), madeAtMs: 3 }, true);
+    changeSummary("1-1", { ...summary("First"), madeAtMs: 2 }, true);
+    // Removed again, but that is on its way as well.
+    changeSummary("1-1", null);
+    textIsSaved(A, "1-1", "1-1", TEXT);
+    await settle();
+    assert.equal(lines().at(-1)![1], "Of the text");
+    assert.equal(held("1-1").here, undefined, "the library has it");
+  });
+
+  it("stay shown while the list cannot be read", async () => {
+    list([recording("1-1", summary("Old")), recording("3-1")]);
+    isReadable = false;
+    changeSummary("1-1", { ...summary("New"), madeAtMs: 2 }, true);
+    await settle();
+    // Another recording is about to be deleted: that is the same old list.
+    const shown = () => held("1-1").here?.parts[0]!.lines[0];
+    libraryIsListed(listed, new Set(["3-1"]));
+    assert.equal(shown(), "New");
+    libraryIsListed(listed, new Set(["1-1"]));
+    libraryIsListed(listed);
+    assert.equal(shown(), "New");
+    // A tick that cannot be saved leaves what the library has.
+    problems.push("The disk is full.");
+    changeSummary("1-1", ticked(held("1-1").here!, "New"));
+    await settle();
+    assert.equal(shown(), "New");
+    assert.deepEqual(held("1-1").here!.done, []);
+    assert.ok(held("1-1").problem);
+    isReadable = true;
+    list(entries);
+    assert.equal(held("1-1").here, undefined);
   });
 
   it("are saved in their order, also when the first one fails late", async () => {

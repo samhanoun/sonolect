@@ -4,8 +4,12 @@ import type { Translator } from "./i18n";
 import { languageTitle } from "./languageList";
 import { localizeNativeMessage } from "./nativeMessages";
 import { nativeProviderCall } from "./providerSettings";
-import type { useDesktopStore } from "./store/appStore";
-import { homeOf, partsToSave, saveOpenText } from "./studioSave";
+import {
+  newestText,
+  type CaptureVersion,
+  type useDesktopStore,
+} from "./store/appStore";
+import { homeOf, partsToSave, saveOpenText, versionOf } from "./studioSave";
 import { studioText, textIsSaved } from "./summaryDesk";
 import type { Translated } from "./translation";
 
@@ -26,7 +30,7 @@ const FIRST_WORDS = 60;
  * The first time as a new entry of the library, on the day of its recording.
  * After that, the same entry is changed, unless it was deleted meanwhile. A
  * text of several recordings, or a typed one, may not be in the library yet:
- * it is saved too.
+ * it is saved too. Answers the copy of what sync wrote meanwhile, if any.
  */
 export async function saveTranslation(
   {
@@ -37,11 +41,12 @@ export async function saveTranslation(
     setOpenedVersion,
     setTranslationSaved,
   }: Editor,
-  { to, savedAs, original: said }: Translated,
+  { to, savedAs, savedVersion, original: said }: Translated,
   original: SavedCapture | undefined,
   t: Translator,
   call: typeof nativeProviderCall = nativeProviderCall,
-): Promise<void> {
+): Promise<{ conflictCopy?: string }> {
+  const newest = newestText();
   const segments = partsToSave({ transcriptSegments, openedVersion });
   if (said) {
     const known = openedVersion?.own ? openedVersion : said.openedVersion;
@@ -62,8 +67,26 @@ export async function saveTranslation(
   const text = studioText(textNumber);
   if (savedAs) {
     try {
-      await call("update_local_capture", { id: savedAs, transcript, segments });
-      return textIsSaved(text, savedAs, savedAs, transcript);
+      const saved = await call<{
+        hlc?: CaptureVersion;
+        conflictCopy?: string;
+      } | null>("update_local_capture", {
+        ...(savedVersion !== undefined ? { base: { hlc: savedVersion } } : {}),
+        id: savedAs,
+        transcript,
+        segments,
+      });
+      const version = saved?.hlc ?? null;
+      setTranslationSaved(textNumber, savedAs, version);
+      // It can have been opened from the library too, as a text of its own.
+      if (savedVersion !== undefined)
+        setOpenedVersion(savedAs, version, undefined, {
+          transcriptSegments: [],
+          openedVersion: { id: savedAs, hlc: savedVersion },
+          newest,
+        });
+      textIsSaved(text, savedAs, savedAs, transcript);
+      return saved?.conflictCopy ? { conflictCopy: saved.conflictCopy } : {};
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (
@@ -91,7 +114,8 @@ export async function saveTranslation(
       },
     ],
   });
-  if (!id) return;
-  setTranslationSaved(textNumber, id);
+  if (!id) return {};
+  setTranslationSaved(textNumber, id, await versionOf(call, id));
   textIsSaved(text, savedAs, id, transcript);
+  return {};
 }

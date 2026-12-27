@@ -22,6 +22,11 @@ export type Translated = {
   /** Its own entry in the library, once it was saved. */
   savedAs?: string;
   /**
+   * The version of that entry that this text is, when known: a save keeps
+   * what sync wrote since.
+   */
+  savedVersion?: DraftOpenedVersion["hlc"];
+  /**
    * What was said. Kept here too, for the way back: the steps that can be
    * undone are limited, and are gone after a restart.
    */

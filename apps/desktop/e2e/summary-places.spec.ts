@@ -763,6 +763,66 @@ test.describe("a save that ends late", () => {
     await expect(button).toBeEnabled();
     expect(await inLibrary(page)).toHaveLength(3);
   });
+
+  test("can be done again before the library is read", async ({ page }) => {
+    await open(page, { hold: ["list_local_captures"] });
+    await type(page);
+    await save(page);
+    await expect(
+      page.getByRole("button", { name: "Save to library" }),
+    ).toBeEnabled();
+    await editor(page).press("Control+End");
+    await editor(page).pressSequentially(" More.");
+    await save(page);
+    expect(await nativeCalls(page, "add_local_transcripts")).toHaveLength(1);
+    expect(await nativeCalls(page, "update_local_capture")).toHaveLength(1);
+  });
+
+  test("adds nothing when the text was only cut and put back", async ({
+    page,
+  }) => {
+    await open(page);
+    await type(page);
+    await save(page);
+    await editor(page).fill("");
+    await editor(page).fill(GARDEN);
+    await save(page);
+    await wait(page);
+    expect(await inLibrary(page)).toHaveLength(3);
+    // Another text is one more.
+    await editor(page).fill("");
+    await editor(page).fill(BUDGET);
+    await save(page);
+    await expect.poll(async () => (await inLibrary(page)).length).toBe(4);
+  });
+
+  test("says that it failed when its page was left", async ({ page }) => {
+    await open(page);
+    await type(page);
+    await page.evaluate(() => {
+      const page = window as unknown as {
+        fail: () => void;
+        __TAURI_INTERNALS__: {
+          invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
+        };
+      };
+      const native = page.__TAURI_INTERNALS__;
+      const { invoke } = native;
+      native.invoke = (command, ...rest) =>
+        command === "add_local_transcripts"
+          ? new Promise((_, reject) => {
+              page.fail = () => reject("The disk is full.");
+            })
+          : invoke(command, ...rest);
+    });
+    await press(page, "Save to library");
+    await nav(page, "Library").click();
+    await page.waitForFunction(() => "fail" in window);
+    await page.evaluate(() => (window as unknown as { fail(): void }).fail());
+    await expect(page.locator(".studio-notices")).toContainText(
+      "The disk is full.",
+    );
+  });
 });
 
 test("the original of a changed translation is saved once", async ({

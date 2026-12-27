@@ -73,8 +73,46 @@ describe("saving a translation", () => {
       t,
       call,
     );
-    assert.equal(calls[1]![0], "update_local_capture");
-    assert.equal(calls[1]![1]!.id, "20-1", "never the recording itself");
+    const [last, change] = calls.at(-1)!;
+    assert.equal(last, "update_local_capture");
+    assert.equal(change!.id, "20-1", "never the recording itself");
+    assert.ok(!("base" in change!), "its version is not known");
+  });
+
+  it("keeps what another device made of it meanwhile", async () => {
+    const [v1, v2] = [1, 2].map((c) => ({
+      t: 1_700_000_000_000,
+      c,
+      d: "desk",
+    }));
+    const bases: unknown[] = [];
+    const versions: unknown[] = [];
+    const call = (async (name: string, args?: Record<string, unknown>) => {
+      if (name === "read_sync_note") return { hlc: v1 };
+      if (name === "add_local_transcripts") return ["20-1"];
+      bases.push(args!.base);
+      return { hlc: v2, conflictCopy: "20-1-copy" };
+    }) as Parameters<typeof saveTranslation>[4];
+    const state = {
+      ...editor,
+      setOpenedVersion: () => undefined,
+      setTranslationSaved: (_: number, __: string, version: unknown) =>
+        void versions.push(version),
+    };
+    assert.deepEqual(
+      await saveTranslation(state, { to: "en" }, original, t, call),
+      {},
+    );
+    const answer = await saveTranslation(
+      state,
+      { to: "en", savedAs: "20-1", savedVersion: v1! },
+      original,
+      t,
+      call,
+    );
+    assert.deepEqual(bases, [{ hlc: v1 }]);
+    assert.deepEqual(versions, [v1, v2]);
+    assert.deepEqual(answer, { conflictCopy: "20-1-copy" });
   });
 
   it("puts the parts of several recordings one after the other", async () => {
@@ -172,6 +210,7 @@ describe("saving a translation", () => {
     const saved: string[] = [];
     let said = "This recording is no longer in your library.";
     const call = (async (name: string) => {
+      if (name === "read_sync_note") return null;
       calls.push(name);
       if (name === "update_local_capture")
         throw new Error(localizeNativeMessage(said));

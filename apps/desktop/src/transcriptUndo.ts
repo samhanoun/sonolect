@@ -32,8 +32,10 @@ export type TranscriptUndoStack = {
   rewrite: (
     change: (snapshot: TranscriptUndoSnapshot) => TranscriptUndoSnapshot,
   ) => void;
-  /** The last step with a text: the present one, unless that is empty. */
-  lastText: () => TranscriptUndoSnapshot | undefined;
+  /** The last step that is one of these, the present one included. */
+  last: (
+    isOne: (snapshot: TranscriptUndoSnapshot) => boolean,
+  ) => TranscriptUndoSnapshot | undefined;
   undo: () => TranscriptUndoSnapshot | null;
   redo: () => TranscriptUndoSnapshot | null;
   canUndo: () => boolean;
@@ -78,10 +80,8 @@ export function createTranscriptUndoStack(
       present = changed(present);
       future = future.map(changed);
     },
-    lastText() {
-      const last = [...past, present]
-        .filter(({ transcript }) => transcript.trim())
-        .at(-1);
+    last(isOne) {
+      const last = [...past, present].filter(isOne).at(-1);
       return last && cloneSnapshot(last);
     },
     undo() {
