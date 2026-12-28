@@ -178,6 +178,20 @@ describe("release and package readiness", () => {
     );
   });
 
+  it("tells Windows that the icon may have changed, before the new one starts", () => {
+    const { installerHooks } = tauriConfig.bundle.windows.nsis;
+    const hooks = readFileSync(
+      new URL(`../apps/desktop/src-tauri/${installerHooks}`, import.meta.url),
+      "utf8",
+    );
+    const after = /!macro NSIS_HOOK_POSTINSTALL([\s\S]*?)!macroend/.exec(hooks);
+    // Of all messages, only SHCNE_ASSOCCHANGED reaches the taskbar.
+    assert.match(
+      after[1],
+      /System::Call "shell32::SHChangeNotify\(i 0x08000000, /,
+    );
+  });
+
   it("only takes updates that are signed for their version", () => {
     const { updater } = tauriConfig.plugins;
     assert.equal(updater.requireSignedVersion, true);
