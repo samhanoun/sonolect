@@ -49,7 +49,10 @@ export const PNG_SIZE = 512;
 const even = (value) => 2 * Math.round(value / 2);
 
 /** Round ends need room: under four pixels they are only grey corners. */
-const roundness = (width) => (width < 3 ? 0 : width === 3 ? 1 : width / 2);
+function roundness(width) {
+  if (width < 3) return 0;
+  return width === 3 ? 1 : width / 2;
+}
 
 /** The shapes of one size, each a rectangle with round corners. */
 function shapes(size) {
