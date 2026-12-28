@@ -8,7 +8,8 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use tauri::image::Image;
 use tauri::plugin::TauriPlugin;
 use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
-use tauri::{Manager, RunEvent, Runtime, Window, WindowEvent};
+use tauri::{Manager, RunEvent, Runtime, WindowEvent};
+use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR,
@@ -52,15 +53,12 @@ fn icon(side: i32) -> Option<isize> {
 
 /// Gives a window its icons for a screen of this scale. Without them it keeps
 /// the one it has.
-fn fit<R: Runtime>(window: &Window<R>, scale: f64) {
-    let Ok(handle) = window.hwnd() else {
-        return;
-    };
+fn fit(window: HWND, scale: f64) {
     for (kind, side) in [(ICON_SMALL, TITLE_BAR), (ICON_BIG, TASKBAR)] {
         if let Some(icon) = icon(pixels(side, scale)) {
             // SAFETY: the icon is never destroyed, and a window that is gone
             // only makes the call fail.
-            unsafe { SendMessageW(handle.0, WM_SETICON, kind as usize, icon) };
+            unsafe { SendMessageW(window, WM_SETICON, kind as usize, icon) };
         }
     }
 }
@@ -78,8 +76,9 @@ pub fn for_tray() -> Option<Image<'static>> {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("sonolect-app-icon")
         .on_window_ready(|window| {
-            let scale = window.scale_factor().unwrap_or(1.0);
-            fit(&window, scale);
+            if let Ok(handle) = window.hwnd() {
+                fit(handle.0, window.scale_factor().unwrap_or(1.0));
+            }
         })
         .on_event(|app, event| {
             if let RunEvent::WindowEvent {
@@ -88,8 +87,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 ..
             } = event
             {
-                if let Some(window) = app.get_window(label) {
-                    fit(&window, *scale_factor);
+                let window = app.get_webview_window(label);
+                if let Some(Ok(handle)) = window.map(|window| window.hwnd()) {
+                    fit(handle.0, *scale_factor);
                 }
             }
         })
