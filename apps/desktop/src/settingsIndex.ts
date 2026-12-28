@@ -313,6 +313,13 @@ export const SETTINGS: readonly SettingEntry[] = [
           needs: "app",
         },
       ],
+      notesWindow: [
+        "studio.tray.notes",
+        {
+          words: ["studio.words.shortcuts", "studio.words.notesWindow"],
+          needs: "app",
+        },
+      ],
     },
   ),
   ...card(

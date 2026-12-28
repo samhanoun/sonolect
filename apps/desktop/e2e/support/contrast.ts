@@ -16,6 +16,9 @@ export type Faint = {
  */
 export function faintThings(page: Page): Promise<Faint[]> {
   return page.evaluate(() => {
+    // A colour that is still changing says nothing about the one that stays.
+    for (const change of document.getAnimations())
+      if (change instanceof CSSTransition) change.finish();
     type Colour = { r: number; g: number; b: number; a: number };
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;

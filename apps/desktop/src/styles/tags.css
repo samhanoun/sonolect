@@ -252,17 +252,17 @@
 }
 
 /* Notes */
-.studio-shell .studio-library-notes .studio-notes-tags {
+.studio-shell .studio-note-list .studio-notes-tags {
   margin: 0 2px 12px;
 }
-.studio-shell .studio-library-notes .studio-notes-tags button {
+.studio-shell .studio-note-list .studio-notes-tags button {
   display: inline-flex;
   width: auto;
   padding: 3px 9px;
   border-color: var(--n-line-strong);
   border-radius: 7px;
 }
-.studio-shell .studio-library-notes .studio-notes-tags [aria-pressed="true"] {
+.studio-shell .studio-note-list .studio-notes-tags [aria-pressed="true"] {
   border-color: var(--n-accent);
 }
 .studio-notes-own-tags {

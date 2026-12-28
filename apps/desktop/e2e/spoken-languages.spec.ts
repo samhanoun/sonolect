@@ -586,10 +586,12 @@ test.describe("The translation of a transcript", () => {
     await expect(card(page).getByRole("status")).toHaveText(
       "Stopped. The transcript is as it was.",
     );
-    expect((await nativeCalls(page, "text_engine_cancel")).at(-1)).toEqual({
-      command: "text_engine_cancel",
-      args: { job: "translate-transcript" },
-    });
+    await expect
+      .poll(async () => (await nativeCalls(page, "text_engine_cancel")).at(-1))
+      .toEqual({
+        command: "text_engine_cancel",
+        args: { job: "translate-transcript" },
+      });
     await releaseNative(page, "text_engine_run");
     await page.waitForTimeout(200);
     await expect(editor(page)).toHaveValue(/^Bonjour à tous/);

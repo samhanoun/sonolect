@@ -53,6 +53,7 @@ const LABELS: Record<ShortcutAction | ExtraAction, LocaleKeys> = {
   recordCall: "studio.tray.recordCall",
   assistant: "studio.tray.ask",
   nextLanguage: "studio.shortcuts.nextLanguage",
+  notesWindow: "studio.tray.notes",
 };
 /** When a shortcut works that does not always do so. */
 const LIMITS: Partial<Record<ShortcutAction, LocaleKeys>> = {

@@ -275,8 +275,13 @@ test("a file takes no shortcut that could not be recorded", () => {
   assert.equal(both?.also, undefined);
   const own = loaded({ transforms: { own: "B", other: "F9" } });
   assert.deepEqual(own?.transforms, { other: "F9" });
-  const last = loaded({ pasteLast: "Alt+Shift+Z", copyLast: "C" });
+  const last = loaded({
+    pasteLast: "Alt+Shift+Z",
+    copyLast: "C",
+    notesWindow: "Alt+Shift+N",
+  });
   assert.equal(last?.pasteLast, "Alt+Shift+Z");
+  assert.equal(last?.notesWindow, "Alt+Shift+N");
   assert.equal(last && "copyLast" in last, false);
   // F7 stays for the first one, so it cannot be had for the second.
   assert.equal(loaded({ toggle: "A", pushToTalk: "F7" }), undefined);

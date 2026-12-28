@@ -88,15 +88,14 @@ test.describe("Sonolect in Windows", () => {
     ).toEqual([`"${program}" --toggle`]);
   });
 
-  test("a second start opens the notes and is told so", async ({ page }) => {
+  test("a second start opens the window for notes and is told so", async ({
+    page,
+  }) => {
     await openOnWindows(page);
     await expect.poll(async () => (await lastView(page))?.state).toBe("idle");
     const ask = (action: string, number: number) =>
       emitNativeEvent(page, "sonolect://tray/action", { action, number });
     await ask("notes", 1);
-    await expect(
-      page.getByRole("heading", { name: "Notes", level: 1 }),
-    ).toBeVisible();
     await ask("language:German", 2);
     await ask("language:Klingon", 3);
     await expect
@@ -108,7 +107,9 @@ test.describe("Sonolect in Windows", () => {
         { number: 2, answer: "done" },
         { number: 3, answer: "unknown" },
       ]);
-    expect(await nativeCalls(page, "bubble_open_main")).toHaveLength(1);
+    expect(await nativeCalls(page, "notes_window_show")).toHaveLength(1);
+    // The large window stays where it is.
+    expect(await nativeCalls(page, "bubble_open_main")).toHaveLength(0);
   });
 
   test("the tray says what it can do and opens the settings", async ({

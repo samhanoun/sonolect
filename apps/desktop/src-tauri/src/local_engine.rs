@@ -761,7 +761,7 @@ fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(),
     model_now::set(model_path, Some(Now::Loading));
     let started = Instant::now();
     let megabytes = fs::metadata(model_path).map_or(0, |file| file.len() / 1_000_000);
-    let loaded = load_where_fastest(model_path).inspect_err(|error| {
+    let mut loaded = load_where_fastest(model_path).inspect_err(|error| {
         model_now::none();
         line("speech model not loaded")
             .number("mb", megabytes)
@@ -773,9 +773,18 @@ fn load_into(engine: &mut Option<LoadedEngine>, model_path: &Path) -> Result<(),
         .number("mb", megabytes)
         .ms("ms", started.elapsed())
         .write();
-    model_now::set(model_path, Some(loaded.now()));
+    say_where(&mut loaded);
     *engine = Some(loaded);
     Ok(())
+}
+
+/// Tells the page where the model is. Its process can end just before that, and
+/// what is said then must not stay.
+fn say_where(loaded: &mut LoadedEngine) {
+    model_now::set(&loaded.path, Some(loaded.now()));
+    if !loaded.engine.is_alive() {
+        model_now::none();
+    }
 }
 
 /// Whether a model that is on the processor for now could move to the card.
@@ -903,13 +912,13 @@ fn again_on_processor<T>(
         }
         (Ok(_), failure) => phrase.failed(failure),
     };
-    let loaded = LoadedEngine {
+    let mut loaded = LoadedEngine {
         path: model_path.to_path_buf(),
         on_card: false,
         try_card_again,
         engine,
     };
-    model_now::set(model_path, Some(loaded.now()));
+    say_where(&mut loaded);
     Ok((loaded, result))
 }
 
@@ -1866,6 +1875,21 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_that_ended_while_it_loaded_has_no_model_in_memory() {
+        let _alone = model_now::tests::ALONE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut loaded = LoadedEngine {
+            path: PathBuf::from("a model"),
+            on_card: true,
+            try_card_again: false,
+            engine: Box::new(graphics_card::tests::Dies),
+        };
+        say_where(&mut loaded);
+        assert!(model_now::speech_model_now().is_none());
+    }
 
     #[test]
     fn a_stop_reaches_its_download_in_either_order_and_no_later_one() {

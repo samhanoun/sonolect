@@ -1445,6 +1445,17 @@ fn options() -> DictationOptions {
         .unwrap_or_default()
 }
 
+/// Whether anything of a dictation stays. A user who wants that nothing does
+/// also finds nothing of it in the earlier states of a note. Nothing, too, as
+/// long as the page has not said what the user wants.
+pub(crate) fn keeps_something() -> bool {
+    OPTIONS.lock().is_ok_and(|options| {
+        options
+            .as_ref()
+            .is_some_and(|options| matches!(options.keep, Keep::All | Keep::Text))
+    })
+}
+
 /// The languages of the user as the engine names them, each once.
 fn known_languages(languages: &[String]) -> Vec<String> {
     let mut known: Vec<String> = vec![];
@@ -4618,6 +4629,11 @@ mod tests {
                 .duration(),
             2 * 16_000
         );
+        // Its thread lets go of it a moment later.
+        let since = Instant::now();
+        while compact_audio::held("19-1") && since.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         assert!(compact_audio::compress(folder.path(), "19-1").unwrap() > 0);
         assert_eq!(files(folder.path()), ["18-1.wav", "19-1.opus"]);
         let opus = folder.path().join("19-1.opus");

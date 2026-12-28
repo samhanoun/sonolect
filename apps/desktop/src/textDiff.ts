@@ -26,7 +26,7 @@ const bare = (piece: string) =>
  * way that has the fewest changes (Myers). Nothing when they have too little
  * in common to look for it.
  */
-function common(
+export function common(
   one: readonly string[],
   other: readonly string[],
 ): [number, number][] | undefined {

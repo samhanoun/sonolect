@@ -340,12 +340,10 @@ fn lock<R: Runtime>(menu: &SharedMenu<R>) -> std::sync::MutexGuard<'_, TrayMenu<
     menu.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
-/// What the tray shows from now on. It also says that the main window
-/// listens to what is chosen there. Not `async`: menus are made on the main
+/// What the tray shows from now on. Not `async`: menus are made on the main
 /// thread, and one description must not overtake another.
 #[tauri::command]
 pub fn tray_update(app: AppHandle, view: TrayView) -> Result<(), String> {
-    crate::command_line::page_ready(&app);
     show(&app, view).map_err(|error| error.to_string())
 }
 

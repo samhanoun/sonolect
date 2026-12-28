@@ -179,7 +179,7 @@ const work = () => [
   useTextSave.getState().isSaving,
   useReaderStore.getState().exporting !== null,
   useReaderStore.getState().importing !== null,
-  useNotesFolder.getState().step === "adding",
+  ["adding", "undoing"].includes(useNotesFolder.getState().step),
 ];
 
 /** Whether a restart would interrupt nothing at this moment. */

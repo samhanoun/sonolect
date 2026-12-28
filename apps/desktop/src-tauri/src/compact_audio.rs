@@ -732,6 +732,12 @@ fn decoded_wav(path: &Path) -> Result<Vec<u8>, String> {
 /// high-quality copy that a crash left beside the WAV becomes the Opus file
 /// first (see `promote`).
 pub fn compress(directory: &Path, id: &str) -> Result<u64, String> {
+    // Asked again here: a pass over a large library takes its time, and a
+    // recording may be read again meanwhile. The next pass takes it. `id` may
+    // be one side of a call.
+    if held(recording_of(id)) {
+        return Ok(0);
+    }
     promote(directory, id)?;
     let wav = directory.join(format!("{id}.wav"));
     if !wav.is_file() {
@@ -1762,6 +1768,11 @@ mod tests {
         // Only the copy, its WAV gone already.
         high_copy(&dir.join("793-1.hq.opus"), 48_000, true);
         let recording = hold("792-1");
+        // Also when it was begun after the pass had made its list.
+        assert_eq!(compress(dir, "792-1").unwrap(), 0);
+        fs::write(dir.join("792-1.others.wav"), &wav).unwrap();
+        assert_eq!(compress(dir, "792-1.others").unwrap(), 0);
+        fs::remove_file(dir.join("792-1.others.wav")).unwrap();
         let done = compress_all(dir).unwrap();
         assert_eq!((done.recordings, done.failed), (1, 0));
         assert!(dir.join("791-1.opus").exists() && !dir.join("791-1.wav").exists());

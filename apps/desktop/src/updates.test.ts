@@ -179,6 +179,11 @@ describe("updates", () => {
         ),
       () => useNotesFolder.setState({ step: "none" }, true),
     );
+    waitsFor(
+      "a folder of notes that is taken back",
+      () => useNotesFolder.setState({ step: "undoing" }, true),
+      () => useNotesFolder.setState({ step: "none" }, true),
+    );
   });
 
   it("names the version of the app, and gives the page no way around it", () => {

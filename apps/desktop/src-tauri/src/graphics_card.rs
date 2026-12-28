@@ -692,7 +692,7 @@ mod engine {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn phrase(folder: &Path) -> Use {
@@ -761,7 +761,7 @@ mod tests {
     }
 
     /// A driver that ends the engine at the first question.
-    struct Dies;
+    pub(crate) struct Dies;
 
     impl SpeechEngine for Dies {
         fn sees_cards(&self) -> bool {

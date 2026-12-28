@@ -263,6 +263,25 @@ Steps:
     - Give `Next dictation language` a shortcut and press it in another app: the bubble says the new language for two seconds. Press it during a dictation: it says that it counts from the next one, and this dictation goes on.
     - Set `Translate my dictations into` to English and `Who translates` to the speech model, with the base model. Dictate in your language into another app: English text is pasted. A recording made in the Studio stays in your language. Change to the large turbo model: the page says which models can, and the text is not lost.
     - Translate a transcript with speakers in the Studio, stop it once halfway, then let it end. Save it, and open the original from the Library: it is unchanged, with its sound.
+31. The window for notes:
+    - Give `Open the notes window` a shortcut under Settings, Shortcuts, put the cursor in a text editor and press it: the window is there at once with the cursor in the note of last time. Type, press the shortcut again: it is away, and the next key goes into the text editor. The same with Esc, with its cross and with Alt+F4, and with a browser, a full-screen app and the main window of Sonolect in front before.
+    - Open it from the tray, from a right click on the bubble, from the palette and from the page Notes.
+    - Move and resize it, close it, open it again, and quit and start Sonolect: it has the same place and size. Leave it on a second screen with another scale, unplug that screen and open it: all of it is on the screen that is left.
+    - `Keep on top`: it stays above other windows, also after the next start. Off again, they cover it.
+    - Hold the push-to-talk key in it and speak: the text goes to its cursor, Ctrl+Z takes it out, and nothing is pasted anywhere else. The bubble is as always. Start in the window, go to another app and stop there: the text is in the note. Start in another app, open the window and stop: the text is in the other app.
+    - Type on while you speak, in this window and in the main one: every letter is in the note, the bubble does not take the keyboard.
+    - Start a dictation with the button of the window and close the window with its cross while you speak: the text is in the note. Esc cancels the dictation first, as everywhere, and puts the window away the next time.
+    - Open the same note in the window and in the page, side by side: each letter is in the other at once, and the cursor of the other stays with its word. Write with an input method (Japanese, or an accent with a dead key) while a dictation goes into the same note.
+    - Type a last word in the window and quit from the tray at once: it is there at the next start. The same with the end of the `sonolect_desktop` process in the task manager two seconds after the last key.
+    - End the WebView2 process of the main page in the task manager while the window is open: the page comes back, a dictation into the window works again, and no word is gone.
+    - Tick a box in the preview, press Ctrl+Z there: it is empty again. Click a link: it opens in the browser, once. Esc goes back to the text, and only the next one puts the window away.
+    - Select all of a note in the page, type one letter, go on writing in the window, and press Ctrl+Z in the page until it stops: the text from before is back in both.
+    - Start Sonolect and press the shortcut of the window several times as fast as you can: there is one window, never two.
+    - Write a paragraph, wait three minutes, write over it and open `Earlier versions`: the paragraph is there. Put it back, take that back with Ctrl+Z. Delete the note and restore it from the trash: its versions are still there. Open the same data with the version before this one: every note is there and can be changed, and after going back the versions are there.
+    - Choose `Nothing` for what stays of a dictation: a note that is changed after that has no versions any more, and the window says why.
+    - Hide the bubble from screen sharing and share the screen: the window is not seen either.
+    - With a screen reader (NVDA, Narrator, VoiceOver): every button says its name, the list says which note is open, and the message after a deletion is announced.
+    - On macOS and Linux: the shortcut, the tray and Esc as above, but on macOS the keyboard stays with Sonolect after it until another app is clicked. A right click on a link in the preview and `Open Link` change nothing. On Wayland the system places the window and says nothing about where it was, so only its size comes back; the focus goes where the system sends it.
 
 ## Recording a call (hand test)
 

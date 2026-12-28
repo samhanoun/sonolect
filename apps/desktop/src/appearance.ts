@@ -56,6 +56,13 @@ function show() {
   Object.assign(document.documentElement.dataset, { theme, textSize });
 }
 
+/** Tells when the system goes from dark to light, or back. */
+export function onSystemLook(changed: () => void): () => void {
+  const system = systemIsLight();
+  system?.addEventListener?.("change", changed);
+  return () => system?.removeEventListener?.("change", changed);
+}
+
 /** The frame of the window follows, now and at the next start. */
 async function tellWindow(theme: Theme) {
   if (!isTauriRuntime()) return;
@@ -78,12 +85,9 @@ export function changeAppearance(change: Partial<Appearance>): void {
 export function followAppearance(): () => void {
   show();
   void tellWindow(useAppearance.getState().theme).catch(() => undefined);
-  const system = systemIsLight();
-  const changed = () => {
+  return onSystemLook(() => {
     show();
     const { theme } = useAppearance.getState();
     if (theme === "system") void tellWindow(theme).catch(() => undefined);
-  };
-  system?.addEventListener("change", changed);
-  return () => system?.removeEventListener("change", changed);
+  });
 }

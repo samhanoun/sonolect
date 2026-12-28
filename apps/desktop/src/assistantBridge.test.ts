@@ -22,6 +22,7 @@ import { deleteAllLocalData } from "./privacyControls";
 import { questionPlace } from "./questionField";
 import { useScratchpad } from "./scratchpad";
 import { useDesktopStore, type RecordingState } from "./store/appStore";
+import { NotesDesk } from "./testing/notesDesk";
 import type { ChatReply } from "./textEngine";
 
 /** The native side: a selection, a model that answers, and windows. */
@@ -51,6 +52,8 @@ const said = (text: string): ChatReply => ({
   withoutTools: false,
 });
 const NOTES = { id: 7, window: 7, app: { exe: "notes.exe", name: "Notes" } };
+
+const desk = new NotesDesk();
 
 const tauri = {
   transformCallback(callback: (value: unknown) => void) {
@@ -97,6 +100,10 @@ const tauri = {
       }
       case "insert_text_into_active_app":
         return { ok: true, method: "native-insert", status: "", ...pasted };
+      case "list_notes":
+      case "save_note":
+      case "delete_note":
+        return desk.answer(command, args);
       default:
         return undefined;
     }
@@ -712,7 +719,7 @@ describe("the assistant and its window", () => {
       ],
     });
     useScratchpad.getState().add("Open now");
-    const { open } = useScratchpad.getState();
+    const { open, deleted } = useScratchpad.getState();
     openAssistant();
     await press({ do: "ask", question: "Remind me to buy bread." });
     const { turns } = await shown();
@@ -738,11 +745,13 @@ describe("the assistant and its window", () => {
     );
     assert.ok(texts().includes("Buy bread"));
     failing.clear();
+    // What the notes say about another one is no failure of this.
+    useScratchpad.setState({ error: "Another note could not be saved." });
     await press(undo);
     assert.equal((await state()).state, "undone");
     assert.ok(!texts().includes("Buy bread"));
     assert.equal(useScratchpad.getState().open, open);
-    assert.equal(useScratchpad.getState().deleted, undefined);
+    assert.equal(useScratchpad.getState().deleted, deleted);
   });
 
   it("is asked about one text of the library, which is said once", async () => {

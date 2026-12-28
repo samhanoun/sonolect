@@ -17,6 +17,7 @@ import {
   useOwnPrograms,
 } from "./ownProgram";
 import { pasteDictation, readSelection, type Selection } from "./pasteTarget";
+import { noteForDictation } from "./scratchpad";
 import { useDesktopStore } from "./store/appStore";
 import { cancelTextTask, textModelFrom, textRunner } from "./textEngine";
 import {
@@ -88,7 +89,9 @@ async function change(
   ) => Promise<DictationOutcome>,
 ): Promise<void> {
   if (isWorking() || dictationRuns()) return;
-  if (document.hasFocus()) return fail(getT()("bubble.rewrite.here"));
+  // The small window for notes is a part of Sonolect, too.
+  if (document.hasFocus() || noteForDictation())
+    return fail(getT()("bubble.rewrite.here"));
   if (missing) return fail(missing);
 
   const own = ++last;

@@ -24,8 +24,8 @@ const REASONS: Record<LeftOut["why"], LocaleKeys> = {
 export function NotesFolderButton() {
   const t = useT();
   const button = useRef<HTMLButtonElement>(null);
-  const busy = useNotesFolder(
-    ({ step }) => step === "looking" || step === "adding",
+  const busy = useNotesFolder(({ step }) =>
+    ["looking", "adding", "undoing"].includes(step),
   );
   useImportDialog("notes", button);
   if (!isTauriRuntime()) return null;
@@ -48,7 +48,7 @@ export function NotesFolderButton() {
 export function NotesFolderCard() {
   const t = useT();
   const now = useNotesFolder();
-  if (now.step === "none") return null;
+  if (now.step === "none" || now.step === "undoing") return null;
   const stop = (
     <button
       type="button"

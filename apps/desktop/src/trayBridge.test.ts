@@ -105,6 +105,7 @@ describe("tray: what it says", () => {
     assert.equal(action(idle, "cancel").enabled, false);
     assert.equal(action(idle, "paste-last").enabled, false);
     assert.equal(action(idle, "ask").label, "studio.tray.ask");
+    assert.equal(action(idle, "notes").label, "studio.tray.notes");
     // The native side refuses a menu without these two.
     assert.ok(action(idle, "open") && action(idle, "quit"));
 
@@ -198,6 +199,7 @@ describe("bubble: what a right click offers", () => {
       "more",
       "settings",
       "open",
+      "notes",
     ]);
     const tray = trayView(now, t).items;
     for (const id of [
@@ -209,6 +211,7 @@ describe("bubble: what a right click offers", () => {
       "hide-bubble",
       "shortcuts",
       "open",
+      "notes",
     ])
       assert.deepEqual(find(items, id), find(tray, id), id);
     const ticked = ["off", "light", "medium", "strong"].map((level) => {
@@ -272,8 +275,8 @@ describe("bubble: what a right click offers", () => {
       find(trayView(facts(), t).items, "look-for-updates"),
       undefined,
     );
-    // Short enough to be read at a glance.
-    assert.ok(trayView(windows, t).items.length <= 16);
+    // Short enough to be read at a glance: four of these are lines.
+    assert.ok(trayView(windows, t).items.length <= 17);
   });
 
   it("offers to free the memory only while a model is in it, unused", () => {
@@ -308,6 +311,8 @@ const commands: string[] = [];
 const pasted: Array<Record<string, unknown>> = [];
 const answers: Array<{ number: number; answer: string }> = [];
 let refuses = "";
+/** What Sonolect was started for, until the page asks. */
+let startedFor: string | null = null;
 const callbacks = new Map<number, (value: unknown) => void>();
 let listener: number | undefined;
 
@@ -326,6 +331,12 @@ const tauri = {
     }
     // The log has tests of its own.
     if (command === "diagnostics_note") return undefined;
+    if (command === "command_waiting") {
+      assert.ok(listener !== undefined, "it listens before it asks");
+      const word = startedFor;
+      startedFor = null;
+      return word;
+    }
     if (command === refuses) {
       commands.push(command);
       throw "The bubble could not be hidden from screen sharing.";
@@ -680,11 +691,11 @@ describe("tray: what is chosen there", () => {
       "language fr",
       "microphone desk",
       "toggle hotkey",
-      "view notes",
     ]);
     assert.deepEqual(
       commands.filter((command) => command !== "command_answer"),
-      ["bubble_open_main"],
+      ["notes_window_show"],
+      "the small window, and not the large one",
     );
     // The tray speaks of the same things by their ids.
     asked.length = 0;
@@ -698,6 +709,15 @@ describe("tray: what is chosen there", () => {
     outcome = pasted;
     capture("hotkey", "recording");
     capture("hotkey", "idle");
+  });
+
+  it("says in the large window that the one for notes did not open", async () => {
+    refuses = "notes_window_show";
+    choose("notes");
+    await settle();
+    assert.deepEqual(commands, ["notes_window_show", "bubble_open_main"]);
+    assert.equal(useDesktopStore.getState().toasts.length, 1);
+    useDesktopStore.setState({ toasts: [] });
   });
 
   it("opens the settings", async () => {
@@ -793,5 +813,26 @@ describe("tray: the last dictation, when nobody else keeps it", () => {
     assert.equal(options.target, 7);
     assert.equal(options.autoPaste, true);
     assert.ok(commands.includes("copy_text"));
+  });
+});
+
+// After those above: the last dictation is asked for once in a program.
+describe("tray: what Sonolect was started for", () => {
+  it("is done once, as soon as the page listens", async () => {
+    asked.length = 0;
+    const { toggleRecording } = useDesktopStore.getState();
+    useDesktopStore.setState({
+      toggleRecording: (source) => void asked.push(`toggle ${source}`),
+    });
+    startedFor = "toggle";
+    for (let start = 0; start < 2; start += 1) {
+      views.length = 0;
+      listener = undefined;
+      const stop = startTrayBridge();
+      await settle();
+      stop();
+    }
+    useDesktopStore.setState({ toggleRecording });
+    assert.deepEqual(asked, ["toggle hotkey"]);
   });
 });

@@ -88,7 +88,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.tags.show": "Mostrar todo lo que tiene la etiqueta «{tag}»",
   "studio.tags.remove": "Quitar la etiqueta «{tag}»",
   "studio.tags.new": "Nueva etiqueta",
-  "studio.tags.type": "Por ejemplo, un proyecto o una persona",
+  "studio.tags.type": "Como un proyecto o una persona",
   "studio.tags.full": "Aquí no caben más etiquetas.",
   "studio.tags.add": "Añadir",
   "studio.tags.addFirst": "Añadir una etiqueta",
@@ -297,6 +297,30 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.notes.subtitle":
     "Escriba o dicte aquí antes de llevar un texto a otro sitio.",
   "studio.notes.new": "Nueva nota",
+  "studio.notes.search": "Buscar en sus notas",
+  "studio.notes.searchHint": "Buscar en sus notas…",
+  "studio.notes.noMatch": "No hay notas que coincidan",
+  "studio.notes.format": "Formato del texto",
+  "studio.notes.heading": "Título",
+  "studio.notes.bold": "Negrita",
+  "studio.notes.bullets": "Lista",
+  "studio.notes.boxes": "Lista de tareas",
+  "studio.notes.preview": "Vista previa",
+  "studio.notes.link": "Abre {address} en su navegador",
+  "studio.notes.versions": "Versiones anteriores",
+  "studio.notes.versions.none":
+    "Aún no hay ninguna versión anterior de esta nota. Sonolect guarda una cuando usted hace una pausa, y antes de un cambio mayor.",
+  "studio.notes.versions.off":
+    "No se guarda ninguna versión anterior mientras «Qué queda de un dictado» esté en «Nada».",
+  "studio.notes.versions.text": "La nota del {date}",
+  "studio.notes.versions.back": "Recuperar",
+  "studio.notes.versions.close": "Volver a la nota",
+  "studio.notes.versions.done":
+    "La nota vuelve a estar como el {date}. {keys} lo deshace.",
+  "studio.notes.notKept":
+    "La nota no se ha guardado, porque se ha eliminado todo.",
+  "studio.notes.openWindow": "Abrir la ventana pequeña",
+  "studio.notes.pin": "Mantener encima",
   "studio.notes.list": "Sus notas",
   "studio.notes.editor": "Nota abierta",
   "studio.notes.text": "Texto de la nota",
@@ -1514,6 +1538,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.recordCall.what":
     "Empieza la grabación de una llamada y la termina.",
   "studio.shortcuts.nextLanguage": "Siguiente idioma de dictado",
+  "studio.shortcuts.notesWindow.what":
+    "Abre sus notas en una ventana pequeña, o la vuelve a cerrar.",
   "studio.shortcuts.nextLanguage.what":
     "Recorre sus idiomas y muestra el nuevo. Cuenta a partir del siguiente dictado.",
   "bubble.phase.language": "Idioma de dictado",
@@ -2486,6 +2512,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.cancel": "Cancelar el dictado",
   "studio.tray.undoCancel": "Recuperar el dictado cancelado",
   "studio.tray.retryFailed": "Reintentar el dictado que falló",
+  "studio.tray.notes": "Abrir la ventana de notas",
   "studio.tray.ask": "Preguntar al asistente",
   "studio.tray.pasteLast": "Pegar el último dictado",
   "studio.tray.copyLast": "Copiar el último dictado",
@@ -2622,7 +2649,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "Sonolect espera entonces en el área de notificación, sin su ventana.",
   "studio.startup.hideBubble": "Ocultar la burbuja al compartir la pantalla",
   "studio.startup.hideBubble.effect":
-    "Usted la sigue viendo. Las reuniones, grabaciones y capturas de pantalla, no. En un Windows 10 antiguo aparece un recuadro negro en su lugar.",
+    "Usted la sigue viendo, y también la ventana pequeña de notas. Las reuniones, grabaciones y capturas de pantalla, no. En un Windows 10 antiguo aparece un recuadro negro en su lugar.",
   "studio.startup.words":
     "Controlar el dictado desde un script u otra herramienta",
   "studio.startup.words.hint":
@@ -2639,7 +2666,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "el idioma de los próximos dictados; con «next», el siguiente de los suyos",
   "studio.startup.word.microphone":
     "el micrófono, por su nombre o una parte de él",
-  "studio.startup.word.notes": "abre las notas",
+  "studio.startup.word.notes": "abre la ventana de notas",
   "studio.startup.word.show": "muestra esta ventana",
   "studio.startup.word.listModels": "muestra los modelos de voz de este equipo",
   "studio.startup.word.listMicrophones": "muestra los micrófonos",
@@ -2984,6 +3011,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "El modelo de texto se detuvo en medio de su respuesta.",
   "native.textStays":
     "Este modelo de texto funciona en otro equipo, así que no se envió nada de su biblioteca.",
+  "native.notesWindow": "No se pudo abrir la ventana de notas.",
+  "native.link": "No se pudo abrir el enlace.",
   "native.assistantWindow": "No se pudo abrir la ventana del asistente.",
   "native.textModelGone":
     "Este modelo de texto ya no está instalado. Elija otro.",
@@ -3139,6 +3168,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.words.quiet": "susurrar, susurro, hablar bajo",
   "studio.words.memory":
     "RAM, VRAM, descargar, liberar la memoria, memoria gráfica",
+  "studio.words.notesWindow":
+    "notas, bloc de notas, ventana pequeña, apuntar, recordatorio",
   "studio.words.shortcuts":
     "teclas, teclado, combinación, botón del ratón, mantener pulsado",
   "studio.words.holdTime":

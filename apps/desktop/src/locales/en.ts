@@ -288,6 +288,30 @@ export const en = {
   "studio.notes.subtitle":
     "Write or dictate here before a text goes anywhere else.",
   "studio.notes.new": "New note",
+  "studio.notes.search": "Search your notes",
+  "studio.notes.searchHint": "Search your notes…",
+  "studio.notes.noMatch": "No matching notes",
+  "studio.notes.format": "Format of the text",
+  "studio.notes.heading": "Heading",
+  "studio.notes.bold": "Bold",
+  "studio.notes.bullets": "List",
+  "studio.notes.boxes": "Checklist",
+  "studio.notes.preview": "Preview",
+  "studio.notes.link": "Opens {address} in your browser",
+  "studio.notes.versions": "Earlier versions",
+  "studio.notes.versions.none":
+    "There is no earlier version of this note yet. Sonolect keeps one when you pause, and before a bigger change.",
+  "studio.notes.versions.off":
+    "No earlier versions are kept while “What stays of a dictation” is set to “Nothing”.",
+  "studio.notes.versions.text": "The note on {date}",
+  "studio.notes.versions.back": "Put back",
+  "studio.notes.versions.close": "Back to the note",
+  "studio.notes.versions.done":
+    "The note is as it was on {date} again. {keys} takes that back.",
+  "studio.notes.notKept":
+    "The note was not kept, because everything was deleted.",
+  "studio.notes.openWindow": "Open small window",
+  "studio.notes.pin": "Keep on top",
   "studio.notes.list": "Your notes",
   "studio.notes.editor": "Open note",
   "studio.notes.text": "Text of the note",
@@ -1488,6 +1512,8 @@ export const en = {
   "studio.shortcuts.recordCall.what":
     "Starts the recording of a call, and ends it.",
   "studio.shortcuts.nextLanguage": "Next dictation language",
+  "studio.shortcuts.notesWindow.what":
+    "Opens your notes in a small window, or closes it again.",
   "studio.shortcuts.nextLanguage.what":
     "Goes through your languages and shows the new one. It counts from the next dictation on.",
   "bubble.phase.language": "Dictation language",
@@ -2415,6 +2441,7 @@ export const en = {
   "studio.tray.cancel": "Cancel dictation",
   "studio.tray.undoCancel": "Bring back the cancelled dictation",
   "studio.tray.retryFailed": "Try the failed dictation again",
+  "studio.tray.notes": "Open the notes window",
   "studio.tray.ask": "Ask the assistant",
   "studio.tray.pasteLast": "Paste last dictation",
   "studio.tray.copyLast": "Copy last dictation",
@@ -2549,7 +2576,7 @@ export const en = {
     "Sonolect then waits in the notification area, without its window.",
   "studio.startup.hideBubble": "Hide the bubble from screen sharing",
   "studio.startup.hideBubble.effect":
-    "You still see it. Meetings, recordings and screenshots do not. On an older Windows 10 they show a black box in its place.",
+    "You still see it, and the small window for notes. Meetings, recordings and screenshots see neither. On an older Windows 10 they show a black box in their place.",
   "studio.startup.words": "Control dictation from a script or another tool",
   "studio.startup.words.hint":
     "Start Sonolect again with one of these words. The copy that is running does the rest.",
@@ -2565,7 +2592,7 @@ export const en = {
     "the language of the next dictations; “next” takes the one after it",
   "studio.startup.word.microphone":
     "the microphone, by its name or a part of it",
-  "studio.startup.word.notes": "opens the notes",
+  "studio.startup.word.notes": "opens the notes window",
   "studio.startup.word.show": "shows this window",
   "studio.startup.word.listModels": "lists the speech models on this computer",
   "studio.startup.word.listMicrophones": "lists the microphones",
@@ -2900,6 +2927,8 @@ export const en = {
   "native.textStopped": "The text model stopped in the middle of its answer.",
   "native.textStays":
     "This text model runs on another computer, so nothing from your library was sent.",
+  "native.notesWindow": "The window for notes could not be opened.",
+  "native.link": "The link could not be opened.",
   "native.assistantWindow": "The window of the assistant could not be opened.",
   "native.textModelGone":
     "This text model is no longer installed. Choose another one.",
@@ -3046,6 +3075,7 @@ export const en = {
   "studio.words.microphone": "mic, input, headset, recording device, level",
   "studio.words.quiet": "whisper, soft, low voice, quietly",
   "studio.words.memory": "RAM, VRAM, unload, free the memory, graphics memory",
+  "studio.words.notesWindow": "notes, scratchpad, small window, memo, jot down",
   "studio.words.shortcuts":
     "hotkey, keys, keyboard, mouse button, push to talk",
   "studio.words.holdTime":

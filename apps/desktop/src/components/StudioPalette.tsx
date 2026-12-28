@@ -19,6 +19,7 @@ import {
   MemoryStick,
   MessageSquareText,
   Mic,
+  NotebookPen,
   Palette,
   Phone,
   Quote,
@@ -112,6 +113,7 @@ import { COMMON_LANGUAGES } from "../sttLanguages";
 import { useDesktopStore, type ViewId } from "../store/appStore";
 import { rememberLast, type LastDictation } from "../lastDictation";
 import { chooseNextLanguage } from "../nextLanguage";
+import { showNotes } from "../notesWindowBridge";
 import { dictationRuns } from "../selectionRewrite";
 import { cancellable } from "../trayBridge";
 import { translateTranscript } from "../transcriptTranslation";
@@ -319,6 +321,7 @@ function useCommands(
     const keys = (accelerator: string) =>
       compactAccelerator(accelerator, isMacPlatform(), shortcutKeyNames(t));
     const { recordingState } = state;
+    const { notesWindow } = state.shortcuts;
     const recording = recordingState === "recording";
     const busy =
       recordingState === "uploading" ||
@@ -383,6 +386,15 @@ function useCommands(
         words: t("studio.palette.ask.words"),
         Icon: MessageSquareText,
         run: openAssistant,
+      },
+      isTauriRuntime() && {
+        id: "do:notes-window",
+        kind: "action",
+        title: t("studio.tray.notes"),
+        words: t("studio.words.notesWindow"),
+        keys: notesWindow && keys(notesWindow),
+        Icon: NotebookPen,
+        run: showNotes,
       },
       isTauriRuntime() && {
         id: "do:trash",

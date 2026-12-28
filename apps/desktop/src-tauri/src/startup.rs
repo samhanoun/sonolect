@@ -51,9 +51,10 @@ fn start_for(asked: Asked, beside: bool) -> Result<Start, Leave> {
         return Err(leave(3, NOT_RUNNING));
     }
     Ok(Start {
-        // A script that starts a dictation does not want a window.
+        // A script that starts a dictation does not want a window, and the
+        // notes have a small one of their own.
         hidden: match &asked.wish {
-            Some(wish) => !wish.shows_the_window(),
+            Some(wish) => *wish != Wish::SHOW,
             None => asked.hidden,
         },
         wish: asked.wish.filter(|wish| *wish != Wish::SHOW),
@@ -118,6 +119,9 @@ pub fn init(start: Start) -> TauriPlugin<Wry> {
                 let _ = crate::bubble::show_main(app);
             }
             RunEvent::Exit => {
+                // First of all: the next copy reads what this one writes.
+                crate::local_history::notes::before_exit(app);
+                crate::notes_window::before_exit(app);
                 one_copy::release();
                 crate::media::before_exit();
                 crate::streaming::cancelled::before_exit(app);
@@ -686,9 +690,9 @@ mod tests {
         let show = start_for(asked(Some("show"), true), false).unwrap();
         assert!(!show.hidden);
         assert_eq!(show.wish, None);
-        // The page still has to go to the notes.
+        // The page still has to open the small window for notes.
         let notes = start_for(asked(Some("notes"), false), false).unwrap();
-        assert!(!notes.hidden);
+        assert!(notes.hidden);
         assert_eq!(notes.wish, Wish::read("notes"));
     }
 

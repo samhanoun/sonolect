@@ -212,6 +212,17 @@ describe("editable shortcuts helpers", () => {
     assert.deepEqual(parseShortcuts(serializeShortcuts(config)), config);
   });
 
+  it("has none for the window for notes until one is chosen", () => {
+    assert.equal("notesWindow" in DEFAULTS, false);
+    assert.equal(suggestExtra(DEFAULTS, "notesWindow", {}), "Alt+Shift+N");
+    const config = withExtraShortcut(DEFAULTS, "notesWindow", "Alt+Shift+N");
+    assert.deepEqual(parseShortcuts(serializeShortcuts(config)), config);
+    assert.equal(
+      findShortcutConflict(config, "copyLast", "Alt+Shift+N"),
+      "notesWindow",
+    );
+  });
+
   it("drops a transform's combination that is damaged or in use", () => {
     const parsed = parseShortcuts(
       JSON.stringify({

@@ -78,7 +78,7 @@ pub(super) fn directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("trash"))
 }
 
-fn notes_in(trash: &Path) -> PathBuf {
+pub(super) fn notes_in(trash: &Path) -> PathBuf {
     trash.join("notes")
 }
 
@@ -264,11 +264,12 @@ impl Library {
                 let _ = delete_recording(&self.trash, &id);
             }
         }
-        let _notes = lock_notes();
+        let _notes = notes::lock();
         let notes = notes_in(&self.trash);
         for (id, trashed) in read_all::<TrashedNote>(&notes) {
             if trashed.deleted_at_ms.saturating_add(KEPT_MS) <= now_ms {
                 let _ = remove_note(&notes, &id);
+                notes::all().forget_deleted(|one| one == id);
             }
         }
     }
@@ -278,12 +279,13 @@ impl Library {
     pub(super) fn limit_trash(&self, days: u32, now_ms: u64) -> Result<(), String> {
         let cutoff_ms = cutoff(days, now_ms);
         let _records = lock();
+        let mut done = Ok(());
         for (id, trashed) in read_all::<Trashed>(&self.trash) {
             if is_over(&trashed.capture, cutoff_ms) {
-                delete_recording(&self.trash, &id)?;
+                done = done.and(delete_recording(&self.trash, &id));
             }
         }
-        Ok(())
+        done
     }
 
     /// And the one for their sound. To be called under the lock.
@@ -301,18 +303,28 @@ impl Library {
         Ok(())
     }
 
-    /// Removes everything here, also what cannot be read.
+    /// Removes everything here, also what cannot be read. What cannot be
+    /// deleted does not keep the rest. The records go last, and one whose sound
+    /// is still there stays: without it, nobody would see that sound again.
     pub(super) fn empty_trash(&self) -> Result<(), String> {
         let _records = lock();
-        let _notes = lock_notes();
+        let _notes = notes::lock();
+        let mut done = Ok(());
         for directory in [notes_in(&self.trash), self.trash.clone()] {
-            for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
-                if entry.file_type().is_ok_and(|kind| kind.is_file()) {
-                    fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
+            for are_records in [false, true] {
+                for entry in fs::read_dir(&directory).into_iter().flatten().flatten() {
+                    let name = entry.file_name();
+                    let id = name.to_str().and_then(|name| name.strip_suffix(".json"));
+                    if id.is_some() == are_records
+                        && !id.is_some_and(|id| has_sound(&directory, id))
+                        && entry.file_type().is_ok_and(|kind| kind.is_file())
+                    {
+                        done = done.and(fs::remove_file(entry.path()).map_err(|e| e.to_string()));
+                    }
                 }
             }
         }
-        Ok(())
+        done
     }
 
     /// Changes what is in the trash, so that a restored recording does not
@@ -334,8 +346,12 @@ pub(super) fn throw_note_away(
     id: &str,
     now_ms: u64,
 ) -> Result<(), String> {
-    let note = fs::read(notes.join(format!("{id}.json")))
-        .ok()
+    // One that another program has right now is not an empty one.
+    let bytes = match fs::read(notes.join(format!("{id}.json"))) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        read => Some(read.map_err(|error| error.to_string())?),
+    };
+    let note = bytes
         .and_then(|bytes| serde_json::from_slice::<Note>(&bytes).ok())
         .filter(|note| !note.text.trim().is_empty());
     if let Some(note) = note {
@@ -353,11 +369,20 @@ pub(super) fn throw_note_away(
 /// that both can be in the notes. Only an undo takes a note out of the trash.
 pub(super) fn keep_beside(trash: &Path, note: &Note) -> Result<(), String> {
     let folder = notes_in(trash);
-    let deleted = fs::read(folder.join(format!("{}.json", note.id)))
+    // One that another program has right now is there all the same, and would
+    // be gone for good.
+    let bytes = match fs::read(folder.join(format!("{}.json", note.id))) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        read => read.map_err(|error| error.to_string())?,
+    };
+    let deleted = serde_json::from_slice::<TrashedNote>(&bytes)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<TrashedNote>(&bytes).ok())
         // As it is in the file: nothing is lost.
-        .filter(|deleted| deleted.note.text != note.text || !deleted.note.tags.is_empty());
+        .filter(|deleted| {
+            deleted.note.text != note.text
+                || !deleted.note.tags.is_empty()
+                || !deleted.note.versions.is_null()
+        });
     let Some(mut deleted) = deleted else {
         return Ok(());
     };
@@ -373,7 +398,7 @@ pub(super) fn forget_note(trash: &Path, id: &str) {
     let _ = remove_note(&notes_in(trash), id);
 }
 
-fn restore_note(notes: &Path, trash: &Path, id: &str) -> Result<(), String> {
+pub(super) fn restore_note(notes: &Path, trash: &Path, id: &str) -> Result<(), String> {
     valid_id(id)?;
     let file = notes_in(trash).join(format!("{id}.json"));
     let bytes = fs::read(file).map_err(|_| NOT_IN_TRASH)?;
@@ -434,7 +459,7 @@ fn size_of(directory: &Path, id: &str) -> u64 {
 }
 
 /// Everything in `trash`, what was deleted last first.
-fn list(trash: &Path) -> Vec<InTrash> {
+pub(super) fn list(trash: &Path) -> Vec<InTrash> {
     let recordings = read_all::<Trashed>(trash).into_iter().map(|(id, trashed)| {
         let Capture {
             created_at_ms,
@@ -522,13 +547,7 @@ pub fn restore_from_trash(
     let mut failed = recordings;
     failed.retain(|id| library.restore(id, now_ms).is_err());
     if !notes.is_empty() {
-        let _notes = lock_notes();
-        let folder = notes_directory(&app)?;
-        failed.extend(
-            notes
-                .into_iter()
-                .filter(|id| restore_note(&folder, &library.trash, id).is_err()),
-        );
+        failed.extend(notes::restore_all(&app, notes)?);
     }
     changed_here(&app, &library);
     Ok(failed)
@@ -551,16 +570,20 @@ pub fn delete_from_trash(
             delete_recording(&library.trash, id)?;
         }
     }
-    let _notes = lock_notes();
+    let _notes = notes::lock();
     for id in &notes {
         remove_note(&notes_in(&library.trash), id)?;
     }
+    notes::all().forget_deleted(|id| notes.iter().any(|one| one == id));
     Ok(())
 }
 
 #[tauri::command(async)]
 pub fn empty_trash(app: tauri::AppHandle) -> Result<(), String> {
-    Library::open(&app)?.empty_trash()
+    let emptied = Library::open(&app)?.empty_trash();
+    // Also when one file stays: the others are gone for good.
+    notes::all().forget_deleted(|_| true);
+    emptied
 }
 
 #[cfg(test)]

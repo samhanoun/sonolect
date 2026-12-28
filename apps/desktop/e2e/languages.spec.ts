@@ -4,6 +4,7 @@ import { TEXTS } from "../scripts/locales";
 import { calendarOf, statesOfCalls, workFile } from "./support/calls";
 import { statesOfLanguages } from "./support/languages";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
+import { notesStates, SMALLEST } from "./support/notes";
 
 const PAGES = 12;
 
@@ -60,11 +61,69 @@ const pageButton = (page: Page, position: number) =>
 /** The parts of the window that are wider than their place. */
 const tooWide = (page: Page) =>
   page.evaluate(() =>
-    [".studio-main", ".studio-sidebar", ".studio-topbar"].filter((place) => {
-      const element = document.querySelector(place)!;
-      return element.scrollWidth > element.clientWidth + 1;
-    }),
+    [
+      ...document.querySelectorAll(
+        ".studio-main, .studio-sidebar, .studio-topbar, .studio-notes-window, .studio-notes-window :is(header, footer, .studio-note, .studio-note > :not(.away), .studio-tag-field)",
+      ),
+    ]
+      .filter((element) => element.scrollWidth > element.clientWidth + 1)
+      .map((element) => element.className || element.tagName),
   );
+
+/**
+ * What is squeezed in the small window for notes: less than two lines of what
+ * is read or written there can be seen, or something lies over it.
+ */
+const tooLow = (page: Page) =>
+  page.evaluate(() => {
+    const low: string[] = [];
+    const { scrollHeight } = document.documentElement;
+    if (scrollHeight > window.innerHeight)
+      low.push(`the window: ${scrollHeight} of ${window.innerHeight}`);
+    const isTagged = document.querySelector(".studio-tag-field") !== null;
+    for (const element of document.querySelectorAll(
+      ".studio-note > textarea:not(.away), .studio-note-preview, .studio-note-list, .studio-note-version, .studio-note-versions > ul, .studio-note-versions > p, .studio-tag-field input",
+    )) {
+      // While somebody writes tags, those need the room.
+      if (isTagged && element.matches("textarea")) continue;
+      let { top, bottom } = element.getBoundingClientRect();
+      for (
+        let around = element.parentElement;
+        around;
+        around = around.parentElement
+      ) {
+        if (getComputedStyle(around).overflowY === "visible") continue;
+        const place = around.getBoundingClientRect();
+        top = Math.max(top, place.top);
+        bottom = Math.min(bottom, place.bottom);
+      }
+      const bar = document.querySelector(".studio-note-versions-bar");
+      if (bar && !element.contains(bar))
+        bottom = Math.min(bottom, bar.getBoundingClientRect().top);
+      // A whole field, one earlier version, or two lines of a text.
+      const entry = element.matches("input")
+        ? element
+        : element.querySelector(":scope > li");
+      const needs = entry
+        ? Math.floor(entry.getBoundingClientRect().height)
+        : 2 *
+          parseFloat(getComputedStyle(element).lineHeight) *
+          ((element as { currentCSSZoom?: number }).currentCSSZoom ?? 1);
+      if (bottom - top < needs)
+        low.push(
+          `${element.className || element.tagName}: ${bottom - top} of ${needs}`,
+        );
+    }
+    // What is said can be read from its first line.
+    for (const bar of document.querySelectorAll(".studio-notes-said")) {
+      const text = document.createRange();
+      text.selectNodeContents(bar);
+      const above =
+        bar.getBoundingClientRect().top - text.getBoundingClientRect().top;
+      if (above > 0) low.push(`what is said: ${above} above its edge`);
+    }
+    return low;
+  });
 
 /** What a button or a field cuts off. */
 const cutOff = (page: Page) =>
@@ -217,6 +276,25 @@ for (const locale of LAUNCH_LOCALES) {
             .toBeLessThanOrEqual(0);
       }
     });
+
+    for (const textSize of ["100", "125", "150"])
+      test(`the notes fit the smallest window at ${textSize} %`, async ({
+        page,
+      }) => {
+        test.setTimeout(60_000);
+        await page.setViewportSize({ width: 900, height: 760 });
+        for await (const { state, at } of notesStates(
+          page,
+          { locale, textSize },
+          SMALLEST,
+        )) {
+          await expect(at.locator("html")).toHaveAttribute("lang", locale);
+          expect.soft(await tooWide(at), state).toEqual([]);
+          if (at !== page) expect.soft(await tooLow(at), state).toEqual([]);
+          if (textSize === "100")
+            expect.soft(await cutOff(at), state).toEqual([]);
+        }
+      });
 
     test("it is chosen in the settings, at once and for later", async ({
       page,

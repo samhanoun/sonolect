@@ -208,7 +208,7 @@ type SearchWord = {
 };
 
 /** The words of a search: "#budget" is the tag of that name. */
-function searchWords(query: string): SearchWord[] {
+export function searchWords(query: string): SearchWord[] {
   const words = foldText(query)
     .split(/\s+/)
     .map((typed) => {
@@ -258,7 +258,10 @@ function searchable(capture: SavedCapture): Searchable {
   return found;
 }
 
-const has = ({ title, text, tags }: Searchable, { word, tag }: SearchWord) =>
+export const hasWord = (
+  { title, text, tags }: Searchable,
+  { word, tag }: SearchWord,
+) =>
   tag
     ? // As it is typed, "#bud" finds it already.
       tags.includes(` ${word}`)
@@ -305,7 +308,7 @@ export function libraryView(
     if (terms.length) {
       const text = searchable(capture);
       for (const [index, term] of terms.entries())
-        if (has(text, term)) found[index]! += 1;
+        if (hasWord(text, term)) found[index]! += 1;
         else all = false;
     }
     return all && passes(capture) && within(capture);

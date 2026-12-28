@@ -174,7 +174,12 @@ pub async fn assistant_show(app: AppHandle, focus: bool) -> Result<(), String> {
             // At another place, it is still a window with an answer.
             let _ = Frame::of(&window)?.put(beside(&screen, place, saved_size(&app)));
         }
-        bubble::show_as_private(&window)?;
+        let keyboard = if focus {
+            bubble::Keyboard::Comes
+        } else {
+            bubble::Keyboard::Stays
+        };
+        bubble::show_as_private(&window, keyboard)?;
     }
     if focus {
         window.set_focus().map_err(|_| NO_WINDOW)?;

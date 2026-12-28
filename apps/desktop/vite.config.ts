@@ -15,5 +15,9 @@ export default defineConfig(({ mode }) => ({
     ),
   },
   // Vite 6's "modules" default, kept for older WebKit (macOS 10.15 in tauri.conf.json).
-  build: { target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"] },
+  build: {
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+    // The small window for notes has a page of its own: it is there at once.
+    rollupOptions: { input: ["index.html", "notes.html"] },
+  },
 }));

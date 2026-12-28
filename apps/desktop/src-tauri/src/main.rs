@@ -34,6 +34,7 @@ mod insertion;
 mod ipc_audio;
 mod joining;
 mod keychain;
+mod links;
 mod local_engine;
 mod local_history;
 mod local_tts;
@@ -47,6 +48,7 @@ mod model_file;
 mod model_now;
 mod natural_voice;
 mod notes_folder;
+mod notes_window;
 mod online;
 mod own_program;
 mod page_watch;
@@ -398,6 +400,7 @@ fn main() {
         .plugin(diagnostics::init())
         .plugin(keychain::init())
         .plugin(look::init())
+        .plugin(links::init())
         .plugin(bubble::init())
         // After the bubble, which installs the tray.
         .plugin(startup::init(start))
@@ -436,6 +439,7 @@ fn main() {
             page_watch::page_was_lost,
             page_watch::page_asks,
             command_line::command_answer,
+            command_line::command_waiting,
             startup::starts_with_windows,
             startup::start_with_windows,
             updates::update_failed,
@@ -526,9 +530,17 @@ fn main() {
             local_history::update_capture_details,
             local_history::restore_previous_text,
             local_history::delete_local_captures,
-            local_history::list_notes,
-            local_history::save_note,
-            local_history::delete_note,
+            local_history::notes::list_notes,
+            local_history::notes::save_note,
+            local_history::notes::delete_note,
+            local_history::notes::note_versions,
+            notes_window::notes_window_show,
+            notes_window::notes_window_toggle,
+            notes_window::notes_window_hide,
+            notes_window::notes_window_in_front,
+            notes_window::notes_window_pin,
+            notes_window::notes_window_forget,
+            links::open_link,
             local_history::list_sync_notes,
             local_history::read_sync_note,
             local_history::upsert_synced_capture,

@@ -1,35 +1,39 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AppWindow,
   Copy,
   FileDown,
-  Mic,
+  History,
   NotebookPen,
   Plus,
-  Square,
-  Tag,
   Trash2,
 } from "lucide-react";
+import { isTauriRuntime } from "../desktopNative";
+import { useDictationSettings } from "../dictationSettings";
 import { useT } from "../i18n";
 import { countWords } from "../insights";
-import { loadLibraryTags, useLibraryTags } from "../libraryTags";
 import { localizeNativeMessage } from "../nativeMessages";
+import { findNotes } from "../noteSearch";
 import { useNotesFolder } from "../notesFolder";
+import { hearingOf } from "../notesWindow";
+import { showNotes } from "../notesWindowBridge";
 import { copyText } from "../pasteTarget";
 import { saveTextFile } from "../saveTextFile";
 import {
-  notePreview,
+  dictateInto,
   noteTitle,
   offerNoteField,
   useScratchpad,
   type Note,
 } from "../scratchpad";
 import { useDesktopStore } from "../store/appStore";
-import { sameTag, tagCounts, tagsOf } from "../tags";
-import { TagField } from "./StudioTags";
+import { DictateButton } from "./notes/DictateButton";
+import { NoteList, useNoteFilter } from "./notes/NoteList";
+import { NoteTags } from "./notes/NoteTags";
+import { NoteText, undoKeys, type NoteTextHandle } from "./notes/NoteText";
+import { NoteVersions, versionDate } from "./notes/NoteVersions";
 import { NotesFolderButton, NotesFolderCard } from "./StudioNotesFolder";
-
-/** How many are listed at once: each letter that is typed draws them. */
-const ROWS = 100;
+import "../styles/notes.css";
 
 /** Notes to write or dictate into, kept on this computer. */
 export function StudioScratchpad() {
@@ -38,17 +42,11 @@ export function StudioScratchpad() {
   const { load, add, select, remove, undoRemove, forgetRemoved, flush } =
     useScratchpad.getState();
   const [message, setMessage] = useState("");
-  const [drawn, setDrawn] = useState(ROWS);
   /** Set when a note was asked for: the user wants to write in it. */
   const focusNext = useRef(false);
   const note = notes.find(({ id }) => id === open);
-  /** Only the notes with this tag are listed. */
-  const [onlyTag, setOnlyTag] = useState<string>();
-  const tags = tagCounts(notes);
-  const only = tags.find(({ tag }) => onlyTag && sameTag(tag, onlyTag))?.tag;
-  const listed = only
-    ? notes.filter((one) => tagsOf(one).some((tag) => sameTag(tag, only)))
-    : notes;
+  const filter = useNoteFilter(notes);
+  const { clear: clearFilter } = filter;
 
   useEffect(() => {
     void load();
@@ -68,14 +66,17 @@ export function StudioScratchpad() {
     (state) => state.step === "over" && state.added.length > 0,
   );
   useEffect(() => {
-    if (brought) setOnlyTag(undefined);
-  }, [brought]);
+    if (brought) clearFilter();
+  }, [brought, clearFilter]);
 
-  const choose = (id: string) => {
-    focusNext.current = true;
-    setMessage("");
-    select(id);
-  };
+  const choose = useCallback(
+    (id: string) => {
+      focusNext.current = true;
+      setMessage("");
+      select(id);
+    },
+    [select],
+  );
   const problem = error && localizeNativeMessage(error, t);
   return (
     <div className="studio-page">
@@ -85,13 +86,23 @@ export function StudioScratchpad() {
           <h1>{t("studio.notes.title")}</h1>
           <p>{t("studio.notes.subtitle")}</p>
         </div>
-        <div className="studio-form-buttons">
+        <div className="studio-notes-actions">
           <NotesFolderButton />
+          {isTauriRuntime() && (
+            <button
+              type="button"
+              className="studio-button secondary"
+              onClick={showNotes}
+            >
+              <AppWindow size={15} aria-hidden="true" />
+              {t("studio.notes.openWindow")}
+            </button>
+          )}
           <button
             type="button"
             className="studio-button"
             onClick={() => {
-              setOnlyTag(undefined);
+              filter.clear();
               choose(add());
             }}
           >
@@ -127,71 +138,20 @@ export function StudioScratchpad() {
       )}
       {note ? (
         <div className="studio-library-notes">
-          <nav aria-label={t("studio.notes.list")}>
-            {tags.length > 0 && (
-              <div
-                className="studio-tag-pills studio-notes-tags"
-                role="group"
-                aria-label={t("studio.tags.title")}
-              >
-                {tags.map(({ tag }) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={tag === only}
-                    onClick={() => {
-                      const next = tag === only ? undefined : tag;
-                      setOnlyTag(next);
-                      const first = notes.find((one) =>
-                        tagsOf(one).some((own) => next && sameTag(own, next)),
-                      );
-                      // The open note is one of those that are listed.
-                      if (
-                        first &&
-                        !tagsOf(note).some((own) => sameTag(own, tag))
-                      )
-                        select(first.id);
-                    }}
-                  >
-                    <span dir="auto">{tag}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            <ul>
-              {listed.slice(0, drawn).map((one) => (
-                <li key={one.id}>
-                  <button
-                    type="button"
-                    aria-current={one.id === open ? "true" : undefined}
-                    onClick={() => choose(one.id)}
-                  >
-                    <strong dir="auto">
-                      {noteTitle(one.text) || t("studio.notes.untitled")}
-                    </strong>
-                    <span dir="auto">{notePreview(one.text)}</span>
-                    <small>
-                      {new Date(one.updatedAtMs).toLocaleDateString(t.locale, {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </small>
-                  </button>
-                </li>
-              ))}
-              {listed.length > drawn && (
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setDrawn(drawn + ROWS * 4)}
-                  >
-                    {t("studio.vocab.more", { count: listed.length - drawn })}
-                  </button>
-                </li>
-              )}
-            </ul>
-          </nav>
+          <NoteList
+            notes={notes}
+            open={open}
+            filter={filter}
+            onOpen={choose}
+            onTag={(tag) => {
+              if (!tag) return;
+              // The open note is one of those that are listed.
+              const listed = findNotes(notes, filter.query, tag);
+              const [first] = listed;
+              if (first && !listed.some(({ id }) => id === note.id))
+                select(first.id);
+            }}
+          />
           <NoteEditor
             // Each note has its own undo history.
             key={note.id}
@@ -217,60 +177,6 @@ export function StudioScratchpad() {
   );
 }
 
-/** The tags of a note, and where they are written. */
-function NoteTags({ note }: { note: Note }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const notes = useScratchpad((state) => state.notes);
-  const captures = useLibraryTags((state) => state.captures);
-  useEffect(() => {
-    if (open) void loadLibraryTags();
-  }, [open]);
-  const all = useMemo(() => tagCounts(notes, captures), [notes, captures]);
-  const tags = tagsOf(note);
-  const { tag } = useScratchpad.getState();
-  if (open)
-    return (
-      <TagField
-        have={tags}
-        all={all}
-        onAdd={(one) => void tag(note.id, [...tags, one])}
-        onRemove={(one) =>
-          void tag(
-            note.id,
-            tags.filter((own) => !sameTag(own, one)),
-          )
-        }
-        onClose={() => {
-          setOpen(false);
-          requestAnimationFrame(() => button.current?.focus());
-        }}
-      />
-    );
-  return (
-    <div className="studio-notes-own-tags">
-      {tags.map((one) => (
-        <span key={one} className="studio-tag-plain" dir="auto">
-          #{one}
-        </span>
-      ))}
-      <button
-        ref={button}
-        type="button"
-        className="studio-link muted"
-        onClick={() => setOpen(true)}
-      >
-        <Tag size={13} aria-hidden="true" />
-        {t(tags.length ? "studio.tags.change" : "studio.tags.addFirst")}
-      </button>
-    </div>
-  );
-}
-
-/** How much of the note a dictation gets to see, to go on from it. */
-const CONTEXT = 400;
-
 function NoteEditor({
   note,
   focusNext,
@@ -284,129 +190,107 @@ function NoteEditor({
 }) {
   const t = useT();
   const { id, text } = note;
-  const area = useRef<HTMLTextAreaElement>(null);
-  /**
-   * Where the cursor goes once the text is drawn: after a dictation that was
-   * put in, and at the end of a note that is opened. A web view starts at the
-   * top, and the next dictation would go in before the rest.
-   */
-  const cursorNext = useRef<number | undefined>(text.length);
-  const capturing = useDesktopStore(
-    ({ recordingState }) =>
-      recordingState === "recording" ||
-      recordingState === "requesting-permission",
+  const field = useRef<NoteTextHandle>(null);
+  const [versions, setVersions] = useState(false);
+  const hearing = useDesktopStore(({ recordingState }) =>
+    hearingOf(recordingState),
   );
-  const transcribing = useDesktopStore(
-    ({ recordingState }) => recordingState === "uploading",
+  const keeps = useDictationSettings(
+    ({ keepDictations }) => keepDictations !== "nothing",
   );
-  const { write } = useScratchpad.getState();
 
   useEffect(() => {
     if (!focusNext.current) return;
     focusNext.current = false;
-    area.current?.focus();
+    field.current?.focus();
   });
-  useLayoutEffect(() => {
-    const at = cursorNext.current;
-    if (at === undefined) return;
-    cursorNext.current = undefined;
-    area.current?.setSelectionRange(at, at);
-  }, [text]);
+  useEffect(
+    () =>
+      offerNoteField({
+        hasFocus: () => field.current?.hasFocus() ?? false,
+        cursor: () =>
+          field.current?.cursor() ?? {
+            before: "",
+            selected: "",
+            after: "",
+            oneLine: false,
+          },
+        insert: (spoken, cursorAt) => {
+          const isThere = useScratchpad
+            .getState()
+            .notes.some((one) => one.id === id);
+          // The user went to another note, or deleted this one.
+          if (field.current && isThere) {
+            setVersions(false);
+            field.current.insert(spoken, cursorAt);
+          } else void dictateInto(id, spoken);
+        },
+      }),
+    [id],
+  );
 
-  useEffect(() => {
-    /** Puts a dictation where the cursor is, or was when the user left. */
-    const insert = (spoken: string, cursorAt = spoken.length) => {
-      const field = area.current;
-      const scratchpad = useScratchpad.getState();
-      const kept = scratchpad.notes.find((one) => one.id === id);
-      if (!kept) {
-        // Deleted while the user spoke: the words are not lost with it.
-        scratchpad.add(spoken);
-        return;
-      }
-      if (!field) {
-        const gap = !kept.text || /\s$/.test(kept.text) ? "" : " ";
-        scratchpad.write(id, `${kept.text}${gap}${spoken}`);
-        return;
-      }
-      // The buttons beside it may have the focus. The cursor stayed.
-      field.focus();
-      // This way Ctrl+Z takes it out again. Not every web view has it.
-      if (document.execCommand("insertText", false, spoken)) {
-        const at = field.selectionStart - spoken.length + cursorAt;
-        if (cursorAt < spoken.length) {
-          field.setSelectionRange(at, at);
-          cursorNext.current = at;
-        }
-        return;
-      }
-      const { value, selectionStart, selectionEnd } = field;
-      cursorNext.current = selectionStart + cursorAt;
-      scratchpad.write(
-        id,
-        value.slice(0, selectionStart) + spoken + value.slice(selectionEnd),
-      );
-    };
-    return offerNoteField({
-      hasFocus: () =>
-        document.hasFocus() && document.activeElement === area.current,
-      cursor: () => {
-        const { value, selectionStart, selectionEnd } = area.current ?? {
-          value: "",
-          selectionStart: 0,
-          selectionEnd: 0,
-        };
-        return {
-          before: value.slice(
-            Math.max(0, selectionStart - CONTEXT),
-            selectionStart,
-          ),
-          selected: value.slice(selectionStart, selectionEnd),
-          after: value.slice(selectionEnd, selectionEnd + CONTEXT),
-          oneLine: false,
-        };
-      },
-      insert,
-    });
-  }, [id]);
-
-  const dictate = () => {
-    // The dictation goes to the field that has the focus.
-    area.current?.focus();
-    useDesktopStore.getState().toggleRecording("bubble");
-  };
   const empty = !text.trim();
+  const writeAgain = () => {
+    setVersions(false);
+    field.current?.focus();
+  };
   return (
     <section
       className="studio-library-editor"
       aria-label={t("studio.notes.editor")}
     >
-      <textarea
-        ref={area}
-        dir="auto"
-        value={text}
-        aria-label={t("studio.notes.text")}
-        placeholder={t("studio.notes.placeholder")}
-        onChange={(event) => write(id, event.target.value)}
+      <NoteText
+        note={note}
+        handle={field}
+        say={say}
+        tools={
+          <button
+            type="button"
+            className="studio-note-tool with-name"
+            aria-pressed={versions}
+            onClick={() => (versions ? writeAgain() : setVersions(true))}
+          >
+            <History size={16} aria-hidden="true" />
+            <span>{t("studio.notes.versions")}</span>
+          </button>
+        }
+        instead={
+          versions && (
+            <NoteVersions
+              note={note}
+              keeps={keeps}
+              onClose={writeAgain}
+              onBack={({ atMs, text: before }) => {
+                setVersions(false);
+                // What is there now is kept too.
+                void useScratchpad
+                  .getState()
+                  .beginStep(id)
+                  .then(() => {
+                    // Another note was opened meanwhile.
+                    if (!field.current) return;
+                    field.current.replace(before);
+                    say(
+                      t("studio.notes.versions.done", {
+                        date: versionDate(atMs, t),
+                        keys: undoKeys(t),
+                      }),
+                    );
+                  });
+              }}
+            />
+          )
+        }
       />
       <div className="studio-library-editor-bar">
-        <button
-          type="button"
-          className="studio-button secondary"
-          disabled={transcribing}
-          // A click leaves the cursor where it is.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={dictate}
-        >
-          {capturing ? (
-            <Square size={14} aria-hidden="true" />
-          ) : (
-            <Mic size={14} aria-hidden="true" />
-          )}
-          {transcribing
-            ? t("studio.library.transcribing")
-            : t(capturing ? "studio.notes.stop" : "studio.notes.dictate")}
-        </button>
+        <DictateButton
+          hearing={hearing}
+          onPress={() => {
+            // The dictation goes to the field that has the focus.
+            writeAgain();
+            useDesktopStore.getState().toggleRecording("bubble");
+          }}
+        />
         <button
           type="button"
           className="studio-button ghost"

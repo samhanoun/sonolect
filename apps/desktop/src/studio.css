@@ -32,6 +32,8 @@ body {
     Arial,
     sans-serif;
 }
+/* Also the studio itself: with a border, it would be higher than its window. */
+.studio-shell,
 .studio-shell * {
   box-sizing: border-box;
 }

@@ -296,6 +296,30 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.notes.subtitle":
     "Scrivi o detta qui prima che un testo vada altrove.",
   "studio.notes.new": "Nuova nota",
+  "studio.notes.search": "Cerca nelle tue note",
+  "studio.notes.searchHint": "Cerca nelle tue note…",
+  "studio.notes.noMatch": "Nessuna nota corrispondente",
+  "studio.notes.format": "Formato del testo",
+  "studio.notes.heading": "Titolo",
+  "studio.notes.bold": "Grassetto",
+  "studio.notes.bullets": "Elenco",
+  "studio.notes.boxes": "Elenco da spuntare",
+  "studio.notes.preview": "Anteprima",
+  "studio.notes.link": "Apre {address} nel tuo browser",
+  "studio.notes.versions": "Versioni precedenti",
+  "studio.notes.versions.none":
+    "Non c’è ancora una versione precedente di questa nota. Sonolect ne conserva una quando fai una pausa, e prima di una modifica più grande.",
+  "studio.notes.versions.off":
+    "Non viene conservata alcuna versione precedente finché «Che cosa resta di una dettatura» è su «Nulla».",
+  "studio.notes.versions.text": "La nota del {date}",
+  "studio.notes.versions.back": "Ripristina",
+  "studio.notes.versions.close": "Torna alla nota",
+  "studio.notes.versions.done":
+    "La nota è di nuovo com’era il {date}. {keys} annulla il ripristino.",
+  "studio.notes.notKept":
+    "La nota non è stata conservata, perché è stato eliminato tutto.",
+  "studio.notes.openWindow": "Apri la finestra piccola",
+  "studio.notes.pin": "Tieni in primo piano",
   "studio.notes.list": "Le tue note",
   "studio.notes.editor": "Nota aperta",
   "studio.notes.text": "Testo della nota",
@@ -1530,6 +1554,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.recordCall.what":
     "Avvia la registrazione di una chiamata e la ferma.",
   "studio.shortcuts.nextLanguage": "Prossima lingua di dettatura",
+  "studio.shortcuts.notesWindow.what":
+    "Apre le tue note in una finestra piccola, o la richiude.",
   "studio.shortcuts.nextLanguage.what":
     "Scorre le tue lingue e mostra quella nuova. Vale dalla prossima dettatura.",
   "bubble.phase.language": "Lingua di dettatura",
@@ -2520,6 +2546,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.cancel": "Annulla la dettatura",
   "studio.tray.undoCancel": "Recupera la dettatura annullata",
   "studio.tray.retryFailed": "Riprova la dettatura non riuscita",
+  "studio.tray.notes": "Apri la finestra delle note",
   "studio.tray.ask": "Chiedi all’assistente",
   "studio.tray.pasteLast": "Incolla l’ultima dettatura",
   "studio.tray.copyLast": "Copia l’ultima dettatura",
@@ -2657,7 +2684,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Sonolect aspetta nell’area di notifica, senza la sua finestra.",
   "studio.startup.hideBubble": "Nascondi la bolla quando condividi lo schermo",
   "studio.startup.hideBubble.effect":
-    "Tu continui a vederla. Riunioni, registrazioni e schermate no. Su un Windows 10 meno recente, al suo posto compare un riquadro nero.",
+    "Tu continui a vederla, come la finestra piccola delle note. Riunioni, registrazioni e schermate no. Su un Windows 10 meno recente, al loro posto compare un riquadro nero.",
   "studio.startup.words":
     "Controlla la dettatura da uno script o da un altro strumento",
   "studio.startup.words.hint":
@@ -2673,7 +2700,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.startup.word.language":
     "la lingua delle prossime dettature; con «next» la successiva delle tue",
   "studio.startup.word.microphone": "il microfono, con il suo nome o una parte",
-  "studio.startup.word.notes": "apre le note",
+  "studio.startup.word.notes": "apre la finestra delle note",
   "studio.startup.word.show": "mostra questa finestra",
   "studio.startup.word.listModels":
     "elenca i modelli vocali di questo computer",
@@ -3024,6 +3051,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "Il modello di testo si è fermato a metà della risposta.",
   "native.textStays":
     "Questo modello di testo funziona su un altro computer, quindi non è stato inviato nulla della tua libreria.",
+  "native.notesWindow": "Impossibile aprire la finestra delle note.",
+  "native.link": "Impossibile aprire il link.",
   "native.assistantWindow":
     "Non è stato possibile aprire la finestra dell’assistente.",
   "native.textModelGone":
@@ -3183,6 +3212,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.words.quiet": "sussurrare, sussurro, parlare piano",
   "studio.words.memory":
     "RAM, VRAM, scaricare, liberare la memoria, memoria grafica",
+  "studio.words.notesWindow":
+    "note, blocco note, finestra piccola, appunti, promemoria",
   "studio.words.shortcuts":
     "tasti, tastiera, combinazione, pulsante del mouse, tenere premuto",
   "studio.words.holdTime": "ritardo, durata, millisecondi, sensibilità",

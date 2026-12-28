@@ -572,6 +572,14 @@ mod system {
         None
     }
 
+    pub fn last_other() -> Option<isize> {
+        None
+    }
+
+    pub fn others() -> u32 {
+        0
+    }
+
     pub(super) fn remember() -> Option<Remembered> {
         None
     }
@@ -590,7 +598,7 @@ mod system {
     use std::ffi::c_void;
     use std::path::Path;
     use std::ptr::{null, null_mut};
-    use std::sync::atomic::{AtomicPtr, Ordering};
+    use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
     use std::sync::{Mutex, PoisonError};
     use std::time::Duration;
     use windows_sys::core::BOOL;
@@ -621,6 +629,8 @@ mod system {
 
     /// The last window in front that belongs to another app.
     static LAST_OTHER: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
+    /// Goes up each time another app comes to the front, also the same again.
+    static OTHERS: AtomicU32 = AtomicU32::new(0);
 
     /// A window handle can be given to a new window after the first one is
     /// closed: the process and its start time tell the two apart.
@@ -926,6 +936,7 @@ mod system {
         let passing = || class_of(window as isize).is_some_and(|class| is_passing(&class));
         if !window.is_null() && !passing() {
             LAST_OTHER.store(window, Ordering::Relaxed);
+            OTHERS.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -989,7 +1000,14 @@ mod system {
         }
     }
 
-    fn last_other() -> Option<isize> {
+    /// How often another app came to the front. The same number later: none
+    /// did since.
+    pub fn others() -> u32 {
+        OTHERS.load(Ordering::Relaxed)
+    }
+
+    /// The window of another app that was in front last.
+    pub fn last_other() -> Option<isize> {
         let window = LAST_OTHER.load(Ordering::Relaxed);
         // SAFETY: accepts any value and says whether it is a window.
         (!window.is_null() && unsafe { IsWindow(window) } != 0).then_some(window as isize)
