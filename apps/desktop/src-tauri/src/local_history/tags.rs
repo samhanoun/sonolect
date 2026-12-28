@@ -152,23 +152,22 @@ pub fn change_tags(
             }
             wanted
         };
-        change_notes(&notes_directory(&app)?, change)?;
+        change_notes(&app, change)?;
     }
     changed_here(&app, &library);
     Ok(failed)
 }
 
-/// Writes the notes that `change` says it changed.
-fn change_notes(directory: &Path, change: impl Fn(&mut Note) -> bool) -> Result<u32, String> {
-    let _notes = lock_notes();
-    let mut written = 0;
-    for mut note in read_notes(directory)? {
-        if change(&mut note) {
-            write_note(directory, &note)?;
-            written += 1;
-        }
-    }
-    Ok(written)
+/// Changes the notes for which `change` says so, and tells the windows.
+fn change_notes(app: &tauri::AppHandle, change: impl Fn(&mut Note) -> bool) -> Result<u32, String> {
+    let changed = {
+        let _notes = notes::lock();
+        notes::all().change(&notes::Folder::of(app)?, change)?
+    };
+    notes::tell_changed(app, &changed);
+    // What could not be written is tried again.
+    notes::write_soon(app);
+    Ok(changed.len() as u32)
 }
 
 /// Gives a tag another name everywhere, or removes it everywhere without one.
@@ -188,9 +187,9 @@ pub fn rename_tag(app: tauri::AppHandle, tag: String, to: Option<String>) -> Res
         }
         found
     };
-    let notes = change_notes(&notes_directory(&app)?, rename)?;
+    let notes = change_notes(&app, rename)?;
     {
-        let _notes = lock_notes();
+        let _notes = notes::lock();
         trash::change_trashed_notes(&library.trash, rename);
     }
     changed_here(&app, &library);
@@ -307,18 +306,23 @@ mod tests {
     #[test]
     fn notes_have_tags_and_older_ones_are_read_without() {
         let folder = tempfile::tempdir().unwrap();
+        let desk = notes::Notes::default();
+        let place = notes::Folder {
+            notes: folder.path().into(),
+            trash: folder.path().join("trash"),
+        };
         let old = r#"{"id":"n1","text":"Milk","createdAtMs":1,"updatedAtMs":2}"#;
         fs::write(folder.path().join("n1.json"), old).unwrap();
         let tag = |note: &mut Note| {
             note.tags = changed(vec![], &words(&["shopping"]), &[]);
             true
         };
-        assert_eq!(change_notes(folder.path(), |_| false), Ok(0));
+        assert_eq!(desk.change(&place, |_| false), Ok(vec![]));
         assert_eq!(
             fs::read_to_string(folder.path().join("n1.json")).unwrap(),
             old
         );
-        assert_eq!(change_notes(folder.path(), tag), Ok(1));
+        assert_eq!(desk.change(&place, tag), Ok(vec!["n1".into()]));
         let note = read_notes(folder.path()).unwrap().remove(0);
         assert_eq!(note.tags, words(&["shopping"]));
         // Another place in the list would say that its text changed.

@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from "react";
 import {
@@ -49,6 +48,7 @@ import {
   type LocaleKeys,
   type Translator,
 } from "../i18n";
+import { dragWindow } from "../windowDrag";
 import { AnswerText } from "./AnswerText";
 import "../styles/assistant.css";
 import "../styles/readable.css";
@@ -74,14 +74,6 @@ async function send(action: AssistantAction) {
 const isLost = () =>
   document.activeElement === document.body &&
   (getSelection()?.isCollapsed ?? true);
-
-/** The window has no frame: its head is what it is moved by. */
-const move = (event: PointerEvent<HTMLElement>) => {
-  if (event.button !== 0 || (event.target as Element).closest("button")) return;
-  void import("@tauri-apps/api/window")
-    .then(({ getCurrentWindow }) => getCurrentWindow().startDragging())
-    .catch(() => undefined);
-};
 
 /** Milliseconds since `since`, counted while `runs`. */
 function useElapsed(since: number, runs: boolean): number {
@@ -882,7 +874,7 @@ export default function AssistantWindow() {
 
   return (
     <main className="assistant" aria-label={t("assistant.title")}>
-      <header onPointerDown={move}>
+      <header onPointerDown={dragWindow}>
         <Sparkles size={16} />
         <h1>{t("assistant.title")}</h1>
         <button

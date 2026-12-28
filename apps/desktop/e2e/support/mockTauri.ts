@@ -197,6 +197,12 @@ export type MockChatAnswer = {
 /** Gets what a page sends to another window, when a test exposes it. */
 export const EMIT_HOOK = "__sonolectE2eEmitTo";
 
+/**
+ * Answers what is about notes for several pages alike, when a test exposes it
+ * (see `support/notes.ts`).
+ */
+export const NOTES_HOOK = "__sonolectE2eNotes";
+
 /** What GitHub has to offer. */
 export type MockUpdate =
   | { state: "newest" }
@@ -377,6 +383,8 @@ export async function installMockTauri(
     /** The languages it hears then, when there are several. */
     heardLanguages?: string[];
     notes?: MockNote[];
+    /** What any of them was before, the newest first. */
+    noteVersions?: { atMs: number; text: string }[];
     trash?: MockTrashed[];
     usage?: unknown;
     /** What was copied last, as a snippet may ask for it. Nothing by default. */
@@ -435,6 +443,8 @@ export async function installMockTauri(
       chat,
       library: found,
       emitHook,
+      notesHook,
+      noteVersions,
       selection,
       selectionFails,
       partMissing,
@@ -677,7 +687,8 @@ export async function installMockTauri(
       let speakerModelReady = speakerModel;
       /** What a stopped download has left, in bytes. */
       let speakerModelPart = 0;
-      let speakerModelStopped = false;
+      /** As speakers.rs: a stop that comes before its download counts too. */
+      let stoppedSpeakerModel: unknown;
       let detectionCancelled = false;
       /** The jobs of the text model that were given up. */
       const cancelledRuns = new Set<string>();
@@ -1010,6 +1021,15 @@ export async function installMockTauri(
             calls.push({ command, args });
             if (command.startsWith("reader_"))
               return readerCommand(command, args);
+            const desk = (
+              window as unknown as Record<
+                string,
+                | ((command: string, args: unknown) => Promise<unknown>)
+                | undefined
+              >
+            )[notesHook];
+            if (desk && /_notes?$|^note_|^notes_window_/.test(command))
+              return await desk(command, args);
             switch (command) {
               case "plugin:event|listen": {
                 const id = nextId++;
@@ -1956,6 +1976,8 @@ export async function installMockTauri(
               }
               case "list_notes":
                 return structuredClone(notes);
+              case "note_versions":
+                return structuredClone(noteVersions);
               case "save_note": {
                 const note = args.note as (typeof notes)[number];
                 const index = notes.findIndex((item) => item.id === note.id);
@@ -2159,12 +2181,12 @@ export async function installMockTauri(
                     doneBytes,
                     totalBytes: SPEAKER_MODEL_BYTES,
                   });
-                speakerModelStopped = false;
+                if (args.attempt === stoppedSpeakerModel) return null;
                 tell(speakerModelPart);
                 speakerModelPart = SPEAKER_MODEL_BYTES / 2;
                 tell(speakerModelPart);
                 await halfway(command);
-                if (speakerModelStopped) return null;
+                if (args.attempt === stoppedSpeakerModel) return null;
                 tell(SPEAKER_MODEL_BYTES);
                 speakerModelPart = 0;
                 speakerModelReady = true;
@@ -2175,7 +2197,7 @@ export async function installMockTauri(
                 };
               }
               case "stop_speaker_model_download":
-                speakerModelStopped = true;
+                stoppedSpeakerModel = args.attempt;
                 release("download_speaker_model");
                 return null;
               case "discard_speaker_model_download":
@@ -2382,6 +2404,8 @@ export async function installMockTauri(
       chat: options.chat ?? [],
       library: options.library ?? {},
       emitHook: EMIT_HOOK,
+      notesHook: NOTES_HOOK,
+      noteVersions: options.noteVersions ?? [],
       selection: [options.selection ?? ""].flat(),
       selectionFails: options.selectionFails ?? "",
       partMissing: options.partMissing ?? false,
@@ -2425,7 +2449,7 @@ type ShortcutHooks = {
  */
 export async function pressShortcut(
   page: Page,
-  shortcut: "toggle" | "hold" | "transform" | "nextLanguage",
+  shortcut: "toggle" | "hold" | "transform" | "nextLanguage" | "notesWindow",
   state: "Pressed" | "Released",
   focused: boolean,
 ) {
@@ -2443,7 +2467,13 @@ export async function pressShortcut(
       );
     },
     {
-      position: { toggle: 0, hold: 1, transform: 2, nextLanguage: 2 }[shortcut],
+      position: {
+        toggle: 0,
+        hold: 1,
+        transform: 2,
+        nextLanguage: 2,
+        notesWindow: 2,
+      }[shortcut],
       state,
       focused,
     },

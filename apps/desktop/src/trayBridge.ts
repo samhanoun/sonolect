@@ -43,6 +43,7 @@ import {
 import { listMicrophones, microphoneName, type Microphone } from "./microphone";
 import { freeModel, modelIsLoaded, useModelNow } from "./modelNow";
 import { chooseLanguage, chooseNextLanguage } from "./nextLanguage";
+import { showNotes } from "./notesWindowBridge";
 import { nativeProviderCall } from "./providerSettings";
 import { loadOwnPrograms, programName, useOwnPrograms } from "./ownProgram";
 import { rewriteForScript, selectionThroughProgram } from "./selectionRewrite";
@@ -280,6 +281,7 @@ function sharedItems(facts: TrayFacts, t: Translator) {
       ),
       facts.call !== "busy",
     ),
+    notes: action("notes", t("studio.tray.notes")),
     open: action("open", t("studio.tray.open")),
     settings: action("settings", t("studio.tray.settings")),
   } satisfies Record<string, TrayItem | TrayItem[]>;
@@ -308,6 +310,7 @@ export function bubbleItems(facts: TrayFacts, t: Translator): TrayItem[] {
     more(shared.rare, t),
     shared.settings,
     shared.open,
+    shared.notes,
   ];
 }
 
@@ -343,6 +346,7 @@ export function trayView(facts: TrayFacts, t: Translator): TrayView {
         : []),
       shared.call,
       action("ask", t("studio.tray.ask")),
+      shared.notes,
       line,
       ...shared.last,
       line,
@@ -585,11 +589,6 @@ export function startTrayBridge({
       showWindow();
     };
 
-    const openNotes = () => {
-      store().setActiveView("notes");
-      showWindow();
-    };
-
     /** A word of a second start, with a name as somebody writes it. */
     const obey = async (wish: string): Promise<Answer> => {
       const [word, ...rest] = wish.split(":");
@@ -680,7 +679,7 @@ export function startTrayBridge({
         case "settings":
           return openSettings();
         case "notes":
-          return openNotes();
+          return showNotes();
         case "shortcut":
           shortcutTroubleSeen();
           askForSetting("shortcuts");
@@ -787,8 +786,13 @@ export function startTrayBridge({
       devices.addEventListener("devicechange", changed);
       cleanups.push(() => devices.removeEventListener("devicechange", changed));
     }
-    // The first description also tells the native side that somebody listens.
     news();
+    // Somebody listens now. What Sonolect was started for comes as an answer.
+    void invoke<string | null>("command_waiting")
+      .then((action) => {
+        if (action && !disposed) run(action);
+      })
+      .catch(() => undefined);
     void loadOwnPrograms().catch(() => undefined);
     void findMicrophones();
   })().catch(() => undefined);

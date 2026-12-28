@@ -882,6 +882,8 @@ function PrivacyControls({
             problems: result.problems.join("; "),
           }),
         );
+        // The rest is gone all the same.
+        onLibraryChanged?.();
         return;
       }
       // Start again from a clean state, exactly like a first launch.

@@ -833,6 +833,8 @@ test.describe("Calls", () => {
     // Each press takes the button away that was pressed.
     await button("Download").press("Enter");
     await expect(button("Pause")).toBeFocused();
+    // Before anything has come, there is nothing to go on with.
+    await expect(page.locator(".studio-call-voices")).toContainText("50%");
     await button("Pause").press("Enter");
     await expect(button("Continue")).toBeFocused();
     await button("Continue").press("Enter");

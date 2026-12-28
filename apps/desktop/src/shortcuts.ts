@@ -22,6 +22,7 @@ export const EXTRA_ACTIONS = [
   "recordCall",
   "assistant",
   "nextLanguage",
+  "notesWindow",
 ] as const;
 export type ExtraAction = (typeof EXTRA_ACTIONS)[number];
 
@@ -503,6 +504,7 @@ const EXTRA_SUGGESTIONS: Record<ExtraAction, readonly string[]> = {
   assistant: ["Alt+Shift+Q", "CommandOrControl+Alt+Shift+Q"],
   // Alt+Shift alone changes the keyboard layout in Windows, not with a letter.
   nextLanguage: ["Alt+Shift+L", "CommandOrControl+Alt+Shift+L"],
+  notesWindow: ["Alt+Shift+N", "CommandOrControl+Alt+Shift+N"],
 };
 
 export function suggestExtra(

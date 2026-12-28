@@ -1,9 +1,10 @@
 //! The theme of the main window outside its page: the title bar, and the
 //! ground that is seen before the page has drawn anything. The page keeps the
 //! choice (`src/appearance.ts`); a copy of it is kept here, since the window
-//! is there before the page can be asked. The window of the assistant follows.
+//! is there before the page can be asked. The windows of the assistant and for
+//! notes follow.
 
-use crate::assistant_window::LABEL;
+use crate::{assistant_window, notes_window};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use tauri::plugin::TauriPlugin;
@@ -12,6 +13,8 @@ use tauri::{AppHandle, Manager, Runtime, Theme, WebviewWindow};
 
 const FILE: &str = "theme";
 const MAIN: &str = "main";
+/// The small windows that look like the main one.
+const SMALL: [&str; 2] = [assistant_window::LABEL, notes_window::LABEL];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -72,7 +75,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("sonolect-look")
         .on_webview_ready(|webview| {
             // Not the bubble, which has its own dark glass.
-            if ![MAIN, LABEL].contains(&webview.label()) {
+            if webview.label() != MAIN && !SMALL.contains(&webview.label()) {
                 return;
             }
             let Some(window) = webview.get_webview_window(webview.label()) else {
@@ -95,8 +98,10 @@ pub fn window_theme(app: AppHandle, theme: Choice) -> Result<(), String> {
         .get_webview_window(MAIN)
         .ok_or("The main window is missing")?;
     dress(&window, theme);
-    if let Some(answers) = app.get_webview_window(LABEL) {
-        dress(&answers, theme);
+    for small in SMALL {
+        if let Some(window) = app.get_webview_window(small) {
+            dress(&window, theme);
+        }
     }
     let folder = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let file = folder.join(FILE);

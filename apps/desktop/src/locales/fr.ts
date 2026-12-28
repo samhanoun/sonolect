@@ -294,6 +294,30 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.notes.subtitle":
     "Écrivez ou dictez ici avant d’envoyer un texte ailleurs.",
   "studio.notes.new": "Nouvelle note",
+  "studio.notes.search": "Rechercher dans vos notes",
+  "studio.notes.searchHint": "Rechercher dans vos notes…",
+  "studio.notes.noMatch": "Aucune note correspondante",
+  "studio.notes.format": "Mise en forme du texte",
+  "studio.notes.heading": "Titre",
+  "studio.notes.bold": "Gras",
+  "studio.notes.bullets": "Liste",
+  "studio.notes.boxes": "Liste à cocher",
+  "studio.notes.preview": "Aperçu",
+  "studio.notes.link": "Ouvre {address} dans votre navigateur",
+  "studio.notes.versions": "Versions précédentes",
+  "studio.notes.versions.none":
+    "Il n’y a pas encore de version précédente de cette note. Sonolect en garde une quand vous faites une pause, et avant un changement plus important.",
+  "studio.notes.versions.off":
+    "Aucune version précédente n’est gardée tant que «\u00a0Ce qui reste d’une dictée\u00a0» est réglé sur «\u00a0Rien\u00a0».",
+  "studio.notes.versions.text": "La note du {date}",
+  "studio.notes.versions.back": "Rétablir",
+  "studio.notes.versions.close": "Retour à la note",
+  "studio.notes.versions.done":
+    "La note est de nouveau comme le {date}. {keys} annule ce retour.",
+  "studio.notes.notKept":
+    "La note n’a pas été gardée, car tout a été supprimé.",
+  "studio.notes.openWindow": "Ouvrir la petite fenêtre",
+  "studio.notes.pin": "Garder au premier plan",
   "studio.notes.list": "Vos notes",
   "studio.notes.editor": "Note ouverte",
   "studio.notes.text": "Texte de la note",
@@ -1556,6 +1580,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.shortcuts.recordCall.what":
     "Démarre l’enregistrement d’un appel, puis l’arrête.",
   "studio.shortcuts.nextLanguage": "Langue de dictée suivante",
+  "studio.shortcuts.notesWindow.what":
+    "Ouvre vos notes dans une petite fenêtre, ou la referme.",
   "studio.shortcuts.nextLanguage.what":
     "Parcourt vos langues et montre la nouvelle. Elle compte à partir de la dictée suivante.",
   "bubble.phase.language": "Langue de dictée",
@@ -2556,6 +2582,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.cancel": "Annuler la dictée",
   "studio.tray.undoCancel": "Rétablir la dictée annulée",
   "studio.tray.retryFailed": "Réessayer la dictée qui a échoué",
+  "studio.tray.notes": "Ouvrir la fenêtre de notes",
   "studio.tray.ask": "Demander à l’assistant",
   "studio.tray.pasteLast": "Coller la dernière dictée",
   "studio.tray.copyLast": "Copier la dernière dictée",
@@ -2694,7 +2721,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Sonolect attend alors dans la zone de notification, sans ouvrir sa fenêtre.",
   "studio.startup.hideBubble": "Masquer la bulle lors d’un partage d’écran",
   "studio.startup.hideBubble.effect":
-    "Vous la voyez toujours, mais pas les réunions, les enregistrements ni les captures d’écran. Sur un ancien Windows 10, un rectangle noir la remplace.",
+    "Vous la voyez toujours, comme la petite fenêtre de notes, mais pas les réunions, les enregistrements ni les captures d’écran. Sur un ancien Windows 10, un rectangle noir les remplace.",
   "studio.startup.words":
     "Piloter la dictée depuis un script ou un autre outil",
   "studio.startup.words.hint":
@@ -2711,7 +2738,7 @@ export const fr: Record<LocaleKeys, string> = {
     "la langue des prochaines dictées\u00a0; «\u00a0next\u00a0» passe à la suivante",
   "studio.startup.word.microphone":
     "le micro, par son nom ou une partie de son nom",
-  "studio.startup.word.notes": "ouvre les notes",
+  "studio.startup.word.notes": "ouvre la fenêtre de notes",
   "studio.startup.word.show": "affiche cette fenêtre",
   "studio.startup.word.listModels":
     "liste les modèles vocaux de cet ordinateur",
@@ -3061,6 +3088,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Le modèle de texte s’est arrêté au milieu de sa réponse.",
   "native.textStays":
     "Ce modèle de texte tourne sur un autre ordinateur, donc rien de votre bibliothèque n’a été envoyé.",
+  "native.notesWindow": "La fenêtre de notes n’a pas pu s’ouvrir.",
+  "native.link": "Le lien n’a pas pu s’ouvrir.",
   "native.assistantWindow": "La fenêtre de l’assistant n’a pas pu s’ouvrir.",
   "native.textModelGone":
     "Ce modèle de texte n’est plus installé. Choisissez-en un autre.",
@@ -3218,6 +3247,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.words.quiet": "chuchoter, murmurer, doucement, tout bas",
   "studio.words.memory":
     "RAM, VRAM, décharger, libérer la mémoire, mémoire graphique",
+  "studio.words.notesWindow":
+    "notes, bloc-notes, petite fenêtre, mémo, noter, pense-bête",
   "studio.words.shortcuts":
     "touches, clavier, bouton de la souris, combinaison, maintenir",
   "studio.words.holdTime":

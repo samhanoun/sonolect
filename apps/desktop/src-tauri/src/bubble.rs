@@ -1,8 +1,9 @@
 //! Floating dictation bubble: the always-on-top "recorder" window.
 //!
 //! The window is declared in tauri.conf.json as hidden, undecorated,
-//! transparent and non-focusable, so showing it never takes keyboard focus
-//! away from the app the user is dictating into. These commands size it and
+//! transparent and non-focusable, and shown so that it never takes keyboard
+//! focus away from where the user is dictating: another app, or a window of
+//! Sonolect (`inactive`). These commands size it and
 //! put it on an edge of the screen with the window in front or, if the user
 //! wants that, with the mouse pointer: where he dragged it on that screen
 //! (`bubble_place.rs`), or else bottom-centre.
@@ -71,7 +72,7 @@ fn bubble_window(app: &AppHandle) -> Result<WebviewWindow, String> {
 }
 
 /// Wayland places windows itself, and says nothing about where they are.
-fn places_windows() -> bool {
+pub(crate) fn places_windows() -> bool {
     let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
     let through_x11 = std::env::var("GDK_BACKEND").is_ok_and(|used| used.starts_with("x11"));
     !cfg!(target_os = "linux") || !set("WAYLAND_DISPLAY") || through_x11
@@ -79,7 +80,7 @@ fn places_windows() -> bool {
 
 /// The screen the bubble comes up on. Without a window to go by, such as with
 /// the desktop in front, the pointer says where the user is.
-fn target_monitor(app: &AppHandle) -> Option<Monitor> {
+pub(crate) fn target_monitor(app: &AppHandle) -> Option<Monitor> {
     let by_window = bubble().places.follows == Follows::Window;
     by_window
         .then(crate::target::screen_in_front)
@@ -99,7 +100,7 @@ fn name_of(monitor: &Monitor) -> String {
     monitor.name().cloned().unwrap_or_default()
 }
 
-fn screen_of(monitor: &Monitor) -> Screen {
+pub(crate) fn screen_of(monitor: &Monitor) -> Screen {
     let area = monitor.work_area();
     Screen {
         x: area.position.x,
@@ -303,16 +304,25 @@ pub fn bubble_show(app: AppHandle, width: f64, height: f64) -> Result<Edge, Stri
         }
     };
     if !visible {
-        show_as_private(&window)?;
+        show_as_private(&window, Keyboard::Stays)?;
     }
     // Some window managers drop the flag while the window is hidden.
     let _ = window.set_always_on_top(true);
     Ok(edge)
 }
 
+/// What becomes of the keyboard when a window of Sonolect is shown.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Keyboard {
+    /// The window gets it.
+    Comes,
+    /// It stays where the user is writing.
+    Stays,
+}
+
 /// Shows a window that was hidden, out of screen sharing if the user wants
 /// the bubble there.
-pub(crate) fn show_as_private(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn show_as_private(window: &WebviewWindow, keyboard: Keyboard) -> Result<(), String> {
     // Before anybody can see it, and again after: some versions of Windows
     // forget it while the window is hidden. No window at all is better than
     // one that everybody in the meeting sees.
@@ -321,13 +331,81 @@ pub(crate) fn show_as_private(window: &WebviewWindow) -> Result<(), String> {
     if private {
         done?;
     }
-    window.show().map_err(|e| e.to_string())?;
+    match keyboard {
+        Keyboard::Comes => window.show().map_err(|e| e.to_string())?,
+        Keyboard::Stays => show_beside(window)?,
+    }
     if private {
         hide_from_sharing(window, true).inspect_err(|_| {
             let _ = window.hide();
         })?;
     }
     Ok(())
+}
+
+/// Shows a window while the user goes on writing in another one of Sonolect.
+#[cfg(target_os = "windows")]
+fn show_beside(window: &WebviewWindow) -> Result<(), String> {
+    let (tell, told) = std::sync::mpsc::channel();
+    let shown = window.clone();
+    // Where its window lives. From there, this runs at once.
+    window
+        .run_on_main_thread(move || {
+            let done = shown
+                .hwnd()
+                .and_then(|handle| inactive(handle.0 as isize, || shown.show()));
+            let _ = tell.send(done);
+        })
+        .map_err(|e| e.to_string())?;
+    told.recv()
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn show_beside(window: &WebviewWindow) -> Result<(), String> {
+    window.show().map_err(|e| e.to_string())
+}
+
+/// Runs `show`, in which this window of the same thread does not become the
+/// active one.
+///
+/// Windows makes a window active when it is shown, also one that a click does
+/// not activate. It keeps the keyboard with another app, but not with another
+/// window of the same one: whoever spoke into a note went on typing into the
+/// bubble. Tauri has no way to show a window without that.
+#[cfg(target_os = "windows")]
+fn inactive<T>(window: isize, show: impl FnOnce() -> T) -> T {
+    use std::sync::atomic::AtomicIsize;
+    use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, HCBT_ACTIVATE, WH_CBT,
+    };
+    static SHOWN: AtomicIsize = AtomicIsize::new(0);
+    unsafe extern "system" fn asked(code: i32, window: WPARAM, more: LPARAM) -> LRESULT {
+        if code == HCBT_ACTIVATE as i32 && window as isize == SHOWN.load(Ordering::Relaxed) {
+            return 1;
+        }
+        // SAFETY: hands on what Windows gave, the first argument is not used.
+        unsafe { CallNextHookEx(std::ptr::null_mut(), code, window, more) }
+    }
+    SHOWN.store(window, Ordering::Relaxed);
+    // SAFETY: only for this thread, and `asked` lives as long as the program.
+    let hook = unsafe {
+        SetWindowsHookExW(
+            WH_CBT,
+            Some(asked),
+            std::ptr::null_mut(),
+            GetCurrentThreadId(),
+        )
+    };
+    let done = show();
+    if !hook.is_null() {
+        // SAFETY: set above, and removed only here.
+        unsafe { UnhookWindowsHookEx(hook) };
+    }
+    done
 }
 
 static EDGE: Mutex<Edge> = Mutex::new(Edge::Bottom);
@@ -509,18 +587,21 @@ pub fn bubble_menu(app: AppHandle, items: Vec<TrayItem>) -> Result<(), String> {
 /// What the user wants, also when Windows did not do it.
 static HIDDEN_FROM_SHARING: AtomicBool = AtomicBool::new(false);
 
-/// Keeps the bubble, and the assistant with its answers, out of screen
-/// sharing, recordings and screenshots, or lets them be seen there again.
+/// Keeps the bubble, the assistant with its answers and the window for notes
+/// out of screen sharing, recordings and screenshots, or lets them be seen
+/// there again.
 /// Windows 10 before version 2004 shows a black box in their place.
 #[tauri::command]
 pub fn bubble_hide_from_sharing(app: AppHandle, on: bool) -> Result<(), String> {
     HIDDEN_FROM_SHARING.store(on, Ordering::Relaxed);
     let bubble = hide_from_sharing(&bubble_window(&app)?, on);
-    // It may be open already. One that is made later asks when it is shown.
-    let assistant = app
-        .get_webview_window(crate::assistant_window::LABEL)
-        .map_or(Ok(()), |window| hide_from_sharing(&window, on));
-    bubble.and(assistant)
+    // They may be open already. One that is made later asks when it is shown.
+    let others = [crate::assistant_window::LABEL, crate::notes_window::LABEL]
+        .into_iter()
+        .filter_map(|label| app.get_webview_window(label))
+        .map(|window| hide_from_sharing(&window, on))
+        .fold(Ok(()), Result::and);
+    bubble.and(others)
 }
 
 /// Tauri can do this too, but does not say when Windows refuses.
@@ -640,4 +721,48 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             _ => {}
         })
         .build()
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, IsWindowVisible, ShowWindow, SW_SHOW, WS_EX_TOOLWINDOW,
+        WS_POPUP,
+    };
+
+    /// Each thread has an active window of its own. Whoever uses the computer
+    /// meanwhile sees nothing: the window is empty and beside every screen.
+    #[test]
+    fn a_window_that_is_shown_beside_another_one_does_not_become_the_active_one() {
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        // SAFETY: a window of a class that Windows has, destroyed below.
+        let window = unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                class.as_ptr(),
+                std::ptr::null(),
+                WS_POPUP,
+                -30000,
+                -30000,
+                1,
+                1,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        assert!(!window.is_null());
+        // SAFETY: the window from above, on the thread that made it.
+        let (visible, active) = inactive(window as isize, || unsafe {
+            ShowWindow(window, SW_SHOW);
+            (IsWindowVisible(window) != 0, GetActiveWindow())
+        });
+        // SAFETY: as above.
+        unsafe { DestroyWindow(window) };
+        assert!(visible);
+        assert!(active.is_null(), "it became the active window");
+    }
 }

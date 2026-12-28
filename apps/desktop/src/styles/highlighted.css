@@ -1,0 +1,6 @@
+/* What was searched for, in the library and in the notes */
+.studio-shell .studio-library-hit {
+  color: var(--n-accent-ink);
+  background: var(--n-accent);
+  border-radius: 3px;
+}

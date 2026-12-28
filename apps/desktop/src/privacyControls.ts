@@ -278,6 +278,7 @@ export async function deleteAllLocalData(
       () => call("bubble_put", { edge: "bottom", follows: "window" }),
     ],
     ["studio.privacy.problemSettings", () => call("assistant_forget")],
+    ["studio.privacy.problemSettings", () => call("notes_window_forget")],
   ];
   for (const [problem, work] of rest) {
     try {

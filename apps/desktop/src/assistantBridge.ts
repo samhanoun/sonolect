@@ -4,7 +4,7 @@
  * what is chosen there.
  */
 import { noteAnswer, useAnswerPace, usualMs } from "./answerPace";
-import { useAppearance } from "./appearance";
+import { onSystemLook, useAppearance } from "./appearance";
 import {
   AssistantObstacle,
   createAssistant,
@@ -53,7 +53,7 @@ import {
 import { beforeDeletingAll } from "./privacyControls";
 import { nativeProviderCall, providerName } from "./providerSettings";
 import { askIn } from "./questionField";
-import { useScratchpad } from "./scratchpad";
+import { noteForDictation, useScratchpad } from "./scratchpad";
 import { askForSetting } from "./settingsPage";
 import { isOnThisComputer } from "./speechServices";
 import { pasteKeys, shortcutKeyNames } from "./shortcuts";
@@ -184,14 +184,11 @@ async function removeNote(id: string, text: string): Promise<boolean> {
   const note = notes.find((one) => one.id === id);
   if (note?.text !== text || note.tags?.length) return false;
   await remove(id);
-  const { error, undoRemove } = useScratchpad.getState();
-  if (error) {
-    // Its file is still there: so is the note.
-    undoRemove();
-    throw new Error(error);
-  }
   // The notes page still offers to bring back what was deleted there.
   useScratchpad.setState({ deleted });
+  // A problem that is said there may be one with another note.
+  const { notes: left, error } = useScratchpad.getState();
+  if (left.some((one) => one.id === id)) throw new Error(error);
   return true;
 }
 
@@ -436,7 +433,7 @@ export async function askByVoice(): Promise<void> {
       ));
     // In Sonolect there is nothing to paste into, and nothing to read.
     const topic =
-      goesOn || document.hasFocus()
+      goesOn || document.hasFocus() || noteForDictation()
         ? undefined
         : lookAround(!dictationComesFirst(store()));
     const place = questionTo(
@@ -760,6 +757,7 @@ export function startAssistantBridge(): () => void {
       // The page starts anew after it, and this window would keep its texts.
       beforeDeletingAll(close),
       useAppearance.subscribe(() => push()),
+      onSystemLook(() => push()),
       useAnswerPace.subscribe(() => push()),
       useI18nStore.subscribe(() => push()),
     );

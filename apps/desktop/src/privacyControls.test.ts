@@ -120,6 +120,7 @@ describe("delete all my data", () => {
       { command: "diagnostics_clear" },
       { command: "bubble_put", args: { edge: "bottom", follows: "window" } },
       { command: "assistant_forget" },
+      { command: "notes_window_forget" },
     ]);
   });
 
@@ -152,7 +153,7 @@ describe("delete all my data", () => {
     assert.equal(result.recordingsRemoved, 2);
     assert.deepEqual(result.problems, [problem]);
     // What comes after the documents is deleted all the same.
-    assert.equal(calls.at(-1)?.command, "assistant_forget");
+    assert.equal(calls.at(-1)?.command, "notes_window_forget");
     assert.ok(
       calls.some(({ command }) => command === "delete_provider_key"),
       "the keys are deleted",
@@ -218,6 +219,7 @@ describe("delete all my data", () => {
         "diagnostics_clear",
         "bubble_put",
         "assistant_forget",
+        "notes_window_forget",
       ],
     );
     assert.equal(storage.data.size, 0);

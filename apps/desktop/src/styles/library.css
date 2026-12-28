@@ -193,11 +193,6 @@
   flex-wrap: wrap;
   gap: 8px 19px;
 }
-.studio-shell .studio-library-hit {
-  color: var(--n-accent-ink);
-  background: var(--n-accent);
-  border-radius: 3px;
-}
 /* The list stays quiet: only the recording that is pointed at, or that has
    the focus, shows in colour what can be done with it. */
 .studio-shell .studio-library-card .studio-link {
@@ -527,48 +522,6 @@
   gap: 18px;
   align-items: start;
 }
-.studio-shell .studio-library-notes nav ul {
-  display: grid;
-  gap: 4px;
-  max-height: 65vh;
-  margin: 0;
-  padding: 2px;
-  overflow-y: auto;
-  list-style: none;
-}
-.studio-shell .studio-library-notes nav button {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  padding: 11px 13px;
-  color: var(--n-text-2);
-  font-size: 12px;
-  text-align: start;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 9px;
-}
-.studio-library-notes nav strong,
-.studio-library-notes nav span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.studio-library-notes nav strong {
-  color: var(--n-text);
-  font-size: 13px;
-  font-weight: 500;
-}
-.studio-library-notes nav small {
-  font-size: 11px;
-}
-.studio-shell .studio-library-notes nav button:hover {
-  background: var(--n-hover);
-}
-.studio-shell .studio-library-notes nav button[aria-current="true"] {
-  background: var(--n-raised);
-  border-color: var(--n-line-strong);
-}
 .studio-shell .studio-library-editor textarea {
   min-height: 48vh;
   margin: 0;
@@ -609,7 +562,7 @@
   .studio-library-notes {
     grid-template-columns: minmax(0, 1fr);
   }
-  .studio-shell .studio-library-notes nav ul {
+  .studio-library-notes .studio-note-list ul {
     max-height: 30vh;
   }
 }

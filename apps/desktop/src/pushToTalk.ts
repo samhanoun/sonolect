@@ -14,6 +14,7 @@ import { createHoldOrTap } from "./holdOrTap";
 import { getT } from "./i18n";
 import { bringBackLast, repeatLast, retryLast } from "./lastDictation";
 import { chooseNextLanguage } from "./nextLanguage";
+import { toggleNotes } from "./notesWindowBridge";
 import { practiceField } from "./practice";
 import { rewriteSelection } from "./selectionRewrite";
 import { shortcutIsFine, shortcutIsTaken } from "./shortcutTrouble";
@@ -173,6 +174,7 @@ export function bindDictationShortcuts(config: ShortcutConfig): () => void {
               return askByVoice();
             },
           },
+          { accelerator: config.notesWindow, run: toggleNotes },
         ]
       : []
     ).flatMap(({ accelerator, run }) =>

@@ -93,7 +93,8 @@ import {
   type TranscriptExportFormat,
 } from "../transcriptExport";
 import { readUsage } from "../usage";
-import { Highlighted, StudioCaptureText } from "./StudioCaptureText";
+import { Highlighted } from "./Highlighted";
+import { StudioCaptureText } from "./StudioCaptureText";
 import {
   FilterChips,
   FiltersButton,

@@ -23,6 +23,9 @@ pub const HIDDEN: &str = "--hidden";
 /// How long a word waits for a Sonolect that has just been started. Later
 /// than that, a dictation that starts by itself would be a surprise.
 const WAIT_FOR_PAGE: Duration = Duration::from_secs(15);
+/// The window for notes surprises nobody, and without it nothing would be seen
+/// of the start.
+const WAIT_WITH_NOTES: Duration = Duration::from_secs(120);
 /// How long the page may take to say what becomes of a word. The second start
 /// waits a little longer than that (`startup`).
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -49,7 +52,7 @@ or the icon by the clock could not do.
   --language NAME       the language of the next dictations: fr, French,
                         auto, or next for the next one of yours
   --microphone NAME     the microphone, by its name or a part of it, or default
-  --notes               opens the notes
+  --notes               opens the small window for notes
   --show                shows the window
   --hidden              starts Sonolect without its window
 
@@ -165,6 +168,7 @@ impl Wish {
         self.word.starts_the_app()
     }
 
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub fn shows_the_window(&self) -> bool {
         matches!(self.word, Word::Show | Word::Notes)
     }
@@ -279,7 +283,12 @@ impl Page {
     fn is_ready(&mut self, now: Instant) -> Option<String> {
         self.ready = true;
         let (action, since) = self.waiting.take()?;
-        (now.duration_since(since) < WAIT_FOR_PAGE).then_some(action)
+        let longest = if action == Word::Notes.name() {
+            WAIT_WITH_NOTES
+        } else {
+            WAIT_FOR_PAGE
+        };
+        (now.duration_since(since) < longest).then_some(action)
     }
 }
 
@@ -292,23 +301,25 @@ fn page() -> std::sync::MutexGuard<'static, Page> {
     PAGE.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
-fn send<R: Runtime>(app: &AppHandle<R>, action: Option<String>) {
-    if let Some(action) = action {
-        let _ = app.emit_to(MAIN_LABEL, ACTION_EVENT, action);
-    }
-}
-
 /// Tells the main window what the user asked for outside of it, at once or as
 /// soon as it listens.
 pub fn tell_page<R: Runtime>(app: &AppHandle<R>, action: &str) {
     let now = page().tell(action, Instant::now());
-    send(app, now);
+    if let Some(action) = now {
+        let _ = app.emit_to(MAIN_LABEL, ACTION_EVENT, action);
+    }
 }
 
-/// The main window listens from now on.
-pub fn page_ready<R: Runtime>(app: &AppHandle<R>) {
-    let waited = page().is_ready(Instant::now());
-    send(app, waited);
+/// The main window listens from now on. Returns what it was to be told before.
+///
+/// Not told with an event: the script that lets the page listen may still be
+/// waiting for the main thread, while a command of the page is carried out
+/// there already. Nobody would hear it.
+#[tauri::command]
+pub fn command_waiting(window: tauri::WebviewWindow) -> Option<String> {
+    (window.label() == MAIN_LABEL)
+        .then(|| page().is_ready(Instant::now()))
+        .flatten()
 }
 
 /// The page crashed: what is asked for now waits for the next one.
@@ -561,6 +572,13 @@ mod tests {
         };
         slow.tell("start", now);
         assert_eq!(slow.is_ready(now + WAIT_FOR_PAGE), None);
+        slow.ready = false;
+        slow.tell("notes", now);
+        let ready = slow.is_ready(now + WAIT_FOR_PAGE);
+        assert_eq!(ready.as_deref(), Some("notes"));
+        slow.ready = false;
+        slow.tell("notes", now);
+        assert_eq!(slow.is_ready(now + WAIT_WITH_NOTES), None);
     }
 
     #[test]

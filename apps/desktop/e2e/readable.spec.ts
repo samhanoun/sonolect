@@ -15,6 +15,7 @@ import {
   libraryTrash,
 } from "./support/library";
 import { installMicrophone } from "./support/microphone";
+import { notesStates } from "./support/notes";
 import {
   emitNativeEvent,
   installMockTauri,
@@ -580,6 +581,17 @@ for (const theme of ["dark", "light"])
   });
 
 for (const theme of ["dark", "light"])
+  test(`the notes are easy to read in the ${theme} theme`, async ({ page }) => {
+    test.setTimeout(60_000);
+    for await (const { state, at } of notesStates(page, { theme })) {
+      await expect(at.locator("html")).toHaveAttribute("data-theme", theme);
+      // Colours change over a moment.
+      await at.waitForTimeout(250);
+      expect.soft(await faintThings(at), state).toEqual([]);
+    }
+  });
+
+for (const theme of ["dark", "light"])
   test(`what Parakeet cannot do is easy to read in the ${theme} theme`, async ({
     page,
   }) => {
@@ -665,6 +677,28 @@ for (const colorScheme of ["dark", "light"] as const)
     for await (const state of states(page)) {
       expect.soft(await lostInContrast(page), state).toEqual([]);
       expect.soft(await faintThings(page), state).toEqual([]);
+    }
+  });
+
+for (const colorScheme of ["dark", "light"] as const)
+  test(`a contrast theme shows everything in the notes (${colorScheme})`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const theme = {
+      forcedColors: "active",
+      colorScheme,
+      reducedMotion: "reduce",
+    } as const;
+    await page.emulateMedia(theme);
+    // The small window is a page of its own.
+    page.context().on("page", (small) => void small.emulateMedia(theme));
+    for await (const { state, at } of notesStates(page, {})) {
+      expect(
+        await at.evaluate(() => matchMedia("(forced-colors: active)").matches),
+      ).toBe(true);
+      expect.soft(await lostInContrast(at), state).toEqual([]);
+      expect.soft(await faintThings(at), state).toEqual([]);
     }
   });
 

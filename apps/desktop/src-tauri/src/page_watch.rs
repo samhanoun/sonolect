@@ -412,10 +412,12 @@ fn start_again(app: &AppHandle) {
         ..Lost::default()
     });
     // Should the end of the windows wait for a process that is gone.
+    let going = app.clone();
     let _ = std::thread::Builder::new()
         .name("page-watch-exit".into())
-        .spawn(|| {
+        .spawn(move || {
             std::thread::sleep(LONGEST_EXIT);
+            crate::local_history::notes::before_exit(&going);
             start_copy();
             std::process::exit(0);
         });
@@ -534,7 +536,8 @@ mod hang {
         });
     }
 
-    /// The small windows open the same file with `?window=`.
+    /// The small windows have `window=` in their address, whichever file they
+    /// open.
     pub fn is_main_page(address: &str) -> bool {
         address.starts_with("http") && !address.contains("window=")
     }
@@ -835,6 +838,7 @@ mod tests {
         for other in [
             "http://tauri.localhost/index.html?window=recorder",
             "http://tauri.localhost/index.html?window=assistant",
+            &format!("http://tauri.localhost/{}", crate::notes_window::PAGE),
             "about:blank",
             "",
         ] {

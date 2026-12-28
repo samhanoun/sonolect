@@ -6,3 +6,6 @@
  * the native side (`sync_config`) before it shows anything.
  */
 declare const __SONOLECT_SYNC__: boolean;
+
+/** A copy of the styles for the small window (see `notesWindowMain`). */
+declare module "*.css?notes";

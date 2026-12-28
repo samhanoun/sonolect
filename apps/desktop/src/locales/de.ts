@@ -89,7 +89,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.tags.show": "Alles mit dem Schlagwort „{tag}“ zeigen",
   "studio.tags.remove": "Schlagwort „{tag}“ entfernen",
   "studio.tags.new": "Neues Schlagwort",
-  "studio.tags.type": "Zum Beispiel ein Projekt oder eine Person",
+  "studio.tags.type": "Etwa ein Projekt oder eine Person",
   "studio.tags.full": "Mehr Schlagwörter passen hier nicht.",
   "studio.tags.add": "Hinzufügen",
   "studio.tags.addFirst": "Schlagwort hinzufügen",
@@ -301,6 +301,30 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.notes.subtitle":
     "Schreiben oder diktieren Sie hier, bevor ein Text woanders hingeht.",
   "studio.notes.new": "Neue Notiz",
+  "studio.notes.search": "Ihre Notizen durchsuchen",
+  "studio.notes.searchHint": "Ihre Notizen durchsuchen…",
+  "studio.notes.noMatch": "Keine passenden Notizen",
+  "studio.notes.format": "Format des Textes",
+  "studio.notes.heading": "Überschrift",
+  "studio.notes.bold": "Fett",
+  "studio.notes.bullets": "Liste",
+  "studio.notes.boxes": "Checkliste",
+  "studio.notes.preview": "Vorschau",
+  "studio.notes.link": "Öffnet {address} in Ihrem Browser",
+  "studio.notes.versions": "Frühere Fassungen",
+  "studio.notes.versions.none":
+    "Von dieser Notiz gibt es noch keine frühere Fassung. Sonolect behält eine, wenn Sie eine Pause machen, und vor einer größeren Änderung.",
+  "studio.notes.versions.off":
+    "Frühere Fassungen werden nicht behalten, solange „Was von einem Diktat bleibt“ auf „Nichts“ steht.",
+  "studio.notes.versions.text": "Die Notiz am {date}",
+  "studio.notes.versions.back": "Zurückholen",
+  "studio.notes.versions.close": "Zurück zur Notiz",
+  "studio.notes.versions.done":
+    "Die Notiz ist wieder wie am {date}. {keys} nimmt das zurück.",
+  "studio.notes.notKept":
+    "Die Notiz wurde nicht behalten, weil alles gelöscht wurde.",
+  "studio.notes.openWindow": "Kleines Fenster öffnen",
+  "studio.notes.pin": "Im Vordergrund halten",
   "studio.notes.list": "Ihre Notizen",
   "studio.notes.editor": "Geöffnete Notiz",
   "studio.notes.text": "Text der Notiz",
@@ -1554,6 +1578,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.shortcuts.recordCall.what":
     "Startet die Aufnahme eines Anrufs und beendet sie.",
   "studio.shortcuts.nextLanguage": "Nächste Diktatsprache",
+  "studio.shortcuts.notesWindow.what":
+    "Öffnet Ihre Notizen in einem kleinen Fenster oder schließt es wieder.",
   "studio.shortcuts.nextLanguage.what":
     "Geht Ihre Sprachen durch und zeigt die neue. Sie gilt ab dem nächsten Diktat.",
   "bubble.phase.language": "Diktatsprache",
@@ -2547,6 +2573,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.cancel": "Diktat abbrechen",
   "studio.tray.undoCancel": "Abgebrochenes Diktat zurückholen",
   "studio.tray.retryFailed": "Fehlgeschlagenes Diktat noch einmal versuchen",
+  "studio.tray.notes": "Notizfenster öffnen",
   "studio.tray.ask": "Assistenten fragen",
   "studio.tray.pasteLast": "Letztes Diktat einfügen",
   "studio.tray.copyLast": "Letztes Diktat kopieren",
@@ -2684,7 +2711,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Sonolect wartet dann im Infobereich, ohne sein Fenster.",
   "studio.startup.hideBubble": "Sprechblase bei Bildschirmfreigabe verbergen",
   "studio.startup.hideBubble.effect":
-    "Sie selbst sehen sie weiterhin. In Meetings, Aufzeichnungen und Bildschirmfotos fehlt sie. Bei einem älteren Windows 10 erscheint an ihrer Stelle ein schwarzer Kasten.",
+    "Sie selbst sehen sie weiterhin, ebenso das kleine Fenster für Notizen. In Meetings, Aufzeichnungen und Bildschirmfotos fehlen beide. Bei einem älteren Windows 10 erscheint an ihrer Stelle ein schwarzer Kasten.",
   "studio.startup.words":
     "Diktate per Skript oder mit einem anderen Werkzeug steuern",
   "studio.startup.words.hint":
@@ -2701,7 +2728,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "die Sprache der nächsten Diktate; mit „next“ die nächste Ihrer Sprachen",
   "studio.startup.word.microphone":
     "das Mikrofon, mit seinem Namen oder einem Teil davon",
-  "studio.startup.word.notes": "öffnet die Notizen",
+  "studio.startup.word.notes": "öffnet das Notizfenster",
   "studio.startup.word.show": "zeigt dieses Fenster",
   "studio.startup.word.listModels":
     "listet die Erkennungsmodelle auf diesem Computer auf",
@@ -3048,6 +3075,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Das Textmodell hat mitten in seiner Antwort aufgehört.",
   "native.textStays":
     "Dieses Textmodell läuft auf einem anderen Computer. Deshalb wurde nichts aus Ihrer Bibliothek gesendet.",
+  "native.notesWindow": "Das Fenster für Notizen ließ sich nicht öffnen.",
+  "native.link": "Der Link ließ sich nicht öffnen.",
   "native.assistantWindow":
     "Das Fenster des Assistenten konnte nicht geöffnet werden.",
   "native.textModelGone":
@@ -3206,6 +3235,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.words.quiet": "flüstern, leise sprechen, Flüstermodus",
   "studio.words.memory":
     "RAM, VRAM, entladen, Speicher freigeben, Grafikspeicher",
+  "studio.words.notesWindow":
+    "notizen, notizblock, kleines fenster, merken, aufschreiben, zettel",
   "studio.words.shortcuts":
     "Hotkey, Shortcut, Tasten, Tastatur, Maustaste, gedrückt halten",
   "studio.words.holdTime":

@@ -378,6 +378,31 @@ fn emptying_it_takes_everything_and_leaves_the_library() {
     assert_eq!(names(folder.path()), ["2-1.json", "2-1.opus"]);
 }
 
+#[cfg(target_os = "windows")]
+#[test]
+fn what_cannot_be_deleted_does_not_keep_the_rest() {
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+    let folder = tempfile::tempdir().unwrap();
+    let library = Library::at(folder.path());
+    for id in ["1-1", "2-1", "3-1"] {
+        recording(&library, id);
+        library.throw_away(id, NOW).unwrap();
+    }
+    let open = super::super::tests::held(library.trash.join("2-1.opus"), FILE_SHARE_READ);
+    assert!(library.limit_trash(0, NOW + DAY).is_err());
+    assert!(names(&library.trash)
+        .iter()
+        .all(|name| name.starts_with("2-1")));
+    recording(&library, "4-1");
+    library.throw_away("4-1", NOW).unwrap();
+    assert!(library.empty_trash().is_err());
+    // It is still listed, and goes with the next try.
+    assert_eq!(names(&library.trash), ["2-1.json", "2-1.opus"]);
+    drop(open);
+    library.empty_trash().unwrap();
+    assert!(names(&library.trash).is_empty());
+}
+
 #[test]
 fn a_note_goes_there_too_and_comes_back() {
     let folder = tempfile::tempdir().unwrap();

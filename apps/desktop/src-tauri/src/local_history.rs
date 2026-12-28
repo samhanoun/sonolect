@@ -20,6 +20,8 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+mod note_versions;
+pub mod notes;
 pub mod summary;
 pub mod tags;
 pub mod trash;
@@ -1622,7 +1624,8 @@ pub fn delete_local_captures(
 /// recorded more than that many days ago and not pinned (the retention
 /// setting). Returns how many recordings were removed. Neither is a delete
 /// for sync: the other devices keep their copies. What is in the trash goes
-/// by the same limit, and everything in it with all the data.
+/// by the same limit, as do the earlier states of the notes, and everything in
+/// it with all the data.
 #[tauri::command(async)]
 pub fn purge_local_captures(
     app: tauri::AppHandle,
@@ -1633,21 +1636,25 @@ pub fn purge_local_captures(
         .map_err(|e| e.to_string())?
         .as_millis() as u64;
     let library = Library::open(&app)?;
-    let removed = purge(&library.captures, older_than_days, now_ms)?;
-    match older_than_days {
-        Some(days) => library.limit_trash(days, now_ms)?,
+    // Each step is done, whatever became of the one before: a file that another
+    // program has open is no reason to keep all the others.
+    let removed = purge(&library.captures, older_than_days, now_ms);
+    let rest = match older_than_days {
+        Some(days) => {
+            let trash = library.limit_trash(days, now_ms);
+            let versions = notes::limit_versions(&app, cutoff(days, now_ms));
+            trash.and(versions)
+        }
         None => {
-            {
-                let _notes = lock_notes();
-                purge_notes(&notes_directory(&app)?)?;
-            }
+            let notes = notes::delete_all(&app);
             // After the notes: one that is being deleted at this moment does
             // not get into a trash that is empty already.
-            library.empty_trash()?;
-            usage::remove(&usage::file(&app)?)?;
+            let trash = library.empty_trash();
+            let usage = usage::file(&app).and_then(|file| usage::remove(&file));
+            notes.and(trash).and(usage)
         }
-    }
-    Ok(removed)
+    };
+    removed.and_then(|removed| rest.map(|()| removed))
 }
 
 /// Deletes the sound of recordings made more than so many days ago, and leaves
@@ -1779,6 +1786,7 @@ fn purge_directory(
 ) -> Result<u32, String> {
     let cutoff_ms = older_than_days.map(|days| cutoff(days, now_ms));
     let mut removed = 0;
+    let mut problem = None;
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
@@ -1790,30 +1798,32 @@ fn purge_directory(
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_owned();
-        let expired = match cutoff_ms {
-            None => true,
-            Some(cutoff_ms) => {
-                if let Some(id) = name.strip_suffix(".json") {
-                    let over = shelf
-                        .read(&name, &entry)
-                        .is_some_and(|capture| is_over(capture, cutoff_ms));
-                    if over {
-                        for extension in recording_files() {
-                            let _ = fs::remove_file(directory.join(format!("{id}.{extension}")));
-                        }
-                    }
-                    over
-                } else {
-                    is_old_system_sound(&path, &name, cutoff_ms)
-                }
-            }
+        let id = name.strip_suffix(".json");
+        let expired = match (cutoff_ms, id) {
+            (None, _) => true,
+            (Some(cutoff_ms), Some(_)) => shelf
+                .read(&name, &entry)
+                .is_some_and(|capture| is_over(capture, cutoff_ms)),
+            (Some(cutoff_ms), None) => is_old_system_sound(&path, &name, cutoff_ms),
         };
         if expired {
-            match fs::remove_file(&path) {
+            // The record goes last, and stays with a sound that cannot go.
+            let sound = id.map_or(Ok(()), |id| remove_sound(directory, id));
+            let gone = sound.map_err(std::io::Error::other).and_then(|()| {
+                if let Some(id) = id {
+                    let _ = fs::remove_file(directory.join(format!("{id}.json.tmp")));
+                }
+                fs::remove_file(&path)
+            });
+            match gone {
                 Ok(()) => {}
                 // Already removed alongside its record earlier in this loop.
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(format!("Could not delete {name}: {error}")),
+                // The others can go all the same.
+                Err(error) => {
+                    problem.get_or_insert(format!("Could not delete {name}: {error}"));
+                    continue;
+                }
             }
             // One record (or one system-audio file) per recording.
             if name.ends_with(".json") || name.starts_with("system-") {
@@ -1821,7 +1831,7 @@ fn purge_directory(
             }
         }
     }
-    Ok(removed)
+    problem.map_or(Ok(removed), Err)
 }
 /// Compresses every finished recording that is still a WAV to Ogg Opus,
 /// about a tenth of the size. The studio calls it after each recording when
@@ -1902,17 +1912,12 @@ pub struct Note {
     /// The user's own words to find it by.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tags: Vec<String>,
+    /// Its earlier states (see `note_versions`).
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    versions: Value,
     /// What a later version wrote, kept as it is.
     #[serde(flatten)]
     later: Map<String, Value>,
-}
-
-static NOTES: Mutex<()> = Mutex::new(());
-
-fn lock_notes() -> MutexGuard<'static, ()> {
-    NOTES
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn notes_directory(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -1958,59 +1963,14 @@ fn write_note(directory: &Path, note: &Note) -> Result<(), String> {
 }
 
 fn purge_notes(directory: &Path) -> Result<(), String> {
+    let mut deleted = Ok(());
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
-        fs::remove_file(entry.map_err(|e| e.to_string())?.path()).map_err(|e| e.to_string())?;
+        // One that cannot be deleted is no reason to keep the others.
+        if let Err(error) = entry.and_then(|entry| fs::remove_file(entry.path())) {
+            deleted = Err(error.to_string());
+        }
     }
-    Ok(())
-}
-
-#[tauri::command(async)]
-pub fn list_notes(app: tauri::AppHandle) -> Result<Vec<Note>, String> {
-    read_notes(&notes_directory(&app)?)
-}
-
-#[tauri::command(async)]
-pub fn save_note(app: tauri::AppHandle, note: Note, copied: Option<bool>) -> Result<(), String> {
-    let _notes = lock_notes();
-    let trash = trash::directory(&app)?;
-    // From a file, which gives the note the same id every time.
-    if copied == Some(true) {
-        trash::keep_beside(&trash, &note)?;
-    }
-    write_note(&notes_directory(&app)?, &note)?;
-    // An undo writes the note again.
-    trash::forget_note(&trash, &note.id);
-    Ok(())
-}
-
-/// Puts a note into the trash. With `as_it_came` it is deleted at once, but
-/// only while this is its text and it has no tag: it may be written in while
-/// others are deleted.
-#[tauri::command(async)]
-pub fn delete_note(
-    app: tauri::AppHandle,
-    id: String,
-    as_it_came: Option<String>,
-) -> Result<(), String> {
-    valid_id(&id)?;
-    let _notes = lock_notes();
-    let notes = notes_directory(&app)?;
-    if let Some(text) = as_it_came {
-        return remove_untouched(&notes, &id, &text);
-    }
-    trash::throw_note_away(&notes, &trash::directory(&app)?, &id, super::sync::now_ms())
-}
-
-/// One that cannot be read may be anything: it stays.
-fn remove_untouched(directory: &Path, id: &str, text: &str) -> Result<(), String> {
-    let untouched = fs::read(directory.join(format!("{id}.json")))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Note>(&bytes).ok())
-        .is_some_and(|note| note.text == text && note.tags.is_empty() && note.later.is_empty());
-    if untouched {
-        remove_note(directory, id)?;
-    }
-    Ok(())
+    deleted
 }
 
 fn remove_note(directory: &Path, id: &str) -> Result<(), String> {
@@ -2410,6 +2370,50 @@ mod tests {
             1
         );
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
+    }
+
+    /// Another program has the file open, and lets others do only this with it.
+    #[cfg(target_os = "windows")]
+    pub(super) fn held(file: std::path::PathBuf, share: u32) -> fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut options = fs::OpenOptions::new();
+        options.read(true).share_mode(share);
+        options.open(file).unwrap()
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_file_that_cannot_be_deleted_does_not_keep_the_others() {
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        let folder = tempfile::tempdir().unwrap();
+        let directory = folder.path();
+        let day = 86_400_000;
+        for id in ["1-1", "2-1", "3-1"] {
+            record(directory, id, day);
+        }
+        let open = held(directory.join("2-1.json"), FILE_SHARE_READ);
+        let left = || {
+            let files = fs::read_dir(directory).unwrap();
+            let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+            names.collect::<Vec<_>>()
+        };
+        let purge = |days| purge_directory(directory, days, 100 * day, &mut Shelf::default());
+        assert!(purge(Some(30)).unwrap_err().contains("2-1.json"));
+        assert_eq!(left(), ["2-1.json"]);
+        record(directory, "4-1", day);
+        assert!(purge(None).is_err());
+        assert_eq!(left(), ["2-1.json"]);
+        drop(open);
+        // Without its record, nobody would see that this sound is still there.
+        fs::write(directory.join("2-1.opus"), b"sound").unwrap();
+        let open = held(directory.join("2-1.opus"), FILE_SHARE_READ);
+        for days in [Some(30), None] {
+            assert!(purge(days).unwrap_err().contains("2-1"));
+            assert_eq!(left(), ["2-1.json", "2-1.opus"]);
+        }
+        drop(open);
+        assert_eq!(purge(None), Ok(1));
+        assert!(left().is_empty());
     }
 
     #[test]
@@ -4069,32 +4073,6 @@ mod tests {
         assert!(write_note(directory, &note("a", &long, 4)).is_err());
         purge_notes(directory).unwrap();
         assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
-    }
-
-    #[test]
-    fn only_a_note_that_nobody_wrote_in_is_deleted_as_it_came() {
-        let folder = tempfile::tempdir().unwrap();
-        let directory = folder.path();
-        let note = |id: &str, text: &str, tags: &[&str]| Note {
-            id: id.into(),
-            text: text.into(),
-            tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
-            ..Default::default()
-        };
-        for note in [
-            note("same", "apples", &[]),
-            note("written", "apples and pears", &[]),
-            note("tagged", "apples", &["food"]),
-        ] {
-            write_note(directory, &note).unwrap();
-        }
-        fs::write(directory.join("half.json"), "{ half").unwrap();
-        for id in ["same", "written", "tagged", "half", "gone"] {
-            remove_untouched(directory, id, "apples").unwrap();
-        }
-        let left = |id: &str| directory.join(format!("{id}.json")).exists();
-        assert!(!left("same"));
-        assert!(left("written") && left("tagged") && left("half"));
     }
 
     /// Run by hand: cargo test --release -- --ignored --nocapture large_library
