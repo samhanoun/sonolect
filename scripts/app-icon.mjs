@@ -40,7 +40,7 @@ const GRID = {
   512: [64, 36, 84],
 };
 
-/** What Windows asks for from 100 to 250 %: title bar, taskbar, desktop, tiles. */
+/** What Windows asks for from 100 to 300 %: title bar, taskbar, desktop, tiles. */
 export const ICO_SIZES = Object.keys(GRID)
   .map(Number)
   .filter((size) => size <= 256);
