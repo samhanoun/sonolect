@@ -8,6 +8,8 @@ use std::path::PathBuf;
 #[cfg(target_os = "macos")]
 use std::process::Command;
 mod ai_tools;
+#[cfg(target_os = "windows")]
+mod app_icon;
 mod assistant_window;
 mod audio_feed;
 mod audio_file;
@@ -389,6 +391,8 @@ fn main() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(page_watch::process_ended);
+    #[cfg(target_os = "windows")]
+    let builder = builder.plugin(app_icon::init());
     builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(diagnostics::init())

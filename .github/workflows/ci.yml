@@ -515,7 +515,7 @@ jobs:
           # it is run by hand (docs/release.md, "Downloadable models").
           cargo test --release --locked --features "$features" -- \
             --include-ignored --skip write_dialogue_fixture --skip real_voices_speak \
-            speakers:: fbank:: model_download:: graphics_card:: natural_voice:: \
+            app_icon:: speakers:: fbank:: model_download:: graphics_card:: natural_voice:: \
             reader_books:: reader_voices:: spoken_text:: system_voice::
 
       - name: Validate macOS bundle
