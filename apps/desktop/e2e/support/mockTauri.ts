@@ -602,6 +602,13 @@ export async function installMockTauri(
           if (listener.event === event)
             callbacks.get(listener.handler)?.({ event, id, payload });
       };
+      /** What the test sent before anybody listened, in its order. */
+      let early: { event: string; tell: () => void }[] = [];
+      const tellEarly = (event: string) => {
+        const now = early.filter((one) => one.event === event);
+        early = early.filter((one) => one.event !== event);
+        for (const { tell } of now) tell();
+      };
       type Segment = { startMs: number; endMs: number; text: string };
       /** `bytes` counts the audio as 16 kHz mono 16-bit, 32 bytes a ms. */
       let live:
@@ -905,18 +912,29 @@ export async function installMockTauri(
           capture.segments = [];
           capture.hlc = hlc;
         },
-        __sonolectE2eEmit: (event: string, payload: unknown) => {
-          if (event === "audio-files-dropped")
-            for (const { id, name } of (payload as { files: MockFile[] }).files)
-              fileNames.set(id, name);
-          const heard = payload as {
-            captureId?: string;
-            segments: NonNullable<MockCapture["segments"]>;
-          };
-          if (event === "capture-partial" && heard.captureId === callId)
-            call?.segments.push(...heard.segments);
-          emit(event, payload);
-        },
+        __sonolectE2eTell: (event: string, payload: unknown) =>
+          new Promise<void>((done) => {
+            const tell = () => {
+              if (event === "audio-files-dropped")
+                for (const { id, name } of (payload as { files: MockFile[] })
+                  .files)
+                  fileNames.set(id, name);
+              const heard = payload as {
+                captureId?: string;
+                segments: NonNullable<MockCapture["segments"]>;
+              };
+              if (event === "capture-partial" && heard.captureId === callId)
+                call?.segments.push(...heard.segments);
+              emit(event, payload);
+              done();
+            };
+            const isHeard = [...listeners.values()].some(
+              (listener) => listener.event === event,
+            );
+            // Not before those that still wait.
+            if (isHeard && !early.some((one) => one.event === event)) tell();
+            else early.push({ event, tell });
+          }),
         // The user adds one in the settings of the system.
         __sonolectE2eAddVoice: (voice: ReaderVoice) =>
           void reader.voices.push(voice),
@@ -931,8 +949,6 @@ export async function installMockTauri(
             if (String(one.job ?? "").startsWith(job))
               release(command, one.job);
         },
-        __sonolectE2eListening: (event: string) =>
-          [...listeners.values()].some((listener) => listener.event === event),
         __sonolectE2eShortcuts: () => [...shortcuts.keys()],
         __sonolectE2ePressShortcut: (position: number, state: string) => {
           const [accelerator, shortcut] = [...shortcuts.entries()][position]!;
@@ -1033,10 +1049,10 @@ export async function installMockTauri(
             switch (command) {
               case "plugin:event|listen": {
                 const id = nextId++;
-                listeners.set(id, {
-                  event: args.event as string,
-                  handler: args.handler as number,
-                });
+                const event = args.event as string;
+                listeners.set(id, { event, handler: args.handler as number });
+                // Others that listen to it too are there a moment later.
+                setTimeout(() => tellEarly(event), 20);
                 return id;
               }
               case "plugin:event|unlisten":
@@ -2549,25 +2565,35 @@ export function nativeCalls(page: Page, command: string) {
 /**
  * Delivers an event to the page as if the native side had emitted it, once
  * the page listens for it (listeners are registered after the first render).
+ * Events arrive in the order they were sent.
  */
 export async function emitNativeEvent(
   page: Page,
   event: string,
   payload: unknown,
-) {
+): Promise<void> {
   type Hooks = {
-    __sonolectE2eEmit: (event: string, payload: unknown) => void;
-    __sonolectE2eListening: (event: string) => boolean;
+    __sonolectE2eTell: (event: string, payload: unknown) => Promise<void>;
   };
-  await page.waitForFunction(
-    (event) => (window as typeof window & Hooks).__sonolectE2eListening(event),
-    event,
-  );
-  await page.evaluate(
-    ({ event, payload }) =>
-      (window as typeof window & Hooks).__sonolectE2eEmit(event, payload),
-    { event, payload },
-  );
+  // The page itself waits for the listener. `waitForFunction` would hand an
+  // object over from it. With two windows, one may be closed while the other
+  // still tells it something. While a trace is recorded, as on CI, Playwright
+  // 1.66 then fails the test: "Object with guid handle@... was not bound in
+  // the connection".
+  const tell = () =>
+    page.evaluate(
+      ({ event, payload }) =>
+        (window as typeof window & Hooks).__sonolectE2eTell(event, payload),
+      { event, payload },
+    );
+  for (;;)
+    try {
+      return await tell();
+    } catch (error) {
+      // The page was loaded again while the event waited in it.
+      if (!String(error).includes("Execution context was destroyed"))
+        throw error;
+    }
 }
 
 /**
