@@ -75,6 +75,11 @@ Var StartsAgain
     Rename $OldProgram $Program
   ${EndIf}
   Delete $NewProgram
+  ; The taskbar keeps the icon of a program in its memory for as long as Windows
+  ; runs, also when there is a new one in the file. It looks again after
+  ; SHCNE_ASSOCCHANGED, here with SHCNF_FLUSH, and only then: to name the program
+  ; or its shortcut with SHCNE_UPDATEITEM changes nothing in Windows 11.
+  System::Call "shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)"
   ${If} $StartsAgain = 1
     ; Tauri starts the new one with the words of the old one's start. They may
     ; hide it, or begin a recording. The user has just clicked in its window.
