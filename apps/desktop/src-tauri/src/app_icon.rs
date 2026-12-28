@@ -111,7 +111,8 @@ mod tests {
         assert_eq!(sides(2.5), (40, 60));
     }
 
-    /// The same numbers as above, and what Windows asks for by itself.
+    /// The same numbers as above, and what Windows asks for by itself: 32 for
+    /// the setup file, 48 for a shortcut on the desktop.
     #[test]
     fn the_file_has_a_picture_for_each_of_them() {
         let file = include_bytes!("../icons/icon.ico");
@@ -123,7 +124,7 @@ mod tests {
             })
             .collect();
         for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0] {
-            for side in [TITLE_BAR, TASKBAR, 32.0] {
+            for side in [TITLE_BAR, TASKBAR, 32.0, 48.0] {
                 let wanted = pixels(side, scale);
                 assert!(sides.contains(&wanted), "{wanted} pixels");
             }

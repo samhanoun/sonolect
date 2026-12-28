@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 import { deflateSync, inflateSync } from "node:zlib";
 
 const INK = [13, 17, 15];
-// The lime of the app (#d4f27a) in the middle, a little deeper at the foot, so
-// that the tile has an edge on a white title bar too.
+// Around the lime of the app (#d4f27a): lighter at the head and deeper at the
+// foot, so that the tile has an edge on a white title bar too.
 const TOP = [221, 247, 142];
 const FOOT = [197, 233, 95];
 
@@ -34,8 +34,12 @@ const GRID = {
   64: [8, 5, 11],
   72: [9, 5, 12],
   80: [10, 6, 14],
+  84: [10, 6, 14],
   96: [12, 7, 17],
+  108: [13, 8, 17],
+  120: [15, 8, 21],
   128: [16, 9, 21],
+  144: [18, 10, 24],
   256: [32, 18, 42],
   512: [64, 36, 84],
 };
