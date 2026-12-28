@@ -60,3 +60,9 @@ Notes sync between a user's devices end-to-end encrypted, with no account: a ran
 ## Security Baseline
 
 Never log audio, full transcripts, selected text, private generated responses, tokens, API keys, payment data, signed URLs, or prompts containing sensitive user data.
+
+## Licence
+
+The source is public under the [Functional Source License](LICENSE.md) (FSL-1.1-ALv2). You may use, change and share it, also inside your company. You may not offer it to others as a commercial product or service that competes with Sonolect. Each version comes under the Apache License 2.0 two years after it was made available.
+
+Code, models and voices of others keep their own licences, see [PROVENANCE.md](PROVENANCE.md).
