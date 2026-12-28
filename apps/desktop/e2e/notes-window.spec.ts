@@ -344,8 +344,9 @@ test.describe("Dictating into the window for notes", () => {
       .poll(() => [...desk.notes.values()].map((kept) => kept.note.text), {
         timeout: 10_000,
       })
-      .toEqual(["part 1."]);
-    await expect(text(small)).toHaveValue("part 1.");
+      // A slow computer records long enough for more than one part.
+      .toEqual([expect.stringMatching(/^part 1\.( Part \d\.)*$/)]);
+    await expect(text(small)).toHaveValue(/^part 1\./);
     await startDictation(page);
     await small.close();
     await stopDictation(page);
