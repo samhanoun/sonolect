@@ -224,6 +224,15 @@ fn icon_for(base: &Image<'_>, state: TrayState) -> Image<'static> {
     Image::new_owned(rgba, width, height)
 }
 
+/// The icon without a mark.
+fn plain_icon<R: Runtime>(app: &AppHandle<R>) -> Option<Image<'_>> {
+    #[cfg(target_os = "windows")]
+    if let Some(icon) = crate::app_icon::for_tray() {
+        return Some(icon);
+    }
+    app.default_window_icon().cloned()
+}
+
 enum Shown<R: Runtime> {
     Action(MenuItem<R>),
     Choice(CheckMenuItem<R>),
@@ -366,8 +375,8 @@ fn show<R: Runtime>(app: &AppHandle<R>, view: TrayView) -> tauri::Result<()> {
     }
     let mut current = lock(&shared);
     if current.view.state != view.state {
-        if let Some(icon) = app.default_window_icon() {
-            tray.set_icon(Some(icon_for(icon, view.state)))?;
+        if let Some(icon) = plain_icon(app) {
+            tray.set_icon(Some(icon_for(&icon, view.state)))?;
         }
     }
     if current.view.tooltip != view.tooltip {
@@ -436,8 +445,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
             }
         });
 
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+    if let Some(icon) = plain_icon(app) {
+        builder = builder.icon(icon);
     }
 
     if builder.build(app).is_ok() {

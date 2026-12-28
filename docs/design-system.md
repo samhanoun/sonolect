@@ -26,6 +26,21 @@ console.log(sonolectTailwindPreset.theme.extend.colors.accent);
 - Avoid removing/renaming tokens without a migration note for desktop and mobile.
 - Verify contrast for text/background combinations before shipping.
 
+## Desktop icon
+
+A voice, as three bars, that ends in the full stop of the wordmark, in ink on
+the lime of the app.
+
+- **Files**: `scripts/app-icon.mjs` draws `icon.ico` and `icon.png` in
+  `apps/desktop/src-tauri/icons`. Change the script and run it, never the
+  files: `pnpm test:release-readiness` compares them.
+- **One picture for each size**: every bar lies on whole pixels, from 16
+  pixels up. A picture that Windows has to stretch is a blur.
+- **Where it is shown**: `src-tauri/src/app_icon.rs` gives each window the
+  size for its title bar (16 pixels at 100 %) and for the taskbar (24), again
+  when it moves to a screen of another scale, and the tray its own. Shortcuts
+  and the installer take theirs from `icon.ico`.
+
 ## Mobile glass
 
 The mobile app (`apps/mobile`) draws the "Night" palette as glass:
