@@ -33,6 +33,10 @@ The jobs then perform installer sanity checks:
 
 Linux `.deb` and `.AppImage` are already covered by the existing desktop Tauri build path.
 
+A pull request that cannot affect the desktop app skips this job, the Rust checks and the browser tests, and one that cannot affect the mobile app skips the Android and iOS builds. `scripts/ci-scope.mjs` decides that from the names of the changed files, and a file it does not know counts for both apps. Every push to `main` builds everything.
+
+These jobs reuse the packages of `Cargo.lock` that the last run on `main` compiled. The app and whisper.cpp are always compiled again. The release workflow uses no stored packages.
+
 After its build, each job also runs the speaker detection tests (`speakers`, `fbank`, `model_download`), including the ones that need the speaker model, with `cargo test --release` and the same features as the build (`tauri/custom-protocol`, and `vulkan` on Windows, where the `graphics_card` tests run too). Its compiled dependencies are reused, so this is much cheaper than a separate test job: on Linux, the test build after a release build took 19 s, and the 28 tests 4 s. It matters because tract chooses its SIMD code per CPU, and only Ubuntu runs Rust tests otherwise.
 
 ### GitHub Releases (`.github/workflows/release.yml`)

@@ -12,6 +12,7 @@
     "test": "turbo test",
     "test:release-readiness": "node --test scripts/release-readiness.test.mjs scripts/update-manifest.test.mjs scripts/app-icon.test.mjs",
     "test:audit-gate": "node --test scripts/audit-gate.test.mjs",
+    "test:ci-scope": "node --test scripts/ci-scope.test.mjs",
     "test:design-context": "node --test scripts/design-context.test.mjs",
     "release:dry-run": "pnpm test:release-readiness",
     "format": "prettier --write .",

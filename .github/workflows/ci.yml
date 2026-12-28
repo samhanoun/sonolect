@@ -19,6 +19,31 @@ env:
   PNPM_VERSION: 9.15.0
 
 jobs:
+  scope:
+    name: Which builds this change needs
+    # A pull request that cannot affect an app does not build it: see
+    # scripts/ci-scope.mjs. Pushes to main build everything, and so does a pull
+    # request when this job fails.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.scope.outputs.desktop }}
+      mobile: ${{ steps.scope.outputs.mobile }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge of the pull request into main, and main itself.
+          fetch-depth: 2
+
+      - name: Compare with main
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git diff --name-only --no-renames HEAD^1 HEAD
+          git diff -z --name-only --no-renames HEAD^1 HEAD | node scripts/ci-scope.mjs | tee -a "$GITHUB_OUTPUT"
+
   quality:
     name: Quality (${{ matrix.node-version }})
     runs-on: ubuntu-latest
@@ -89,6 +114,8 @@ jobs:
         run: pnpm --filter @sonolect/mobile exec expo prebuild --no-install --clean
 
   mobile-android:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.mobile != 'false' }}
     name: Mobile Android build
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -197,6 +224,8 @@ jobs:
           if-no-files-found: error
 
   mobile-ios:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.mobile != 'false' }}
     name: Mobile iOS build (simulator, unsigned)
     # The compile check for the whole iOS app, and the only one for the Swift
     # part of patches/expo-speech-recognition@58.0.1.patch: no Linux job can
@@ -240,10 +269,16 @@ jobs:
           -quiet build
 
   desktop-e2e:
-    name: Desktop Playwright E2E
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.desktop != 'false' }}
+    name: Desktop Playwright E2E (${{ matrix.part }}/4)
     # Playwright 1.59 cannot install browser deps on ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -266,9 +301,11 @@ jobs:
         run: pnpm --filter @sonolect/desktop exec playwright install --with-deps chromium
 
       - name: Run desktop Playwright E2E
-        run: pnpm --filter @sonolect/desktop e2e
+        run: pnpm --filter @sonolect/desktop e2e --shard=${{ matrix.part }}/4
 
   desktop-rust:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.desktop != 'false' }}
     name: Desktop Rust (fmt, clippy, test)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -283,6 +320,18 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           components: rustfmt, clippy
+
+      # The packages in Cargo.lock, as the last run on main compiled them. The app
+      # and whisper.cpp are always compiled again. Only main stores packages: all
+      # branches share 10 GB. release.yml compiles everything itself.
+      - name: Restore compiled Rust packages
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+          # Settings for cargo that are outside that folder.
+          key: ${{ hashFiles('.cargo/config.toml') }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Tauri Linux system libraries
         working-directory: .
@@ -370,6 +419,9 @@ jobs:
       - name: Test the audit gate rules
         run: pnpm test:audit-gate
 
+      - name: Test which builds a change needs
+        run: pnpm test:ci-scope
+
       - name: Test the design-context script
         run: pnpm test:design-context
 
@@ -380,6 +432,8 @@ jobs:
         run: pnpm format:check
 
   release-package-validation:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.desktop != 'false' }}
     name: Release package validation (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -412,6 +466,16 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      # As in the job "Desktop Rust".
+      - name: Restore compiled Rust packages
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+          # Settings for cargo that are outside that folder.
+          key: ${{ hashFiles('.cargo/config.toml') }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
