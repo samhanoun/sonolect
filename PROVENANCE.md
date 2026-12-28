@@ -20,4 +20,6 @@ Size of `ggml-parakeet-tdt-0.6b-v3-q4_k.bin`: 415611879 bytes.
 SHA-256: `8b205b8b39c6535e153de6fb11c51db46125d45c4f16ba496fe41a0fe71b885e`.
 The small file `apps/desktop/src-tauri/fixtures/for-tests-ggml-parakeet-tdt.bin` is from the tests of whisper.cpp. It has the shape of the model without its contents.
 
-The two source snapshots retain their original licensing terms. This local integration does not relicense their code or grant redistribution rights. No repository push or public distribution was performed.
+`sonolect/sonolect` belongs to the owner of this repository too. The code of both is here under the [Functional Source License](LICENSE.md).
+
+What comes from others keeps its own licence: whisper.cpp, the models and voices named here and in [docs/release.md](docs/release.md#downloadable-models), the packages that are installed, and the two packages for Expo that `patches/` changes (MIT).
