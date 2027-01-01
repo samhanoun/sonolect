@@ -1,7 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
+import { SETTINGS } from "../src/settingsIndex";
 import { calendarOf, workFile } from "./support/calls";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 import { installMicrophone } from "./support/microphone";
+import {
+  PAGES,
+  everySettingsGroup,
+  groupButton,
+  pageButton,
+} from "./support/navigate";
 
 /**
  * The studio without a mouse: Tab goes through everything on a page and out
@@ -169,41 +176,39 @@ async function goThrough(page: Page, state: string) {
   expect.soft(last?.what, `${state}: the way back`).toBe(stops.at(-1));
 }
 
-const PAGES = [
-  "Overview",
-  "Transcribe",
-  "Calls",
-  "Text to speech",
-  "Library",
-  "Notes",
-  "Insights",
-  "Dictionary",
-  "Snippets",
-  "Transforms",
-  "Models & voices",
-  "Settings",
-];
-
-for (const name of PAGES)
-  test(`the keyboard alone goes through ${name}`, async ({ page }) => {
+for (const view of PAGES)
+  test(`the keyboard alone goes through ${view}`, async ({ page }) => {
     test.setTimeout(90_000);
     await open(page);
-    const places = page.locator(".studio-nav-group nav button");
-    await expect(places).toHaveCount(PAGES.length);
-    await places.nth(PAGES.indexOf(name)).focus();
+    await expect(page.locator("[data-view]")).toHaveCount(PAGES.length);
+    const place = pageButton(page, view);
+    await place.focus();
     await page.keyboard.press("Enter");
-    await expect(places.nth(PAGES.indexOf(name))).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await page.waitForTimeout(300);
-    await goThrough(page, name);
+    await expect(place).toHaveAttribute("aria-current", "page");
+    const visit = async (where: string) => {
+      await page.waitForTimeout(300);
+      await goThrough(page, where);
+    };
+    if (view === "settings")
+      await everySettingsGroup(page, (group) => visit(`settings/${group}`));
+    else await visit(view);
   });
+
+/** Opens the settings where the card `id` is, with the Enter key. */
+async function openWithEnter(page: Page, id: string) {
+  const { group } = SETTINGS.find((one) => one.id === id)!;
+  await pageButton(page, "settings").press("Enter");
+  await groupButton(page, group).press("Enter");
+  await expect(groupButton(page, group)).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+}
 
 test("the first steps need no mouse", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page);
-  await page.locator(".studio-nav-group nav button").last().press("Enter");
+  await openWithEnter(page, "first-steps");
   await page
     .getByRole("button", { name: "Go through the first steps" })
     .press("Enter");
@@ -220,8 +225,7 @@ test("a window over the page keeps the focus until Escape", async ({
   page,
 }) => {
   await open(page);
-  const settings = page.locator(".studio-nav-group nav button").last();
-  await settings.press("Enter");
+  await openWithEnter(page, "shortcuts");
   const opener = page.getByRole("button", { name: "See all shortcuts" });
   await opener.press("Enter");
   const sheet = page.locator(".studio-keys-sheet");

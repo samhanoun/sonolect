@@ -7,6 +7,7 @@ import {
   type MockCapture,
   type MockUpdate,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 const recordings = (count: number): MockCapture[] =>
   Array.from({ length: count }, (_, index) => ({
@@ -34,14 +35,8 @@ test.beforeEach(({ page }) =>
   ),
 );
 
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name }).first();
 async function openCard(page: Page) {
-  await nav(page, "Settings").click();
-  await page
-    .getByRole("navigation", { name: "Parts of the settings" })
-    .getByRole("button", { name: "Sonolect" })
-    .click();
+  await openSettings(page, "updates");
   return page.locator(".studio-card", {
     has: page.getByRole("heading", { name: "Updates", exact: true }),
   });
@@ -137,7 +132,7 @@ test.describe("updates", () => {
     });
     await expect(notice).toBeInViewport();
     // On every page, not only where it was found.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(notice).toBeInViewport();
     await notice.getByText("What is new").click();
     await expect(notice).toContainText("<b>Not a tag</b>");
@@ -191,6 +186,8 @@ test.describe("updates", () => {
       name: "Sonolect 99.0.0 is ready",
     });
     await expect(notice).toBeVisible();
+    // Or the settings would open at the updates by themselves.
+    await openSettings(page, "microphone");
     await page.getByRole("button", { name: /New dictation/ }).click();
     await expect(notice).toContainText(
       "Sonolect can restart once what it is working on is done",
@@ -215,7 +212,7 @@ test.describe("updates", () => {
     });
     await page.goto("/");
     await page.getByRole("button", { name: "Yes, every day" }).click();
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const main = page.locator(".studio-main");
     await expect(main.getByText("Ada Lovelace").nth(20)).toBeAttached();
     await main.evaluate((view) => view.scrollTo(0, 1500));

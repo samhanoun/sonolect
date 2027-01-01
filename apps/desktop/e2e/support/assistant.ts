@@ -1,5 +1,6 @@
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { EMIT_HOOK, emitNativeEvent, installMockTauri } from "./mockTauri";
+import { openPage, openSettings } from "./navigate";
 
 type Options = NonNullable<Parameters<typeof installMockTauri>[2]>;
 
@@ -86,10 +87,7 @@ export async function type(answers: Page, question: string) {
 
 /** Opens the window from the settings, to type in it. */
 export async function openToType(studio: Page) {
-  await studio
-    .getByRole("navigation")
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
+  await openSettings(studio, "assistant");
   await studio.getByRole("button", { name: "Type a question" }).click();
 }
 
@@ -188,7 +186,7 @@ export async function* assistantStates(
   };
   const seen = (what: string) => expect(answers.locator(what)).toBeVisible();
   const openEmpty = async () => {
-    await studio.locator(".studio-nav-group nav button").last().click();
+    await openSettings(studio, "assistant");
     await studio.locator(".studio-assistant-open").click();
     await seen(".assistant-empty");
   };
@@ -323,7 +321,7 @@ export async function* assistantStates(
   await close();
 
   await open({ chat: [{ text: ANSWER, withoutTools: true }] });
-  await studio!.locator(".studio-nav-group nav button").nth(1).click();
+  await openPage(studio!, "transcribe");
   await studio!
     .locator("textarea.studio-textarea, textarea")
     .first()

@@ -7,6 +7,7 @@ import {
   releaseNative,
   type MockCapture,
 } from "./support/mockTauri";
+import { openPage } from "./support/navigate";
 
 /** A summary goes to the recording of its own text, whatever is shown. */
 
@@ -51,8 +52,6 @@ const IN_FRENCH =
 const OTHERWISE = IN_FRENCH.replace("Le jardin", "Notre jardin");
 const EN_FRANCAIS = "# Summary\nLe jardin est planté en avril.";
 
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name }).first();
 const editor = (page: Page) => page.getByLabel("Transcript editor");
 const panel = (page: Page) => page.getByRole("region", { name: "Summary" });
 const press = (page: Page, name: string | RegExp) =>
@@ -90,7 +89,7 @@ async function open(
 }
 
 async function edit(page: Page, { id, transcript }: MockCapture) {
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   await page
     .locator(`[data-row="${id}"]`)
     .getByRole("button", { name: /^Open editor/ })
@@ -142,7 +141,7 @@ const inLibrary = (page: Page) =>
     }));
   });
 const type = async (page: Page, text = GARDEN) => {
-  await nav(page, "Transcribe").click();
+  await openPage(page, "transcribe");
   await editor(page).fill(text);
 };
 const save = async (page: Page) => {
@@ -150,7 +149,7 @@ const save = async (page: Page) => {
   await expect(page.getByText(/^Saved to your library/).first()).toBeVisible();
 };
 const remove = async (page: Page, id: string) => {
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   const entry = page.locator(`[data-row^="${id}"]`);
   await entry
     .getByRole("button", { name: /^Delete/ })
@@ -330,7 +329,7 @@ test("that is in the text goes with it, also beside its translation", async ({
       "[1] ## Résumé\n[2] Le jardin est planté en avril.\n[3] Le jardin derrière la maison est planté en avril.\n[4] Ada apporte les roses, et Grace s’occupe des tomates.",
     ],
   });
-  await nav(page, "Transcribe").click();
+  await openPage(page, "transcribe");
   await editor(page).fill(GARDEN);
   await sumUp(page);
   await panel(page)
@@ -356,14 +355,14 @@ test("is kept when the page is left as soon as the text is saved", async ({
     usage: { days: {} },
   });
   await releaseNative(page, "list_local_captures");
-  await nav(page, "Transcribe").click();
+  await openPage(page, "transcribe");
   await editor(page).fill(GARDEN);
   await sumUp(page);
   await expect(panel(page)).toContainText("The garden is planted in April.");
   await press(page, "Save to library");
   await expect(page.getByText(/^Saved to your library/).first()).toBeVisible();
   // The list of the library is still being read.
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   await expect.poll(async () => (await saved(page)).length).toBe(1);
 });
 
@@ -390,13 +389,13 @@ test.describe("that cannot be saved", () => {
     await sumUp(page);
     await expect(panel(page).getByRole("status")).toHaveText(FULL);
     await expect(panel(page)).toContainText("The garden is planted in April.");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.locator(`[data-row="${garden.id}"]`)).not.toContainText(
       "with a summary",
     );
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(panel(page)).toContainText("The garden is planted in April.");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.locator(`[data-row="${garden.id}"]`)).toContainText(
       "with a summary",
     );
@@ -410,16 +409,16 @@ test("a text whose entry is about to be deleted is saved for good", async ({
   await edit(page, garden);
   await translate(page);
   await saveBeside(page);
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   const entry = page.locator("[data-row]").filter({ hasText: "Le jardin" });
   await entry
     .getByRole("button", { name: /^Delete/ })
     .first()
     .click();
   await expect(entry).toHaveCount(0);
-  await nav(page, "Transcribe").click();
+  await openPage(page, "transcribe");
   await saveBeside(page);
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   await expect(entry).toHaveCount(1);
   expect(
     await page.evaluate(() => localStorage.getItem("sonolect.pendingDeletes")),
@@ -513,12 +512,12 @@ test.describe("an older one", () => {
     await open(page, { textAnswer: [PLANTED, NEWER] });
     await edit(page, garden);
     await remove(page, garden.id);
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await sumUp(page);
     await expect(panel(page)).toContainText("The garden is planted in April.");
     await wait(page);
     expect(await saved(page)).toEqual([]);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: "Undo" }).first().click();
     await expect
       .poll(() => newest(page, garden.id))
@@ -563,7 +562,7 @@ test("of an original that is about to be deleted is not deleted with it", async 
     ({ id, text }) => id !== garden.id && text.startsWith("The garden"),
   )!;
   await remove(page, typed.id);
-  await nav(page, "Transcribe").click();
+  await openPage(page, "transcribe");
   await press(page, "Back to the original");
   await sumUp(page);
   await expect(panel(page)).toContainText("The garden is planted in April.");
@@ -597,8 +596,8 @@ test("says for as long that it is not kept, and what it was made as", async ({
   await kind.selectOption("tasks");
   await sumUp(page);
   await expect(panel(page)).toContainText("Ada brings the roses");
-  await nav(page, "Library").click();
-  await nav(page, "Transcribe").click();
+  await openPage(page, "library");
+  await openPage(page, "transcribe");
   await expect(panel(page)).toContainText("Ada brings the roses");
   await expect(kind).toHaveValue("tasks");
 });
@@ -607,11 +606,11 @@ test("is not made any more when the page is left", async ({ page }) => {
   await open(page, { hold: ["text_engine_run"], textAnswer: PLANTED });
   await edit(page, garden);
   await sumUp(page);
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   await expect
     .poll(async () => (await nativeCalls(page, "text_engine_cancel")).length)
     .toBe(1);
-  await nav(page, "Transcribe").click();
+  await openPage(page, "transcribe");
   await expect(
     panel(page).getByRole("button", { name: "Sum up", exact: true }),
   ).toBeVisible();
@@ -756,8 +755,8 @@ test.describe("a save that ends late", () => {
     await open(page, { hold: ["add_local_transcripts"] });
     await type(page);
     await press(page, "Save to library");
-    await nav(page, "Library").click();
-    await nav(page, "Transcribe").click();
+    await openPage(page, "library");
+    await openPage(page, "transcribe");
     const button = page.getByRole("button", { name: "Save to library" });
     await expect(button).toBeDisabled();
     await added(page);
@@ -817,7 +816,7 @@ test.describe("a save that ends late", () => {
           : invoke(command, ...rest);
     });
     await press(page, "Save to library");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.waitForFunction(() => "fail" in window);
     await page.evaluate(() => (window as unknown as { fail(): void }).fail());
     await expect(page.locator(".studio-notices")).toContainText(

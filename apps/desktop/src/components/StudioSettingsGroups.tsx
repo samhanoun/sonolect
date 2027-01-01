@@ -343,6 +343,7 @@ export function StudioSettingsGroups({
               key={group}
               type="button"
               aria-current={group === current ? "true" : undefined}
+              data-settings-group={group}
               onClick={() => {
                 go(group);
                 rememberGroup(group);

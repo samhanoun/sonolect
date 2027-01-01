@@ -2534,30 +2534,30 @@ export async function pressShortcut(
   state: "Pressed" | "Released",
   focused: boolean,
 ) {
+  const position = {
+    toggle: 0,
+    hold: 1,
+    transform: 2,
+    nextLanguage: 2,
+    notesWindow: 2,
+  }[shortcut];
+  // The key that cancels comes in between, as soon as a dictation begins.
   await page.waitForFunction(
-    () =>
-      (window as typeof window & ShortcutHooks).__sonolectE2eShortcuts()
-        .length >= 2,
+    (position) =>
+      (window as typeof window & ShortcutHooks)
+        .__sonolectE2eShortcuts()
+        .filter((accelerator) => accelerator !== "Escape").length > position,
+    position,
   );
   await page.evaluate(
     ({ position, state, focused }) => {
+      const hooks = window as typeof window & ShortcutHooks;
+      const all = hooks.__sonolectE2eShortcuts();
+      const wanted = all.filter((one) => one !== "Escape")[position]!;
       document.hasFocus = () => focused;
-      (window as typeof window & ShortcutHooks).__sonolectE2ePressShortcut(
-        position,
-        state,
-      );
+      hooks.__sonolectE2ePressShortcut(all.indexOf(wanted), state);
     },
-    {
-      position: {
-        toggle: 0,
-        hold: 1,
-        transform: 2,
-        nextLanguage: 2,
-        notesWindow: 2,
-      }[shortcut],
-      state,
-      focused,
-    },
+    { position, state, focused },
   );
 }
 

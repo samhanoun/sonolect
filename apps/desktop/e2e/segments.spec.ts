@@ -5,12 +5,8 @@ import {
   writeFromSync,
   type MockCapture,
 } from "./support/mockTauri";
+import { openPage } from "./support/navigate";
 import { played, watchPlayback } from "./support/playback";
-
-/** A navigation entry; its label may be followed by a description. */
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
 
 const segmentList = (page: Page) =>
   page.getByRole("list", { name: "Transcript segments" });
@@ -38,7 +34,7 @@ test.describe("segment editor", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("First point. Second point. Third point.");
 
@@ -114,7 +110,7 @@ test.describe("segment editor", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await installMockTauri(page, [meeting]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText(meeting.transcript!)).toBeVisible();
 
     // Listening from the library reads the saved audio once, as Opus when
@@ -182,7 +178,7 @@ test.describe("segment editor", () => {
       },
     ]);
 
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Shall we begin?")).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -195,7 +191,7 @@ test.describe("segment editor", () => {
     const opened = { t: Date.UTC(2026, 10, 19, 9, 31), c: 0, d: "desk" };
     await installMockTauri(page, [{ ...meeting, hlc: opened }]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: /^Open editor/ }).click();
     const editor = page.getByLabel("Transcript editor");
     await expect(editor).toHaveValue(
@@ -221,7 +217,7 @@ test.describe("segment editor", () => {
 
     // Both versions are in the library: the save as the note, the phone's
     // edit as a conflict copy of it.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Edited in the studio.")).toBeVisible();
     await expect(page.getByText("Edited on the phone.")).toBeVisible();
     await expect(
@@ -254,7 +250,7 @@ test.describe("segment editor", () => {
     };
     await installMockTauri(page, [{ ...meeting, hlc: opened }, old]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const note = page.locator("article", { hasText: "Good morning" });
     await note.getByRole("button", { name: /^Open editor/ }).click();
     const editor = page.getByLabel("Transcript editor");
@@ -264,7 +260,7 @@ test.describe("segment editor", () => {
     // it does after a delete.
     const phone = { t: Date.UTC(2026, 10, 19, 10, 0), c: 0, d: "phone1" };
     await writeFromSync(page, meeting.id, "Edited on the phone.", phone);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     page.once("dialog", (dialog) => void dialog.accept());
     await page
       .locator("article", { hasText: "An old note." })
@@ -292,7 +288,7 @@ test.describe("segment editor", () => {
       transcript: "Edited in the studio.",
       base: { hlc: opened },
     });
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Edited on the phone.")).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -305,7 +301,7 @@ test.describe("segment editor", () => {
     await installMockTauri(page, [meeting], { compressed: [meeting.id] });
     await watchPlayback(page);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: /^Open editor/ }).click();
     await page.getByRole("button", { name: "Segments", exact: true }).click();
     const items = segmentList(page).getByRole("listitem");
@@ -341,12 +337,13 @@ test.describe("segment editor", () => {
         const [item] = await navigator.clipboard.read();
         const read = async (type: string) => (await item!.getType(type)).text();
         return {
-          text: await read("text/plain"),
+          // The clipboard of Windows has line ends of its own.
+          text: (await read("text/plain")).replaceAll("\r\n", "\n"),
           html: await read("text/html"),
         };
       });
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     const copy = page.getByRole("button", { name: "Copy", exact: true });
 
@@ -387,11 +384,7 @@ test.describe("segment editor", () => {
     const page = await context.newPage();
     await installMockTauri(page, [meeting]);
     await page.goto("/");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: /^Bibliothèque/ })
-      .first()
-      .click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: /^Écouter/ }).waitFor();
     await page.getByRole("button", { name: /^Ouvrir l'éditeur/ }).click();
     await page.getByRole("button", { name: "Segments", exact: true }).click();
@@ -435,7 +428,7 @@ test.describe("a second recording in the Studio", () => {
   }) => {
     await installMockTauri(page, [meeting]);
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     // It is there from the start, and says by its state what it can do.
     await expect(save(page)).toBeDisabled();
     await record(page);
@@ -462,7 +455,7 @@ test.describe("a second recording in the Studio", () => {
       page.getByText("Speakers can only be detected in a text from one"),
     ).toBeVisible();
 
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const card = page
       .locator(".studio-library-card")
       .filter({ hasText: "The end." });
@@ -477,12 +470,12 @@ test.describe("a second recording in the Studio", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await editor(page).fill("Something typed before.");
     await record(page);
     const both = await editor(page).inputValue();
     expect(both).toMatch(/^Something typed before\.\n\nPart 1\./);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page
       .getByRole("button", { name: "Start a new text with it" })
       .click();

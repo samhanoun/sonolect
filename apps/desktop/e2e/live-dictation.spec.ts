@@ -5,10 +5,7 @@ import {
   nativeCalls,
   releaseNative,
 } from "./support/mockTauri";
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
+import { openPage } from "./support/navigate";
 
 const BUBBLE_ACTION = "sonolect://bubble/action";
 /** As in cancelledDictation.ts. */
@@ -32,7 +29,7 @@ test.describe("dictation with the app's recorder", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     // The app records and transcribes: no browser preview notice.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Find your flow",
@@ -72,7 +69,7 @@ test.describe("dictation with the app's recorder", () => {
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
 
     // The recording is in the library with its timings.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText(/Part 1\. Part 2\./).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -110,9 +107,9 @@ test.describe("dictation with the app's recorder", () => {
     expect(JSON.stringify(await bubble())).not.toContain("Part 1");
     const kept = await page.evaluate(() => JSON.stringify(localStorage));
     expect(kept).not.toContain("Part 1");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Part 1")).toHaveCount(0);
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(page.getByLabel("Transcript editor")).toHaveValue("");
     await expect(page.getByText("Part 1")).toHaveCount(0);
   });
@@ -147,10 +144,7 @@ test.describe("dictation with the app's recorder", () => {
     );
 
     // It is in the Library, and not in the text open in the Studio.
-    await page
-      .getByRole("navigation", { name: "Workspace" })
-      .getByRole("button", { name: "Transcribe" })
-      .click();
+    await openPage(page, "transcribe");
     await expect(page.getByLabel("Transcript editor")).toHaveValue("");
   });
 
@@ -159,7 +153,7 @@ test.describe("dictation with the app's recorder", () => {
   }) => {
     await installMockTauri(page, [], { hold: ["capture_finish"] });
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const dock = page.locator(".studio-recording-dock");
     await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
     await expect(dock).toContainText("Listening…");
@@ -214,9 +208,9 @@ test.describe("dictation with the app's recorder", () => {
     expect(await nativeCalls(page, "capture_cancel_undo")).toEqual([]);
     expect(await nativeCalls(page, "capture_finish")).toEqual([]);
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(page.getByLabel("Transcript editor")).toHaveValue("");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Part 1.")).toHaveCount(0);
   });
 
@@ -242,7 +236,7 @@ test.describe("dictation with the app's recorder", () => {
     // The native side saves it anyway. It is not in the Library meanwhile,
     // and deleted when nobody took the cancel back.
     await releaseNative(page, "capture_finish");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.locator(".studio-empty")).toBeVisible();
     await expect(page.getByText("Part 1.")).toHaveCount(0);
     const [finish] = await nativeCalls(page, "capture_finish");
@@ -257,9 +251,9 @@ test.describe("dictation with the app's recorder", () => {
       )
       .toEqual([{ id }]);
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(page.getByLabel("Transcript editor")).toHaveValue("");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Part 1.")).toHaveCount(0);
   });
 
@@ -307,16 +301,16 @@ test.describe("dictation with the app's recorder", () => {
       )
       .toEqual([expect.stringMatching(/^1700000000002-/)]);
     expect(await nativeCalls(page, "insert_text_into_active_app")).toEqual([]);
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(page.getByLabel("Transcript editor")).toHaveValue("");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Short note.")).toHaveCount(0);
   });
 
   test("a recorder that cannot start says why at once", async ({ page }) => {
     await installMockTauri(page, [], { recorder: false });
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     const dock = page.locator(".studio-recording-dock");
     // Not after the user has spoken for nothing.
@@ -331,7 +325,7 @@ test.describe("dictation with the app's recorder", () => {
   }) => {
     await installMockTauri(page, [], { recorderLimitMs: 4000 });
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     const dock = page.locator(".studio-recording-dock");
     // Nobody stops it: the recorder refuses more audio and the app ends the
@@ -355,7 +349,7 @@ test.describe("dictation with the app's recorder", () => {
       window.localStorage.setItem("sonolect.micDeviceId", "unplugged-device"),
     );
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     await expect(
       page.getByText(
@@ -409,7 +403,7 @@ test.describe("dictation with the app's recorder", () => {
     await expect(page.locator(".studio-recording-dock")).toContainText(
       "Listening…",
     );
-    await nav(page, "Overview").click();
+    await openPage(page, "home");
     const bars = page.locator(".studio-signal-bars");
     await expect(page.locator(".studio-signal.live")).toBeVisible();
     // The synthetic microphone beeps: the level is set and moves.

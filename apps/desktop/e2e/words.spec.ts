@@ -7,9 +7,7 @@ import {
   pressShortcut,
   type MockCapture,
 } from "./support/mockTauri";
-
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name, exact: true });
+import { openPage, openSettings, pageButton } from "./support/navigate";
 
 const BUBBLE_ACTION = "sonolect://bubble/action";
 
@@ -80,7 +78,7 @@ test.describe("the last dictation", () => {
     await expect.poll(async () => (await pasted(page)).length).toBe(1);
     expect((await pasted(page))[0]!.text).toMatch(/^Part 1\./);
     expect(await nativeCalls(page, "capture_cancel_over")).toEqual([]);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.locator(".studio-library-card")).toHaveCount(1);
   });
 
@@ -121,7 +119,7 @@ test.describe("the last dictation", () => {
     // The third shortcut that is set.
     await pressShortcut(page, "transform", "Pressed", false);
     await expect.poll(async () => (await pasted(page)).length).toBe(2);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.locator(".studio-library-card")).toHaveCount(2);
   });
 
@@ -192,7 +190,7 @@ test.describe("the last dictation", () => {
       spoken("1-1", { finalText: "An older one." }),
     ]);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "shortcuts");
     const row = page.getByRole("group", { name: "Paste last dictation" });
     // Nothing is taken from other apps before the user wants it.
     await expect(row.locator("kbd")).toHaveCount(0);
@@ -233,7 +231,7 @@ test.describe("the last dictation", () => {
 test.describe("words", () => {
   test("a word has several forms it is heard as", async ({ page }) => {
     await page.goto("/");
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     const forms = page.getByLabel("Often heard as");
     await page.getByLabel("Word or name").fill("Kubernetes");
     await forms.pressSequentially("cooper netties, kuber nets,");
@@ -271,7 +269,7 @@ test.describe("words", () => {
       dictionaryEntries: [{ id: "a", spoken: "Ada", replacement: "Ada" }],
     });
     await page.goto("/");
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await page
       .getByLabel("Import", { exact: true })
       .setInputFiles(
@@ -337,7 +335,7 @@ test.describe("words", () => {
       snippets: [{ id: "s", trigger: "mine", body: "<{{clipboard}}>" }],
     });
     await page.goto("/");
-    await nav(page, "Snippets").click();
+    await openPage(page, "snippets");
     await page.getByLabel("Import", { exact: true }).setInputFiles(
       text(
         "other-app.json",
@@ -359,7 +357,7 @@ test.describe("words", () => {
     await file.getByRole("button", { name: "Add 2 entries" }).click();
 
     // The same in a setup, against the snippets that are here by now.
-    await nav(page, "Settings").click();
+    await openSettings(page, "setup.load");
     const load = async (body: string) =>
       page.getByLabel("Load a setup").setInputFiles(
         text(
@@ -393,7 +391,7 @@ test.describe("words", () => {
       }),
     ]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: /^Open editor/ }).click();
     await page
       .getByLabel("Transcript editor")
@@ -403,7 +401,7 @@ test.describe("words", () => {
     await expect(learned).toBeVisible();
     await learned.getByRole("button", { name: "Undo" }).click();
     await expect(learned).toHaveCount(0);
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await expect(page.getByText("No entries yet")).toBeVisible();
   });
 
@@ -420,11 +418,11 @@ test.describe("words", () => {
       dictionaryEntries: [{ id: "a", spoken: "Ada", replacement: "Ada" }],
     });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "text.learn");
     const way = page.getByLabel("Words you correct");
     await expect(way).toHaveValue("learn");
     await way.selectOption("Ask me first");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: /^Open editor/ }).click();
     await page
       .getByLabel("Transcript editor")
@@ -436,7 +434,7 @@ test.describe("words", () => {
       page.getByText("“Kubernetes” is in your dictionary now."),
     ).toBeVisible();
 
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     const rows = page.locator(".studio-vocabulary-row");
     const mark = page.getByRole("img", { name: "Learned from a correction" });
     await expect(rows).toHaveCount(2);
@@ -471,7 +469,7 @@ test.describe("transcripts of other apps", () => {
     // From the palette, as from the page. The browser has to know early that
     // the test takes the place of the file dialog.
     const choosing = page.waitForEvent("filechooser");
-    await expect(nav(page, "Library")).toBeVisible();
+    await expect(pageButton(page, "library")).toBeVisible();
     await page.keyboard.press("Control+k");
     await page.getByLabel("Find").fill("import transcripts");
     await page.keyboard.press("Enter");
@@ -537,7 +535,7 @@ test.describe("transcripts of other apps", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const files = page.getByLabel("Import transcripts");
     const preview = page.getByRole("region", { name: "Transcripts to add" });
     await files.setInputFiles([text("data.json", '{"colour":"green"}')]);
@@ -570,7 +568,7 @@ test.describe("a dictionary that cannot be read", () => {
     await installMockTauri(page, [], { keepSettings: true });
     await damage(page, "sonolect.dictionaryEntries", '[{"id":"1","spoken":"lo');
     await page.goto("/");
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     const card = page.getByRole("region", {
       name: "Your dictionary could not be read",
     });
@@ -588,7 +586,7 @@ test.describe("a dictionary that cannot be read", () => {
     await page.getByLabel("Word or name").first().fill("Lovelace");
     await page.getByRole("button", { name: "Add word" }).click();
     await page.reload();
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await expect(card).toBeVisible();
 
     const chooser = page.waitForEvent("filechooser");
@@ -613,7 +611,7 @@ test.describe("a dictionary that cannot be read", () => {
     await expect(card).toBeVisible();
     await card.getByRole("button", { name: "Dismiss" }).click();
     await page.reload();
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await expect(page.getByText("Byron")).toBeVisible();
     await expect(card).toHaveCount(0);
   });
@@ -624,7 +622,7 @@ test.describe("a dictionary that cannot be read", () => {
     await installMockTauri(page, [], { keepSettings: true });
     await damage(page, "sonolect.dictation.v1", '{"transforms":[{"na');
     await page.goto("/");
-    await nav(page, "Transforms").click();
+    await openPage(page, "transforms");
     const card = page.getByRole("region", {
       name: "Your settings could not be read",
     });
@@ -633,7 +631,7 @@ test.describe("a dictionary that cannot be read", () => {
       page.getByRole("button", { name: "Load a setup" }),
     ).toBeInViewport();
     await expect(card).toHaveCount(1);
-    await nav(page, "Snippets").click();
+    await openPage(page, "snippets");
     await expect(page.locator(".studio-damaged")).toHaveCount(0);
   });
 
@@ -643,10 +641,10 @@ test.describe("a dictionary that cannot be read", () => {
     await installMockTauri(page, [], { keepSettings: true });
     await damage(page, "sonolect.shortcuts", '{"toggle":"Al');
     await page.goto("/");
-    await nav(page, "Transforms").click();
+    await openPage(page, "transforms");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.locator(".studio-damaged")).toHaveCount(0);
-    await nav(page, "Settings").click();
+    await openSettings(page, "shortcuts");
     const card = page.getByRole("region", {
       name: "Your shortcuts could not be read",
     });
@@ -668,7 +666,7 @@ test.describe("a dictionary that cannot be read", () => {
       };
     });
     await page.goto("/");
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     const card = page.locator(".studio-damaged");
     await expect(card).toContainText("There is no room for a copy.");
     await page.getByLabel("Word or name").first().fill("Lovelace");

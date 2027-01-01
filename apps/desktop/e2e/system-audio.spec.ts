@@ -7,10 +7,7 @@ import {
   pressShortcut,
   watchMicrophoneRequests,
 } from "./support/mockTauri";
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
+import { openPage, openSettings } from "./support/navigate";
 
 const BUBBLE_ACTION = "sonolect://bubble/action";
 
@@ -37,7 +34,7 @@ test.describe("recording this computer's sound", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await installMockTauri(page, [], { systemAudio: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     const source = page.getByLabel("Record from");
     await expect(source).toHaveValue("microphone");
     await source.selectOption("system");
@@ -47,7 +44,7 @@ test.describe("recording this computer's sound", () => {
       "The record button records what is playing on this computer, such as a meeting or a video. So does a dictation shortcut pressed while Sonolect is in front. Dictation into other apps and the bubble always use the microphone.",
     );
 
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     const dock = page.locator(".studio-recording-dock");
     await expect(dock).toContainText("Recording computer sound…");
@@ -75,9 +72,9 @@ test.describe("recording this computer's sound", () => {
     expect(await nativeCalls(page, "transcribe_audio")).toEqual([]);
 
     // The choice is kept for the next launch, and the recording is saved.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText(/Part 1\. Part 2\./).first()).toBeVisible();
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     await expect(page.getByLabel("Record from")).toHaveValue("system");
     expect(
       await page.evaluate(() =>
@@ -94,16 +91,17 @@ test.describe("recording this computer's sound", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await installMockTauri(page, [], { systemAudio: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     await page
       .locator("section", {
         has: page.getByRole("heading", { name: "Privacy & retention" }),
       })
       .getByLabel("Save recordings as")
       .selectOption("hq");
+    await openSettings(page, "microphone");
     await page.getByLabel("Record from").selectOption("system");
 
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     const dock = page.locator(".studio-recording-dock");
     await expect(dock).toContainText("Recording computer sound…");
@@ -124,7 +122,7 @@ test.describe("recording this computer's sound", () => {
     expect(await nativeCalls(page, "capture_append")).toEqual([]);
 
     // It is kept as its Opus file, which Save audio gives.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const saving = page.waitForEvent("download");
     await page.getByRole("button", { name: "Save audio" }).first().click();
     expect((await saving).suggestedFilename()).toMatch(/\.opus$/);
@@ -136,9 +134,9 @@ test.describe("recording this computer's sound", () => {
   }) => {
     await installMockTauri(page, [], { systemAudio: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     await page.getByLabel("Record from").selectOption("system");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     await expect(page.locator(".studio-live-text")).toContainText("Part 1.");
 
@@ -161,7 +159,7 @@ test.describe("recording this computer's sound", () => {
   }) => {
     await installMockTauri(page, [], { systemAudio: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     await page.getByLabel("Record from").selectOption("system");
 
     await emitNativeEvent(page, BUBBLE_ACTION, "toggle");
@@ -181,7 +179,7 @@ test.describe("recording this computer's sound", () => {
     await installMockTauri(page, [], { systemAudio: true });
     await useHotkeys(page);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     await page.getByLabel("Record from").selectOption("system");
     await watchMicrophoneRequests(page);
     const dock = page.locator(".studio-recording-dock");
@@ -225,7 +223,7 @@ test.describe("recording this computer's sound", () => {
     await installMockTauri(page, [], { systemAudio: true });
     await useHotkeys(page);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     await page.getByLabel("Record from").selectOption("system");
     await watchMicrophoneRequests(page);
     const pasted = async () =>
@@ -268,7 +266,7 @@ test.describe("recording this computer's sound", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     await expect(page.getByLabel("Record with")).toBeVisible();
     await expect(page.getByLabel("Record from")).toHaveCount(0);
   });
@@ -283,7 +281,7 @@ test.describe("recording this computer's sound", () => {
       window.localStorage.setItem("sonolect.locale", "fr");
     });
     await page.goto("/");
-    await nav(page, "Transcrire").click();
+    await openPage(page, "transcribe");
     await page
       .getByRole("button", { name: "Enregistrer pour ajouter du texte" })
       .click();

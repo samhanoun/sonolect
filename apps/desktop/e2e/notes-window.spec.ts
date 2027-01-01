@@ -5,6 +5,7 @@ import {
   nativeCalls,
   pressShortcut,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 import { openNotes, SMALLEST, USUAL } from "./support/notes";
 
 const note = (id: string, text: string, tags?: string[]): Note => ({
@@ -20,8 +21,6 @@ const GRACE = note("grace", "Questions for Grace\nWhen does it come?");
 const text = (page: Page) => page.getByLabel("Text of the note");
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").first().getByRole("button", { name });
 const count = async (page: Page, command: string) =>
   (await nativeCalls(page, command)).length;
 const selection = (page: Page) =>
@@ -102,7 +101,7 @@ test.describe("The window for notes", () => {
     await expect
       .poll(() => [...desk.notes.values()].map((kept) => kept.note.text))
       .toEqual(["First"]);
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await expect(text(page)).toHaveValue("First");
   });
 
@@ -113,7 +112,7 @@ test.describe("The window for notes", () => {
       notes: [SHOPPING, GRACE],
       saved: { openNote: "shopping" },
     });
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await expect(text(page)).toHaveValue(SHOPPING.text);
     // Both in the same note: each goes on where the cursor is.
     await text(small).press("Control+Home");
@@ -139,7 +138,7 @@ test.describe("The window for notes", () => {
     const { small, desk } = await openNotes(page, {
       notes: [note("a", before)],
     });
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     for (const [here, there] of [
       [page, small],
       [small, page],
@@ -249,7 +248,7 @@ test.describe("The window for notes", () => {
       notes: [SHOPPING, GRACE],
       saved: { openNote: "shopping" },
     });
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await expect(text(page)).toHaveValue(SHOPPING.text);
     await button(small, "Delete").click();
     await expect(small.getByText("“Shopping” is deleted.")).toBeVisible();
@@ -524,7 +523,7 @@ test.describe("Writing a note", () => {
     await openNotes(page, {
       notes: [note("a", "[Tea](https://example.com/tea)")],
     });
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await button(page, "Preview").click();
     const link = page.getByRole("link", { name: "Tea" });
     await expect(link).toHaveCSS("text-decoration-line", "underline");
@@ -618,7 +617,7 @@ test.describe("Finding a note", () => {
 
   test("in the page, together with a tag", async ({ page }) => {
     await openNotes(page, { notes: NOTES });
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     const list = page.getByRole("navigation", { name: "Your notes" });
     await list.getByLabel("Search your notes").fill("printer");
     await expect(list.getByRole("listitem")).toHaveText([
@@ -655,7 +654,7 @@ test.describe("Earlier versions of a note", () => {
         versions,
       });
       const at = where === "window" ? small : page;
-      if (where === "page") await nav(page, "Notes").click();
+      if (where === "page") await openPage(page, "notes");
       const saves: unknown[] = [];
       const answer = desk.answer.bind(desk);
       desk.answer = (command, args) => {
@@ -722,7 +721,7 @@ test.describe("Around the window for notes", () => {
     await expect(page.locator(".studio-command")).toContainText("Alt ⇧ N");
     await page.keyboard.press("Enter");
     await expect.poll(shown).toBe(2);
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await button(page, "Open small window").click();
     await expect.poll(shown).toBe(3);
   });
@@ -800,10 +799,11 @@ test.describe("Around the window for notes", () => {
     await expect(root).toHaveAttribute("data-theme", "light");
     await expect(root).toHaveAttribute("data-text-size", "125");
     // Also what is changed while it is open.
-    await button(page, "Einstellungen").last().click();
+    await openSettings(page, "language");
     await page.getByLabel("Sprache der Oberfläche").selectOption("en");
     await expect(button(small, "Dictate")).toBeVisible();
     await expect(root).toHaveAttribute("lang", "en");
+    await openSettings(page, "look");
     const look = page.getByRole("region", { name: "Appearance" });
     await look.getByRole("radio", { name: "Dark" }).check({ force: true });
     await expect(root).toHaveAttribute("data-theme", "dark");

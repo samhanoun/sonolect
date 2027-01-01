@@ -24,13 +24,10 @@ import {
   type MockCapture,
   type MockSyncRequest,
 } from "./support/mockTauri";
+import { everySettingsGroup, openPage, openSettings } from "./support/navigate";
 
 const randomBytes = (length: number) =>
   globalThis.crypto.getRandomValues(new Uint8Array(length));
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
 
 function syncCard(page: Page) {
   return page.locator("section", {
@@ -88,14 +85,14 @@ test.describe("note sync", () => {
     const server = await serve(page);
     await installMockTauri(page, [recording]);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     await expect(
       page.getByRole("heading", { name: "Privacy & retention" }),
     ).toBeVisible();
-    await expect(syncCard(page)).toHaveCount(0);
     await expect(
       page.getByText("Sync is turned off on this device too."),
     ).toHaveCount(0);
+    await everySettingsGroup(page, () => expect(syncCard(page)).toHaveCount(0));
     expect(await nativeCalls(page, "sync_key_load")).toEqual([]);
     expect(await nativeCalls(page, "sync_request")).toEqual([]);
     expect(server.log).toEqual([]);
@@ -115,7 +112,7 @@ test.describe("note sync", () => {
       },
     ]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const local = page.locator("article", {
       hasText: "Recorded on this desktop.",
     });
@@ -146,7 +143,7 @@ test.describe("note sync", () => {
     const server = await serve(page);
     await installMockTauri(page, [recording], { sync: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "sync");
     const card = syncCard(page);
     await expect(card.getByText("Sync is off.")).toBeVisible();
     await expect(
@@ -216,7 +213,7 @@ test.describe("note sync", () => {
     await installMockTauri(page, [recording], { sync: true });
     await page.goto("/");
     const deleteAndUndo = async (message: string) => {
-      await nav(page, "Library").click();
+      await openPage(page, "library");
       await page
         .locator("article", { hasText: "Recorded on this desktop." })
         .getByRole("button", { name: "Delete", exact: true })
@@ -239,7 +236,7 @@ test.describe("note sync", () => {
     await openTrash();
     await expect(others).toHaveCount(0);
 
-    await nav(page, "Settings").click();
+    await openSettings(page, "sync");
     await syncCard(page).getByRole("button", { name: "Turn on sync" }).click();
     await expect(syncCard(page).getByText("Sync is on.")).toBeVisible();
     await deleteAndUndo(
@@ -280,7 +277,7 @@ test.describe("note sync", () => {
 
     await installMockTauri(page, [recording], { sync: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "sync");
     const card = syncCard(page);
     await card.getByRole("button", { name: "Join with a code" }).click();
     await expect(
@@ -322,7 +319,7 @@ test.describe("note sync", () => {
     await expect(card.getByText("Sync is on.")).toBeVisible();
     await expect(card.getByText(/^Last synced: /)).toBeVisible();
 
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const note = page.locator("article", { hasText: "buy milk and eggs" });
     await expect(
       note.getByRole("heading", { name: "Groceries" }),
@@ -358,7 +355,7 @@ test.describe("note sync", () => {
     await other.engine.sync();
     await installMockTauri(page, [recording], { sync: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "sync");
     const card = syncCard(page);
     await card.getByRole("button", { name: "Join with a code" }).click();
     await card
@@ -390,7 +387,7 @@ test.describe("note sync", () => {
       kind: "gone",
       code: "vault_deleted",
     });
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Recorded on this desktop.")).toBeVisible();
   });
 
@@ -402,7 +399,7 @@ test.describe("note sync", () => {
     await other.engine.sync();
     await installMockTauri(page, [recording], { sync: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "sync");
     const card = syncCard(page);
     await card.getByRole("button", { name: "Join with a code" }).click();
     await card
@@ -430,7 +427,7 @@ test.describe("note sync", () => {
     await other.engine.sync();
     await installMockTauri(page, [recording], { sync: true });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "sync");
     const card = syncCard(page);
     await card.getByRole("button", { name: "Join with a code" }).click();
     await card
@@ -438,6 +435,7 @@ test.describe("note sync", () => {
       .fill(pairingCode(other.root));
     await card.getByRole("button", { name: "Join", exact: true }).click();
     await expect(card.getByText(/^Last synced: /)).toBeVisible();
+    await openSettings(page, "recordings");
     await expect(
       page.getByText(/Sync is turned off on this device too\./),
     ).toBeVisible();
@@ -468,7 +466,7 @@ test.describe("note sync", () => {
     // The native side forgot the key and the sync state, so the app that
     // started again has sync off.
     expect(await nativeSyncState(page)).toEqual({ key: null, stateKeys: 0 });
-    await nav(page, "Settings").click();
+    await openSettings(page, "sync");
     await expect(
       page.getByRole("heading", { name: "Sync between devices" }),
     ).toBeVisible();

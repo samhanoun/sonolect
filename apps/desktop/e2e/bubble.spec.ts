@@ -13,12 +13,7 @@ import {
   installMockTauri,
   nativeCalls,
 } from "./support/mockTauri";
-
-const openSettings = (page: Page) =>
-  page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
+import { openSettings } from "./support/navigate";
 
 const bubbleCard = (page: Page) =>
   page.getByRole("region", { name: "Dictation bubble" });
@@ -57,7 +52,7 @@ test.describe("The bubble", () => {
   test("goes to the edge chosen in the settings", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await openSettings(page);
+    await openSettings(page, "bubble");
     const place = bubbleCard(page).getByLabel("Where the bubble sits");
     await expect(place).toHaveValue("bottom");
     await expect(place.locator("option")).toHaveCount(4);
@@ -83,7 +78,7 @@ test.describe("The bubble", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await openSettings(page);
+    await openSettings(page, "bubble");
     const screen = bubbleCard(page).getByLabel("On which screen");
     await expect(screen).toHaveValue("window");
     await screen.selectOption("mouse");
@@ -103,7 +98,7 @@ test.describe("The bubble", () => {
   }) => {
     await installMockTauri(page, [], { placesWindows: false });
     await page.goto("/");
-    await openSettings(page);
+    await openSettings(page, "bubble");
     await expect(bubbleCard(page).getByLabel("Show the bubble")).toBeVisible();
     await expect
       .poll(async () => (await nativeCalls(page, "bubble_place")).length)
@@ -118,7 +113,7 @@ test.describe("The bubble", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await openSettings(page);
+    await openSettings(page, "bubble");
     await emitNativeEvent(page, "sonolect://bubble/action", "menu");
     await expect
       .poll(async () => (await nativeCalls(page, "bubble_menu")).length)
@@ -412,7 +407,7 @@ test.describe("The problem report", () => {
   test("is read first, then copied, saved or deleted", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await openSettings(page);
+    await openSettings(page, "report");
     const card = page.getByRole("region", { name: "Problem report" });
     await expect(card.getByRole("button", { name: "Copy" })).toHaveCount(0);
     const show = card.getByRole("button", { name: "Show the report" });
@@ -454,7 +449,7 @@ test.describe("The problem report", () => {
     await installMicrophone(page);
     await installMockTauri(page, []);
     await page.goto("/");
-    await openSettings(page);
+    await openSettings(page, "report");
     const card = page.getByRole("region", { name: "Problem report" });
     await card.getByText("What happened last").click();
     await expect(
@@ -511,7 +506,7 @@ test.describe("The problem report", () => {
   test("shows the folder of the log, or says why not", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await openSettings(page);
+    await openSettings(page, "report");
     const card = page.getByRole("region", { name: "Problem report" });
     const open = card.getByRole("button", { name: "Open the log folder" });
     await open.click();

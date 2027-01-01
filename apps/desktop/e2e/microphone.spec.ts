@@ -1,16 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
-
-/** A navigation entry; its label may be followed by a description. */
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
+import { expect, test } from "@playwright/test";
+import { openPage, openSettings } from "./support/navigate";
 
 test.describe("microphone choice", () => {
   test("lists the inputs, tests the level and remembers the choice", async ({
     page,
   }) => {
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     const card = page.locator("section", {
       has: page.getByRole("heading", { name: "Microphone", exact: true }),
     });
@@ -63,7 +59,7 @@ test.describe("microphone choice", () => {
     await card.getByRole("button", { name: "Stop test" }).click();
 
     await page.reload();
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     // Known by its name: a browser may give it another identifier by now.
     await expect(
       page.getByLabel("Record with").locator("option:checked"),
@@ -77,7 +73,7 @@ test.describe("microphone choice", () => {
       window.localStorage.setItem("sonolect.micDeviceId", "unplugged-device"),
     );
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     const picker = page.getByLabel("Record with");
     await expect(picker).toHaveValue("unplugged-device");
     await expect(picker.locator("option:checked")).toHaveText(
@@ -120,7 +116,7 @@ test.describe("microphone choice", () => {
           .map((track) => track.readyState),
       );
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     const card = page.locator("section", {
       has: page.getByRole("heading", { name: "Microphone", exact: true }),
     });
@@ -135,7 +131,7 @@ test.describe("microphone choice", () => {
     // Leaving the page while it opens stops the microphone as soon as it is
     // open, rather than when the test would have ended by itself.
     await card.getByRole("button", { name: "Test microphone" }).click();
-    await nav(page, "Overview").click();
+    await openPage(page, "home");
     await expect.poll(async () => (await tracks()).length).toBe(2);
     await expect
       .poll(tracks, { timeout: 2_000, intervals: [50] })
@@ -149,7 +145,7 @@ test.describe("microphone choice", () => {
       window.localStorage.setItem("sonolect.locale", "fr"),
     );
     await page.goto("/");
-    await nav(page, "Réglages").click();
+    await openSettings(page, "microphone");
     await expect(page.getByLabel("Enregistrer avec")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Tester le micro" }),

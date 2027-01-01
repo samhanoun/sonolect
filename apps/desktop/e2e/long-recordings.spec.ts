@@ -5,10 +5,7 @@ import {
   nativeCalls,
   releaseNative,
 } from "./support/mockTauri";
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
+import { openPage } from "./support/navigate";
 
 const file = (id: string, name: string) => ({ id, name, sizeBytes: 5_000_000 });
 const queue = (page: Page) =>
@@ -32,7 +29,7 @@ test.describe("audio and video files", () => {
       fileSeconds: 240,
     });
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await queue(page).getByRole("button", { name: "Choose files" }).click();
 
     await expect(rows(page)).toContainText("4:00 · saved in the library");
@@ -54,7 +51,7 @@ test.describe("audio and video files", () => {
       items.last().getByRole("button", { name: "Play from 3:57" }),
     ).toBeVisible();
 
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: "Show all", exact: true }).click();
     await expect(page.getByText(/Part 79\. Part 80\./)).toBeVisible();
     await expect(page.getByText("meeting", { exact: true })).toBeVisible();
@@ -134,7 +131,7 @@ test.describe("audio and video files", () => {
     });
     await releaseNative(page, "audio_file_transcribe");
     await expect(rows(page)).toContainText("saved in the library");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("next", { exact: true })).toBeVisible();
     await expect(page.getByText("lecture", { exact: true })).toBeHidden();
   });
@@ -144,9 +141,9 @@ test.describe("audio and video files", () => {
     await page.goto("/");
     await drop(page, ["first.wav"]);
     await expect(rows(page)).toContainText("0:03 of 0:09");
-    await nav(page, "Overview").click();
+    await openPage(page, "home");
     await releaseNative(page, "audio_file_transcribe");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(rows(page)).toContainText("saved in the library");
     await expect(editor(page)).toHaveValue(/^Part 1\./);
   });
@@ -154,7 +151,7 @@ test.describe("audio and video files", () => {
   test("other files are refused in words", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await drop(page, [], 1);
     await expect(
       page.getByText("Only audio and video files can be transcribed."),

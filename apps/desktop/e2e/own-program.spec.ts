@@ -4,6 +4,7 @@ import {
   installMockTauri,
   nativeCalls,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 const card = (page: Page) =>
   page.getByRole("region", { name: "Your own programs" });
@@ -12,10 +13,7 @@ test.describe("a program of the user's own", () => {
   test("is chosen, tried and given up in the settings", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
+    await openSettings(page, "own-program");
     await expect(card(page).getByRole("textbox")).toHaveCount(0);
     await card(page).getByRole("button", { name: "Choose a program" }).click();
     await expect(
@@ -70,10 +68,7 @@ test.describe("a program of the user's own", () => {
   test("asks again when the file has changed", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    const settings = page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true });
-    await settings.click();
+    await openSettings(page, "own-program");
     await card(page).getByRole("button", { name: "Choose a program" }).click();
     await expect(card(page).getByText("my words.ps1").first()).toBeVisible();
     await page.evaluate(() =>
@@ -84,8 +79,8 @@ test.describe("a program of the user's own", () => {
       ).__sonolectE2ePrograms({ changed: true }),
     );
     // Settings looks at the files each time it is opened.
-    await page.getByRole("navigation").getByRole("button").first().click();
-    await settings.click();
+    await openPage(page, "home");
+    await openSettings(page, "own-program");
     await expect(card(page)).toContainText(
       "This file is no longer the one you chose, so it does not run.",
     );
@@ -109,10 +104,7 @@ test.describe("a program of the user's own", () => {
     });
     await installMockTauri(page, [], { selection: "see you at noon" });
     await page.goto("/");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
+    await openSettings(page, "own-program");
     await card(page).getByRole("button", { name: "Choose a program" }).click();
     await expect(card(page).getByText("my words.ps1").first()).toBeVisible();
     await emitNativeEvent(page, "sonolect://bubble/action", "menu");
@@ -143,10 +135,7 @@ test.describe("a program of the user's own", () => {
   test("changes a dictation before it is pasted", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
+    await openSettings(page, "own-program");
     await card(page).getByRole("button", { name: "Choose a program" }).click();
     await expect(card(page).getByText("my words.ps1").first()).toBeVisible();
 

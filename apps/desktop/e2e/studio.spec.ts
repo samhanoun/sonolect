@@ -2,29 +2,29 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { installMockTauri } from "./support/mockTauri";
 import { installMockVoiceCapture } from "./support/mockVoice";
+import {
+  everywhere,
+  openPage,
+  openSettings,
+  pageButton,
+  type PageId,
+} from "./support/navigate";
 
-const PAGES: Array<[string, RegExp]> = [
-  ["Overview", /Make room for your thoughts/],
-  ["Transcribe", /Find your flow/],
-  ["Calls", /Record a call/],
-  ["Text to speech", /Listen to anything you read/],
-  ["Library", /Your voice library/],
-  ["Notes", /^Notes$/],
-  ["Insights", /./],
-  ["Dictionary", /./],
-  ["Snippets", /./],
-  ["Models & voices", /Your models, your choice/],
-  ["Settings", /Make yourself at home/],
-];
-
-function nav(page: Page, name: string) {
-  return page
-    .getByRole("navigation")
-    .getByRole("button", {
-      name: new RegExp(`^${name.replace(/[&]/g, "\\$&")}`),
-    })
-    .first();
-}
+/** The name of each page in the navigation, and its heading. */
+const TITLES: Record<PageId, [name: string, heading: RegExp]> = {
+  home: ["Overview", /Make room for your thoughts/],
+  transcribe: ["Transcribe", /Find your flow/],
+  meeting: ["Calls", /Record a call/],
+  speech: ["Text to speech", /Listen to anything you read/],
+  library: ["Library", /Your voice library/],
+  notes: ["Notes", /^Notes$/],
+  insights: ["Insights", /What you dictated/],
+  dictionary: ["Dictionary", /Your words, spelled right/],
+  snippets: ["Snippets", /Say less, write more/],
+  transforms: ["Transforms", /^Transforms$/],
+  models: ["Models & voices", /Your models, your choice/],
+  settings: ["Settings", /Make yourself at home/],
+};
 
 test.describe("Sonolect studio", () => {
   test.beforeEach(async ({ page }) => {
@@ -34,10 +34,12 @@ test.describe("Sonolect studio", () => {
   test("every sidebar page opens without errors", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    for (const [name, heading] of PAGES) {
-      await nav(page, name).click();
+    await everywhere(page, async (where) => {
+      const view = where.split("/")[0] as PageId;
+      const [name, heading] = TITLES[view];
+      await expect(pageButton(page, view)).toHaveAccessibleName(name);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-    }
+    });
     expect(errors).toEqual([]);
   });
 
@@ -67,7 +69,7 @@ test.describe("Sonolect studio", () => {
   test("transcript editor supports typing, cleanup, undo and redo", async ({
     page,
   }) => {
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("hello  world   from sonolect");
     await expect(page.getByText("4 words")).toBeVisible();
@@ -86,7 +88,7 @@ test.describe("Sonolect studio", () => {
   });
 
   test("undo in another field stays in that field", async ({ page }) => {
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("hello  world");
     await page.getByRole("button", { name: "Clean up locally" }).click();
@@ -94,12 +96,12 @@ test.describe("Sonolect studio", () => {
 
     // The browser's own undo runs in the dictionary field, and the
     // transcript is left as it was.
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     const spoken = page.getByLabel("Word or name");
     await spoken.pressSequentially("sono");
     await spoken.press("ControlOrMeta+z");
     await expect(spoken).toHaveValue("");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(editor).toHaveValue("Hello world.");
 
     // In the transcript editor the shortcut undoes the transcript.
@@ -112,7 +114,7 @@ test.describe("Sonolect studio", () => {
   test("undo from a list or a checkbox undoes the transcript", async ({
     page,
   }) => {
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("hello  world");
     await page.getByRole("button", { name: "Clean up locally" }).click();
@@ -133,7 +135,7 @@ test.describe("Sonolect studio", () => {
   });
 
   test("transcripts export as subtitles with timed cues", async ({ page }) => {
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page
       .getByLabel("Transcript editor")
       .fill("Hello there. This is a subtitle test.");
@@ -151,10 +153,10 @@ test.describe("Sonolect studio", () => {
   test("privacy settings keep a retention choice and delete all data", async ({
     page,
   }) => {
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     await page.getByLabel("Keep recordings").selectOption("30");
     await page.reload();
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     await expect(page.getByLabel("Keep recordings")).toHaveValue("30");
 
     page.once("dialog", (dialog) => void dialog.accept());
@@ -165,21 +167,27 @@ test.describe("Sonolect studio", () => {
       Object.keys(localStorage).filter((key) => key.startsWith("sonolect.")),
     );
     expect(remaining).toEqual([]);
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     await expect(page.getByLabel("Keep recordings")).toHaveValue("0");
   });
 
   test("nothing is saved again between deleting all data and the restart", async ({
     page,
   }) => {
-    await nav(page, "Settings").click();
-    // A slow computer: the frame after a scroll comes only while the page ends.
+    await openSettings(page, "recordings.delete");
+    // A slow computer: the frame after a scroll, and the choice of another
+    // group, which is remembered, come only while the page ends.
     await page.evaluate(() => {
       const late: FrameRequestCallback[] = [];
       window.requestAnimationFrame = (frame) => late.push(frame);
-      window.addEventListener("pagehide", () =>
-        late.forEach((frame) => frame(0)),
+      const other = document.querySelector<HTMLElement>(
+        "[data-settings-group]:not([aria-current])",
       );
+      if (!other) throw new Error("There is no other group to choose");
+      window.addEventListener("pagehide", () => {
+        late.forEach((frame) => frame(0));
+        other.click();
+      });
     });
     page.once("dialog", (dialog) => void dialog.accept());
     const reloaded = page.waitForEvent("load");
@@ -194,17 +202,17 @@ test.describe("Sonolect studio", () => {
   test("dictionary entries are saved and applied by cleanup", async ({
     page,
   }) => {
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await page.getByLabel("Word or name").fill("Sonolect");
     await page.getByLabel("Often heard as").fill("so no lecture");
     await page.getByRole("button", { name: "Add word" }).click();
     await expect(page.getByRole("main").getByText("Sonolect")).toBeVisible();
 
     await page.reload();
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await expect(page.getByRole("main").getByText("Sonolect")).toBeVisible();
 
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByLabel("Transcript editor").fill("i love so no lecture");
     await page.getByRole("button", { name: "Clean up locally" }).click();
     await expect(page.getByLabel("Transcript editor")).toHaveValue(/Sonolect/);
@@ -213,7 +221,7 @@ test.describe("Sonolect studio", () => {
   test("a file of words is shown before it is taken in, and can be undone", async ({
     page,
   }) => {
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await page.getByLabel("Word or name").fill("Grace");
     await page.getByRole("button", { name: "Add word" }).click();
     await page.getByLabel("Import", { exact: true }).setInputFiles({
@@ -229,7 +237,7 @@ test.describe("Sonolect studio", () => {
     await page.getByRole("button", { name: "Put kubectl first" }).click();
 
     await page.reload();
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await expect(
       page.getByRole("button", { name: "Put kubectl first" }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -249,14 +257,14 @@ test.describe("Sonolect studio", () => {
   });
 
   test("a snippet fills in the name", async ({ page }) => {
-    await nav(page, "Snippets").click();
+    await openPage(page, "snippets");
     await page.getByLabel("Your name").fill("Ada Lovelace");
     await page.getByLabel("When you say").fill("my signature");
     await page.getByLabel("Text to insert").fill("Yours, ");
     await page.getByRole("button", { name: "My first name" }).click();
     await expect(page.getByText("it reads: Yours, Ada")).toBeVisible();
     await page.getByRole("button", { name: "Add snippet" }).click();
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("see you soon. my signature");
     await page.getByRole("button", { name: "Clean up locally" }).click();
@@ -264,7 +272,7 @@ test.describe("Sonolect studio", () => {
   });
 
   test("snippets can be added", async ({ page }) => {
-    await nav(page, "Snippets").click();
+    await openPage(page, "snippets");
     await page.getByLabel("When you say").fill("my signature");
     await page.getByPlaceholder("Your reusable text").fill("Best regards");
     await page.getByRole("button", { name: "Add snippet" }).click();
@@ -276,7 +284,7 @@ test.describe("Sonolect studio", () => {
   test("a new transcript starts empty, and undo brings the last one back", async ({
     page,
   }) => {
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     const startNew = page.getByRole("button", { name: "New", exact: true });
     await expect(startNew).toBeDisabled();
@@ -288,21 +296,21 @@ test.describe("Sonolect studio", () => {
   });
 
   test("the space after a dictation can be switched off", async ({ page }) => {
-    await nav(page, "Settings").click();
+    await openSettings(page, "text.space");
     const space = page.getByRole("checkbox", {
       name: /Add a space after each dictation/,
     });
     await expect(space).toBeChecked();
     await space.uncheck();
     await page.reload();
-    await nav(page, "Settings").click();
+    await openSettings(page, "text.space");
     await expect(space).not.toBeChecked();
   });
 
   test("the writing style is tried out as it changes, and kept", async ({
     page,
   }) => {
-    await nav(page, "Settings").click();
+    await openSettings(page, "style");
     const card = page.getByRole("region", { name: "Writing style" });
     await card.getByLabel("What you say").fill("um, see you. Number 2.");
     const written = card.getByRole("status");
@@ -314,11 +322,11 @@ test.describe("Sonolect studio", () => {
     await expect(written).toHaveText("number 2");
 
     await page.reload();
-    await nav(page, "Settings").click();
+    await openSettings(page, "style");
     await expect(
       card.getByRole("radio", { name: /Small letters/ }),
     ).toBeChecked();
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("Um, hello there.");
     await page.getByRole("button", { name: "Clean up locally" }).click();
@@ -326,19 +334,19 @@ test.describe("Sonolect studio", () => {
   });
 
   test("the spoken Enter is off until it is switched on", async ({ page }) => {
-    await nav(page, "Snippets").click();
+    await openPage(page, "snippets");
     const spokenEnter = page.getByRole("checkbox", { name: /Press enter/ });
     await expect(spokenEnter).not.toBeChecked();
     await spokenEnter.check();
     await page.reload();
-    await nav(page, "Snippets").click();
+    await openPage(page, "snippets");
     await expect(spokenEnter).toBeChecked();
   });
 
   test("text to speech explains what is missing in the window it is asked in", async ({
     page,
   }) => {
-    await nav(page, "Text to speech").click();
+    await openPage(page, "speech");
     await page.getByRole("button", { name: "Paste text" }).click();
     const add = page.getByRole("button", { name: "Open for reading" });
     await expect(add).toBeDisabled();
@@ -353,7 +361,7 @@ test.describe("Sonolect studio", () => {
   });
 
   test("models page lists both providers and task tabs", async ({ page }) => {
-    await nav(page, "Models & voices").click();
+    await openPage(page, "models");
     await expect(page.getByText("OpenRouter").first()).toBeVisible();
     await expect(page.getByText("OpenCode Zen").first()).toBeVisible();
     for (const tab of ["Speech to text", "Text to speech", "Text editing"]) {
@@ -488,7 +496,7 @@ test.describe("Sonolect dictation in the browser preview", () => {
       );
     });
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(page.getByText(PREVIEW_NOTICE)).toBeVisible();
 
     const chooser = page.waitForEvent("filechooser");
@@ -522,7 +530,7 @@ test.describe("Sonolect dictation in the browser preview", () => {
     );
 
     // The refusal stays on the dock, and the test still checks a microphone.
-    await nav(page, "Settings").click();
+    await openSettings(page, "microphone");
     const card = page.locator("section", {
       has: page.getByRole("heading", { name: "Microphone", exact: true }),
     });

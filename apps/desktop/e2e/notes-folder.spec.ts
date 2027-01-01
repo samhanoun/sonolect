@@ -4,6 +4,7 @@ import {
   nativeCalls,
   releaseNative,
 } from "./support/mockTauri";
+import { openPage } from "./support/navigate";
 
 const VAULT = {
   "Plan.md": "---\ntags: [work]\n---\nWrite to Ada.",
@@ -11,18 +12,12 @@ const VAULT = {
   "Work/Empty.md": "",
 };
 
-const openNotes = async (page: import("@playwright/test").Page) =>
-  page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Notes", exact: true })
-    .click();
-
 test("a folder of notes comes in once, and can be taken back", async ({
   page,
 }) => {
   await installMockTauri(page, [], { notesFolder: VAULT });
   await page.goto("/");
-  await openNotes(page);
+  await openPage(page, "notes");
   await page.getByRole("button", { name: "Add a folder" }).click();
   const card = page.getByRole("region", { name: "Notes from a folder" });
   await expect(
@@ -84,11 +79,8 @@ test("copying notes goes on beside other pages, and stops when asked", async ({
   const card = page.getByRole("region", { name: "Notes from a folder" });
   await card.getByRole("button", { name: "Add 4 notes" }).click();
   await expect(card.getByText("0 of 4")).toBeVisible();
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Overview", exact: true })
-    .click();
-  await openNotes(page);
+  await openPage(page, "home");
+  await openPage(page, "notes");
   await card.getByRole("button", { name: "Stop" }).click();
   await releaseNative(page, "notes_folder_read");
   await expect(card.getByRole("status")).toHaveText(
@@ -105,7 +97,7 @@ test("what the user wrote into a note stays when its folder comes in again", asy
     notesFolder: { "Plan.md": "Write to Ada.", "Zebra.md": "Stripes." },
   });
   await page.goto("/");
-  await openNotes(page);
+  await openPage(page, "notes");
   const card = page.getByRole("region", { name: "Notes from a folder" });
   const list = page.getByRole("navigation", { name: "Your notes" });
   const row = (name: RegExp) =>

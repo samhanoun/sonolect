@@ -4,9 +4,14 @@ import { TEXTS } from "../scripts/locales";
 import { calendarOf, statesOfCalls, workFile } from "./support/calls";
 import { statesOfLanguages } from "./support/languages";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
+import {
+  everySettingsGroup,
+  everywhere,
+  openPage,
+  openSettings,
+  pageButton,
+} from "./support/navigate";
 import { notesStates, SMALLEST } from "./support/notes";
-
-const PAGES = 12;
 
 const recordings: MockCapture[] = [
   {
@@ -54,9 +59,6 @@ const openIn = async (
   );
   await page.goto("/");
 };
-
-const pageButton = (page: Page, position: number) =>
-  page.locator(".studio-nav-group nav button").nth(position);
 
 /** The parts of the window that are wider than their place. */
 const tooWide = (page: Page) =>
@@ -146,6 +148,8 @@ const cutOff = (page: Page) =>
         "select, input[placeholder]",
       ),
     ].flatMap((field) => {
+      // A field that is not shown has no box, and no room to measure.
+      if (!field.getClientRects().length) return [];
       const style = getComputedStyle(field);
       pen.font = style.font;
       const menu = field instanceof HTMLSelectElement;
@@ -184,9 +188,7 @@ for (const locale of LAUNCH_LOCALES) {
         await page.setViewportSize({ width: 900, height: 760 });
         await openIn(page, locale, textSize);
         await expect(page.locator("html")).toHaveAttribute("lang", locale);
-        for (let position = 0; position < PAGES; position++) {
-          const where = `page ${position + 1}`;
-          await pageButton(page, position).click();
+        await everywhere(page, async (where) => {
           await page.evaluate(() => {
             for (const more of document.querySelectorAll("details"))
               more.open = true;
@@ -195,7 +197,7 @@ for (const locale of LAUNCH_LOCALES) {
           // With the largest texts, an example in a field may be cut.
           if (textSize === "100")
             expect.soft(await cutOff(page), where).toEqual([]);
-        }
+        });
       });
 
     test("what the fast and accurate model cannot do fits a small window", async ({
@@ -211,19 +213,22 @@ for (const locale of LAUNCH_LOCALES) {
       };
       const name = text("studio.firstRun.model.parakeet");
       for (const language of ["fr", "ja"]) {
-        await pageButton(page, 1).click();
+        await openPage(page, "transcribe");
         await page
           .locator('select:has(option[value="ja"])')
           .last()
           .selectOption(language);
-        for (const position of [1, 7, PAGES - 1]) {
-          await pageButton(page, position).click();
-          await fits(`page ${position + 1}`);
+        for (const view of ["transcribe", "dictionary"] as const) {
+          await openPage(page, view);
+          await fits(view);
         }
+        await everySettingsGroup(page, (group) => fits(`settings/${group}`));
       }
+      await openSettings(page, "model");
       await expect(
         page.locator(".studio-speech-models strong", { hasText: name }),
       ).toBeVisible();
+      await openSettings(page, "first-steps");
       await page
         .getByRole("button", { name: text("studio.firstRun.open") })
         .click();
@@ -259,7 +264,7 @@ for (const locale of LAUNCH_LOCALES) {
         systemAudio: true,
         calendar: { used: workFile, text: calendarOf("Plan", "Lunch") },
       });
-      await pageButton(page, 2).click();
+      await openPage(page, "meeting");
       for await (const state of statesOfCalls(page, locale)) {
         expect.soft(await tooWide(page), state).toEqual([]);
         expect.soft(await cutOff(page), state).toEqual([]);
@@ -300,10 +305,7 @@ for (const locale of LAUNCH_LOCALES) {
       page,
     }) => {
       await openIn(page, "en");
-      await page
-        .getByRole("button", { name: "Settings", exact: true })
-        .last()
-        .click();
+      await openSettings(page, "language");
       await page.getByLabel("Interface language").selectOption(locale);
       const here = page.getByRole("heading", {
         name: text("studio.settings.title"),
@@ -321,9 +323,9 @@ for (const locale of LAUNCH_LOCALES) {
       test("it starts in it", async ({ page }) => {
         await page.goto("/");
         await expect(page.locator("html")).toHaveAttribute("lang", locale);
-        await expect(
-          page.getByText(text("studio.nav.library"), { exact: true }).first(),
-        ).toBeVisible();
+        const library = pageButton(page, "library");
+        await expect(library).toBeVisible();
+        await expect(library).toHaveAccessibleName(text("studio.nav.library"));
       });
     });
   });
@@ -334,7 +336,7 @@ test("a small window still has the buttons that fill in a snippet", async ({
 }) => {
   await page.setViewportSize({ width: 900, height: 760 });
   await openIn(page, "en");
-  await page.getByRole("button", { name: "Snippets", exact: true }).click();
+  await openPage(page, "snippets");
   const parts = page.getByRole("group", { name: "Fills itself in:" });
   await expect(parts.getByRole("button")).toHaveCount(10);
   await parts.getByRole("button", { name: "Date", exact: true }).click();
