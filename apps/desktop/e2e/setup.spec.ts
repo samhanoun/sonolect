@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { openSettings } from "./support/navigate";
 
 const settings = async (page: Page) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings" }).first().click();
+  await openSettings(page, "setup");
   return page.getByRole("region", { name: "Your setup" });
 };
 const saved = (page: Page, name: string) =>
@@ -122,7 +123,9 @@ test.describe("the setup as a file", () => {
     await changes.getByRole("button", { name: "Load these" }).click();
     await expect(root).toHaveAttribute("data-theme", "light");
     await expect(root).toHaveAttribute("data-text-size", "125");
+    await openSettings(page, "look");
     await expect(page.getByRole("radio", { name: /^Larger/ })).toBeChecked();
+    await openSettings(page, "setup");
     await card.getByRole("button", { name: "Undo" }).click();
     await expect(root).toHaveAttribute("data-theme", "dark");
     await expect(root).toHaveAttribute("data-text-size", "100");

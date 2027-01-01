@@ -20,6 +20,7 @@ import {
   nativeCalls,
   releaseNative,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 type Request = {
   messages: { role: string; content: string; picture?: number }[];
@@ -288,10 +289,7 @@ test.describe("The assistant", () => {
     await expect(word).toContainText("instead of “love lace”");
     await word.getByRole("button", { name: "Yes, add" }).click();
     await expect(word).toContainText("Added to the dictionary.");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Dictionary", exact: true })
-      .click();
+    await openPage(page, "dictionary");
     await expect(page.locator(".studio-main")).toContainText("Lovelace");
 
     // One step takes each of them back.
@@ -649,10 +647,7 @@ test.describe("The assistant", () => {
     page,
   }) => {
     await openAssistant(page, { chat: [{ text: "Yes." }] });
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
+    await openSettings(page, "assistant");
     const card = page.getByRole("region", { name: "Assistant", exact: true });
     await card.getByRole("button", { name: /^Use / }).click();
     await expect(card.locator("kbd")).toHaveText(/Q$/);

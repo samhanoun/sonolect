@@ -5,6 +5,7 @@ import {
   nativeCalls,
   releaseNative,
 } from "./support/mockTauri";
+import { openSettings } from "./support/navigate";
 
 type Options = NonNullable<Parameters<typeof installMockTauri>[2]>;
 
@@ -32,8 +33,13 @@ const onWindows = (page: Page) =>
     Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 4 });
   });
 
-const steps = (page: Page) => page.getByRole("navigation").getByRole("button");
 const current = (page: Page) => page.locator('[aria-current="step"]');
+/** The steps have a navigation of their own. */
+const steps = (page: Page) =>
+  page
+    .getByRole("navigation")
+    .filter({ has: current(page) })
+    .getByRole("button");
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const go = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
@@ -184,10 +190,7 @@ test.describe("First steps", () => {
 
     await page.reload();
     await expect(title(page)).toHaveText("Make room for your thoughts");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings" })
-      .click();
+    await openSettings(page, "first-steps");
     await go(page, "Go on (1 of 6 done)");
     await expect(current(page)).toContainText("Speech model");
   });
@@ -417,10 +420,7 @@ test.describe("First steps for somebody who knows Sonolect", () => {
   test("can be gone through again", async ({ page }) => {
     await installMockTauri(page, []);
     await home(page);
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings" })
-      .click();
+    await openSettings(page, "first-steps");
     await go(page, "Go through the first steps");
     await expect(current(page)).toContainText("Languages");
     // The model is there already.
@@ -439,10 +439,7 @@ test.describe("First steps for somebody who knows Sonolect", () => {
       ),
     );
     await home(page);
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings" })
-      .click();
+    await openSettings(page, "first-steps");
     await go(page, "Go through the first steps");
     await steps(page).nth(4).click();
     await expect(
@@ -460,10 +457,7 @@ test.describe("First steps for somebody who knows Sonolect", () => {
       ),
     );
     await home(page);
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings" })
-      .click();
+    await openSettings(page, "first-steps");
     await go(page, "Go through the first steps");
     await steps(page).nth(4).click();
     await go(page, "Start without the keys");

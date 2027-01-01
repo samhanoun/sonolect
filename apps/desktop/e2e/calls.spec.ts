@@ -18,6 +18,7 @@ import {
   releaseNative,
   type MockCapture,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 const savedCall: MockCapture = {
   id: "1700000000000-7",
@@ -91,10 +92,7 @@ async function openCalls(page: Page, options: Options = {}) {
     },
   );
   await page.goto("/");
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: /^(Calls|Appels)/ })
-    .click();
+  await openPage(page, "meeting");
 }
 
 const start = (page: Page) =>
@@ -107,8 +105,9 @@ const said = (page: Page) =>
 const notes = (page: Page) => page.getByRole("textbox", { name: "My notes" });
 const saved = (page: Page) =>
   page.getByRole("heading", { name: "The call is saved" });
-const goTo = (page: Page, name: string | RegExp) =>
-  page.getByRole("navigation").getByRole("button", { name }).first().click();
+/** The filter of the Library, and not the page for calls. */
+const onlyCalls = (page: Page) =>
+  page.getByRole("main").getByRole("button", { name: /^Calls/ });
 /** Speech goes to an online service, and "Local only" is off. */
 const ONLINE = {
   privacyLevel: "cloud",
@@ -210,10 +209,7 @@ test.describe("Calls", () => {
     expect(await nativeCalls(page, "download_speaker_model")).toHaveLength(0);
 
     await page.getByRole("button", { name: "Open the Library" }).click();
-    await page
-      .getByRole("button", { name: /^Calls/ })
-      .last()
-      .click();
+    await onlyCalls(page).click();
     const card = page.locator("article", { hasText: "Good morning" });
     await expect(card).toContainText("Ask Grace for the list.");
   });
@@ -342,16 +338,9 @@ test.describe("Calls", () => {
     await openCalls(page);
     await begin(page);
     await heardInCall(page, "others", 1_000, "Are you still there?");
-    const calls = page
-      .getByRole("navigation")
-      .getByRole("button", { name: /^Calls/ });
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Library" })
-      .first()
-      .click();
+    await openPage(page, "library");
     await heardInCall(page, "you", 4_000, "Yes, I am.");
-    await calls.click();
+    await openPage(page, "meeting");
     await expect(said(page).getByRole("listitem")).toHaveCount(2);
   });
 
@@ -419,10 +408,7 @@ test.describe("Calls", () => {
         async () => (await nativeCalls(page, "audio_file_transcribe")).length,
       )
       .toBe(1);
-    const toCalls = page
-      .getByRole("navigation")
-      .getByRole("button", { name: /^Calls/ });
-    await toCalls.click();
+    await openPage(page, "meeting");
     await heardInCall(page, "others", 1_000, "Go on.");
     await releaseNative(page, "audio_file_transcribe");
     // What the file says is no part of the call, and does not end it.
@@ -433,11 +419,7 @@ test.describe("Calls", () => {
     ).toBeVisible();
     expect(await nativeCalls(page, "audio_file_cancel")).toEqual([]);
     expect(await nativeCalls(page, "call_cancel")).toEqual([]);
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Library" })
-      .first()
-      .click();
+    await openPage(page, "library");
     await expect(page.locator(".studio-transcript-preview")).toHaveCount(2);
   });
 
@@ -446,29 +428,16 @@ test.describe("Calls", () => {
       update: { state: "ready", version: "0.2.0", notes: "" },
     });
     await begin(page);
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
-    await page
-      .getByRole("navigation", { name: "Parts of the settings" })
-      .getByRole("button", { name: "Sonolect" })
-      .click();
+    await openSettings(page, "updates");
     await page.getByRole("button", { name: "Look for updates now" }).click();
     const restart = page.getByRole("button", { name: "Restart and update" });
     await expect(restart).toBeDisabled();
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: /^Calls/ })
-      .click();
+    await openPage(page, "meeting");
     await stop(page).click();
     await expect(
       page.getByRole("heading", { name: "The call is saved" }),
     ).toBeVisible();
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
+    await openSettings(page, "updates");
     await expect(restart).toBeEnabled();
   });
 
@@ -476,10 +445,7 @@ test.describe("Calls", () => {
     page,
   }) => {
     await openCalls(page);
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
+    await openSettings(page, "calls");
     const card = page.getByRole("region", { name: "Calls", exact: true });
     const reminder = card.getByRole("checkbox", {
       name: /^Ask to record when a call begins/,
@@ -525,15 +491,8 @@ test.describe("Calls", () => {
       ],
     });
     await expect(page.getByText("Your last calls")).toBeVisible();
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Library" })
-      .first()
-      .click();
-    await page
-      .getByRole("button", { name: /^Calls/ })
-      .last()
-      .click();
+    await openPage(page, "library");
+    await onlyCalls(page).click();
     const cards = page.locator("article");
     await expect(cards).toHaveCount(1);
     await expect(cards).toContainText("Send the plan to Grace.");
@@ -590,18 +549,18 @@ test.describe("Calls", () => {
     await stop(page).click();
     await expect(saved(page)).toBeVisible();
 
-    await goTo(page, "Library");
+    await openPage(page, "library");
     const card = page.locator("article", { hasText: "Good morning" });
     await card.getByRole("button", { name: "Edit the notes" }).click();
     await card.getByRole("textbox").last().fill("Ask Grace. She said yes.");
     await card.getByRole("button", { name: "Save the notes" }).click();
     await expect(card).toContainText("She said yes.");
 
-    await goTo(page, /^Calls/);
+    await openPage(page, "meeting");
     await expect(notes(page)).toHaveValue("Ask Grace. She said yes.");
     await notes(page).press("Control+End");
     await notes(page).pressSequentially(" Thank her.");
-    await goTo(page, "Library");
+    await openPage(page, "library");
     await expect(card).toContainText("Ask Grace. She said yes. Thank her.");
   });
 
@@ -613,18 +572,18 @@ test.describe("Calls", () => {
     await heardInCall(page, "others", 1_000, "Good morning.");
     await stop(page).click();
     await expect(saved(page)).toBeVisible();
-    await goTo(page, "Library");
+    await openPage(page, "library");
     await page
       .locator("article", { hasText: "Good morning" })
       .getByRole("button", { name: "Delete" })
       .click();
-    await goTo(page, /^Calls/);
+    await openPage(page, "meeting");
     await expect(start(page)).toBeEnabled();
     await expect(saved(page)).toBeHidden();
     // It can be brought back, and is on the page again.
-    await goTo(page, "Library");
+    await openPage(page, "library");
     await page.getByRole("button", { name: "Undo" }).click();
-    await goTo(page, /^Calls/);
+    await openPage(page, "meeting");
     await expect(saved(page)).toBeVisible();
     await expect(said(page)).toContainText("Good morning.");
   });
@@ -664,7 +623,7 @@ test.describe("Calls", () => {
     await expect(ends).toBeVisible();
     await page.getByRole("button", { name: "Settings for calls" }).click();
     await page.getByLabel("End a call after").selectOption("240");
-    await goTo(page, /^Calls/);
+    await openPage(page, "meeting");
     await expect(stop(page)).toBeVisible();
     await expect(ends).toBeHidden();
     expect((await nativeCalls(page, "call_may_last"))[0]?.args).toEqual({
@@ -724,7 +683,7 @@ test.describe("Calls", () => {
   test("the question about the others comes to the front", async ({ page }) => {
     await openCalls(page, { dictation: { callAgreementRead: false } });
     await start(page).click();
-    await goTo(page, "Library");
+    await openPage(page, "library");
     const question = page.getByRole("region", { name: "Do the others know?" });
     await expect(question).toBeHidden();
     // The menu of the tray can say nothing by itself.
@@ -799,7 +758,7 @@ test.describe("Calls", () => {
     await name.fill("");
     await name.press("Enter");
     await page.getByRole("button", { name: "Save to library" }).click();
-    await goTo(page, /^Calls/);
+    await openPage(page, "meeting");
     // The page still says which side it was, and so does the summary.
     await expect(said(page)).toContainText("Others");
     await page.getByRole("button", { name: "Sum up" }).click();
@@ -869,13 +828,13 @@ test.describe("Calls", () => {
       /Good morning/,
     );
     await releaseNative(page, "detect_speakers");
-    await goTo(page, /^Calls/);
+    await openPage(page, "meeting");
     const open = page.getByText(/in the note that is open in the editor/);
     await expect(open).toBeVisible();
     await expect(said(page)).not.toContainText("Speaker 1");
-    await goTo(page, "Transcribe");
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Save to library" }).click();
-    await goTo(page, /^Calls/);
+    await openPage(page, "meeting");
     await expect(said(page)).toContainText("Speaker 1");
     await expect(said(page)).toContainText("Speaker 2");
     await expect(open).toBeHidden();
@@ -1105,7 +1064,7 @@ test.describe("The calendar", () => {
     page,
   }) => {
     await openCalls(page, { settings: { privacyLevel: "local" } });
-    await goTo(page, "Settings");
+    await openSettings(page, "calls.calendar");
     const part = page.getByRole("group", { name: "Your calendar" });
     // Whoever has the address can read the calendar: it is not shown.
     const address = part.getByLabel("Or the private address");
@@ -1124,7 +1083,7 @@ test.describe("The calendar", () => {
 
   test("an address is asked, and only its host is shown", async ({ page }) => {
     await openCalls(page, { settings: ONLINE });
-    await goTo(page, "Settings");
+    await openSettings(page, "calls.calendar");
     const part = page.getByRole("group", { name: "Your calendar" });
     const address = part.getByLabel("Or the private address");
     await address.fill("https://calendar.example.com/private-1234/basic.ics");

@@ -6,6 +6,7 @@ import {
   pressShortcut,
   type MockTextModel,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 const heard = "um so can you send me the the report on Monday, no, Tuesday";
 /** What the writing rules make of it, without a text model. */
@@ -48,12 +49,6 @@ async function open(
   );
   await page.goto("/");
 }
-
-const go = (page: Page, name: string) =>
-  page
-    .getByRole("navigation")
-    .getByRole("button", { name, exact: true })
-    .click();
 
 /** Dictates into another app, and says what was pasted there. */
 async function dictate(page: Page) {
@@ -103,7 +98,7 @@ test.describe("Text model", () => {
     page,
   }) => {
     await open(page, {}, cleaned, [{ id: "kimi-k2.5:cloud", online: true }]);
-    await go(page, "Settings");
+    await openSettings(page, "text-model");
     await expect(
       page.getByRole("region", { name: "Text model" }),
     ).toContainText("Local only is on, so nothing is sent");
@@ -119,7 +114,7 @@ test.describe("Text model", () => {
         },
       ],
     });
-    await go(page, "Transforms");
+    await openPage(page, "transforms");
     const card = page.getByRole("region", { name: "Rewrite a text" });
     await card.getByText("Customer", { exact: true }).click();
     await card
@@ -140,7 +135,7 @@ test.describe("Text model", () => {
       Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
     );
     await open(page, {});
-    await go(page, "Transforms");
+    await openPage(page, "transforms");
     const card = page.getByRole("region", { name: "Shortcuts", exact: true });
     await card.getByRole("button", { name: "Set a shortcut (Polish)" }).click();
     await expect(card.getByText("Press keys…")).toBeVisible();
@@ -178,7 +173,7 @@ test.describe("Text model", () => {
         "- Ada sends the files on Monday",
       ].join("\n"),
     );
-    await go(page, "Transcribe");
+    await openPage(page, "transcribe");
     const transcript = page.locator("textarea").first();
     await transcript.fill(
       "We talked about the harbour plan. We take the second drawing. Ada sends the files on Monday. It was a long talk.",

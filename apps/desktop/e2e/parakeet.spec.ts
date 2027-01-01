@@ -6,6 +6,12 @@ import {
   releaseNative,
   type MockCapture,
 } from "./support/mockTauri";
+import {
+  everySettingsGroup,
+  openPage,
+  openSettings,
+  pageButton,
+} from "./support/navigate";
 
 const PARAKEET = "parakeet-tdt-0.6b-v3-q4_k";
 const LARGE = "large-v3-turbo-q5_0";
@@ -41,8 +47,6 @@ async function open(
   await page.goto("/");
 }
 
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name }).first();
 const go = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
 const row = (page: Page, file: string) =>
@@ -65,7 +69,7 @@ test.describe("Parakeet in the settings", () => {
     page,
   }) => {
     await open(page, { models: [LARGE], hold: ["download_local_model"] });
-    await nav(page, "Settings").click();
+    await openSettings(page, "model");
     await expect(recommended(page)).toHaveCount(1);
     await expect(recommended(page)).toContainText("Fast and accurate");
     // The large model stays the one in use, with a word about what is faster.
@@ -105,7 +109,7 @@ test.describe("Parakeet in the settings", () => {
     page,
   }) => {
     await open(page, { models: ["base-q8_0"], graphicsCards: CARD });
-    await nav(page, "Settings").click();
+    await openSettings(page, "model");
     await expect(recommended(page)).toHaveCount(1);
     await expect(recommended(page)).toContainText("Whisper Large v3 Turbo");
   });
@@ -116,7 +120,7 @@ test.describe("Parakeet in the settings", () => {
       { models: ["base-q8_0", PARAKEET] },
       { sttLanguage: "ja" },
     );
-    await nav(page, "Settings").click();
+    await openSettings(page, "model");
     const parakeet = row(page, "Parakeet");
     await expect(parakeet).toContainText("It does not hear: Japanese.");
     await expect(
@@ -129,9 +133,11 @@ test.describe("Parakeet in the settings", () => {
     await expect(recommended(page)).toContainText("Whisper");
 
     // With one that it hears, it is there again.
+    await openSettings(page, "speech-language");
     await page
       .getByRole("combobox", { name: "Dictation language" })
       .selectOption("fr");
+    await openSettings(page, "model");
     await expect(
       parakeet.getByRole("button", { name: /^Use this model/ }),
     ).toBeVisible();
@@ -142,9 +148,9 @@ test.describe("Parakeet in the settings", () => {
 test.describe("With Parakeet in use", () => {
   test("what it does not listen to says so", async ({ page }) => {
     await open(page, { models: [PARAKEET] }, { sttLanguage: "fr" });
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(findsLanguage(page)).toBeVisible();
-    await nav(page, "Dictionary").click();
+    await openPage(page, "dictionary");
     await expect(
       page.getByText(/cannot be told which words to expect/),
     ).toContainText(
@@ -159,8 +165,9 @@ test.describe("With Parakeet in use", () => {
       "title",
       "Starred words are at the top of the list.",
     );
-    await nav(page, "Settings").click();
+    await openSettings(page, "speech-language");
     await expect(findsLanguage(page)).toBeVisible();
+    await openSettings(page, "languages");
     await expect(
       page.getByText(/This list decides what the menu of the tray icon shows/),
     ).toContainText(
@@ -171,19 +178,22 @@ test.describe("With Parakeet in use", () => {
 
   test("Whisper has none of these remarks", async ({ page }) => {
     await open(page, { models: ["base-q8_0"] }, { sttLanguage: "fr" });
-    for (const name of ["Transcribe", "Dictionary", "Settings"]) {
-      await nav(page, name).click();
-      await expect(
+    const none = () =>
+      expect(
         page.getByText(/The speech model in use (finds|cannot|does not)/),
       ).toHaveCount(0);
+    for (const view of ["transcribe", "dictionary"] as const) {
+      await openPage(page, view);
+      await none();
     }
+    await everySettingsGroup(page, none);
   });
 
   test("a language it does not hear is said before anything is recorded", async ({
     page,
   }) => {
     await open(page, { models: [PARAKEET] }, { sttLanguage: "ja" });
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(unheard(page)).toBeVisible();
     await page.locator(".studio-new-recording").click();
     const notice = page.getByText(
@@ -195,7 +205,7 @@ test.describe("With Parakeet in use", () => {
     // The button beside it leads to the models.
     await unheard(page).getByRole("button", { name: "Choose a model" }).click();
     await expect(row(page, "Parakeet")).toContainText("In use");
-    await expect(unheard(page).first()).toBeVisible();
+    await expect(unheard(page).filter({ visible: true }).first()).toBeVisible();
   });
 
   test("what a recording says is corrected with the button that is named", async ({
@@ -212,7 +222,7 @@ test.describe("With Parakeet in use", () => {
       },
       [{ ...recording, transcript: "Ada love lace has twenty-five pages." }],
     );
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: "Open editor" }).first().click();
     await go(page, "Clean up locally");
     await expect(
@@ -222,7 +232,7 @@ test.describe("With Parakeet in use", () => {
 
   /** The form to transcribe the first recording of the library again. */
   async function again(page: Page) {
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page
       .getByRole("button", { name: "Transcribe again" })
       .first()
@@ -349,7 +359,7 @@ test.describe("With Parakeet in use", () => {
       dictation("1700000000000-2", null),
       dictation("1700000000000-3", null),
     ]);
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await expect(card.last()).toContainText("English");
     await expect(card.last()).toContainText(
       "For 2 more dictations, the language is not known. " +
@@ -372,7 +382,7 @@ test.describe("With Parakeet in use", () => {
       },
     );
     const services = async () => {
-      await nav(page, "Models & voices").click();
+      await openPage(page, "models");
       await page
         .locator(".studio-tabs")
         .getByRole("button", { name: "Speech to text" })
@@ -386,6 +396,11 @@ test.describe("With Parakeet in use", () => {
     await expect(where).not.toContainText("your local model takes over");
     // Another one can.
     await where.getByRole("button", { name: "Choose a model" }).click();
+    await expect(pageButton(page, "settings")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await openSettings(page, "speech-language");
     await page
       .getByRole("combobox", { name: "Dictation language" })
       .selectOption("fr");
@@ -426,12 +441,12 @@ for (const theme of ["dark", "light"])
       await page.waitForTimeout(250);
       expect.soft(await faintThings(page), String(text)).toEqual([]);
     };
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: "Transcribe again" }).last().click();
     await readable(/It does not hear: Japanese/);
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await readable(/For 1 more dictation, the language is not known/);
-    await nav(page, "Models & voices").click();
+    await openPage(page, "models");
     await page
       .locator(".studio-tabs")
       .getByRole("button", { name: "Speech to text" })

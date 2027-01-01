@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { TEXTS } from "../../scripts/locales";
 import type { LaunchLocale } from "../../src/i18n";
 import { installMockTauri, releaseNative, type MockCapture } from "./mockTauri";
+import { openPage, openSettings } from "./navigate";
 
 const TURBO = "large-v3-turbo-q5_0";
 const BASE = "base-q8_0";
@@ -87,14 +88,15 @@ export async function* statesOfLanguages(
   const text = (key: string) => TEXTS[locale][key]!;
   const beginning = (key: string) =>
     text(key).split("{")[0]!.replace(/\s+$/, "");
-  const go = async (page: Page, key: string) => {
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: text(key) })
-      .first()
-      .click();
-    // Colours change over a moment.
-    await page.waitForTimeout(250);
+  // Colours change over a moment.
+  const settle = (page: Page) => page.waitForTimeout(250);
+  const library = async (page: Page) => {
+    await openPage(page, "library");
+    await settle(page);
+  };
+  const settings = async (page: Page, id: string) => {
+    await openSettings(page, id);
+    await settle(page);
   };
   const see = (page: Page, key: string) =>
     expect(page.getByText(beginning(key)).first()).toBeVisible();
@@ -106,7 +108,7 @@ export async function* statesOfLanguages(
     models: [BASE],
     dictation: { languages: ["fr", "en", "ar", "lo"] },
   });
-  await go(page, "studio.nav.settings");
+  await settings(page, "languages");
   await page.locator(".studio-capture-find").scrollIntoViewIfNeeded();
   await see(page, "studio.capture.languages.several");
   await see(page, "studio.speechModels.needsLarger");
@@ -117,14 +119,14 @@ export async function* statesOfLanguages(
   await find.fill("klingon");
   await see(page, "studio.languages.notFound");
   yield { page, state: "no language found" };
-  await go(page, "studio.nav.library");
+  await library(page);
   yield { page, state: "recordings in two languages, and a translated one" };
   await page
     .getByRole("button", { name: text("studio.library.transcribeAgain") })
     .first()
     .click();
   yield { page, state: "a recording in two languages, again" };
-  await go(page, "studio.nav.settings");
+  await settings(page, "limits");
   const target = page.getByLabel(text("studio.cleanup.translate"));
   await target.selectOption("de");
   await see(page, "studio.cleanup.translate.needsModel");
@@ -156,9 +158,10 @@ export async function* statesOfLanguages(
       translateWith: "speech",
     },
   });
-  await go(page, "studio.nav.settings");
+  await settings(page, "languages");
   await see(page, "studio.capture.languages.fixed");
   yield { page, state: "several languages, and one that is fixed" };
+  await settings(page, "limits");
   await see(page, "studio.cleanup.translateWith.speech.notKept");
   await see(page, "studio.cleanup.translateWith.service.nobody");
   yield { page, state: "a speech service that does not translate" };
@@ -179,10 +182,10 @@ export async function* statesOfLanguages(
       transformLanguage: "de",
     },
   });
-  await go(page, "studio.nav.settings");
+  await settings(page, "limits");
   await see(page, "studio.cleanup.translateWith.unable");
   yield { page, state: "a speech model that cannot translate" };
-  await go(page, "studio.nav.library");
+  await library(page);
   await page
     .getByRole("button", { name: text("studio.library.openEditor") })
     .first()

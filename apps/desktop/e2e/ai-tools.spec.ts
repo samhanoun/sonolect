@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installMockTauri, nativeCalls } from "./support/mockTauri";
+import { openSettings } from "./support/navigate";
 
 const card = (page: Page) => page.getByRole("region", { name: "AI tools" });
 
@@ -7,10 +8,7 @@ test.describe("AI tools that read the library", () => {
   test("are let in only when the user says so", async ({ page }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
+    await openSettings(page, "ai-tools");
     const enabled = card(page).getByLabel("Let AI tools read my library");
     await expect(enabled).not.toBeChecked();
     await expect(card(page).getByText("--mcp")).toHaveCount(0);

@@ -1,25 +1,31 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+  everywhere,
+  openPage,
+  openSettings,
+  pageButton,
+  type PageId,
+} from "./support/navigate";
 
-const FRENCH_PAGES: Array<[string, RegExp]> = [
-  ["Vue d'ensemble", /Faites de la place à vos idées/],
-  ["Transcrire", /Trouvez votre rythme/],
-  ["Appels", /Enregistrer un appel/],
-  ["Synthèse vocale", /Écoutez tout ce que vous lisez/],
-  ["Bibliothèque", /Votre bibliothèque vocale/],
-  ["Dictionnaire", /Vos mots, bien orthographiés/],
-  ["Extraits", /Dites-en moins, écrivez-en plus/],
-  ["Modèles et voix", /Vos modèles, votre choix/],
-  ["Réglages", /Faites comme chez vous/],
-];
+/** The name of each page in the navigation, and its heading. */
+const FRENCH_TITLES: Record<PageId, [name: string, heading: RegExp]> = {
+  home: ["Vue d'ensemble", /Faites de la place à vos idées/],
+  transcribe: ["Transcrire", /Trouvez votre rythme/],
+  meeting: ["Appels", /Enregistrer un appel/],
+  speech: ["Synthèse vocale", /Écoutez tout ce que vous lisez/],
+  library: ["Bibliothèque", /Votre bibliothèque vocale/],
+  notes: ["Notes", /^Notes$/],
+  insights: ["Statistiques", /Ce que vous avez dicté/],
+  dictionary: ["Dictionnaire", /Vos mots, bien orthographiés/],
+  snippets: ["Extraits", /Dites-en moins, écrivez-en plus/],
+  transforms: ["Transformations", /^Transformations$/],
+  models: ["Modèles et voix", /Vos modèles, votre choix/],
+  settings: ["Réglages", /Faites comme chez vous/],
+};
 
 // English sentences that must not survive on any page once French is active.
 const ENGLISH_LEFTOVERS =
   /\b(Settings|Library|Recordings?|Transcript|Delete|Download|Language|Provider|Local only|Cloud enabled|Your |Choose |Save |Search)\b/;
-
-/** A navigation entry; its label may be followed by a description. */
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
 
 async function visibleText(page: Page) {
   return page.evaluate(() => {
@@ -45,34 +51,36 @@ test.describe("French interface", () => {
     page,
   }) => {
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "language");
     await page.getByLabel("Interface language").selectOption("fr");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     await expect(page.getByLabel("Langue de l'interface")).toHaveValue("fr");
 
-    for (const [name, heading] of FRENCH_PAGES) {
-      await nav(page, name).click();
+    await everywhere(page, async (where) => {
+      const view = where.split("/")[0] as PageId;
+      const [name, heading] = FRENCH_TITLES[view];
+      await expect(pageButton(page, view)).toHaveAccessibleName(name);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
       const text = await visibleText(page);
       // Dictation languages keep their English-free native names, and brand
       // names stay as they are, so only whole English UI words are flagged.
       expect(
         text.match(ENGLISH_LEFTOVERS)?.[0] ?? null,
-        `English text left on "${name}"`,
+        `English text left on "${where}"`,
       ).toBeNull();
-    }
+    });
   });
 
   test("the chosen language survives a reload", async ({ page }) => {
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "language");
     await page.getByLabel("Interface language").selectOption("fr");
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       /Faites de la place à vos idées/,
     );
-    await nav(page, "Réglages").click();
+    await openSettings(page, "language");
     await page.getByLabel("Langue de l'interface").selectOption("en");
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -84,7 +92,7 @@ test.describe("French interface", () => {
     page,
   }) => {
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "language");
     await page.getByLabel("Interface language").selectOption("fr");
 
     await page.keyboard.press("Control+k");
@@ -95,7 +103,7 @@ test.describe("French interface", () => {
       /Votre bibliothèque vocale/,
     );
 
-    await nav(page, "Transcrire").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Éditeur de transcription");
     await editor.fill("bonjour");
     await expect(page.getByText("1 mot", { exact: true })).toBeVisible();
@@ -113,6 +121,8 @@ test.describe("French system language", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       /Faites de la place à vos idées/,
     );
-    await expect(nav(page, "Bibliothèque")).toBeVisible();
+    await expect(pageButton(page, "library")).toHaveAccessibleName(
+      "Bibliothèque",
+    );
   });
 });

@@ -9,6 +9,7 @@ import {
   microphoneIsLoud,
   unplugMicrophone,
 } from "./support/microphone";
+import { openSettings } from "./support/navigate";
 
 /** A browser lets a page hear only after a click. The app needs none. */
 async function switchOn(card: Locator) {
@@ -43,10 +44,7 @@ async function open(
     { settings: JSON.stringify(settings), locale, platform },
   );
   await page.goto("/");
-  await page
-    .locator(".studio-nav-settings, .studio-sidebar nav button")
-    .last()
-    .click();
+  await openSettings(page, "spoken-start");
   return page.locator("section", { has: page.locator("#spoken-start") });
 }
 
@@ -221,7 +219,9 @@ test.describe("words that start a dictation", () => {
       { settings: { spokenStart: true } },
       "MacIntel",
     );
+    await openSettings(page, "start");
     await expect(page.locator("#capture-start")).toBeVisible();
+    await openSettings(page, "spoken-start");
     await expect(card).toHaveCount(0);
   });
 

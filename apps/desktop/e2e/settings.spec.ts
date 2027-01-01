@@ -1,8 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { en } from "../src/locales/en";
 import { fr } from "../src/locales/fr";
-import { SETTINGS } from "../src/settingsIndex";
+import {
+  GROUP_TEXTS,
+  SETTINGS,
+  SETTINGS_GROUPS,
+  type SettingsGroup,
+} from "../src/settingsIndex";
 import { installMockTauri } from "./support/mockTauri";
+import { groupButton, openPage, openSettings } from "./support/navigate";
 
 const WINDOWS = {
   sync: true,
@@ -14,20 +20,23 @@ const WINDOWS = {
 };
 
 /** The settings of the app on Windows, where most of them are. */
-async function openSettings(page: Page, name = "Settings") {
+async function open(page: Page) {
   await installMockTauri(page, [], WINDOWS);
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
   );
   await page.goto("/");
-  await nav(page, name).click();
+  await openPage(page, "settings");
 }
 
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name }).first();
+/** The group of `id`, a card or a setting. */
+const groupOf = (id: string) => SETTINGS.find((one) => one.id === id)!.group;
+/** What a group is called, in the list and above its cards. */
+const titleOf = (group: SettingsGroup) => en[GROUP_TEXTS[group].title];
 const groups = (page: Page) =>
   page.getByRole("navigation", { name: "Parts of the settings" });
-const current = (page: Page) => groups(page).locator("[aria-current]");
+const current = (page: Page) =>
+  page.locator("[data-settings-group][aria-current]");
 const results = (page: Page) => page.locator("[data-setting]");
 const search = (page: Page) =>
   page.getByRole("combobox", { name: "Search the settings" });
@@ -36,7 +45,7 @@ test.describe("Settings in groups", () => {
   test("the list leads to every group, and follows the page", async ({
     page,
   }) => {
-    await openSettings(page);
+    await open(page);
     const names = await groups(page).getByRole("button").allTextContents();
     expect(names).toEqual([
       "Dictation",
@@ -63,19 +72,22 @@ test.describe("Settings in groups", () => {
   });
 
   test("opens where it was left", async ({ page }) => {
-    await openSettings(page);
-    await groups(page).getByRole("button", { name: "Shortcuts" }).click();
-    await nav(page, "Library").click();
+    await open(page);
+    const group = groupOf("shortcuts");
+    // The first group is open without having been left.
+    expect(group).not.toBe(SETTINGS_GROUPS[0]);
+    await openSettings(page, "shortcuts");
+    await openPage(page, "library");
     await expect(page.locator(".studio-main")).toHaveJSProperty("scrollTop", 0);
-    await nav(page, "Settings").click();
-    await expect(current(page)).toHaveText("Shortcuts");
+    await openPage(page, "settings");
+    await expect(current(page)).toHaveText(titleOf(group));
     await expect(
-      page.getByRole("heading", { level: 2, name: "Shortcuts" }),
+      page.getByRole("heading", { level: 2, name: titleOf(group) }),
     ).toBeInViewport();
   });
 
   test("a word finds a setting, with the keyboard only", async ({ page }) => {
-    await openSettings(page);
+    await open(page);
     await search(page).focus();
     await page.keyboard.type("start with win");
     const option = results(page).first();
@@ -85,7 +97,7 @@ test.describe("Settings in groups", () => {
     const box = page.getByRole("checkbox", { name: /Start with Windows/ });
     await expect(box).toBeInViewport();
     await expect(box).toBeFocused();
-    await expect(current(page)).toHaveText("Sonolect");
+    await expect(current(page)).toHaveText(titleOf(groupOf("windows.start")));
     await expect(page.locator(".studio-found")).toHaveCount(1);
     await expect(page.locator(".studio-found")).toHaveCount(0);
 
@@ -102,31 +114,30 @@ test.describe("Settings in groups", () => {
   test("another page opens the group of the setting it names", async ({
     page,
   }) => {
-    await openSettings(page);
-    await nav(page, "Models & voices").click();
+    await open(page);
+    await openPage(page, "models");
     await page.getByRole("button", { name: "Manage local model" }).click();
     await expect(page.locator(".studio-found")).toBeInViewport();
-    await expect(current(page)).toHaveText("Speech model");
+    await expect(current(page)).toHaveText(titleOf(groupOf("model")));
     // From a window over the page, too.
     await page.keyboard.press("?");
     await page
       .getByRole("button", { name: "Change them in the settings" })
       .click();
-    await expect(current(page)).toHaveText("Shortcuts");
+    await expect(current(page)).toHaveText(titleOf(groupOf("shortcuts")));
   });
 
   test("in a narrow window the groups are a row above the page", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 900, height: 700 });
-    await openSettings(page);
-    await groups(page).getByRole("button", { name: "Sonolect" }).click();
-    await expect(
-      groups(page).getByRole("button", { name: "Sonolect" }),
-    ).toBeInViewport();
+    await open(page);
+    const last = SETTINGS_GROUPS.at(-1)!;
+    await groupButton(page, last).click();
+    await expect(groupButton(page, last)).toBeInViewport();
     const list = (await groups(page).boundingBox())!;
     const title = (await page
-      .getByRole("heading", { level: 2, name: "Sonolect" })
+      .getByRole("heading", { level: 2, name: titleOf(last) })
       .boundingBox())!;
     expect(title.y).toBeGreaterThanOrEqual(list.y + list.height);
     expect(
@@ -139,15 +150,15 @@ test.describe("Settings in groups", () => {
   });
 });
 
-for (const [locale, texts, settings, field] of [
-  ["en-US", en, "Settings", "Search the settings"],
-  ["fr-FR", fr, "Réglages", "Chercher dans les réglages"],
+for (const [locale, texts, field] of [
+  ["en-US", en, "Search the settings"],
+  ["fr-FR", fr, "Chercher dans les réglages"],
 ] as const)
   test.describe(`The search of the settings, ${locale}`, () => {
     test.use({ locale });
     test("finds every setting where it is", async ({ page }) => {
       test.setTimeout(120_000);
-      await openSettings(page, settings);
+      await open(page);
       const input = page.getByRole("combobox", { name: field });
       const lost: string[] = [];
       for (const { id, card, label } of SETTINGS) {

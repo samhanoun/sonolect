@@ -13,10 +13,9 @@ import {
   releaseNative,
   type MockCapture,
 } from "./support/mockTauri";
+import { openPage, openSettings, pageButton } from "./support/navigate";
 import { textMark } from "../src/savedSummary";
 
-const nav = (page: Page, name: string) =>
-  page.locator("nav").getByRole("button", { name, exact: true });
 const rows = (page: Page) => page.locator("[data-row]");
 const shownIds = (page: Page) =>
   rows(page).evaluateAll((all) =>
@@ -77,7 +76,7 @@ async function open(
     { "dictation.v1": { textModel: "llama3.2" }, ...saved },
   );
   await page.goto("/");
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   await expect(page.locator(".studio-shell")).toBeVisible();
 }
 
@@ -243,7 +242,7 @@ test.describe("tags and filters", () => {
     ]);
     // The note has the new name as well.
     await panel.getByRole("button", { name: "Done" }).click();
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await expect(page.locator(".studio-page")).toContainText("Budget");
   });
 
@@ -341,7 +340,7 @@ test.describe("tags and filters", () => {
     page,
   }) => {
     await open(page);
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     const list = page.getByRole("navigation", { name: "Your notes" });
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await list.getByRole("button", { name: /Questions for Grace/ }).click();
@@ -401,7 +400,7 @@ test.describe("the trash", () => {
     ]);
     await page.getByRole("button", { name: "Back to the library" }).click();
     await expect(row(page, "800-1")).toBeVisible();
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await expect(page.locator(".studio-page")).toContainText("Old list");
   });
 
@@ -461,11 +460,11 @@ test.describe("the trash", () => {
   }) => {
     await open(page);
     await row(page, "3000-1").getByRole("button", { name: "Delete" }).click();
-    await nav(page, "Notes").click();
-    await nav(page, "Library").focus();
+    await openPage(page, "notes");
+    await pageButton(page, "library").focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
-    await expect(nav(page, "Library")).toBeFocused();
+    await expect(pageButton(page, "library")).toBeFocused();
   });
 
   test("it is emptied after a question", async ({ page }) => {
@@ -729,7 +728,7 @@ test.describe("keys in the list", () => {
 
   test("stand in the list of all shortcuts", async ({ page }) => {
     await open(page);
-    await nav(page, "Settings").click();
+    await openSettings(page, "shortcuts");
     await page.getByRole("button", { name: "See all shortcuts" }).click();
     const sheet = page.locator(".studio-keys-sheet");
     await expect(sheet).toContainText("In the library");
@@ -844,7 +843,7 @@ test.describe("a summary", () => {
           ]),
         },
       });
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     panel = await editor(page, "4000-1");
     await expect(panel.getByLabel(/Grace will ask/)).toBeChecked();
     // It is made again, and what is done stays done.
@@ -913,7 +912,7 @@ test.describe("a summary", () => {
       textAnswer:
         "# Summary\nThe workshop moves.\n# Tasks\n- Ada books the room.",
     });
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page
       .getByLabel("Transcript editor")
       .fill(
@@ -934,7 +933,7 @@ test.describe("a summary", () => {
         summary: { done: ["Ada books the room."] },
       },
     ]);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(
       rows(page).filter({ hasText: "The workshop moves to March. Ada" }),
     ).toContainText("with a summary");
@@ -955,7 +954,7 @@ test.describe("a summary", () => {
         id: "4000-1",
         summary: { of: textMark(await text.inputValue()) },
       });
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await editor(page, "4000-1");
     await expect(text).toHaveValue(/^## /);
     await expect(older).toHaveCount(0);
@@ -996,7 +995,7 @@ test.describe("a summary", () => {
     await card.getByRole("button", { name: "Save" }).click();
     await expect(card).toContainText("Risks · Tasks");
 
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     panel = await editor(page, "4000-1");
     await panel
       .getByRole("combobox")
@@ -1076,7 +1075,7 @@ test.describe("sound and text for different times", () => {
       language: "en",
     };
     await open(page, {}, { recordings: [...libraryRecordings(), older] });
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings.sound");
     const keep = page.getByLabel("Keep the audio");
     await expect(keep).toHaveValue("0");
     expect(await nativeCalls(page, "purge_local_sounds")).toHaveLength(0);
@@ -1097,7 +1096,7 @@ test.describe("sound and text for different times", () => {
         localStorage.getItem("sonolect.captureRetentionDays"),
       ]),
     ).toEqual(["7", null]);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect
       .poll(async () => (await args(page, "purge_local_sounds")).at(-1))
       .toEqual({ olderThanDays: 7 });
@@ -1326,7 +1325,7 @@ test.describe("numbers that stay", () => {
         ],
       },
     );
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await expect(
       page.getByText("These numbers stay when you delete"),
     ).toBeVisible();
@@ -1341,7 +1340,7 @@ test.describe("numbers that stay", () => {
   }) => {
     await open(page);
     await row(page, "5000-1").getByRole("button", { name: "Delete" }).click();
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await expect(words(page)).toContainText("in 2 dictations");
     const block = page.getByText("These numbers stay when you delete");
     await expect(block).toBeVisible();
@@ -1353,9 +1352,9 @@ test.describe("numbers that stay", () => {
     await forget.click();
     await expect(page.getByText(/The numbers were removed on/)).toBeVisible();
     // The library is as it was, and does not bring them back.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(rows(page)).toHaveCount(4);
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await expect(page.getByText(/The numbers were removed on/)).toBeVisible();
   });
 
@@ -1372,7 +1371,7 @@ test.describe("numbers that stay", () => {
     await open(page, {
       usage: { days: { [day(1)]: count(3, 1200), [day(8)]: count(2, 900) } },
     });
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await page.getByRole("button", { name: "7 days" }).click();
     await expect(page.locator(".studio-page")).toContainText("1,200");
     await expect(page.locator(".studio-page")).toContainText(

@@ -4,10 +4,7 @@ import {
   installMockTauri,
   nativeCalls,
 } from "./support/mockTauri";
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
+import { openPage, openSettings } from "./support/navigate";
 
 /** The first recording of the fake recorder. */
 const CAPTURE = /^1700000000001-/;
@@ -28,7 +25,7 @@ test.describe("words while they are spoken", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     await expect
       .poll(async () => (await nativeCalls(page, "capture_append")).length)
@@ -64,7 +61,7 @@ test.describe("words while they are spoken", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "bubble");
     const words = page.getByLabel("Words while you speak");
     await expect(words).toHaveValue("line");
     const told = async () =>

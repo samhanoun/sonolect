@@ -5,6 +5,7 @@ import {
   nativeCalls,
   releaseNative,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 const open = async (
   page: Page,
@@ -12,11 +13,7 @@ const open = async (
 ) => {
   await installMockTauri(page, [], options);
   await page.goto("/");
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Settings" })
-    .first()
-    .click();
+  await openSettings(page, "model");
 };
 const row = (page: Page, name: string) =>
   page
@@ -54,9 +51,8 @@ test.describe("the speech models", () => {
     await expect(large.getByRole("button", { name: "Continue" })).toBeFocused();
     await expect(row(page, "Whisper Base")).toContainText("In use");
     // Also after the page was left.
-    const nav = page.getByRole("navigation");
-    await nav.getByRole("button", { name: "Transcribe" }).first().click();
-    await nav.getByRole("button", { name: "Settings" }).first().click();
+    await openPage(page, "transcribe");
+    await openSettings(page, "model");
     await expect(large).toContainText("Paused: 230 MB of 574 MB");
 
     await press(page, "Whisper Large", "Continue");

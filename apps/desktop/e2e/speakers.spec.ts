@@ -7,11 +7,7 @@ import {
   type MockCapture,
   type MockSpeakerTurn,
 } from "./support/mockTauri";
-
-/** A navigation entry; its label may be followed by a description. */
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
+import { openPage, openSettings } from "./support/navigate";
 
 const detectButton = (page: Page) =>
   page.getByRole("button", { name: "Detect speakers", exact: true });
@@ -72,7 +68,7 @@ const talk: MockCapture = {
 
 /** Opens the saved recording whose transcript starts with `text`. */
 async function openRecording(page: Page, text: string) {
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   await page
     .locator(".studio-card", { hasText: text })
     .getByRole("button", { name: /^Open editor/ })
@@ -85,7 +81,7 @@ const openInterview = (page: Page) =>
 
 /** Typed text, seen as segments: it has no recording behind it. */
 async function typeText(page: Page) {
-  await nav(page, "Transcribe").click();
+  await openPage(page, "transcribe");
   await page.getByLabel("Transcript editor").fill("First point. Second point.");
   await page.getByRole("button", { name: "Segments", exact: true }).click();
   await expect(
@@ -340,7 +336,7 @@ test.describe("speaker detection", () => {
     await status(page).getByRole("button", { name: "Pause" }).click();
     await expect(status(page)).toContainText("Paused: 14 MB of 28 MB");
 
-    await nav(page, "Settings").click();
+    await openSettings(page, "model.speakers");
     const row = page
       .locator(".studio-model-row")
       .filter({ has: page.getByRole("heading", { name: "Speaker model" }) });
@@ -363,7 +359,7 @@ test.describe("speaker detection", () => {
   }) => {
     await installMockTauri(page, [], { speakerModel: false });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "model.speakers");
     await expect(
       page.getByRole("heading", { name: "Speaker model" }),
     ).toBeVisible();
@@ -417,7 +413,7 @@ test.describe("speaker detection after a change of language", () => {
       speakerTurns: { [earlier.id]: [{ startMs: 0, endMs: 4000, speaker: 1 }] },
     });
     await page.goto("/");
-    await nav(page, "Bibliothèque").click();
+    await openPage(page, "library");
     await page
       .locator(".studio-card", { hasText: "Good morning." })
       .getByRole("button", { name: /^Ouvrir l'éditeur/ })

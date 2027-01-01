@@ -5,14 +5,13 @@ import {
   nativeCalls,
   type MockGraphicsCards,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 const RTX = "NVIDIA GeForce RTX 4070 Laptop GPU";
 const RADEON = "AMD Radeon(TM) Graphics";
 
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name }).first();
-
-async function openSettings(
+/** The app with its speech models on the screen. */
+async function open(
   page: Page,
   graphicsCards?: MockGraphicsCards,
   failingCards?: string[],
@@ -20,7 +19,7 @@ async function openSettings(
 ) {
   await installMockTauri(page, [], { graphicsCards, failingCards, models });
   await page.goto("/");
-  await nav(page, "Settings").click();
+  await openSettings(page, "model");
 }
 
 const choice = (page: Page) =>
@@ -32,7 +31,7 @@ test.describe("the graphics card for local speech", () => {
   test("can be changed, and says when a card cannot be used", async ({
     page,
   }) => {
-    await openSettings(
+    await open(
       page,
       { names: [RADEON, RTX], chosen: RTX, problem: null },
       [RADEON],
@@ -59,8 +58,8 @@ test.describe("the graphics card for local speech", () => {
     const failed = page.getByText("This graphics card could not run the model");
     await expect(failed).toBeVisible();
     await expect(slow(page)).toBeVisible();
-    await nav(page, "Transcribe").click();
-    await nav(page, "Settings").click();
+    await openPage(page, "transcribe");
+    await openSettings(page, "model");
     await expect(choice(page)).toHaveValue(RADEON);
     await expect(failed).toBeVisible();
 
@@ -69,7 +68,7 @@ test.describe("the graphics card for local speech", () => {
   });
 
   test("is looked at again when a model has been loaded", async ({ page }) => {
-    await openSettings(page, { names: [RTX], chosen: RTX, problem: null });
+    await open(page, { names: [RTX], chosen: RTX, problem: null });
     await expect(choice(page)).toHaveValue(RTX);
     const asked = async () =>
       (await nativeCalls(page, "graphics_cards")).length;
@@ -88,13 +87,13 @@ test.describe("the graphics card for local speech", () => {
   });
 
   test("is not offered on a computer without one", async ({ page }) => {
-    await openSettings(page, undefined, undefined, ["large-v3-turbo-q5_0"]);
+    await open(page, undefined, undefined, ["large-v3-turbo-q5_0"]);
     await expect(slow(page)).toBeVisible();
     await expect(choice(page)).toHaveCount(0);
   });
 
   test("can be tried again after it was given up", async ({ page }) => {
-    await openSettings(page, { names: [], chosen: null, problem: "stopped" });
+    await open(page, { names: [], chosen: null, problem: "stopped" });
     await expect(
       page.getByText("The graphics card stopped the speech engine twice"),
     ).toBeVisible();
@@ -105,8 +104,8 @@ test.describe("the graphics card for local speech", () => {
       "quit Sonolect from its icon near the clock",
     );
     await expect(restart).toBeVisible();
-    await nav(page, "Transcribe").click();
-    await nav(page, "Settings").click();
+    await openPage(page, "transcribe");
+    await openSettings(page, "model");
     await expect(restart).toBeVisible();
   });
 });

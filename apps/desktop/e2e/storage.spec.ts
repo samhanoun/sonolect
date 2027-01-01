@@ -9,11 +9,8 @@ import {
   watchMicrophoneRequests,
   type MockCapture,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 import { played, watchPlayback } from "./support/playback";
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name }).first();
-}
 
 function capture(id: string, durationMs: number): MockCapture {
   return {
@@ -42,7 +39,7 @@ test.describe("compressed recordings", () => {
       capture("1700000000000-2", 300_000),
     ]);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     const card = privacyCard(page);
     const format = card.getByLabel("Save recordings as");
     await expect(format).toHaveValue("wav");
@@ -85,12 +82,12 @@ test.describe("compressed recordings", () => {
       hold: ["audio_file_transcribe"],
     });
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     await privacyCard(page)
       .getByLabel("Save recordings as")
       .selectOption("opus");
 
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Choose files" }).click();
     await expect(page.getByText("0:03 of 0:09")).toBeVisible();
     expect(await nativeCalls(page, "compress_local_captures")).toHaveLength(0);
@@ -109,11 +106,11 @@ test.describe("compressed recordings", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     await privacyCard(page)
       .getByLabel("Save recordings as")
       .selectOption("opus");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const before = (await nativeCalls(page, "compress_local_captures")).length;
     await page.getByRole("button", { name: "Record to add text" }).click();
     const dock = page.locator(".studio-recording-dock");
@@ -141,11 +138,11 @@ test.describe("high-quality recordings", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Overview").click();
+    await openPage(page, "home");
     await expect(page.locator(".studio-signal-meta")).toHaveText(
       "16 kHz · mono · on device",
     );
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     const card = privacyCard(page);
     const format = card.getByLabel("Save recordings as");
     await expect(format.locator("option")).toHaveText([
@@ -161,13 +158,13 @@ test.describe("high-quality recordings", () => {
     await expect(
       card.getByRole("button", { name: "Compress saved recordings" }),
     ).toBeVisible();
-    await nav(page, "Overview").click();
+    await openPage(page, "home");
     await expect(page.locator(".studio-signal-meta")).toHaveText(
       "48 kHz · stereo when available · on device",
     );
 
     await watchMicrophoneRequests(page);
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await page.getByRole("button", { name: "Record to add text" }).click();
     const dock = page.locator(".studio-recording-dock");
     await expect(page.locator(".studio-live-text")).toContainText("Part 1.", {
@@ -201,7 +198,7 @@ test.describe("high-quality recordings", () => {
     expect(errors).toEqual([]);
 
     // Saving its audio gives the Opus file, read from the device.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const saving = page.waitForEvent("download");
     await page.getByRole("button", { name: "Save audio" }).first().click();
     const download = await saving;
@@ -223,7 +220,7 @@ test.describe("high-quality recordings", () => {
       { compressed: ["1700000000000-2"] },
     );
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const cards = page.locator(".studio-card");
     await expect(cards).toHaveCount(2);
 
@@ -276,7 +273,7 @@ test.describe("high-quality recordings", () => {
       capture("1700000000000-1", 1000),
     ]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const cards = page.locator(".studio-card");
     await expect(cards).toHaveCount(3);
     const saveAudio = (text: string) =>
@@ -306,7 +303,7 @@ test.describe("playing compressed recordings", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const listen = page.locator(".studio-card-actions button").first();
     await expect(listen).toHaveText("Listen");
     await listen.click();
@@ -358,7 +355,7 @@ test.describe("playing compressed recordings", () => {
       args: { id, format },
     });
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const listen = page.locator(".studio-card-actions button").first();
     await listen.click();
     // The Opus file cannot be played, and the WAV takes a while to read.
@@ -415,7 +412,7 @@ test.describe("compressed recordings in French", () => {
   test("sizes and counts follow the language", async ({ page }) => {
     await installMockTauri(page, [capture("1700000000000-1", 600_000)]);
     await page.goto("/");
-    await nav(page, "Réglages").click();
+    await openSettings(page, "recordings");
     const card = page.locator("section", {
       has: page.getByRole("heading", {
         name: "Confidentialité et conservation",
@@ -449,7 +446,7 @@ test.describe("deleting recordings", () => {
       { ...saved("1700000000000-4", 60, "Pinned long ago."), pinned: true },
     ]);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     const card = privacyCard(page);
     const keep = card.getByLabel("Keep recordings");
     await expect(keep).toHaveValue("0");
@@ -490,7 +487,7 @@ test.describe("deleting recordings", () => {
       "Saved. Recordings older than 1 day are deleted automatically.",
     );
     expect(asked).toHaveLength(2);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText("Made today.")).toBeVisible();
     await expect(page.getByText("Pinned long ago.")).toBeVisible();
     await expect(page.getByText("Made last month.")).toHaveCount(0);
@@ -503,7 +500,7 @@ test.describe("deleting recordings", () => {
       saved("1700000000000-1", 40, "Made last month."),
     ]);
     await page.goto("/");
-    await nav(page, "Settings").click();
+    await openSettings(page, "recordings");
     const card = privacyCard(page);
     const keep = card.getByLabel("Keep recordings");
     await expect(keep).toHaveValue("0");
@@ -542,7 +539,7 @@ test.describe("deleting recordings", () => {
   }) => {
     await installMockTauri(page, [saved("1700000000000-1", 1, "Delete me.")]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const item = page.locator("article", { hasText: "Delete me." });
     const remove = item.getByRole("button", { name: "Delete", exact: true });
     const undo = page.getByRole("button", { name: "Undo" });

@@ -494,6 +494,7 @@ export default function StudioShell() {
                   <button
                     className={activeView === id ? "active" : ""}
                     aria-current={activeView === id ? "page" : undefined}
+                    data-view={id}
                     key={id}
                     onClick={() => setActiveView(id)}
                   >

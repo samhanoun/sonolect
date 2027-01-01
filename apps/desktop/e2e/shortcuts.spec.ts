@@ -4,6 +4,7 @@ import {
   installMockTauri,
   nativeCalls,
 } from "./support/mockTauri";
+import { openSettings, pageButton } from "./support/navigate";
 
 const TAKEN = "CommandOrControl+Shift+J";
 
@@ -46,14 +47,6 @@ async function openOnWindows(page: Page, saved?: Record<string, string>) {
   await page.goto("/");
 }
 
-async function openSettings(page: Page) {
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Settings" })
-    .first()
-    .click();
-}
-
 const row = (page: Page, name: string) => page.getByRole("group", { name });
 
 /** A key as a keyboard of another country sends it. */
@@ -86,7 +79,7 @@ test.describe("Shortcuts", () => {
     page,
   }) => {
     await openOnWindows(page);
-    await openSettings(page);
+    await openSettings(page, "shortcuts");
     const hold = row(page, "Hold to talk");
     await expect(hold.locator("kbd")).toHaveText("Ctrl+Win");
     await expect(hold).toContainText("Works");
@@ -116,7 +109,7 @@ test.describe("Shortcuts", () => {
     page,
   }) => {
     await openOnWindows(page);
-    await openSettings(page);
+    await openSettings(page, "shortcuts");
     const toggle = row(page, "Toggle recording");
     const hold = row(page, "Hold to talk");
 
@@ -196,7 +189,7 @@ test.describe("Shortcuts", () => {
     page,
   }) => {
     await openOnWindows(page);
-    await openSettings(page);
+    await openSettings(page, "shortcuts");
     const toggle = row(page, "Toggle recording");
     await toggle.getByRole("button", { name: /^Change/ }).click();
     await page.keyboard.press("Control+Shift+J");
@@ -230,7 +223,7 @@ test.describe("Shortcuts", () => {
     await expect(
       page.getByText(/Another app already uses Ctrl\+Shift\+J/),
     ).toBeVisible();
-    await openSettings(page);
+    await openSettings(page, "shortcuts");
     await expect(row(page, "Toggle recording")).toContainText(
       "Taken by another app",
     );
@@ -249,8 +242,9 @@ test.describe("Shortcuts", () => {
     const saved = (key: string) =>
       page.evaluate((name) => window.localStorage.getItem(name), key);
     expect(await saved("sonolect.shortcuts")).toBeNull();
-    await openSettings(page);
+    await openSettings(page, "shortcuts");
     const keys = await row(page, "Hold to talk").locator("kbd").innerText();
+    await openSettings(page, "language");
     await page.getByLabel("Interface language").selectOption("fr");
     expect(await saved("sonolect.locale")).toBe("fr");
     await page.reload();
@@ -264,7 +258,7 @@ test.describe("Shortcuts", () => {
     page,
   }) => {
     await openOnWindows(page);
-    await openSettings(page);
+    await openSettings(page, "shortcuts");
     const watched = async () =>
       (await nativeCalls(page, "shortcut_hook_set")).at(-1)?.args as {
         accelerators: string[];
@@ -318,7 +312,7 @@ test.describe("Shortcuts", () => {
   test("lists all shortcuts with ?", async ({ page }) => {
     await page.goto("/");
     const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-    await expect(page.getByRole("navigation").first()).toBeVisible();
+    await expect(pageButton(page, "home")).toBeVisible();
     await page.keyboard.press("?");
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText("Quick navigation");

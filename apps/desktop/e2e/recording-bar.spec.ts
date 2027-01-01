@@ -9,6 +9,7 @@ import {
   nativeCalls,
   pressShortcut,
 } from "./support/mockTauri";
+import { openSettings } from "./support/navigate";
 
 const bar = (page: Page) => page.locator(".studio-recording-dock");
 const notice = (page: Page) => bar(page).locator(".studio-dock-notice");
@@ -98,10 +99,7 @@ test.describe("the recording bar", () => {
       ),
     );
     await page.goto("/");
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "Settings" })
-      .click();
+    await openSettings(page, "microphone");
     await page.getByLabel("Record from").selectOption("system");
     // A dictation into another app takes the microphone all the same. It was
     // muted, and nothing came of it.

@@ -4,6 +4,7 @@ import {
   installMockTauri,
   nativeCalls,
 } from "./support/mockTauri";
+import { openSettings, pageButton } from "./support/navigate";
 
 async function openOnWindows(page: Page) {
   await page.addInitScript(() =>
@@ -12,12 +13,6 @@ async function openOnWindows(page: Page) {
   await installMockTauri(page, []);
   await page.goto("/");
 }
-
-const openSettings = (page: Page) =>
-  page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
 
 const lastView = async (page: Page) =>
   (await nativeCalls(page, "tray_update")).at(-1)?.args.view as
@@ -28,7 +23,7 @@ test.describe("Sonolect in Windows", () => {
     page,
   }) => {
     await openOnWindows(page);
-    await openSettings(page);
+    await openSettings(page, "windows");
     const card = page.getByRole("region", { name: "Sonolect in Windows" });
     const withWindows = card.getByLabel("Start with Windows");
     await expect(withWindows).toBeEnabled();
@@ -48,7 +43,7 @@ test.describe("Sonolect in Windows", () => {
 
   test("keeps the choice for sounds and music", async ({ page }) => {
     await openOnWindows(page);
-    await openSettings(page);
+    await openSettings(page, "sounds");
     const card = page.getByRole("region", { name: "Sounds and music" });
     await expect(card.getByLabel("Leave them")).toBeChecked();
     await card.getByLabel("Pause what plays").check();
@@ -66,7 +61,7 @@ test.describe("Sonolect in Windows", () => {
 
   test("shows words for scripts, and examples to copy", async ({ page }) => {
     await openOnWindows(page);
-    await openSettings(page);
+    await openSettings(page, "windows");
     const card = page.getByRole("region", { name: "Sonolect in Windows" });
     await card
       .getByText("Control dictation from a script or another tool")
@@ -122,6 +117,11 @@ test.describe("Sonolect in Windows", () => {
     expect(labels).toContain("Quit Sonolect");
 
     await emitNativeEvent(page, "sonolect://tray/action", "settings");
+    await expect(pageButton(page, "settings")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await openSettings(page, "sounds");
     await expect(
       page.getByRole("region", { name: "Sounds and music" }),
     ).toBeVisible();

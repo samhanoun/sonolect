@@ -4,9 +4,7 @@ import {
   nativeCalls,
   type MockCapture,
 } from "./support/mockTauri";
-
-const nav = (page: Page, name: string) =>
-  page.locator("nav").getByRole("button", { name, exact: true });
+import { openPage } from "./support/navigate";
 
 const cards = (page: Page) => page.locator(".studio-card");
 const DAY = 86_400_000;
@@ -57,7 +55,7 @@ test.describe("library", () => {
   test("recordings are found, filtered and put in order", async ({ page }) => {
     await installMockTauri(page, LIBRARY);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(cards(page)).toHaveCount(3);
     await expect(
       page.getByRole("heading", { level: 2, name: "Today" }),
@@ -90,7 +88,7 @@ test.describe("library", () => {
   }) => {
     await installMockTauri(page, LIBRARY);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const card = cards(page).first();
     await expect(card).toContainText("The budget is late.");
     // This one was cleaned up by rules, and by a script after that.
@@ -149,7 +147,7 @@ test.describe("library", () => {
       { heardAgain: "Git status." },
     );
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const card = cards(page).first();
     await card.getByRole("button", { name: "Transcribe again" }).click();
     await card.getByRole("button", { name: "Transcribe", exact: true }).click();
@@ -173,7 +171,7 @@ test.describe("library", () => {
       } as MockCapture,
     ]);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const card = cards(page).first();
     const shown = card.locator(".studio-transcript-preview");
     await expect(shown).toHaveText("Buy milk.");
@@ -184,7 +182,7 @@ test.describe("library", () => {
       page.getByText("The cleaned-up text is kept there under “Before”."),
     ).toBeVisible();
 
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(shown).toHaveText("um buy oat milk");
     await card.getByRole("button", { name: "Before" }).click();
     await expect(shown).toHaveText("Buy milk.");
@@ -199,7 +197,7 @@ test.describe("library", () => {
   }) => {
     await installMockTauri(page, LIBRARY);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const card = cards(page).first();
     await card.getByRole("button", { name: "Add a title" }).click();
     await card.getByLabel("Title").fill("Money");
@@ -225,10 +223,10 @@ test.describe("library", () => {
       page.getByText("3 recordings moved to the trash."),
     ).toBeVisible();
     // The numbers stay, the texts do not.
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await expect(page.getByText("in 1 dictation")).toBeVisible();
     await expect(page.getByText("The budget is late.")).toHaveCount(0);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(cards(page)).toHaveCount(3);
     // The keyboard always finds the way back, also one deletion later.
@@ -252,7 +250,7 @@ test.describe("library", () => {
     );
     await installMockTauri(page, many);
     await page.goto("/");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(cards(page).first()).toBeVisible();
     expect(await cards(page).count()).toBeLessThan(200);
     await page.getByLabel("Search saved recordings").fill("number 1999.");
@@ -261,7 +259,7 @@ test.describe("library", () => {
     await page.getByLabel("Search saved recordings").fill("");
     await expect(cards(page).nth(20)).toBeAttached();
     await cards(page).nth(20).scrollIntoViewIfNeeded();
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
   });
 });
@@ -272,7 +270,7 @@ test.describe("insights", () => {
   }) => {
     await installMockTauri(page, LIBRARY);
     await page.goto("/");
-    await nav(page, "Insights").click();
+    await openPage(page, "insights");
     await expect(page.getByText("in 1 dictation")).toBeVisible();
     await expect(page.getByText("Editor")).toBeVisible();
     await page.getByText("Show as a table").first().click();
@@ -288,7 +286,7 @@ test.describe("notes", () => {
   }) => {
     await installMockTauri(page);
     await page.goto("/");
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await expect(page.getByText("No notes yet.")).toBeVisible();
     await page.getByRole("button", { name: "New note" }).click();
     const text = page.getByLabel("Text of the note");
@@ -298,8 +296,8 @@ test.describe("notes", () => {
       .poll(async () => (await nativeCalls(page, "save_note")).at(-1)?.args)
       .toMatchObject({ note: { text: "Shopping\nMilk" } });
     // Kept when the page is left and opened again.
-    await nav(page, "Library").click();
-    await nav(page, "Notes").click();
+    await openPage(page, "library");
+    await openPage(page, "notes");
     await expect(text).toHaveValue("Shopping\nMilk");
     // The next words go on from the end.
     expect(
@@ -316,7 +314,7 @@ test.describe("notes", () => {
   }) => {
     await installMockTauri(page, []);
     await page.goto("/");
-    await nav(page, "Notes").click();
+    await openPage(page, "notes");
     await page.getByRole("button", { name: "New note" }).click();
     const text = page.getByLabel("Text of the note");
     await page.keyboard.type("Before after");

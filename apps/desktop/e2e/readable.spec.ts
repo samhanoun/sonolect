@@ -15,6 +15,12 @@ import {
   libraryTrash,
 } from "./support/library";
 import { installMicrophone } from "./support/microphone";
+import {
+  everySettingsGroup,
+  everywhere,
+  openPage,
+  openSettings,
+} from "./support/navigate";
 import { notesStates } from "./support/notes";
 import {
   emitNativeEvent,
@@ -24,7 +30,6 @@ import {
   type MockCapture,
 } from "./support/mockTauri";
 
-const PAGES = 12;
 const PARAKEET = "parakeet-tdt-0.6b-v3-q4_k";
 
 const recordings: MockCapture[] = [
@@ -119,22 +124,20 @@ const file = (name: string, content: string) => ({
   buffer: Buffer.from(content),
 });
 
-const pageButton = (page: Page, position: number) =>
-  page.locator(".studio-nav-group nav button").nth(position);
-
-/** Everything there is to read, one state of the studio after the other. */
-async function* states(page: Page) {
-  for (let position = 0; position < PAGES; position++) {
-    await pageButton(page, position).click();
+/** Every page and every part of the settings, with all details open. */
+const everyPage = (page: Page, look: (state: string) => Promise<void>) =>
+  everywhere(page, async (where) => {
     // Colours change over a moment.
     await page.waitForTimeout(250);
     await page.evaluate(() => {
       for (const more of document.querySelectorAll("details")) more.open = true;
     });
-    yield `page ${position + 1}`;
-  }
-  const library = 4;
-  await pageButton(page, library).click();
+    await look(where);
+  });
+
+/** What else there is to read, one state of the studio after the other. */
+async function* states(page: Page) {
+  await openPage(page, "library");
   await page.getByRole("checkbox").first().check({ force: true });
   yield "chosen recordings";
   await page
@@ -148,7 +151,7 @@ async function* states(page: Page) {
   await page.getByRole("button", { name: "Add 1 transcript" }).click();
   await expect(page.locator(".studio-undoable")).toBeVisible();
   yield "added transcripts";
-  await pageButton(page, library + 3).click();
+  await openPage(page, "dictionary");
   await page.getByLabel("Word or name").fill("Linus");
   await page.getByLabel("Often heard as").fill("line us, linen us, li");
   await page
@@ -163,7 +166,7 @@ async function* states(page: Page) {
   yield "words from a file";
   await page.getByRole("button", { name: "Learned: 1" }).click();
   yield "the learned words alone";
-  await pageButton(page, library + 4).click();
+  await openPage(page, "snippets");
   await page.getByLabel("Text to insert").fill("<{{clipboard}}> {{cursor}}");
   await page
     .getByLabel("Import", { exact: true })
@@ -172,7 +175,7 @@ async function* states(page: Page) {
     );
   await expect(page.getByText(/copied last. Read it/)).toBeVisible();
   yield "a snippet that pastes what was copied";
-  await pageButton(page, library + 1).click();
+  await openPage(page, "notes");
   await page.getByRole("button", { name: "New note" }).click();
   await page.keyboard.type("Shopping");
   yield "a note";
@@ -182,7 +185,7 @@ async function* states(page: Page) {
   await page.getByRole("button", { name: "Add 1 note", exact: true }).click();
   await expect(page.getByText("1 note added")).toBeVisible();
   yield "added notes";
-  await pageButton(page, PAGES - 2).click();
+  await openPage(page, "models");
   await page
     .locator(".studio-tabs")
     .getByRole("button", { name: "Speech to text" })
@@ -194,12 +197,13 @@ async function* states(page: Page) {
   await expect(page.locator(".studio-command")).toBeVisible();
   yield "command palette";
   await page.keyboard.press("Escape");
-  await pageButton(page, PAGES - 1).click();
+  await openPage(page, "settings");
   await page
     .getByRole("combobox", { name: "Search the settings" })
     .fill("bubble");
   yield "search in the settings";
   await page.keyboard.press("Escape");
+  await openSettings(page, "calls.calendar");
   const calendar = page.getByRole("group", { name: "Your calendar" });
   await calendar
     .getByLabel("Or the private address")
@@ -207,6 +211,7 @@ async function* states(page: Page) {
   await calendar.getByRole("button", { name: "Use this address" }).click();
   await expect(calendar.locator(".studio-notice")).toBeVisible();
   yield "a calendar, and an address that is refused";
+  await openSettings(page, "updates");
   await page.getByRole("button", { name: "Look for updates now" }).click();
   // In the notice above the page, and in the card.
   const whatIsNew = page.getByText("What is new", { exact: true });
@@ -218,9 +223,11 @@ async function* states(page: Page) {
     .poll(async () => (await nativeCalls(page, "capture_append")).length)
     .toBeGreaterThan(1);
   await emitNativeEvent(page, "sonolect://bubble/action", "finish");
+  await openSettings(page, "report");
   await page.getByText("What happened last", { exact: true }).click();
   await expect(page.locator(".studio-happened dl")).toBeVisible();
   yield "how long the last dictation took";
+  await openSettings(page, "own-program");
   const programs = page.getByRole("region", { name: "Your own programs" });
   await programs.getByRole("button", { name: "Choose a program" }).click();
   await programs.getByRole("button", { name: "Add another one" }).click();
@@ -233,12 +240,13 @@ async function* states(page: Page) {
       window as unknown as { __sonolectE2ePrograms: (change: object) => void }
     ).__sonolectE2ePrograms({ changed: true }),
   );
-  await pageButton(page, 0).click();
-  await pageButton(page, PAGES - 1).click();
+  await openPage(page, "home");
+  await openSettings(page, "own-program");
   await expect(
     programs.getByRole("button", { name: "Run it as it is now" }),
   ).toHaveCount(2);
   yield "programs that are other ones now";
+  await openSettings(page, "model.speakers");
   const voices = page
     .locator(".studio-model-row")
     .filter({ has: page.getByRole("heading", { name: "Speaker model" }) });
@@ -249,11 +257,12 @@ async function* states(page: Page) {
   await expect(voices.getByText("Paused:")).toBeVisible();
   yield "a paused download";
   await voices.getByRole("button", { name: "Cancel" }).click();
+  await openSettings(page, "shortcuts");
   await page.getByRole("button", { name: "See all shortcuts" }).click();
   await expect(page.locator(".studio-keys-sheet")).toBeVisible();
   yield "list of shortcuts";
   await page.keyboard.press("Escape");
-  await pageButton(page, library).click();
+  await openPage(page, "library");
   await page
     .getByRole("button", { name: /^Open editor/ })
     .first()
@@ -275,7 +284,7 @@ async function* states(page: Page) {
   yield "a suggested edit of a text that changed";
   await suggested.getByRole("button", { name: "Keep original" }).click();
   await page.getByLabel("Processing mode").selectOption("local");
-  await pageButton(page, library - 2).click();
+  await openPage(page, "meeting");
   await page.getByRole("button", { name: "Start recording" }).click();
   yield "whether the others in a call agree";
   await page.getByRole("button", { name: "They know, start" }).click();
@@ -309,7 +318,7 @@ async function* states(page: Page) {
 
 /** The first steps, from the settings to the practice field. */
 async function* firstSteps(page: Page) {
-  await pageButton(page, PAGES - 1).click();
+  await openSettings(page, "first-steps");
   await page
     .getByRole("button", { name: "Go through the first steps" })
     .click();
@@ -330,13 +339,12 @@ async function* firstSteps(page: Page) {
  * by what they are, not by their names.
  */
 async function* libraryStates(page: Page) {
-  const list = 4;
   const card = (id: string) => page.locator(`[data-row="${id}"]`);
   const action = (id: string, icon: string) =>
     card(id)
       .locator(".studio-card-actions button")
       .filter({ has: page.locator(`svg.lucide-${icon}`) });
-  await pageButton(page, list).click();
+  await openPage(page, "library");
   await page.locator(".studio-filters-button").click();
   await page
     .locator(".studio-filters .studio-tag-pills button")
@@ -405,12 +413,12 @@ async function* libraryStates(page: Page) {
   await expect(page.locator(".studio-empty")).toBeVisible();
   yield "an empty trash";
 
-  await pageButton(page, list + 1).click();
+  await openPage(page, "notes");
   await page.locator(".studio-notes-tags button").first().click();
   await page.locator(".studio-notes-own-tags button").click();
   yield "the tags of the notes";
 
-  await pageButton(page, list).click();
+  await openPage(page, "library");
   await card("4000-1")
     .locator(".studio-card-actions button")
     .filter({ hasText: "→" })
@@ -430,7 +438,7 @@ async function* libraryStates(page: Page) {
   await templates.last().getByRole("button").last().click();
   yield "a template of one's own";
 
-  await pageButton(page, list + 2).click();
+  await openPage(page, "insights");
   await page.locator(".studio-page button").first().click();
   yield "a week beside the one before";
   page.once("dialog", (dialog) => void dialog.accept());
@@ -493,8 +501,10 @@ for (const theme of ["dark", "light"]) {
     test.setTimeout(120_000);
     await openWith(page, { theme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    for await (const state of states(page))
+    const look = async (state: string) =>
       expect.soft(await faintThings(page), state).toEqual([]);
+    await everyPage(page, look);
+    for await (const state of states(page)) await look(state);
   });
 }
 
@@ -544,7 +554,7 @@ for (const theme of ["dark", "light"])
       window.localStorage.setItem("sonolect.theme", theme);
     }, theme);
     await page.goto("/");
-    await pageButton(page, PAGES - 1).click();
+    await openSettings(page, "paste");
     const card = page.getByRole("region", { name: "Where your words go" });
     const missing = card.getByRole("group", { name: "Let Sonolect paste" });
     await expect(missing).toBeVisible();
@@ -558,8 +568,8 @@ for (const theme of ["dark", "light"])
     await expect(missing).toHaveCount(0);
     expect.soft(await faintThings(page), "allowed").toEqual([]);
     // Nobody is told again.
-    await pageButton(page, 0).click();
-    await pageButton(page, PAGES - 1).click();
+    await openPage(page, "home");
+    await openSettings(page, "paste");
     await expect(card.getByText("Paste automatically")).toBeVisible();
     await expect(card.locator(".studio-mac-access")).toHaveCount(0);
   });
@@ -599,19 +609,23 @@ for (const theme of ["dark", "light"])
     const alone = { models: [PARAKEET], graphicsCards: undefined };
     // In use, for a language it hears and for one that it does not.
     await openWith(page, { theme, sttLanguage: "ja" }, alone);
-    for (const position of [1, 7, PAGES - 1]) {
-      await pageButton(page, position).click();
+    const look = async (where: string) => {
       await page.waitForTimeout(250);
-      expect.soft(await faintThings(page), `page ${position + 1}`).toEqual([]);
-    }
+      expect.soft(await faintThings(page), where).toEqual([]);
+    };
+    const whereItIsSaid = async () => {
+      for (const view of ["transcribe", "dictionary"] as const) {
+        await openPage(page, view);
+        await look(view);
+      }
+      await everySettingsGroup(page, (group) => look(`settings/${group}`));
+    };
+    await whereItIsSaid();
+    await openSettings(page, "speech-language");
     await page
       .getByRole("combobox", { name: "Dictation language" })
       .selectOption("fr");
-    for (const position of [1, 7, PAGES - 1]) {
-      await pageButton(page, position).click();
-      await page.waitForTimeout(250);
-      expect.soft(await faintThings(page), `page ${position + 1}`).toEqual([]);
-    }
+    await whereItIsSaid();
     for await (const step of firstSteps(page))
       expect.soft(await faintThings(page), step).toEqual([]);
   });
@@ -674,10 +688,12 @@ for (const colorScheme of ["dark", "light"] as const)
       reducedMotion: "reduce",
     });
     await openWith(page, {});
-    for await (const state of states(page)) {
+    const look = async (state: string) => {
       expect.soft(await lostInContrast(page), state).toEqual([]);
       expect.soft(await faintThings(page), state).toEqual([]);
-    }
+    };
+    await everyPage(page, look);
+    for await (const state of states(page)) await look(state);
   });
 
 for (const colorScheme of ["dark", "light"] as const)
@@ -762,7 +778,7 @@ test("the settings change the look at once, and it is still so later", async ({
   await openWith(page, {});
   const root = page.locator("html");
   await expect(root).toHaveAttribute("data-theme", "dark");
-  await pageButton(page, PAGES - 1).click();
+  await openSettings(page, "look");
   const card = page.getByRole("region", { name: "Appearance" });
   await card.getByRole("radio", { name: "Light" }).check({ force: true });
   await expect(root).toHaveAttribute("data-theme", "light");
@@ -810,11 +826,9 @@ test("everything has its place with a wide font", async ({ page }) => {
   await page.addStyleTag({
     content: `* { font-family: ${WIDE_FONT} !important; }`,
   });
-  for (let position = 0; position < PAGES; position++) {
-    await pageButton(page, position).click();
-    const name = `page ${position + 1}`;
-    expect.soft(await sticksOut(page), name).toEqual([]);
-  }
+  await everywhere(page, async (where) => {
+    expect.soft(await sticksOut(page), where).toEqual([]);
+  });
 });
 
 for (const [width, textSize, locale] of [
@@ -833,10 +847,12 @@ for (const [width, textSize, locale] of [
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 760 });
     await openWith(page, { textSize, locale });
-    for (let position = 0; position < PAGES; position++) {
-      await pageButton(page, position).click();
-      const name = `page ${position + 1}`;
-      expect.soft(await sticksOut(page), name).toEqual([]);
-      expect.soft(await crowded(page), name).toEqual([]);
-    }
+    await everywhere(page, async (where) => {
+      // Further down, the bar at the top lies over the page on purpose.
+      await page
+        .locator(".studio-main")
+        .evaluate((main) => main.scrollTo(0, 0));
+      expect.soft(await sticksOut(page), where).toEqual([]);
+      expect.soft(await crowded(page), where).toEqual([]);
+    });
   });

@@ -7,6 +7,7 @@ import {
   installMockTauri,
   NOTES_HOOK,
 } from "./mockTauri";
+import { openPage } from "./navigate";
 
 type Options = NonNullable<Parameters<typeof installMockTauri>[2]>;
 
@@ -238,7 +239,7 @@ export async function* notesStates(
   yield state("a note that was not saved");
 
   versions.push(...kept);
-  await studio.locator(".studio-nav-group nav button").nth(5).click();
+  await openPage(studio, "notes");
   await expect(studio.locator(".studio-note-list li")).not.toHaveCount(0);
   yield state("the page", studio);
   await tool(studio, PREVIEW).click();

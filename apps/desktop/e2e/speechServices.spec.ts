@@ -6,12 +6,7 @@ import {
   type MockCapture,
   type MockSpeechServices,
 } from "./support/mockTauri";
-
-const go = (page: Page, name: string) =>
-  page
-    .getByRole("navigation")
-    .getByRole("button", { name, exact: true })
-    .click();
+import { openPage } from "./support/navigate";
 
 async function open(
   page: Page,
@@ -39,7 +34,7 @@ async function open(
 }
 
 async function speechTab(page: Page) {
-  await go(page, "Models & voices");
+  await openPage(page, "models");
   await page
     .locator(".studio-tabs")
     .getByRole("button", { name: "Speech to text" })
@@ -96,7 +91,7 @@ test.describe("Speech services", () => {
     await expect(testButton(page)).toBeDisabled();
     await name.fill("whisper-1");
     await expect(testButton(page)).toBeEnabled();
-    await go(page, "Transcribe");
+    await openPage(page, "transcribe");
     await expect(page.getByLabel("Name of the model")).toHaveValue("whisper-1");
   });
 
@@ -208,7 +203,7 @@ test.describe("Speech services", () => {
 
   test("the keys of all services are on the first tab", async ({ page }) => {
     await open(page, { services: { keys: ["groq"] } });
-    await go(page, "Models & voices");
+    await openPage(page, "models");
     const card = page.getByRole("region", { name: "For speech to text only" });
     for (const name of ["OpenAI", "Groq", "Deepgram", "Your own server"])
       await expect(card.getByText(name, { exact: true })).toBeVisible();
@@ -256,7 +251,7 @@ test.describe("Speech services", () => {
       provider: "openai",
       model: "gpt-transcribe",
     });
-    await go(page, "Library");
+    await openPage(page, "library");
     await expect(page.locator(".studio-library-meta").first()).toContainText(
       "the speech service did not answer",
     );

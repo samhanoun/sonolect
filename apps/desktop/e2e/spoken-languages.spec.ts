@@ -8,11 +8,9 @@ import {
   releaseNative,
   type MockCapture,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 type Options = Parameters<typeof installMockTauri>[2];
-
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name }).first();
 
 const recording: MockCapture = {
   id: "1700000000000-42",
@@ -72,7 +70,7 @@ const spoken = (page: Page) =>
 test.describe("The languages somebody dictates in", () => {
   test("are found by each of their names", async ({ page }) => {
     await open(page);
-    await nav(page, "Settings").click();
+    await openSettings(page, "languages");
     const find = page.getByRole("searchbox", { name: "Find a language" });
     const all = await spoken(page).getByRole("checkbox").count();
     // By the keyboard alone.
@@ -101,7 +99,7 @@ test.describe("The languages somebody dictates in", () => {
 
   test("can change inside a dictation when there are two", async ({ page }) => {
     await open(page);
-    await nav(page, "Settings").click();
+    await openSettings(page, "languages");
     const change = page.getByText(/^You can change from one to another while/);
     const single = page.getByText(/^With a single language, dictation is/);
     await spoken(page).getByRole("checkbox", { name: "Français" }).check();
@@ -117,7 +115,7 @@ test.describe("The languages somebody dictates in", () => {
       dictation: { languages: ["fr", "en"] },
       sttLanguage: "de",
     });
-    await nav(page, "Settings").click();
+    await openSettings(page, "languages");
     const change = page.getByText(/^You can change from one to another while/);
     const fixed = page.getByText(/^The dictation language is set to German/);
     await expect(fixed).toBeVisible();
@@ -136,7 +134,7 @@ test.describe("The languages somebody dictates in", () => {
       dictation: { languages: ["fr"] },
       sttLanguage: "fr",
     });
-    await nav(page, "Settings").click();
+    await openSettings(page, "languages");
     await expect(
       page.getByText(/^With a single language, dictation is/),
     ).toBeVisible();
@@ -159,7 +157,7 @@ test.describe("The languages somebody dictates in", () => {
       localStorage.setItem("sonolect.locale", "fr"),
     );
     await page.reload();
-    await nav(page, "Réglages").click();
+    await openSettings(page, "languages");
     const find = page.locator(".studio-capture-find input");
     const mine = page.locator(".studio-capture-languages");
     for (const name of ["tibétain", "bachkir"]) {
@@ -171,7 +169,7 @@ test.describe("The languages somebody dictates in", () => {
 
   test("come first in every list, and the weak ones last", async ({ page }) => {
     await open(page, { dictation: { languages: ["is", "fr"] } });
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const list = page
       .getByRole("combobox", { name: "Language", exact: true })
       .filter({ hasText: "Auto-detect" });
@@ -193,7 +191,7 @@ test.describe("The languages somebody dictates in", () => {
 
   test("tell whether a larger model would help", async ({ page }) => {
     await open(page, { dictation: { languages: ["ar"] } });
-    await nav(page, "Settings").click();
+    await openSettings(page, "languages");
     const hint = page.getByText(/^The speech model in use makes many mistakes/);
     await expect(hint).toContainText("Arabic");
     await expect(
@@ -245,7 +243,7 @@ test.describe("The next language", () => {
 
   test("has a shortcut only when somebody chooses one", async ({ page }) => {
     await open(page);
-    await nav(page, "Settings").click();
+    await openSettings(page, "shortcuts");
     const row = page.getByText("Next dictation language", { exact: true });
     await expect(row).toBeVisible();
     await expect(
@@ -332,7 +330,7 @@ test.describe("A recording in two languages", () => {
         },
       ],
     });
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await expect(page.getByText(/French and English/).first()).toBeVisible();
     await expect(
       page.getByText(/translated by the speech model/).first(),
@@ -353,7 +351,7 @@ test.describe("The speech model's own translation", () => {
     options: Parameters<typeof open>[1],
   ) => {
     await open(page, options);
-    await nav(page, "Settings").click();
+    await openSettings(page, "limits");
   };
 
   test("is offered for English, and works without a text model", async ({
@@ -387,7 +385,9 @@ test.describe("The speech model's own translation", () => {
     const effect = page.getByText(/^It writes in English what you say/);
     await expect(effect).toContainText("Your own words are not kept");
     await expect(effect).not.toContainText("Transcribe again");
+    await openSettings(page, "keep");
     await page.getByLabel(/^Text and audio/).check();
+    await openSettings(page, "limits");
     await expect(effect).toContainText("Transcribe again");
   });
 
@@ -406,7 +406,7 @@ test.describe("The speech model's own translation", () => {
       );
     });
     await page.reload();
-    await nav(page, "Settings").click();
+    await openSettings(page, "limits");
     const notice = page.getByText(/^The speech service in use does not/);
     await expect(notice).toContainText("It takes a text model, or a speech");
     // Another model of this computer would not help while a service hears.
@@ -430,6 +430,10 @@ test.describe("The speech model's own translation", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Make yourself at home",
     );
+    // It leads to the models, and not only to the settings.
+    await expect(
+      page.getByRole("list", { name: "Model preset" }),
+    ).toBeInViewport();
   });
 
   test("is told to the native side, and taken back", async ({ page }) => {
@@ -466,10 +470,10 @@ test.describe("The translation of a transcript", () => {
       ...options,
     });
     if (typed) {
-      await nav(page, "Transcribe").click();
+      await openPage(page, "transcribe");
       return editor(page).fill(typed);
     }
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await page
       .getByRole("button", { name: /^Open editor/ })
       .first()
@@ -534,7 +538,7 @@ test.describe("The translation of a transcript", () => {
       draft,
     );
     await page.reload();
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     await expect(editor(page)).toHaveValue(/^Good morning everyone/);
     // More steps than can be undone.
     for (let step = 0; step < 110; step += 1)
@@ -709,8 +713,8 @@ test.describe("The translation of a transcript", () => {
       summary: { parts: [{ lines: ["The budget comes first."] }] },
     });
     // It is there again when the page is.
-    await nav(page, "Library").click();
-    await nav(page, "Transcribe").click();
+    await openPage(page, "library");
+    await openPage(page, "transcribe");
     await expect(summaryPanel(page)).toContainText("The budget comes first.");
   });
 
@@ -745,7 +749,7 @@ test.describe("The translation of a transcript", () => {
       "Save the text to your library",
     );
     // With the text it was made from, not with the translation.
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const entry = page
       .locator("[data-row]")
       .filter({ hasText: "Bonjour à tous" });
@@ -818,7 +822,7 @@ test("a dictation in two languages is transcribed again in both", async ({
     heardLanguages: mixed.languages,
     captures: [{ ...recording, kind: "dictation", segments: [], ...mixed }],
   });
-  await nav(page, "Library").click();
+  await openPage(page, "library");
   await page.getByRole("button", { name: "Transcribe again" }).first().click();
   const form = page.getByRole("form", { name: "Transcribe again" });
   await expect(form.getByLabel("Language")).toHaveValue("auto");

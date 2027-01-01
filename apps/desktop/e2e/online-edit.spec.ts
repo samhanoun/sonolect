@@ -4,6 +4,7 @@ import {
   nativeCalls,
   releaseNative,
 } from "./support/mockTauri";
+import { openPage } from "./support/navigate";
 
 const usual = "Make this clear and concise without changing its meaning.";
 
@@ -26,10 +27,7 @@ async function open(
 }
 
 async function transcribe(page: Page) {
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Transcribe", exact: true })
-    .click();
+  await openPage(page, "transcribe");
   await page.getByText("Refine with an online model").click();
 }
 
@@ -120,13 +118,13 @@ test.describe("the online edit of the Studio", () => {
     // So does leaving the page: nobody waits for the answer.
     await button(page, "Preview online edit").click();
     await expect.poll(async () => (await asked(page)).length).toBe(2);
-    await page.getByRole("navigation").getByRole("button").first().click();
+    await openPage(page, "home");
     await expect.poll(stopped).toBe(before + 2);
 
     // Nothing is stopped that does not run.
     await transcribe(page);
     await expect(button(page, "Preview online edit")).toBeVisible();
-    await page.getByRole("navigation").getByRole("button").first().click();
+    await openPage(page, "home");
     await expect(button(page, "Preview online edit")).toHaveCount(0);
     expect(await stopped()).toBe(before + 2);
   });
@@ -147,7 +145,7 @@ test.describe("the online edit of the Studio", () => {
     await open(page, { textAnswer: "They made a plan." });
     await expect(wish(page)).toHaveValue(usual);
     await wish(page).fill("As one sentence.");
-    await page.getByRole("navigation").getByRole("button").first().click();
+    await openPage(page, "home");
     await transcribe(page);
     await expect(wish(page)).toHaveValue("As one sentence.");
     // Also after a restart. The mock starts each page with nothing saved.

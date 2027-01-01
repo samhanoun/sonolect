@@ -9,6 +9,7 @@ import {
   systemVoice,
   type MockTauriCall,
 } from "./support/mockTauri";
+import { openPage, openSettings } from "./support/navigate";
 
 const SENTENCES = [
   "The old house stood at the end of the lane.",
@@ -84,12 +85,9 @@ const onWindows = (page: Page) =>
     Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
   );
 
-const nav = (page: Page, name: string) =>
-  page.getByRole("navigation").getByRole("button", { name }).first();
-
 const openReader = async (page: Page) => {
   await page.goto("/");
-  await nav(page, "Text to speech").click();
+  await openPage(page, "speech");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     /Listen to anything you read/,
   );
@@ -669,7 +667,7 @@ test.describe("reading a document", () => {
     await openBook(page, makeBook("one", "The Lane"), { sentenceMs: 5_000 });
     await button(page, "Play").click();
     await expect(player(page)).toContainText("Playing");
-    await nav(page, "Transcribe").click();
+    await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("hello");
     await page.keyboard.press("Space");
@@ -1238,9 +1236,9 @@ test.describe("the small player", () => {
       const mini = page.getByRole("region", { name: "Reading" });
       await expect(mini).toHaveCount(0);
       // Nothing was played yet: the other pages stay as they were.
-      await nav(page, "Library").click();
+      await openPage(page, "library");
       await expect(mini).toHaveCount(0);
-      await nav(page, "Text to speech").click();
+      await openPage(page, "speech");
       await button(page, "Play").click();
       await expect(player(page)).toContainText("Playing");
 
@@ -1253,7 +1251,7 @@ test.describe("the small player", () => {
       await expect(dock).toBeInViewport({ ratio: 1 });
 
       // On its own page too, above the bar of the player.
-      await nav(page, "Text to speech").click();
+      await openPage(page, "speech");
       await expect(dock).toBeVisible();
       expect(await boxesOverlap(player(page), dock)).toBe(false);
     });
@@ -1264,7 +1262,7 @@ test.describe("the small player", () => {
     await openBook(page, makeBook("one", "The Lane"), { sentenceMs: 5_000 });
     await button(page, "Play").click();
     await expect(player(page)).toContainText("Playing");
-    await nav(page, "Settings").click();
+    await openSettings(page, "first-steps");
     await page
       .getByRole("button", { name: "Go through the first steps" })
       .click();
@@ -1278,7 +1276,7 @@ test.describe("the small player", () => {
     await button(page, "Next paragraph").click();
     await button(page, "Play").click();
     await expect(player(page)).toContainText("Playing");
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     const mini = page.getByRole("region", { name: "Reading" });
     await expect(mini).toContainText("The Lane");
     await expect(mini).toContainText(/min left/);
@@ -1287,7 +1285,7 @@ test.describe("the small player", () => {
     await mini.getByRole("button", { name: "Open The Lane" }).click();
     await expect(spoken(page)).toBeInViewport();
     await expect(mini).toHaveCount(0);
-    await nav(page, "Library").click();
+    await openPage(page, "library");
     await mini.getByRole("button", { name: "Stop and close" }).click();
     await expect(mini).toHaveCount(0);
     // The place is kept for the next time.
@@ -1401,8 +1399,8 @@ test.describe("for everyone", () => {
     await page.locator("dialog summary").nth(1).click();
     expect(await audit(page), "the voices").toEqual([]);
     await page.keyboard.press("Escape");
-    await nav(page, "Library").click();
-    await nav(page, "Text to speech").click();
+    await openPage(page, "library");
+    await openPage(page, "speech");
     await button(page, "Documents").click();
     await expect(page.locator(".reader-mini")).toBeVisible();
     expect(await audit(page), "the library").toEqual([]);
@@ -1528,7 +1526,7 @@ test.describe("the reader in French", () => {
       },
     });
     await page.goto("/");
-    await nav(page, "Synthèse vocale").click();
+    await openPage(page, "speech");
     await expect(page.getByText("0\u00a0% lus")).toBeVisible();
     await chooseFile(
       page,
@@ -1559,7 +1557,7 @@ test.describe("the reader in French", () => {
     await onWindows(page);
     await installMockTauri(page, [], { reader: { books: [russianBook()] } });
     await page.goto("/");
-    await nav(page, "Synthèse vocale").click();
+    await openPage(page, "speech");
     await button(page, "Commencer · Старый дом").click();
     await expect(page.locator(".reader-notice")).toContainText(
       "Aucune voix en russe n'est installée sur cet ordinateur. Pour en ajouter une, ouvrez les Paramètres de Windows, puis Heure et langue > Voix > Gérer les voix > Ajouter des voix.",
