@@ -1,23 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   Copy,
-  Cpu,
   Download,
-  FileAudio,
   FilePlus2,
   Mic,
-  Play,
   Sparkles,
   Upload,
 } from "lucide-react";
-import {
-  newestText,
-  subscribeMicLevel,
-  useDesktopStore,
-} from "../store/appStore";
-import { isMacPlatform, isTauriRuntime } from "../desktopNative";
-import { shortcutKeyNames } from "../shortcuts";
+import { newestText, useDesktopStore } from "../store/appStore";
+import { isTauriRuntime } from "../desktopNative";
 import {
   nativeProviderCall,
   useProviderStore,
@@ -31,12 +23,10 @@ import {
   StudioOnlineEdit,
   type SuggestedEdit,
 } from "./StudioOnlineEdit";
-import { FirstStepsReminder } from "./StudioFirstRun";
 import { StudioSummary } from "./StudioSummary";
 import { studioText, textIsSaved } from "../summaryDesk";
 import { StudioTranslation } from "./StudioTranslation";
 import { saveTranslation } from "../saveTranslation";
-import { UpdateQuestion } from "./StudioUpdates";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
@@ -46,9 +36,8 @@ import { homeOf, sameWords, saveOpenText, useTextSave } from "../studioSave";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
-import { loadCaptureFormat, type SavedCapture } from "../captureStorage";
+import { type SavedCapture } from "../captureStorage";
 import { learnFromTranscript } from "../wordLearning";
-import { compactAccelerator } from "../dictationBubble";
 import type { TranscriptExportFormat } from "../transcriptExport";
 import { EXPORT_FORMATS, exportOpenText } from "../openTextExport";
 import { StudioFileQueue } from "./StudioFileQueue";
@@ -57,203 +46,6 @@ import { useT } from "../i18n";
 
 const countWords = (text: string) =>
   text.trim() ? text.trim().split(/\s+/).length : 0;
-
-const SIGNAL_BARS = [
-  18, 30, 44, 26, 58, 72, 40, 64, 86, 52, 70, 94, 62, 80, 48, 90, 66, 76, 42,
-  60, 84, 50, 68, 36, 56, 74, 32, 46, 24, 38, 20, 28,
-];
-
-/** The hero centerpiece: a signal meter that comes alive while dictating. */
-function SignalMeter({ live }: { live: boolean }) {
-  const t = useT();
-  const bars = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The bars follow the microphone: they rise at once and fall slowly, so
-    // a pause between words does not flatten them. Without levels (no meter
-    // in this webview) they keep their own movement.
-    let shown = 0;
-    const unsubscribe = subscribeMicLevel((level) => {
-      shown = Math.max(level, shown * 0.85);
-      bars.current?.style.setProperty(
-        "--signal-level",
-        (0.2 + 0.8 * shown).toFixed(2),
-      );
-    });
-    const element = bars.current;
-    return () => {
-      unsubscribe();
-      element?.style.removeProperty("--signal-level");
-    };
-  }, []);
-  return (
-    <div className={`studio-signal ${live ? "live" : ""}`} aria-hidden="true">
-      <div className="studio-signal-head">
-        <span className="studio-signal-dot" />
-        <span>
-          {live ? t("studio.signal.listening") : t("studio.signal.ready")}
-        </span>
-        <span className="studio-signal-meta">
-          {t(
-            isTauriRuntime() && loadCaptureFormat() === "hq"
-              ? "studio.signal.metaHigh"
-              : "studio.signal.meta",
-          )}
-        </span>
-      </div>
-      <div className="studio-signal-bars" ref={bars}>
-        {SIGNAL_BARS.map((height, index) => (
-          <i
-            key={index}
-            style={{
-              height: `${height}%`,
-              animationDelay: `${(index % 8) * 90}ms`,
-            }}
-          />
-        ))}
-      </div>
-      <div className="studio-signal-scale">
-        <span>-60</span>
-        <span>-30</span>
-        <span>-12</span>
-        <span>0 dB</span>
-      </div>
-    </div>
-  );
-}
-
-export function StudioOverview({
-  captures,
-  loaded,
-}: {
-  captures: SavedCapture[];
-  loaded: boolean;
-}) {
-  const recordingState = useDesktopStore((state) => state.recordingState);
-  const shortcuts = useDesktopStore((state) => state.shortcuts);
-  const { setActiveView, toggleRecording } = useDesktopStore.getState();
-  const t = useT();
-  const words = useMemo(
-    () =>
-      captures.reduce(
-        (count, item) =>
-          count +
-          (item.transcript?.trim().split(/\s+/).filter(Boolean).length ?? 0),
-        0,
-      ),
-    [captures],
-  );
-  return (
-    <div className="studio-page">
-      <PageHeading title={t("studio.nav.home")} />
-      <UpdateQuestion recordings={captures.length} />
-      {loaded && <FirstStepsReminder recordings={captures.length} />}
-      <div className="studio-hero">
-        <div>
-          <h2>
-            {t("studio.overview.heroTitle1")}
-            <br />
-            {t("studio.overview.heroTitle2")}
-          </h2>
-          <p>{t("studio.overview.heroBody")}</p>
-          <button
-            className="studio-button lime"
-            onClick={() => {
-              setActiveView("transcribe");
-              toggleRecording();
-            }}
-          >
-            <Mic size={17} />
-            {recordingState === "recording"
-              ? t("studio.dictation.stop")
-              : t("studio.dictation.start")}
-            <kbd>
-              {compactAccelerator(
-                shortcuts.toggle,
-                isMacPlatform(),
-                shortcutKeyNames(t),
-              )}
-            </kbd>
-          </button>
-        </div>
-        <SignalMeter live={recordingState === "recording"} />
-      </div>
-      <div className="studio-stat-grid">
-        <div>
-          <span>{t("studio.overview.statRecordings")}</span>
-          <strong>{captures.length.toLocaleString(t.locale)}</strong>
-          <small>{t("studio.overview.statRecordingsHint")}</small>
-        </div>
-        <div>
-          <span>{t("studio.overview.statWords")}</span>
-          <strong>{words.toLocaleString(t.locale)}</strong>
-          <small>{t("studio.overview.statWordsHint")}</small>
-        </div>
-        <div>
-          <span>{t("studio.overview.statRetry")}</span>
-          <strong>{captures.filter((item) => item.error).length}</strong>
-          <small>{t("studio.overview.statRetryHint")}</small>
-        </div>
-      </div>
-      <div className="studio-grid two">
-        <button
-          className="studio-action-card"
-          onClick={() => setActiveView("speech")}
-        >
-          <div className="studio-icon">
-            <Play size={22} />
-          </div>
-          <h3>{t("studio.overview.ttsTitle")}</h3>
-          <p>{t("studio.overview.ttsBody")}</p>
-          <span>{t("studio.overview.ttsLink")}</span>
-        </button>
-        <button
-          className="studio-action-card"
-          onClick={() => setActiveView("models")}
-        >
-          <div className="studio-icon">
-            <Cpu size={22} />
-          </div>
-          <h3>{t("studio.overview.modelsTitle")}</h3>
-          <p>{t("studio.overview.modelsBody")}</p>
-          <span>{t("studio.overview.modelsLink")}</span>
-        </button>
-      </div>
-      <div className="studio-section-heading">
-        <h2>{t("studio.overview.recent")}</h2>
-        <button
-          className="studio-link"
-          onClick={() => setActiveView("library")}
-        >
-          {t("studio.overview.viewLibrary")}
-        </button>
-      </div>
-      {!captures.length ? (
-        <div className="studio-empty compact">
-          <FileAudio size={25} />
-          <p>{t("studio.overview.empty")}</p>
-        </div>
-      ) : (
-        <div className="studio-card">
-          {captures.slice(0, 3).map((item) => (
-            <button
-              className="studio-recent-row"
-              key={item.id}
-              onClick={() => setActiveView("library")}
-            >
-              <FileAudio size={18} />
-              <span>
-                {item.transcript?.slice(0, 90) || t("studio.dock.error")}
-              </span>
-              <small>
-                {new Date(item.createdAtMs).toLocaleDateString(t.locale)}
-              </small>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** Whether a recording is being made or finished right now. */
 function isCapturing(recordingState: string) {

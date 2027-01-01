@@ -34,7 +34,8 @@ import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
 import { StudioFirstRun } from "./StudioFirstRun";
 import { StudioPalette } from "./StudioPalette";
-import { StudioOverview, StudioTranscribe } from "./StudioWorkbench";
+import { StudioTranscribe } from "./StudioWorkbench";
+import { StudioHome } from "./StudioHome";
 import { StudioCall } from "./StudioCall";
 import { StudioInsights } from "./StudioInsights";
 import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
@@ -312,7 +313,7 @@ export default function StudioShell() {
     });
   }, [setActiveView]);
   const pages: Partial<Record<ViewId, React.ReactNode>> = {
-    home: <StudioOverview captures={captures} loaded={loaded} />,
+    home: <StudioHome captures={captures} loaded={loaded} />,
     transcribe: <StudioTranscribe captures={captures} onSaved={refresh} />,
     meeting: <StudioCall captures={captures} />,
     speech: <StudioSpeech />,

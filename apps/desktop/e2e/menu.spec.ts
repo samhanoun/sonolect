@@ -17,7 +17,7 @@ async function open(page: Page, saved: Record<string, string> = {}) {
   await expect(menu(page)).toBeVisible();
 }
 
-const menu = (page: Page) => page.getByRole("complementary");
+const menu = (page: Page) => page.locator(".studio-sidebar");
 const names = (page: Page) => menu(page).locator(".studio-nav-name");
 const width = async (page: Page) => (await menu(page).boundingBox())!.width;
 

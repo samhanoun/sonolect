@@ -143,9 +143,7 @@ function Dictate() {
     })),
   );
   const recording = recordingState === "recording";
-  const name = t(
-    recording ? "studio.dictation.stop" : "studio.sidebar.dictate",
-  );
+  const name = t(recording ? "studio.dock.stop" : "studio.sidebar.dictate");
   return (
     <button
       className="studio-new-recording"
