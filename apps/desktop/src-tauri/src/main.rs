@@ -56,6 +56,7 @@ mod parakeet;
 mod reader_books;
 mod reader_voices;
 mod resample;
+mod screen_picture;
 mod selection;
 mod speakers;
 mod speech;
@@ -464,6 +465,9 @@ fn main() {
             assistant_window::assistant_hide,
             assistant_window::assistant_in_front,
             assistant_window::assistant_forget,
+            screen_picture::screen_picture_take,
+            screen_picture::screen_picture_small,
+            screen_picture::screen_picture_forget,
             text_engine::text_engine_unload,
             text_engine::text_engine_download,
             text_engine::text_engine_start_ollama,

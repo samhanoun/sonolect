@@ -177,6 +177,8 @@ export type MockTextModel = {
   id: string;
   /** It runs on somebody else's computer. */
   online?: boolean;
+  /** Whether it understands pictures. */
+  sees?: boolean;
 };
 
 /** One answer of the text model in a conversation with the assistant. */
@@ -370,6 +372,8 @@ export async function installMockTauri(
     selection?: string | string[];
     /** Why the first selection cannot be read. */
     selectionFails?: string;
+    /** Why no picture can be taken of the window in front. */
+    pictureFails?: string;
     /** true: a part of each recording is not understood. */
     partMissing?: boolean;
     /** Why a dictation cannot be transcribed. Its recording is kept. */
@@ -447,6 +451,7 @@ export async function installMockTauri(
       noteVersions,
       selection,
       selectionFails,
+      pictureFails,
       partMissing,
       speechFails,
       heardAgain,
@@ -702,6 +707,7 @@ export async function installMockTauri(
       /** Held commands that wait halfway, with what lets each one finish. */
       const waiting = new Map<string, { job: unknown; go: () => void }[]>();
       let selectionRound = 0;
+      let pictureRound = 0;
       const halfway = (command: string, job?: unknown) =>
         hold.includes(command as (typeof hold)[number])
           ? new Promise<void>((go) =>
@@ -1477,8 +1483,9 @@ export async function installMockTauri(
                   installed: textModels.length > 0,
                   address: "http://127.0.0.1:11434",
                   unencrypted: false,
-                  models: textModels.map(({ id, online = false }) => ({
+                  models: textModels.map(({ id, online = false, sees }) => ({
                     id,
+                    sees: sees ?? null,
                     bytes: online ? 400 : 5.2e9,
                     parameters: online ? "" : "8.2B",
                     online,
@@ -1552,6 +1559,35 @@ export async function installMockTauri(
                 if (answersAnyway) return null;
                 cancelledRuns.add(args.job as string);
                 release("text_engine_run", args.job);
+                return null;
+              case "screen_picture_take":
+                if (pictureFails) throw pictureFails;
+                return {
+                  id: (pictureRound += 1),
+                  what: args.what,
+                  tokens: 1900,
+                  target: 7,
+                  app: { exe: "maps.exe", name: "Maps", kind: "app" },
+                };
+              case "screen_picture_small": {
+                // A made-up page: a title, lines of text and a drawing.
+                const canvas = document.createElement("canvas");
+                [canvas.width, canvas.height] = [480, 270];
+                const pen = canvas.getContext("2d")!;
+                pen.fillStyle = "#f4f6f8";
+                pen.fillRect(0, 0, 480, 270);
+                pen.fillStyle = "#2f6fdd";
+                pen.fillRect(0, 0, 480, 34);
+                pen.fillRect(300, 70, 150, 130);
+                pen.fillStyle = "#8a94a3";
+                for (let line = 0; line < 9; line += 1)
+                  pen.fillRect(24, 64 + line * 20, 180 + (line % 3) * 30, 8);
+                const file = await new Promise<Blob | null>((done) =>
+                  canvas.toBlob(done),
+                );
+                return await file!.arrayBuffer();
+              }
+              case "screen_picture_forget":
                 return null;
               case "assistant_library":
                 return found[args.tool as string] ?? { recordings: [] };
@@ -2424,6 +2460,7 @@ export async function installMockTauri(
       noteVersions: options.noteVersions ?? [],
       selection: [options.selection ?? ""].flat(),
       selectionFails: options.selectionFails ?? "",
+      pictureFails: options.pictureFails ?? "",
       partMissing: options.partMissing ?? false,
       speechFails: options.speechFails ?? "",
       heardAgain: options.heardAgain ?? "Transcribed again.",

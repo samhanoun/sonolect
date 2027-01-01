@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { after, before, beforeEach, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { noteAnswer, useAnswerPace } from "./answerPace";
 import {
   askAboutText,
@@ -41,6 +41,8 @@ let held = "";
 let release: () => void = () => undefined;
 let inFront = false;
 let modelOnline = false;
+let sees: boolean | undefined;
+let picturesTaken = 0;
 let engineAddress = "";
 let pasted: Record<string, unknown> = {};
 let answer: (tell: (event: unknown) => void) => ChatReply | Promise<ChatReply>;
@@ -89,7 +91,7 @@ const tauri = {
           installed: true,
           address: engineAddress,
           unencrypted: false,
-          models: [{ id: "ada-3b", online: modelOnline }],
+          models: [{ id: "ada-3b", online: modelOnline, sees }],
         };
       case "text_engine_chat": {
         const { id } = args.onEvent as { id: number };
@@ -98,6 +100,14 @@ const tauri = {
           callbacks.get(id)?.({ index: index++, message }),
         );
       }
+      case "screen_picture_take":
+        return {
+          id: (picturesTaken += 1),
+          what: args.what,
+          tokens: 1900,
+          target: args.target ?? 9,
+          app: NOTES.app,
+        };
       case "insert_text_into_active_app":
         return { ok: true, method: "native-insert", status: "", ...pasted };
       case "list_notes":
@@ -214,7 +224,10 @@ describe("the assistant and its window", () => {
       textSource: "ollama",
       assistantReads: false,
       assistantAdds: false,
+      assistantSees: false,
     });
+    sees = undefined;
+    picturesTaken = 0;
     selected = unreadable = held = "";
     kind = "app";
     failing.clear();
@@ -266,6 +279,221 @@ describe("the assistant and its window", () => {
     assert.equal((paste.options as { target: number }).target, 8);
     assert.equal(count("assistant_hide"), 1);
     assert.deepEqual(assistant.store.getState().turns, [], "nothing is left");
+  });
+
+  const args = (command: string) =>
+    calls.filter((call) => call.command === command).map((call) => call.args);
+  const lastPicture = () =>
+    (
+      args("text_engine_chat").at(-1)!.request as {
+        messages: { picture?: number }[];
+      }
+    ).messages.at(-1)!.picture;
+
+  it("shows a picture before it is sent, and forgets the ones of no use", async () => {
+    openAssistant();
+    await press({ do: "picture", what: "window" });
+    const { picture, turns } = await shown();
+    assert.deepEqual(picture, {
+      id: 1,
+      what: "window",
+      app: "Notes",
+      goesTo: { place: "here", name: "" },
+      blind: false,
+    });
+    assert.equal(turns.length + count("text_engine_chat"), 0);
+
+    // The screen is the one that this window is on.
+    await press({ do: "picture", what: "screen", same: true });
+    assert.deepEqual(args("screen_picture_take"), [
+      { what: "window", target: undefined, byItself: false },
+      { what: "screen", target: 9, byItself: false },
+    ]);
+    assert.deepEqual(args("screen_picture_forget").at(-1), { ids: [1] });
+    await press({ do: "ask", question: "What is this?" });
+    assert.equal(lastPicture(), 2);
+    const { turns: asked, picture: next } = await shown();
+    assert.equal(asked[0]!.picture!.id, 2);
+    assert.equal(next, undefined);
+
+    // One that is left out again takes nothing else with it. The button looks
+    // for the window in front anew.
+    await press({ do: "picture", what: "window" });
+    await press({ do: "picture", what: "window" });
+    assert.equal(args("screen_picture_take").at(-1)!.target, undefined);
+    await press({ do: "picture", what: "none" });
+    assert.equal((await shown()).picture, undefined);
+    assert.deepEqual(args("screen_picture_forget").at(-1), { ids: [4] });
+    await press({ do: "close" });
+    assert.deepEqual(args("screen_picture_forget").at(-1), { ids: null });
+  });
+
+  it("says why there is no picture, and when the model sees none", async () => {
+    openAssistant();
+    failing.add("screen_picture_take");
+    await press({ do: "picture", what: "window" });
+    const failed = await shown();
+    assert.match(failed.pictureTrouble, /screen_picture_take failed/);
+    assert.deepEqual([failed.takes, failed.picture], [false, undefined]);
+
+    failing.clear();
+    sees = false;
+    await press({ do: "picture", what: "window" });
+    const blind = await shown();
+    assert.deepEqual([blind.picture!.blind, blind.pictureTrouble], [true, ""]);
+    await press({ do: "ask", question: "What is this?" });
+    assert.equal((await shown()).turns[0]!.fault, "blind");
+    assert.equal(count("text_engine_chat"), 0);
+  });
+
+  it("says anew where a picture goes when another model is chosen", async () => {
+    openAssistant();
+    await press({ do: "picture", what: "window" });
+    assert.equal((await shown()).picture!.goesTo!.place, "here");
+    modelOnline = true;
+    useDictationSettings.setState({ textModel: "ada-3b:cloud" });
+    useDictationSettings.setState({ textModel: "ada-3b" });
+    await settle();
+    assert.equal((await shown()).picture!.goesTo!.place, "online");
+    await press({ do: "ask", question: "What is this?" });
+    assert.equal(lastPicture(), 1);
+    assert.equal(
+      (args("text_engine_chat").at(-1)!.request as { stays: boolean }).stays,
+      false,
+    );
+  });
+
+  it("forgets a picture that comes after the window was closed", async () => {
+    openAssistant();
+    held = "screen_picture_take";
+    await press({ do: "picture", what: "window" });
+    assert.equal((await shown()).takes, true);
+    await press({ do: "close" });
+    release();
+    await settle();
+    assert.equal((await shown()).picture, undefined);
+    assert.deepEqual(args("screen_picture_forget").at(-1), { ids: [1] });
+  });
+
+  it("forgets a picture that nobody asks about, and no other", async () => {
+    const soon = async () => {
+      for (let round = 0; round < 40; round += 1)
+        await new Promise((resolve) => setImmediate(resolve));
+    };
+    openAssistant();
+    await settle();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      void press({ do: "picture", what: "window" });
+      await soon();
+      void press({ do: "ask", question: "What is this?" });
+      await soon();
+      void press({ do: "picture", what: "window" });
+      await soon();
+      mock.timers.tick(14 * 60_000);
+      assert.equal(count("screen_picture_forget"), 0);
+      mock.timers.tick(60_000);
+      await soon();
+      // The first one belongs to a question.
+      assert.deepEqual(args("screen_picture_forget"), [{ ids: [2] }]);
+      mock.timers.tick(60 * 60_000);
+      assert.equal(count("screen_picture_forget"), 1);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it("keeps one picture at most for questions that were cancelled", async () => {
+    useDictationSettings.setState({ assistantSees: true });
+    await askByVoice();
+    await speak("What is this?");
+    // Asked about: it stays, however many follow.
+    for (const taken of [2, 3, 4]) {
+      await askByVoice();
+      await settle();
+      assert.equal(count("screen_picture_take"), taken);
+      capture("idle");
+    }
+    assert.deepEqual(args("screen_picture_forget"), [
+      { ids: [2] },
+      { ids: [3] },
+    ]);
+
+    // The question before it is still transcribed, and needs its picture.
+    await askByVoice();
+    capture("uploading");
+    await askByVoice();
+    await settle();
+    assert.equal(count("screen_picture_take"), 6);
+    assert.deepEqual(args("screen_picture_forget").at(-1), { ids: [4] });
+  });
+
+  it("takes a picture for a spoken question only if the user wants that", async () => {
+    await askByVoice();
+    await speak("What is this?");
+    assert.equal(count("screen_picture_take"), 0);
+
+    useDictationSettings.setState({ assistantSees: true });
+    await press({ do: "close" });
+    await askByVoice();
+    await settle();
+    // While the user speaks: later, something else may be in front.
+    assert.deepEqual(args("screen_picture_take"), [
+      { what: "window", target: 7, byItself: true },
+    ]);
+    await speak("What is this?");
+    assert.equal(lastPicture(), 1);
+    assert.equal(
+      (args("text_engine_chat").at(-1)!.request as { stays: boolean }).stays,
+      true,
+    );
+
+    // A marked text says what the question is about.
+    await press({ do: "close" });
+    selected = "Two and too";
+    await askByVoice();
+    await speak("Correct this.");
+    assert.equal(count("screen_picture_take"), 1);
+
+    // The desktop itself is no app.
+    await press({ do: "close" });
+    selected = "";
+    kind = "shell";
+    await askByVoice();
+    await speak("What is this?");
+    assert.equal(count("screen_picture_take"), 1);
+    assert.equal((await shown()).turns[0]!.unseen, undefined);
+  });
+
+  it("takes no picture once the window was closed", async () => {
+    useDictationSettings.setState({ assistantSees: true });
+    held = "read_selection";
+    await askByVoice();
+    await settle();
+    await press({ do: "close" });
+    held = "";
+    release();
+    await settle();
+    assert.equal(count("screen_picture_take"), 0);
+  });
+
+  it("sends no picture elsewhere that nobody has looked at", async () => {
+    useDictationSettings.setState({ assistantSees: true });
+    modelOnline = true;
+    await askByVoice();
+    await speak("What is this?");
+    assert.equal(lastPicture(), undefined);
+    assert.equal((await shown()).turns[0]!.unseen, "elsewhere");
+    // Nor is it kept for a question to another model later on.
+    assert.deepEqual(args("screen_picture_forget").at(-1), { ids: [1] });
+    await press({ do: "close" });
+
+    modelOnline = false;
+    failing.add("screen_picture_take");
+    await askByVoice();
+    await speak("What is this?");
+    assert.equal((await shown()).turns[0]!.unseen, "failed");
+    assert.equal((await shown()).turns[0]!.answer, "Four.");
   });
 
   it("stops with the second press, and leaves every other recording alone", async () => {
@@ -906,6 +1134,29 @@ describe("what the window of the assistant is told", () => {
     );
   });
 
+  it("shows a picture with the first question that it went with", () => {
+    const picture = {
+      id: 4,
+      what: "window" as const,
+      tokens: 1,
+      byItself: true,
+    };
+    const topic = { target: 7, app: "Maps", notRead: true, picture };
+    const shown = turnsAsShown([
+      turn({ topic, unseen: "elsewhere" }),
+      turn({ id: "2", topic }),
+      turn({ id: "3", topic }),
+    ]);
+    assert.deepEqual(
+      shown.map(({ picture, notRead }) => [picture?.id, notRead]),
+      [
+        [undefined, true],
+        [4, false],
+        [undefined, false],
+      ],
+    );
+  });
+
   it("does nothing it cannot read", () => {
     for (const action of [
       undefined,
@@ -917,6 +1168,8 @@ describe("what the window of the assistant is told", () => {
       { do: "insert", turn: 1 },
       { do: "yes", turn: "1" },
       { do: "writing" },
+      { do: "picture" },
+      { do: "picture", what: "camera" },
     ])
       assert.equal(parseAssistantAction(action), undefined);
     assert.deepEqual(parseAssistantAction({ do: "close", more: 1 }), {

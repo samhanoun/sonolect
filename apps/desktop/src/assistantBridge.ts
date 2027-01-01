@@ -26,6 +26,7 @@ import {
   insertOf,
   lookOf,
   parseAssistantAction,
+  pictureOf,
   turnsAsShown,
   type AssistantAction,
   type AssistantNotice,
@@ -51,9 +52,19 @@ import {
   type PasteReason,
 } from "./pasteTarget";
 import { beforeDeletingAll } from "./privacyControls";
-import { nativeProviderCall, providerName } from "./providerSettings";
+import {
+  nativeProviderCall,
+  providerName,
+  useProviderStore,
+} from "./providerSettings";
 import { askIn } from "./questionField";
 import { noteForDictation, useScratchpad } from "./scratchpad";
+import {
+  forgetPictures,
+  takePicture,
+  type PictureOf,
+  type TakenPicture,
+} from "./screenPicture";
 import { askForSetting } from "./settingsPage";
 import { isOnThisComputer } from "./speechServices";
 import { pasteKeys, shortcutKeyNames } from "./shortcuts";
@@ -73,6 +84,8 @@ import {
 
 /** Often enough to read along, and no more. */
 const FRAME_MS = 80;
+/** A picture that no question came for is forgotten after it. */
+const UNASKED_MS = 15 * 60_000;
 /** How long the window says that something was copied or saved. */
 const NOTICE_MS = 4000;
 
@@ -111,6 +124,13 @@ async function modelNow(): Promise<AssistantModel> {
         place: "online",
         name: providerName(source as "openrouter" | "opencode"),
       },
+      // As far as its list of models was read since the start.
+      sees:
+        useProviderStore
+          .getState()
+          .models[source as "openrouter" | "opencode"].find(
+            ({ id }) => id === choice.model,
+          )?.sees ?? undefined,
       ask: textRunner(choice, cloudAllowed),
       took,
     };
@@ -119,6 +139,8 @@ async function modelNow(): Promise<AssistantModel> {
   const status = await textEngineStatus(choice).catch(() => undefined);
   return {
     from: placeOf(status, choice),
+    sees:
+      status?.models.find(({ id }) => id === choice.model)?.sees ?? undefined,
     chat: chatRunner(choice, cloudAllowed),
     took,
   };
@@ -228,6 +250,18 @@ let taken = false;
 let works = false;
 /** What the next question is about, when the user has said it beforehand. */
 let about: Topic | undefined;
+/** The model that will get the picture in `about`, once that is known. */
+let seenBy: Pick<AssistantModel, "from" | "sees"> | undefined;
+/** Counts the pictures the user asked for: one is being taken, or not. */
+let taking = 0;
+let takes = false;
+let pictureTrouble = "";
+/** Counts how often the model was looked at: only the last answer counts. */
+let looks = 0;
+/** Taken for a question by voice that may never come: it can be cancelled. */
+let unclaimed: number | undefined;
+/** Every picture that is still of use. The native side forgets the others. */
+const pictures = new Map<number, ReturnType<typeof setTimeout>>();
 /** Draws the window anew. Nothing until the bridge runs. */
 let push: () => void = () => undefined;
 /** The same without waiting for the next frame. */
@@ -264,6 +298,95 @@ function setWriting(on: boolean) {
     : () => undefined;
 }
 
+function forgetPicture(id: number) {
+  clearTimeout(pictures.get(id));
+  if (pictures.delete(id)) void forgetPictures([id]);
+}
+
+const isAskedAbout = (id: number) =>
+  assistant.store
+    .getState()
+    .turns.some(({ topic }) => topic.picture?.id === id);
+
+/** Keeps a new one, and forgets it when nobody asks about it in time. */
+function keepPicture(id: number) {
+  const late = () => {
+    // The question about it can be cut from the conversation later on.
+    if (isAskedAbout(id)) return keepPicture(id);
+    if (about?.picture?.id === id) dropPicture();
+    else forgetPicture(id);
+    push();
+  };
+  pictures.set(id, setTimeout(late, UNASKED_MS));
+}
+
+/** Without the picture that was to go with the next question. */
+function dropPicture() {
+  taking += 1;
+  takes = false;
+  pictureTrouble = "";
+  seenBy = undefined;
+  if (!about?.picture) return;
+  forgetPicture(about.picture.id);
+  about = undefined;
+}
+
+/** A paste there never takes the place of what is marked. */
+const pastesBeside = (app: DictationTarget["app"]) =>
+  app?.kind === "terminal" || app?.kind === "shell";
+
+/** What a question about a picture is about, and where its answer can go. */
+const topicOf = ({ picture, target, app }: TakenPicture): Topic => ({
+  picture,
+  target,
+  app: app?.name,
+  // Nobody has looked. Insert does, before it takes the place of anything.
+  notRead: target !== undefined && !pastesBeside(app),
+});
+
+/**
+ * Takes a picture for the next question, which the user sees before it is
+ * sent: of the window behind the assistant, or of the whole screen. With
+ * `same`, of the window of the picture that is there, or of its screen.
+ */
+async function showPicture(what: PictureOf, same = false) {
+  const target = same && about?.picture ? about.target : undefined;
+  dropPicture();
+  const mine = taking;
+  takes = true;
+  push();
+  const look = ++looks;
+  const model = modelNow().catch(() => undefined);
+  try {
+    const taken = await takePicture(what, { ...(target ? { target } : {}) });
+    keepPicture(taken.picture.id);
+    if (mine !== taking) return forgetPicture(taken.picture.id);
+    about = topicOf(taken);
+    // Another model was chosen while it was taken.
+    if (look !== looks) return void lookWhoSees();
+  } catch (error) {
+    if (mine !== taking) return;
+    pictureTrouble = messageOf(error);
+  }
+  takes = false;
+  push();
+  const known = await model;
+  if (mine !== taking || look !== looks) return;
+  seenBy = known;
+  push();
+}
+
+/** Another model is chosen: the picture that waits would go to that one. */
+async function lookWhoSees() {
+  const look = ++looks;
+  if (!about?.picture) return;
+  seenBy = undefined;
+  const known = await modelNow().catch(() => undefined);
+  if (look !== looks || !about?.picture) return;
+  seenBy = known;
+  push();
+}
+
 /** Closed is closed: the model stops, and nothing is left of it. */
 function close() {
   const { dictationAsks, queuedAsks, cancelVoiceCapture, queueCapture } =
@@ -275,9 +398,15 @@ function close() {
   emptied = true;
   session += 1;
   taken = false;
+  dropPicture();
   about = undefined;
   written.clear();
   assistant.close();
+  if (pictures.size) {
+    for (const timer of pictures.values()) clearTimeout(timer);
+    pictures.clear();
+    void forgetPictures();
+  }
   say(undefined);
   pushNow();
   if (isTauriRuntime())
@@ -301,20 +430,55 @@ function warm() {
   );
 }
 
-/** A paste there never takes the place of what is marked. */
-const pastesBeside = ({ app }: DictationTarget) =>
-  app?.kind === "terminal" || app?.kind === "shell";
+/**
+ * A picture of this window for a spoken question, if the user wants that.
+ * Nobody has looked at it, so only a model on this computer gets it.
+ */
+async function pictureFor(where: DictationTarget | undefined, mine: number) {
+  if (!useDictationSettings.getState().assistantSees) return {};
+  // The window was closed while the selection was read.
+  if (mine !== session) return {};
+  if (!where || where.app?.kind === "shell") return {};
+  const elsewhere = { noPicture: "elsewhere" as const };
+  if (isOnlineSource(choiceNow().source)) return elsewhere;
+  try {
+    const { picture } = await takePicture("window", {
+      target: where.id,
+      byItself: true,
+    });
+    unclaimed = picture.id;
+    keepPicture(picture.id);
+    const model = await modelNow().catch(() => undefined);
+    // Or the window was closed meanwhile, with all that was in it.
+    const stays = !model || model.from.place === "here";
+    if (mine === session && stays) return { picture };
+    forgetPicture(picture.id);
+    return mine === session ? elsewhere : {};
+  } catch {
+    return { noPicture: "failed" as const };
+  }
+}
 
 /**
  * The window the user is in, and what is selected there. Not when a dictation
  * is about to be pasted: both go through the clipboard.
  */
 function lookAround(readsSelection: boolean) {
+  // The last question was cancelled, then. Only a few pictures are kept, and
+  // those that were asked about are still needed. While that question is
+  // transcribed, it has yet to get its picture.
+  if (readsSelection && unclaimed !== undefined && !isAskedAbout(unclaimed))
+    forgetPicture(unclaimed);
+  const mine = session;
   const target = rememberTarget();
   const selection = target
     .then(() => (readsSelection ? readSelection() : undefined))
     // Nothing is selected, or this app gives nothing away.
     .catch(() => undefined);
+  // A question about a marked text needs no picture of what is around it.
+  const picture = selection.then(async (selected) =>
+    selected?.text.trim() ? {} : pictureFor(await target, mine),
+  );
   return async (): Promise<Topic> => {
     const [where, selected] = await Promise.all([target, selection]);
     if (selected?.text.trim())
@@ -326,7 +490,10 @@ function lookAround(readsSelection: boolean) {
     return {
       target: where?.id,
       app: where?.app?.name,
-      ...(where && !selected && !pastesBeside(where) ? { notRead: true } : {}),
+      ...(where && !selected && !pastesBeside(where.app)
+        ? { notRead: true }
+        : {}),
+      ...(await picture),
     };
   };
 }
@@ -349,14 +516,19 @@ export function askAboutText(material: { title: string; text: string }): void {
     store().addToast("provider.previewOnly");
     return;
   }
+  dropPicture();
   about = { material };
   void show();
 }
 
 /** The text the next question is about: said once, it is used once. */
 function takeAbout(): Topic | undefined {
-  const topic = about;
+  const topic = about?.picture
+    ? { ...about, picture: { ...about.picture, goesTo: seenBy?.from } }
+    : about;
   about = undefined;
+  // It is the question's now, and stays as long as the conversation.
+  dropPicture();
   return topic;
 }
 
@@ -371,7 +543,11 @@ const questionTo = (
   atStart: Promise.resolve(undefined),
   ask: (question, partly) => {
     void (async () => {
-      assistant.ask(question, takeAbout() ?? (await topic?.()), partly);
+      const mine = session;
+      const about = takeAbout() ?? (await topic?.());
+      // Closed while the window in front was looked at: that was the end.
+      if (mine !== session) return;
+      assistant.ask(question, about, partly);
       say(undefined);
       await show();
     })();
@@ -570,6 +746,11 @@ async function carryOut(action: AssistantAction) {
       const turn = turnOf(action.turn);
       return turn && assistant.again(turn.id, turn.question, true);
     }
+    case "picture":
+      if (action.what !== "none")
+        return await showPicture(action.what, action.same);
+      dropPicture();
+      return push();
     case "writing":
       return setWriting(action.on);
     case "stop":
@@ -620,7 +801,7 @@ async function carryOut(action: AssistantAction) {
       store().setActiveView("settings");
       await nativeProviderCall("bubble_open_main").catch(() => undefined);
       // It would stay above the settings, and has nothing else to show.
-      if (!assistant.store.getState().turns.length) close();
+      if (!assistant.store.getState().turns.length && !about?.picture) close();
     }
   }
 }
@@ -688,6 +869,13 @@ export function viewNow(): AssistantView {
     notice,
     works,
     about: about?.material && aboutText(about.material),
+    picture: about?.picture && {
+      ...pictureOf(about.picture, about.app),
+      goesTo: seenBy?.from,
+      blind: seenBy?.sees === false,
+    },
+    takes,
+    pictureTrouble,
     keys: accelerator
       ? displayAccelerator(accelerator, isMacPlatform(), shortcutKeyNames(t))
       : "",
@@ -751,8 +939,19 @@ export function startAssistantBridge(): () => void {
     if (disposed) return cleanups.forEach((stop) => stop());
     cleanups.push(
       assistant.store.subscribe(() => push()),
-      useDesktopStore.subscribe(() => push()),
-      useDictationSettings.subscribe(() => push()),
+      useDesktopStore.subscribe((now, before) => {
+        if (now.privacyLevel !== before.privacyLevel) void lookWhoSees();
+        push();
+      }),
+      useDictationSettings.subscribe((chosen, before) => {
+        if (
+          chosen.textModel !== before.textModel ||
+          chosen.textSource !== before.textSource ||
+          chosen.textAddress !== before.textAddress
+        )
+          void lookWhoSees();
+        push();
+      }),
       useDictationNotice.subscribe(() => push()),
       // The page starts anew after it, and this window would keep its texts.
       beforeDeletingAll(close),
@@ -761,6 +960,8 @@ export function startAssistantBridge(): () => void {
       useAnswerPace.subscribe(() => push()),
       useI18nStore.subscribe(() => push()),
     );
+    // Of a page that was there before this one.
+    void forgetPictures();
     push();
   })().catch(() => undefined);
   return () => {

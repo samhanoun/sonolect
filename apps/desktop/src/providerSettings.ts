@@ -25,6 +25,8 @@ export type ProviderModel = {
   capabilities: string[];
   voices: string[];
   formats?: string[];
+  /** Whether it understands pictures, when the provider says so. */
+  sees?: boolean | null;
 };
 export type LocalVoice = {
   id: string;

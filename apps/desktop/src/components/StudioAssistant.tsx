@@ -1,7 +1,7 @@
 import { MessageSquareText } from "lucide-react";
 import { roughly, useAnswerPace, usualMs } from "../answerPace";
 import { openAssistant } from "../assistantBridge";
-import { isTauriRuntime } from "../desktopNative";
+import { isTauriRuntime, isWindowsPlatform } from "../desktopNative";
 import {
   changeDictationSettings,
   useDictationSettings,
@@ -19,7 +19,7 @@ import "../styles/assistant.css";
 export function StudioAssistant() {
   const t = useT();
   const settings = useDictationSettings();
-  const { assistantReads, assistantAdds, textModel } = settings;
+  const { assistantReads, assistantAdds, assistantSees, textModel } = settings;
   const usual = usualMs(useAnswerPace(), textModelFrom(settings));
   const shortcuts = useDesktopStore((state) => state.shortcuts);
   const states = useDesktopStore((state) => state.shortcutStates);
@@ -76,6 +76,14 @@ export function StudioAssistant() {
         checked={assistantAdds}
         onChange={(on) => changeDictationSettings({ assistantAdds: on })}
       />
+      {isWindowsPlatform() && (
+        <StudioOption
+          title={t("studio.assistant.sees")}
+          effect={t("studio.assistant.sees.effect")}
+          checked={assistantSees}
+          onChange={(on) => changeDictationSettings({ assistantSees: on })}
+        />
+      )}
       <button
         type="button"
         className="studio-button secondary studio-assistant-open"

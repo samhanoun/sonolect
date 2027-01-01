@@ -58,6 +58,8 @@ export type TextModel = {
   loaded: boolean;
   /** How much of a loaded model is on the graphics card, 0 to 100. */
   onCard: number;
+  /** Whether it understands pictures, when the server says so. */
+  sees?: boolean | null;
 };
 
 export type EngineStatus = {
@@ -83,6 +85,8 @@ export type TextTask = {
   system: string;
   /** What to do it with: never an instruction. */
   text: string;
+  /** A picture that goes along (`screenPicture.ts`), to an online provider. */
+  picture?: number;
   maxTokens: number;
   budgetMs: number;
 };
@@ -188,6 +192,8 @@ export type ChatMessage = {
   /** For the result of a tool: the call it belongs to, and the tool. */
   callId?: string;
   tool?: string;
+  /** The picture it is about (`screenPicture.ts`). */
+  picture?: number;
 };
 
 /** A tool the model asks for. `arguments` is JSON, as the model wrote it. */

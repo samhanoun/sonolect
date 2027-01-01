@@ -368,6 +368,15 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.notes.folder.why.many": "es una de más. Caben 5.000 notas a la vez.",
   "studio.notes.folder.why.failed": "no se pudo leer o guardar.",
   "studio.notes.folder.more": "y {count} más",
+  "native.pictureGone": "La imagen ya no está. Vuelva a obtenerla.",
+  "native.pictureFailed": "No se pudo obtener la imagen.",
+  "native.pictureMinimised":
+    "Esta ventana está minimizada, así que no hay nada que ver en ella.",
+  "native.pictureHangs": "Esta aplicación no responde en este momento.",
+  "native.pictureHides":
+    "Esta aplicación no permite obtener una imagen de su ventana.",
+  "native.pictureWindows":
+    "Las imágenes de la pantalla solo funcionan en Windows.",
   "native.noEarlierText": "No hay ningún texto anterior de esta grabación.",
   "native.update.connection":
     "No se pudo descargar la actualización. Compruebe la conexión a internet e inténtelo de nuevo.",
@@ -2400,6 +2409,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.assistant.adds": "Permitir que proponga notas y palabras",
   "studio.assistant.adds.effect":
     "Una nota nueva o una palabra para el diccionario. Usted ve cada una antes de que se añada y dice sí o no.",
+  "studio.assistant.sees": "Permitir que vea la ventana en la que estoy",
+  "studio.assistant.sees.effect":
+    "Si pregunta de viva voz y no hay nada seleccionado, una imagen de esa ventana acompaña su pregunta. Solo con un modelo de texto en este equipo que pueda ver imágenes. Nunca se guarda y desaparece al cerrar el asistente.",
   "studio.assistant.type": "Escribir una pregunta",
   "assistant.title": "Asistente",
   "assistant.close": "Cerrar",
@@ -2496,6 +2508,29 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "assistant.undo.kept":
     "Se cambió o se eliminó después, así que no se ha deshecho nada.",
   "assistant.undo.failed": "No se ha podido deshacer.",
+  "assistant.picture.take": "Mostrar una ventana",
+  "assistant.picture.take.hint":
+    "Mostrar la ventana que hay detrás de esta. Usted ve la imagen antes de enviarla.",
+  "assistant.picture.app": "Imagen de {app}",
+  "assistant.picture.window": "Imagen de una ventana",
+  "assistant.picture.screen": "Imagen de toda la pantalla",
+  "assistant.picture.stays": "Acompaña su pregunta y se queda en este equipo.",
+  "assistant.picture.goesTo": "Se envía a {name} con su pregunta.",
+  "assistant.picture.blind":
+    "Este modelo de texto no puede ver imágenes. Elija uno que pueda, como Qwen3.5 o Gemma.",
+  "assistant.picture.toScreen": "Mostrar toda la pantalla",
+  "assistant.picture.toWindow": "Mostrar solo la ventana",
+  "assistant.picture.remove": "Quitar la imagen",
+  "assistant.picture.ready": "La imagen está lista. Haga su pregunta.",
+  "assistant.ask.picture": "Pregunte algo sobre la imagen",
+  "assistant.unseen.elsewhere":
+    "El asistente no ha visto su pantalla: este modelo de texto se ejecuta en otro equipo.",
+  "assistant.unseen.blind":
+    "El asistente no ha visto su pantalla: este modelo de texto no puede ver imágenes.",
+  "assistant.unseen.tooLong":
+    "El asistente no ha visto su pantalla: junto a una pregunta tan larga no cabe una imagen.",
+  "assistant.unseen.failed":
+    "El asistente no ha visto su pantalla: no se pudo obtener una imagen de ella.",
   "assistant.ready": "La respuesta está lista.",
   "assistant.ready.asks": "El asistente quiere añadir algo.",
   "studio.tray.listening": "Sonolect: escuchando",

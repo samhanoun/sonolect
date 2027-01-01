@@ -373,6 +373,93 @@
 .assistant-composer:has(> .assistant-about) {
   flex-wrap: wrap;
 }
+/* A picture that goes with a question, small, and what it is of. */
+.assistant-picture {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--n-line);
+  border-radius: 8px;
+  background: var(--n-surface);
+  color: var(--n-text-2);
+  font-size: 12px;
+}
+.assistant-picture img {
+  flex: none;
+  width: 104px;
+  height: 66px;
+  border: 1px solid var(--n-line);
+  border-radius: 5px;
+  background: var(--n-raised);
+  object-fit: contain;
+}
+.assistant-picture > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+.assistant-picture > div > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.assistant-picture span svg {
+  flex: none;
+  color: var(--n-text-3);
+}
+.assistant-picture small {
+  color: var(--n-text-3);
+  font-size: 12px;
+}
+.assistant-picture small.away {
+  color: var(--n-warn);
+}
+.assistant-picture .assistant-buttons {
+  gap: 2px 6px;
+  margin-left: -8px;
+}
+.assistant-picture .studio-button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.assistant-about:has(> .assistant-picture) {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.assistant-composer .assistant-about > .assistant-icon {
+  width: 28px;
+  height: 28px;
+}
+/* The field for the question stays in sight, whatever is above it. */
+.assistant-about {
+  overflow-y: auto;
+  max-height: calc(38vh / var(--n-zoom));
+  scrollbar-width: thin;
+}
+@media (max-height: 380px) {
+  .assistant-picture img {
+    width: 72px;
+    height: 44px;
+  }
+}
+/* With large texts, what it says needs the width. */
+@container assistant (max-width: 330px) {
+  .assistant-picture {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .assistant-picture img {
+    width: 72px;
+    height: 44px;
+  }
+}
 .assistant-composer.hearing {
   align-items: center;
   gap: 11px;

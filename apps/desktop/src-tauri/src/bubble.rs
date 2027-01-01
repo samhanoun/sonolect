@@ -623,6 +623,42 @@ fn hide_from_sharing(window: &WebviewWindow, on: bool) -> Result<(), String> {
     window.set_content_protected(on).map_err(|e| e.to_string())
 }
 
+/// As long as it lives, the bubble and the assistant are not in a picture of
+/// the screen: they are only there to ask about it.
+#[cfg(target_os = "windows")]
+pub(crate) struct OutOfPictures(Vec<WebviewWindow>);
+
+#[cfg(target_os = "windows")]
+impl OutOfPictures {
+    pub(crate) fn new(app: &AppHandle) -> Self {
+        let windows = [BUBBLE_LABEL, crate::assistant_window::LABEL]
+            .into_iter()
+            .filter_map(|label| app.get_webview_window(label))
+            .filter(|window| window.is_visible().unwrap_or(false))
+            .collect();
+        let hidden = Self(windows);
+        // Where Windows refuses, they are in the picture: no harm is done.
+        hidden.hide(true);
+        hidden
+    }
+
+    fn hide(&self, on: bool) {
+        for window in &self.0 {
+            let _ = hide_from_sharing(window, on);
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for OutOfPictures {
+    fn drop(&mut self) {
+        // As the user wants it by now.
+        if !HIDDEN_FROM_SHARING.load(Ordering::Relaxed) {
+            self.hide(false);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn bubble_hide(app: AppHandle) -> Result<(), String> {
     if DRAGGED.swap(false, Ordering::SeqCst) {

@@ -18,6 +18,7 @@ import {
   harmless,
   libraryResult,
   prepare,
+  prepareSeen,
   saysNothing,
   searchFor,
   toolsFor,
@@ -30,6 +31,7 @@ import {
   type LibraryText,
   type Permissions,
 } from "./assistantPrompt";
+import { mayGoTo, staysHere, type ScreenPicture } from "./screenPicture";
 import {
   tokensOf,
   withoutThinking,
@@ -84,7 +86,19 @@ export class AssistantObstacle extends Error {
 }
 
 /** What the window says in the words of its language. */
-export type AssistantFault = Obstacle | "tooLong" | "empty";
+export type AssistantFault =
+  | Obstacle
+  | "tooLong"
+  | "empty"
+  /** It is asked about a picture, and the model cannot see any. */
+  | "blind";
+
+/**
+ * Why a picture that was to go with a spoken question did not: the model runs
+ * somewhere else, cannot see pictures, has no room for one beside a long
+ * question, or none could be taken.
+ */
+export type Unseen = "elsewhere" | "blind" | "tooLong" | "failed";
 
 export type Proposal = Addition & {
   id: string;
@@ -117,6 +131,10 @@ export type Topic = {
   notRead?: boolean | undefined;
   /** The one text of the library it is about, which the user has chosen. */
   material?: { title: string; text: string } | undefined;
+  /** What the user shows of the screen. Never together with a text. */
+  picture?: ScreenPicture | undefined;
+  /** Why there is no picture, although there was to be one. */
+  noPicture?: "elsewhere" | "failed" | undefined;
 };
 
 export type AssistantTurn = TextTurn & {
@@ -135,8 +153,9 @@ export type AssistantTurn = TextTurn & {
   /** The notes and recordings the model has seen for it. */
   read: LibraryText[];
   /**
-   * Its answer may hold something of the library: of a text it has seen, or
-   * of an earlier answer that did. Such an answer stays on this computer.
+   * Its answer may hold something of the library, or of a picture that is to
+   * stay here: of one it has seen, or of an earlier answer that did. Such an
+   * answer stays on this computer.
    */
   fromLibrary: boolean;
   /**
@@ -150,6 +169,8 @@ export type AssistantTurn = TextTurn & {
   looks: boolean;
   /** A part of the question was spoken, and not understood. */
   partly: boolean;
+  /** The picture that was taken for it did not go along. */
+  unseen?: Unseen | undefined;
   proposals: Proposal[];
   topic: Topic;
 };
@@ -159,6 +180,8 @@ export type AssistantModel = {
   /** For the online providers, `ask` instead. */
   chat?: ChatRunner;
   ask?: TextRunner;
+  /** Whether it can see pictures. Undefined when nobody says so. */
+  sees?: boolean | undefined;
   /** Hears how long an answer took that ran to its end. */
   took?: (ms: number) => void;
 };
@@ -194,7 +217,10 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
   let made = 0;
   const newId = () => `${(made += 1)}`;
   const takeBacks = new Map<string, TakeBack>();
-  /** Questions that a dictation held up: their time says nothing. */
+  /**
+   * Questions that a dictation held up, or with a picture: their time says
+   * nothing about the next one.
+   */
   const heldUp = new Set<string>();
   const find = (id: string) => getState().turns.find((turn) => turn.id === id);
   const update = (id: string, change: Partial<AssistantTurn>) =>
@@ -282,7 +308,12 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
     }
   };
 
-  const work = async (id: string, still: () => boolean) => {
+  const work = async (
+    id: string,
+    still: () => boolean,
+    /** Why the picture that was taken for it is left out this time. */
+    leftOut?: Unseen,
+  ): Promise<void> => {
     const { question, topic, looks } = find(id)!;
     if (tokensOf(question) > LONGEST_QUESTION_TOKENS) {
       update(id, { phase: "failed", fault: "tooLong" });
@@ -296,6 +327,27 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
     };
     const here = model.from.place === "here";
     update(id, { from: model.from });
+    let { picture } = topic;
+    const unseen =
+      topic.noPicture ??
+      leftOut ??
+      (!picture
+        ? undefined
+        : !mayGoTo(picture, model.from)
+          ? "elsewhere"
+          : picture.byItself && model.sees === false
+            ? "blind"
+            : undefined);
+    // It is asked without the picture, then, and the window says so.
+    if (unseen) {
+      picture = undefined;
+      update(id, { unseen });
+    } else if (picture && model.sees === false) {
+      update(id, { phase: "failed", fault: "blind" });
+      return;
+    }
+    // It takes longer with a picture, and that says nothing about the others.
+    if (picture) heldUp.add(id);
     // What came out of the library stays on this computer, also as a part of
     // an earlier answer.
     const { turns } = getState();
@@ -307,17 +359,31 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
       ({ topic: of, fromLibrary, phase, answer }) =>
         of === topic && phase !== "failed" && answer && (here || !fromLibrary),
     );
-    const goesOn = history.some(({ fromLibrary }) => fromLibrary);
-    if (goesOn) update(id, { fromLibrary: true });
+    const goesOn =
+      (picture && staysHere(picture)) ||
+      history.some(({ fromLibrary }) => fromLibrary);
+    update(id, { fromLibrary: goesOn });
     const { reads, adds } = world.permissions();
-    const prepared = prepare({
+    const task = {
       question,
-      selection: topic.selection,
-      material: topic.material,
       history,
       may: { reads: reads && here, adds: adds && Boolean(model.chat) },
       today: new Date(now()),
-    });
+    };
+    const prepared = picture
+      ? prepareSeen(picture, task)
+      : prepare({
+          ...task,
+          selection: topic.selection,
+          material: topic.material,
+        });
+    // The question makes sense without a picture that nobody has chosen.
+    const without = (why: Unseen) => work(id, still, why);
+    if (!prepared) {
+      if (picture?.byItself) return without("tooLong");
+      update(id, { phase: "failed", fault: "tooLong" });
+      return;
+    }
     update(id, { selectionCut: prepared.selectionCut });
     const finish = (text: string, complete: boolean) => {
       const answer = withoutHidden(
@@ -338,6 +404,7 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
       const reply = await ask!({
         job: ASSISTANT_JOB,
         ...asOneText(prepared.messages),
+        ...(picture ? { picture: picture.id } : {}),
         maxTokens: prepared.maxTokens,
         budgetMs: ONLINE_BUDGET_MS,
       });
@@ -387,12 +454,20 @@ export function createAssistant({ now = Date.now, ...world }: AssistantWorld) {
     };
     if (looks && may.reads) await search();
     for (let round = 1; ; round += 1) {
-      const reply = await say(
-        id,
-        { ...model, chat },
-        { messages, tools, maxTokens, stays },
-        still,
-      );
+      let reply: ChatReply;
+      try {
+        reply = await say(
+          id,
+          { ...model, chat },
+          { messages, tools, maxTokens, stays },
+          still,
+        );
+      } catch (error) {
+        // Not every server says beforehand that its model takes no pictures.
+        const maybeBlind = picture?.byItself && model.sees === undefined;
+        if (!maybeBlind || !still() || find(id)!.answer) throw error;
+        return without("blind");
+      }
       if (!still()) throw STALE;
       if (reply.withoutTools) {
         if (!searched) update(id, { withoutTools: true });

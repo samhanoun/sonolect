@@ -1058,6 +1058,23 @@ mod system {
         id
     }
 
+    /// The window remembered as `id` if it is still there, or else the one the
+    /// user is in, which is remembered then. It stays where it is.
+    pub fn seen(id: Option<u32>) -> Option<Remembered> {
+        let Some(id) = id else {
+            return remember();
+        };
+        let remembered = REMEMBERED.lock().unwrap_or_else(PoisonError::into_inner);
+        let target = remembered.1.iter().find(|target| target.id == id).copied();
+        drop(remembered);
+        let target = target.filter(Target::exists)?;
+        Some(Remembered {
+            id,
+            window: target.window as i64,
+            app: Window::of(target.window).app(),
+        })
+    }
+
     pub(super) fn last_app() -> Option<App> {
         let window = Window::of(users_window()?);
         window.app().filter(|app| app.kind != Kind::Shell)

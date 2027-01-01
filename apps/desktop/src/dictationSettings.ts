@@ -117,6 +117,8 @@ export type DictationSettings = CleanupSettings & {
   assistantReads: boolean;
   /** Whether it may propose to add a note or a word. */
   assistantAdds: boolean;
+  /** Whether it gets a picture of the window a question is spoken in. */
+  assistantSees: boolean;
 };
 
 /** In minutes. The recorder takes no more than the last one. */
@@ -171,6 +173,7 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   callAgreementRead: false,
   assistantReads: false,
   assistantAdds: false,
+  assistantSees: false,
 };
 
 /** What is done with a word that the user corrected. */

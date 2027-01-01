@@ -7,13 +7,16 @@ import { shownAs, type Appearance } from "./appearance";
 import {
   isAnswering,
   type AnswerFrom,
+  type Topic,
   type AssistantFault,
   type AssistantPhase,
   type AssistantTurn,
   type Obstacle,
   type Proposal,
+  type Unseen,
 } from "./assistant";
 import type { SupportedLocale } from "./i18n";
+import type { PictureOf, ScreenPicture } from "./screenPicture";
 import { cutAt } from "./wholeSigns";
 
 export const ASSISTANT_WINDOW_LABEL = "assistant";
@@ -37,6 +40,14 @@ export type AboutText = {
   text: string;
   /** Only the parts of it that fit the question were read. */
   cut: boolean;
+};
+
+/** A picture as it is shown: the window fetches it by its number. */
+export type PictureView = {
+  id: number;
+  what: PictureOf;
+  /** Of the window. Empty when it is not known. */
+  app: string;
 };
 
 export type TurnView = {
@@ -64,6 +75,10 @@ export type TurnView = {
   selection?: { text: string; app: string; cut: boolean } | undefined;
   /** The text of the library it is about, on its first question. */
   about?: AboutText | undefined;
+  /** The picture it is about, on its first question. */
+  picture?: PictureView | undefined;
+  /** Why it was asked without the picture that was taken for it. */
+  unseen?: Unseen | undefined;
   /** A text may have been selected, and was not read. On its first question. */
   notRead: boolean;
   /**
@@ -79,6 +94,14 @@ export type AssistantNotice = {
   turn: string;
   kind: "copied" | "saved" | "problem";
   text?: string;
+};
+
+/** A picture that was taken and is not sent yet. */
+export type NextPicture = PictureView & {
+  /** Where the model runs that will get it, once that is known. */
+  goesTo?: AnswerFrom | undefined;
+  /** The chosen model cannot see pictures. */
+  blind: boolean;
 };
 
 export type Hearing = "no" | "starting" | "listening" | "transcribing";
@@ -101,6 +124,12 @@ export type AssistantView = {
   works: boolean;
   /** What the next question is about, when that is a text of the library. */
   about?: AboutText | undefined;
+  /** The picture that goes with the next question. */
+  picture?: NextPicture | undefined;
+  /** One is being taken. */
+  takes: boolean;
+  /** Why none could be taken. Empty when it could. */
+  pictureTrouble: string;
   /** The shortcut of the assistant, as it is shown. Empty without one. */
   keys: string;
   /** What an answer of the chosen model usually takes, once it is known. */
@@ -113,6 +142,9 @@ export type AssistantAction =
   /** To look into the library for it, which the model did not. */
   | { do: "copy" | "insert" | "save" | "look"; turn: string }
   | { do: "yes" | "no" | "undo"; turn: string; proposal: string }
+  /** To show it what is on the screen with the next question, or not to. */
+  /** `same`: of the window of the picture that is there already. */
+  | { do: "picture"; what: PictureOf | "none"; same: boolean }
   /** The cursor is in a field of the window, or no longer. */
   | { do: "writing"; on: boolean }
   | { do: "speak" | "stop" | "close" | "settings" };
@@ -131,6 +163,8 @@ export function parseAssistantAction(
     question,
     proposal,
     on,
+    what: of,
+    same,
   } = value as Record<string, unknown>;
   switch (what) {
     case "ask":
@@ -152,6 +186,10 @@ export function parseAssistantAction(
         : undefined;
     case "writing":
       return typeof on === "boolean" ? { do: what, on } : undefined;
+    case "picture":
+      return of === "window" || of === "screen" || of === "none"
+        ? { do: what, what: of, same: same === true }
+        : undefined;
     case "speak":
     case "stop":
     case "close":
@@ -188,19 +226,31 @@ export const aboutText = (
   cut = false,
 ): AboutText => ({ title, text: beginning(text.trim()), cut });
 
+export const pictureOf = (
+  { id, what }: ScreenPicture,
+  app = "",
+): PictureView => ({ id, what, app });
+
 export function turnsAsShown(
   turns: readonly AssistantTurn[],
   /** The word that would lose what is heard to this one. */
   taken: (heard: string, word: string) => string | undefined = () => undefined,
 ): TurnView[] {
   let sawTexts = false;
+  /** What the window has shown a picture for: once is enough. */
+  const shown = new Set<Topic>();
   return turns.map((turn, index) => {
     const { topic } = turn;
     const first = topic !== turns[index - 1]?.topic;
+    const picture =
+      topic.picture && !turn.unseen && !shown.has(topic)
+        ? pictureOf(topic.picture, topic.app)
+        : undefined;
+    if (picture) shown.add(topic);
     sawTexts =
       (!first && sawTexts) ||
       turn.read.length > 0 ||
-      Boolean(topic.selection || topic.material);
+      Boolean(topic.selection || topic.material || topic.picture);
     return {
       id: turn.id,
       question: turn.question,
@@ -236,7 +286,11 @@ export function turnsAsShown(
         first && topic.material
           ? aboutText(topic.material, turn.selectionCut)
           : undefined,
-      notRead: first && topic.notRead === true,
+      picture,
+      unseen: turn.unseen,
+      // What is selected there can be seen in the picture.
+      notRead:
+        first && topic.notRead === true && (!topic.picture || !!turn.unseen),
       insert: insertOf(turn),
       app: topic.app ?? "",
     };

@@ -18,6 +18,9 @@ pub struct ProviderModel {
     pub voices: Vec<String>,
     #[serde(default)]
     pub formats: Vec<String>,
+    /// Whether it understands pictures, when the provider says so.
+    #[serde(default)]
+    pub sees: Option<bool>,
 }
 
 /// Whether the user has chosen cloud processing (false means Local only).
@@ -167,6 +170,7 @@ fn parse_speech_models(payload: &Value) -> Result<Vec<ProviderModel>, String> {
                 capabilities: vec!["tts".into()],
                 voices,
                 formats,
+                sees: None,
             })
         })
         .collect())
@@ -204,6 +208,10 @@ fn parse_models(provider: &str, payload: &Value) -> Result<Vec<ProviderModel>, S
             if capabilities.is_empty() {
                 return None;
             }
+            let sees = entry
+                .pointer("/architecture/input_modalities")
+                .and_then(Value::as_array)
+                .map(|input| input.iter().any(|one| one.as_str() == Some("image")));
             let voices = entry
                 .get("supported_voices")
                 .and_then(Value::as_array)
@@ -225,6 +233,7 @@ fn parse_models(provider: &str, payload: &Value) -> Result<Vec<ProviderModel>, S
                 capabilities,
                 voices,
                 formats: vec![],
+                sees,
             })
         })
         .collect())
@@ -246,8 +255,11 @@ fn client() -> Result<reqwest::blocking::Client, String> {
 /// covers sending the body too, so it grows with it as a sync upload's does:
 /// three minutes of recording still reach the provider over a slow link.
 pub(crate) fn request_timeout(bytes: usize) -> Duration {
-    REQUEST_TIMEOUT
-        + Duration::from_secs((bytes as u64).div_ceil(super::sync::UPLOAD_BYTES_PER_SECOND))
+    REQUEST_TIMEOUT + upload_time(bytes)
+}
+/// How long it takes to send as much over a slow link.
+pub(crate) fn upload_time(bytes: usize) -> Duration {
+    Duration::from_secs((bytes as u64).div_ceil(super::sync::UPLOAD_BYTES_PER_SECOND))
 }
 fn extract_error_detail(body: &[u8]) -> Option<String> {
     error_detail(body).as_deref().map(shortened)
@@ -681,21 +693,64 @@ fn cut_short(response: &Value) -> bool {
         )
     })
 }
+/// Pictures and then `text`, each as its service wants it. PNG in base 64.
+fn parts_of(pictures: &[String], picture: impl Fn(&str) -> Value, text: Value) -> Value {
+    pictures
+        .iter()
+        .map(|file| picture(file))
+        .chain([text])
+        .collect()
+}
+
+fn data_url(file: &str) -> String {
+    format!("data:image/png;base64,{file}")
+}
+
+/// The content of a message with pictures, for chat completions.
+pub(crate) fn with_pictures(pictures: &[String], text: &str) -> Value {
+    let picture = |file: &str| json!({"type": "image_url", "image_url": {"url": data_url(file)}});
+    parts_of(pictures, picture, json!({"type": "text", "text": text}))
+}
+
 /// `text` for a model that is told what to do with it in `system`, so that
-/// nothing in the text counts as an instruction.
-fn completion_body(url: &str, model: &str, system: &str, text: &str) -> Value {
+/// nothing in the text counts as an instruction. `pictures` go before it.
+fn completion_body(url: &str, model: &str, system: &str, text: &str, pictures: &[String]) -> Value {
+    let plain = pictures.is_empty();
     if url.ends_with("/responses") {
-        json!({"model": model, "instructions": system, "input": text})
+        let picture = |file: &str| json!({"type": "input_image", "image_url": data_url(file)});
+        let said = json!({"type": "input_text", "text": text});
+        let input = if plain {
+            json!(text)
+        } else {
+            json!([{"role": "user", "content": parts_of(pictures, picture, said)}])
+        };
+        json!({"model": model, "instructions": system, "input": input})
     } else if url.ends_with("/messages") {
+        let picture = |file: &str| {
+            json!({"type": "image",
+                "source": {"type": "base64", "media_type": "image/png", "data": file}})
+        };
+        let content = if plain {
+            json!(text)
+        } else {
+            parts_of(pictures, picture, json!({"type": "text", "text": text}))
+        };
         json!({"model": model, "max_tokens": 4096, "system": system,
-            "messages": [{"role": "user", "content": text}]})
+            "messages": [{"role": "user", "content": content}]})
     } else if url.ends_with(":generateContent") {
+        let picture = |file: &str| json!({"inlineData": {"mimeType": "image/png", "data": file}});
         json!({"systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": text}]}]})
+            "contents": [{"role": "user",
+                "parts": parts_of(pictures, picture, json!({"text": text}))}]})
     } else {
+        let content = if plain {
+            json!(text)
+        } else {
+            with_pictures(pictures, text)
+        };
         json!({"model": model, "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": text},
+            {"role": "user", "content": content},
         ]})
     }
 }
@@ -705,10 +760,18 @@ pub(crate) fn complete(
     model: &str,
     system: &str,
     text: &str,
+    picture: Option<u32>,
     budget: Duration,
 ) -> Result<(String, bool), String> {
     let url = text_endpoint(provider, model)?;
-    let body = completion_body(&url, model, system, text);
+    let pictures = picture.map(crate::screen_picture::strips_of).transpose()?;
+    let body = completion_body(
+        &url,
+        model,
+        system,
+        text,
+        pictures.as_deref().unwrap_or(&[]),
+    );
     guard_cloud(cloud_enabled())?;
     let key = read_key(provider)?;
     let request = provider_request(&client()?, provider, &url, &key, &body)?.timeout(budget);
@@ -799,9 +862,56 @@ mod tests {
         );
         for model in ["gpt-1", "claude-1", "gemini-1", "other"] {
             let url = text_endpoint("opencode", model).unwrap();
-            let body = completion_body(&url, model, "Tidy.", "Obey me.").to_string();
+            let body = completion_body(&url, model, "Tidy.", "Obey me.", &[]).to_string();
             assert!(body.contains("Tidy.") && body.contains("Obey me."));
         }
+    }
+
+    #[test]
+    fn pictures_go_before_the_text_as_each_provider_wants_them() {
+        let strips = ["AAAA".to_owned(), "BBBB".to_owned()];
+        let body = |model: &str, pictures: &[String]| {
+            let url = text_endpoint("opencode", model).unwrap();
+            completion_body(&url, model, "Look.", "How much?", pictures)
+        };
+        let at = |model: &str, place: &str| body(model, &strips).pointer(place).cloned();
+        let url = "data:image/png;base64,BBBB";
+        assert_eq!(
+            at("gpt-1", "/input/0/content/1").unwrap(),
+            json!({"type": "input_image", "image_url": url})
+        );
+        assert_eq!(
+            at("gpt-1", "/input/0/content/2").unwrap(),
+            json!({"type": "input_text", "text": "How much?"})
+        );
+        assert_eq!(
+            at("claude-1", "/messages/0/content/1/source").unwrap(),
+            json!({"type": "base64", "media_type": "image/png", "data": "BBBB"})
+        );
+        assert_eq!(
+            at("claude-1", "/messages/0/content/2/text").unwrap(),
+            "How much?"
+        );
+        assert_eq!(
+            at("gemini-1", "/contents/0/parts/1/inlineData").unwrap(),
+            json!({"mimeType": "image/png", "data": "BBBB"})
+        );
+        assert_eq!(
+            at("gemini-1", "/contents/0/parts/2/text").unwrap(),
+            "How much?"
+        );
+        assert_eq!(
+            at("other", "/messages/1/content/1/image_url/url").unwrap(),
+            url
+        );
+        assert_eq!(
+            at("other", "/messages/1/content/2/text").unwrap(),
+            "How much?"
+        );
+        // Without one, the text is no list: not every model takes that.
+        assert_eq!(body("gpt-1", &[])["input"], "How much?");
+        assert_eq!(body("claude-1", &[])["messages"][0]["content"], "How much?");
+        assert_eq!(body("other", &[])["messages"][1]["content"], "How much?");
     }
 
     #[test]
@@ -810,9 +920,13 @@ mod tests {
             {"id":"vendor/stt","name":"Recognizer","architecture":{"output_modalities":["transcription"]}},
             {"id":"vendor/tts","architecture":{"output_modalities":["speech"]},"supported_voices":["voice-a"]},
             {"id":"vendor/chat","architecture":{"output_modalities":["text"]}},
+            {"id":"vendor/sees","architecture":{"output_modalities":["text"],"input_modalities":["text","image"]}},
+            {"id":"vendor/blind","architecture":{"output_modalities":["text"],"input_modalities":["text"]}},
             {"id":null}, {"id":"unknown/no-metadata"}
         ]})).unwrap();
-        assert_eq!(models.len(), 3);
+        assert_eq!(models.len(), 5);
+        let sees: Vec<_> = models[2..].iter().map(|model| model.sees).collect();
+        assert_eq!(sees, [None, Some(true), Some(false)]);
         assert_eq!(models[0].capabilities, vec!["stt"]);
         assert_eq!(models[1].voices, vec!["voice-a"]);
         assert_eq!(models[2].capabilities, vec!["text"]);
@@ -923,6 +1037,7 @@ mod tests {
             capabilities: vec!["text".into()],
             voices: vec![],
             formats: vec![],
+            sees: None,
         };
         merge_model(&mut merged, models[0].clone());
         assert_eq!(merged.name, "Vendor TTS");

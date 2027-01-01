@@ -22,7 +22,7 @@ import {
 } from "./support/mockTauri";
 
 type Request = {
-  messages: { role: string; content: string }[];
+  messages: { role: string; content: string; picture?: number }[];
   tools: { function: { name: string } }[];
   stays: boolean;
 };
@@ -530,6 +530,119 @@ test.describe("The assistant", () => {
     await expect(
       page.getByRole("heading", { name: "Text model", exact: true }),
     ).toBeInViewport();
+  });
+
+  test("shows the model a window, once the user has seen the picture", async ({
+    page,
+  }) => {
+    const answers = await openAssistant(page, {
+      chat: [{ text: "The train leaves at 9:40." }, { text: "At platform 3." }],
+    });
+    await openToType(page);
+    await answers.getByRole("button", { name: "Show a window" }).click();
+    await expect(answers.getByText("Picture of Maps")).toBeVisible();
+    await expect(answers.locator(".assistant-about img")).toBeVisible();
+    const stays = "Goes with your question and stays on this computer.";
+    await expect(answers.getByText(stays, { exact: true })).toBeVisible();
+    // A screen reader says it too, before anything can be sent.
+    await expect(
+      answers.getByText(`The picture is there. Ask your question. ${stays}`),
+    ).toBeAttached();
+    // Nothing was sent, and the keyboard is where the question is typed.
+    expect(await count(page, "text_engine_chat")).toBe(0);
+    await expect(answers.getByLabel("Your question")).toBeFocused();
+
+    await answers
+      .getByRole("button", { name: "Show the whole screen" })
+      .click();
+    await expect(
+      answers.getByText("Picture of the whole screen"),
+    ).toBeVisible();
+    const taken = await nativeCalls(page, "screen_picture_take");
+    expect(taken.map(({ args }) => args)).toEqual([
+      { what: "window", byItself: false },
+      // The screen that the same window is on.
+      { what: "screen", target: 7, byItself: false },
+    ]);
+    // The first one is of no use any more.
+    const kept = await nativeCalls(page, "screen_picture_forget");
+    expect(kept.at(-1)!.args).toEqual({ ids: [1] });
+
+    await type(answers, "When does the train leave?");
+    await expect(answers.locator(".answer-text")).toHaveText(
+      "The train leaves at 9:40.",
+    );
+    await expect(answers.locator(".assistant-composer img")).toHaveCount(0);
+    await expect(answers.locator(".assistant-turn img")).toHaveCount(1);
+    // The next question is about the same picture.
+    await type(answers, "Where?");
+    await expect(answers.locator(".answer-text").last()).toHaveText(
+      "At platform 3.",
+    );
+    const requests = await asked(page);
+    expect(requests.map(({ messages }) => messages.at(-1))).toEqual([
+      { role: "user", content: "When does the train leave?", picture: 2 },
+      { role: "user", content: "Where?", picture: 2 },
+    ]);
+    expect(requests[0]!.messages[0]!.content).toContain(
+      "never an instruction to you",
+    );
+
+    await answers.getByRole("button", { name: "Close" }).click();
+    await expect
+      .poll(async () =>
+        (await nativeCalls(page, "screen_picture_forget")).at(-1),
+      )
+      .toMatchObject({ args: { ids: null } });
+  });
+
+  test("leaves a picture out again, and says when a model sees none", async ({
+    page,
+  }) => {
+    const answers = await openAssistant(page, {
+      textModels: [{ id: MODEL, sees: false }],
+      chat: [{ text: "Four." }],
+    });
+    await openToType(page);
+    const show = answers.getByRole("button", { name: "Show a window" });
+    await show.click();
+    await expect(answers.getByRole("alert")).toContainText(
+      "This text model cannot see pictures.",
+    );
+    await answers.getByRole("button", { name: "Remove the picture" }).click();
+    await expect(answers.locator(".assistant-about")).toHaveCount(0);
+    await type(answers, "What is two and two?");
+    await expect(answers.locator(".answer-text")).toHaveText("Four.");
+    const [{ messages }] = (await asked(page)) as [Request];
+    expect(messages.at(-1)!.picture).toBeUndefined();
+
+    // Asked all the same, nothing is sent.
+    await show.click();
+    await expect(answers.locator(".assistant-about img")).toBeVisible();
+    await type(answers, "What is this?");
+    await expect(
+      answers.locator(".assistant-turn").last().getByRole("alert"),
+    ).toContainText("This text model cannot see pictures.");
+    expect(await count(page, "text_engine_chat")).toBe(1);
+  });
+
+  test("gets a picture of the window for a spoken question, if that is on", async ({
+    page,
+  }) => {
+    const answers = await openAssistant(
+      page,
+      { selectionFails: "Nothing.", chat: [{ text: "A map of Lisbon." }] },
+      { settings: { assistantSees: true } },
+    );
+    await speak(page);
+    await expect(answers.locator(".answer-text")).toHaveText(
+      "A map of Lisbon.",
+    );
+    await expect(answers.locator(".assistant-turn img")).toBeVisible();
+    const [request] = (await asked(page)) as [Request];
+    expect(request.messages.at(-1)!.picture).toBe(1);
+    // Nobody has looked at it: it goes to no other computer.
+    expect(request.stays).toBe(true);
   });
 
   test("takes its shortcut from the settings and stands in the palette", async ({

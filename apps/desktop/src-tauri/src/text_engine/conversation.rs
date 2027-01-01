@@ -9,7 +9,8 @@
 //! Tools are only passed on. What the model asks for is checked, and done or
 //! not, by the page.
 use super::*;
-use std::future::Future;
+use crate::screen_picture;
+use std::{collections::HashMap, future::Future};
 
 /// A model that writes on a processor alone takes its time, and the user sees
 /// what it does.
@@ -53,6 +54,9 @@ struct Message {
     call_id: String,
     #[serde(default)]
     tool: String,
+    /// A picture it is about, by its number in `screen_picture`.
+    #[serde(default)]
+    picture: Option<u32>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -135,7 +139,22 @@ fn as_object(arguments: &str) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-fn message_body(source: Source, message: &Message) -> Value {
+/// The pieces of each picture that the messages are about.
+type Pictures = HashMap<u32, Arc<[String]>>;
+
+fn pictures_of(
+    request: &ChatRequest,
+    pieces: fn(u32) -> Result<Arc<[String]>, String>,
+) -> Result<Pictures, String> {
+    request
+        .messages
+        .iter()
+        .filter_map(|message| message.picture)
+        .map(|id| Ok((id, pieces(id)?)))
+        .collect()
+}
+
+fn message_body(source: Source, message: &Message, pictures: &Pictures) -> Value {
     let role = match message.role {
         Role::System => "system",
         Role::User => "user",
@@ -148,6 +167,13 @@ fn message_body(source: Source, message: &Message) -> Value {
             body["tool_name"] = json!(message.tool);
         } else {
             body["tool_call_id"] = json!(message.call_id);
+        }
+    }
+    if let Some(strips) = message.picture.and_then(|id| pictures.get(&id)) {
+        if source == Source::Ollama {
+            body["images"] = json!(**strips);
+        } else {
+            body["content"] = online::with_pictures(strips, &message.content);
         }
     }
     if !message.calls.is_empty() {
@@ -164,11 +190,11 @@ fn message_body(source: Source, message: &Message) -> Value {
     body
 }
 
-fn chat_body(request: &ChatRequest, tools: bool) -> Value {
+fn chat_body(request: &ChatRequest, pictures: &Pictures, tools: bool) -> Value {
     let messages: Vec<Value> = request
         .messages
         .iter()
-        .map(|message| message_body(request.source, message))
+        .map(|message| message_body(request.source, message, pictures))
         .collect();
     let mut body = if request.source == Source::Ollama {
         json!({
@@ -350,7 +376,13 @@ impl<Tell: Fn(ChatEvent)> Talk<'_, Tell> {
 
     /// Whether the words may go to this model now.
     async fn may_go(&self) -> Result<(), String> {
-        let stays = self.request.stays;
+        let pictures = self.request.messages.iter().filter_map(|one| one.picture);
+        // Whatever the page says of a picture that nobody has seen.
+        let unseen = pictures
+            .map(screen_picture::must_stay)
+            .collect::<Result<Vec<_>, _>>()?
+            .contains(&true);
+        let stays = self.request.stays || unseen;
         if !stays && (self.cloud)() {
             return Ok(());
         }
@@ -475,18 +507,35 @@ impl<Tell: Fn(ChatEvent)> Talk<'_, Tell> {
         } else {
             "/v1/chat/completions"
         };
-        let mut tools = !self.request.tools.is_empty();
-        self.may_go().await?;
-        let mut response = self.send(path, &chat_body(self.request, tools)).await?;
-        // Many models take no tools, and each server says so in its own way.
-        let without_tools = tools && !response.status().is_success();
-        if without_tools {
-            tools = false;
-            self.may_go().await?;
-            response = self.send(path, &chat_body(self.request, tools)).await?;
+        let strips = pictures_of(self.request, screen_picture::strips_of)?;
+        let whole = pictures_of(self.request, screen_picture::whole_of)?;
+        // Many models take no tools, and some no more than one picture. Each
+        // server says so in its own way, so what is refused is tried without.
+        let tools = !self.request.tools.is_empty();
+        let mut tries = vec![];
+        for pictures in [&strips, &whole] {
+            if tries.is_empty() || whole != strips {
+                tries.extend(tools.then_some((pictures, true)));
+                tries.push((pictures, false));
+            }
         }
-        let answer = self.listen(Self::accepted(response).await?).await?;
-        Ok(answer.reply(without_tools))
+        let last = tries.len() - 1;
+        for (at, (pictures, with_tools)) in tries.into_iter().enumerate() {
+            self.may_go().await?;
+            let body = chat_body(self.request, pictures, with_tools);
+            let response = self.send(path, &body).await?;
+            // A refused key, a used-up quota or a busy server is not about what
+            // was sent.
+            let for_good = matches!(
+                response.status().as_u16(),
+                401 | 402 | 403 | 429 | 502 | 503 | 504
+            );
+            if response.status().is_success() || for_good || at == last {
+                let answer = self.listen(Self::accepted(response).await?).await?;
+                return Ok(answer.reply(tools && !with_tools));
+            }
+        }
+        Err(BAD_ANSWER.into())
     }
 
     async fn listen(&self, mut response: reqwest::Response) -> Result<Answer, String> {
@@ -601,6 +650,11 @@ fn check(request: &ChatRequest) -> Result<Duration, String> {
     let said = request.messages.iter().map(|message| message.content.len());
     if said.sum::<usize>() > LONGEST_TEXT {
         return Err("This text is too long for the text model.".into());
+    }
+    // There is no room for more of them.
+    let pictures = request.messages.iter().filter_map(|one| one.picture);
+    if pictures.count() > 1 {
+        return Err(BAD_ANSWER.into());
     }
     Ok(Duration::from_millis(request.budget_ms).min(LONGEST_CONVERSATION))
 }
@@ -770,6 +824,7 @@ mod tests {
             calls: vec![],
             call_id: String::new(),
             tool: String::new(),
+            picture: None,
         }
     }
 
@@ -1005,21 +1060,125 @@ mod tests {
             tool: "search".into(),
             ..message(Role::Tool, "nothing found")
         };
+        let none = Pictures::new();
         assert_eq!(
-            message_body(Source::Ollama, &asked)["tool_calls"][0]["function"]["arguments"]["query"],
+            message_body(Source::Ollama, &asked, &none)["tool_calls"][0]["function"]["arguments"]
+                ["query"],
             "moon"
         );
-        assert_eq!(message_body(Source::Ollama, &result)["tool_name"], "search");
-        let there = message_body(Source::Server, &asked);
+        assert_eq!(
+            message_body(Source::Ollama, &result, &none)["tool_name"],
+            "search"
+        );
+        let there = message_body(Source::Server, &asked, &none);
         assert_eq!(
             there["tool_calls"][0]["function"]["arguments"],
             "{\"query\":\"moon\"}"
         );
         assert_eq!(there["tool_calls"][0]["id"], "a1");
-        assert_eq!(message_body(Source::Server, &result)["tool_call_id"], "a1");
+        assert_eq!(
+            message_body(Source::Server, &result, &none)["tool_call_id"],
+            "a1"
+        );
         // Rubbish that the model wrote does not come back as rubbish.
         assert_eq!(as_object("[1"), json!({}));
         assert_eq!(as_object("[1]"), json!({}));
+    }
+
+    /// The last message is about a picture.
+    fn about(picture: u32, mut request: ChatRequest) -> ChatRequest {
+        request.messages.last_mut().unwrap().picture = Some(picture);
+        request
+    }
+
+    #[test]
+    fn a_picture_goes_with_its_question_as_each_server_wants_it() {
+        let strips: Arc<[String]> = vec!["AAAA".to_owned(), "BBBB".to_owned()].into();
+        let pictures = Pictures::from([(7, strips)]);
+        let sent = |source| {
+            let request = about(7, request(source, "127.0.0.1:1"));
+            chat_body(&request, &pictures, false)["messages"].clone()
+        };
+        let here = sent(Source::Ollama);
+        assert_eq!(here[1]["images"], json!(["AAAA", "BBBB"]));
+        assert_eq!(here[1]["content"], "How far is the moon?");
+        assert!(here[0].get("images").is_none());
+        let there = sent(Source::Server);
+        let parts = there[1]["content"].as_array().unwrap();
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0]["image_url"]["url"], "data:image/png;base64,AAAA");
+        assert_eq!(parts[2]["text"], "How far is the moon?");
+        assert_eq!(there[0]["content"], "Answer briefly.");
+    }
+
+    #[test]
+    fn a_picture_that_is_gone_or_one_too_many_sends_nothing() {
+        let fake = Fake::new(vec![says("/v1/chat/completions", vec!["{}"])]);
+        // No picture has this number.
+        let gone = about(u32::MAX, request(Source::Server, &fake.address));
+        let (outcome, _) = talk(&gone, ALWAYS);
+        assert!(outcome.unwrap_err().contains("no longer there"));
+        assert!(fake.asked("/v1/chat/completions").is_empty());
+
+        let mut two = about(1, request(Source::Ollama, &fake.address));
+        assert!(check(&two).is_ok());
+        two.messages[0].picture = Some(2);
+        assert!(check(&two).is_err());
+    }
+
+    #[test]
+    fn a_server_that_takes_one_picture_gets_it_in_one_piece() {
+        let refuses = || Says {
+            status: "500 Internal Server Error",
+            ..says(
+                "/api/chat",
+                vec!["{\"error\":\"this model only supports one image\"}"],
+            )
+        };
+        let (_alone, picture) = screen_picture::kept_alone(1500, 900, false);
+        let fake = Fake::new(vec![
+            says("/api/ps", vec![LOADED]),
+            refuses(),
+            refuses(),
+            says(
+                "/api/chat",
+                vec!["{\"message\":{\"content\":\"Far.\"},\"done\":true}\n"],
+            ),
+        ]);
+        let asks = with_tools(about(picture, request(Source::Ollama, &fake.address)));
+        let (reply, _) = talk(&asks, ALWAYS);
+        let reply = reply.unwrap();
+        assert!(!reply.without_tools && reply.text == "Far.");
+        let sent: Vec<_> = fake
+            .asked("/api/chat")
+            .iter()
+            .map(|body| {
+                let pictures = body["messages"][1]["images"].as_array().unwrap().len();
+                (pictures, body.get("tools").is_some())
+            })
+            .collect();
+        assert_eq!(sent, [(3, true), (3, false), (1, true)]);
+
+        // The key or the quota: the same with any picture.
+        let fake = Fake::new(vec![
+            says("/api/ps", vec![LOADED]),
+            Says {
+                status: "429 Too Many Requests",
+                ..says("/api/chat", vec!["{\"error\":\"slow down\"}"])
+            },
+        ]);
+        let asks = with_tools(about(picture, request(Source::Ollama, &fake.address)));
+        assert!(talk(&asks, ALWAYS).0.is_err());
+        assert_eq!(fake.asked("/api/chat").len(), 1);
+
+        // What is refused each time is a refusal.
+        let fake = Fake::new(vec![says("/api/ps", vec![LOADED]), refuses()]);
+        let (reply, _) = talk(
+            &about(picture, request(Source::Ollama, &fake.address)),
+            ALWAYS,
+        );
+        assert!(reply.unwrap_err().contains("only supports one image"));
+        assert_eq!(fake.asked("/api/chat").len(), 2);
     }
 
     #[test]
@@ -1212,6 +1371,12 @@ mod tests {
         elsewhere.stays = true;
         assert_eq!(talk(&elsewhere, ALWAYS).0.unwrap_err(), STAYS);
         assert_eq!(talk(&elsewhere, NEVER).0.unwrap_err(), ONLY_LOCAL);
+
+        // A picture that nobody has seen stays too, whatever the page says.
+        elsewhere.stays = false;
+        let (_alone, picture) = screen_picture::kept_alone(90, 90, true);
+        let asks = about(picture, elsewhere);
+        assert_eq!(talk(&asks, ALWAYS).0.unwrap_err(), STAYS);
     }
 
     #[test]
