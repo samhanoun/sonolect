@@ -127,7 +127,13 @@ import "../styles/palette.css";
 type Icon = typeof Mic;
 
 /** A page of the sidebar. */
-export type PalettePage = { id: ViewId; label: LocaleKeys; Icon: Icon };
+export type PalettePage = {
+  id: ViewId;
+  label: LocaleKeys;
+  /** What else it is looked for by. */
+  words?: LocaleKeys;
+  Icon: Icon;
+};
 
 type Item = {
   id: string;
@@ -757,10 +763,11 @@ function useCommands(
       },
     ];
     return [
-      ...pages.map(({ id, label, Icon }) => ({
+      ...pages.map(({ id, label, words, Icon }) => ({
         id: `page:${id}`,
         kind: "page" as const,
         title: t(label),
+        words: words && t(words),
         Icon,
         run: open(id),
       })),

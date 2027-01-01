@@ -28,6 +28,7 @@ import {
   useProviderStore,
   transcribeUsingProvider,
 } from "../providerSettings";
+import { PageHeading } from "./PageHeading";
 import { KeepAndFree, MyLanguages, StartAndEnd } from "./StudioCaptureSettings";
 import { liveTextOf } from "../liveText";
 import { LiveWords } from "./LiveWords";
@@ -190,21 +191,11 @@ export function StudioOverview({
   );
   return (
     <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.overview.eyebrow")}</p>
-          <h1>{t("studio.overview.title")}</h1>
-          <p>{t("studio.overview.subtitle")}</p>
-        </div>
-        <span className="studio-chip">{t("studio.overview.chip")}</span>
-      </div>
+      <PageHeading title={t("studio.nav.home")} />
       <UpdateQuestion recordings={captures.length} />
       {loaded && <FirstStepsReminder recordings={captures.length} />}
       <div className="studio-hero">
         <div>
-          <span className="studio-eyebrow">
-            {t("studio.overview.heroEyebrow")}
-          </span>
           <h2>
             {t("studio.overview.heroTitle1")}
             <br />
@@ -505,12 +496,10 @@ export function StudioTranscribe({
   };
   return (
     <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.transcribe.eyebrow")}</p>
-          <h1>{t("studio.transcribe.title")}</h1>
-          <p>{t("studio.transcribe.subtitle")}</p>
-        </div>
+      <PageHeading
+        title={t("studio.nav.transcribe")}
+        hint={t("studio.transcribe.subtitle")}
+      >
         {!isTauriRuntime() && (
           <>
             <button
@@ -530,7 +519,7 @@ export function StudioTranscribe({
             />
           </>
         )}
-      </div>
+      </PageHeading>
       {isTauriRuntime() && <StudioFileQueue />}
       {/* Not in the one developer setup where the preview transcribes. */}
       {!isTauriRuntime() &&
@@ -1070,13 +1059,7 @@ export function StudioSettings({
   );
   return (
     <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.settings.eyebrow")}</p>
-          <h1>{t("studio.settings.title")}</h1>
-          <p>{t("studio.settings.subtitle")}</p>
-        </div>
-      </div>
+      <PageHeading title={t("studio.nav.settings")} />
       <StudioDamaged kind="settings" />
       <StudioSettingsGroups
         groups={{

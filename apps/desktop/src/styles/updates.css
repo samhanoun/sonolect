@@ -103,24 +103,3 @@
   font-size: 13px;
   line-height: 1.55;
 }
-.studio-shell .studio-update-waits {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  margin-top: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--n-accent-line);
-  border-radius: 8px;
-  background: var(--n-accent-soft);
-  color: var(--n-text);
-  font-size: 13px;
-  text-align: left;
-}
-.studio-shell .studio-update-waits:hover {
-  background: var(--n-hover);
-}
-.studio-update-waits svg {
-  flex: none;
-  color: var(--n-accent);
-}

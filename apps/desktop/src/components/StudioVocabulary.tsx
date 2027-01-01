@@ -28,6 +28,7 @@ import {
 } from "../vocabularyFile";
 import { formsOf, mistakenForms } from "../dictionaryForms";
 import type { DictionaryEntry, Snippet } from "../wisprWorkflow";
+import { PageHeading } from "./PageHeading";
 import { StudioEntryList } from "./StudioEntryList";
 import { StudioOption } from "./StudioOption";
 import { useVocabularyFile, type FileOf } from "./StudioVocabularyFile";
@@ -176,9 +177,9 @@ function Dictionary() {
   };
   return (
     <div className="studio-page">
-      <Heading
-        title={t("studio.dictionary.title")}
-        subtitle={t(
+      <PageHeading
+        title={t("studio.nav.dictionary")}
+        hint={t(
           listens ? "studio.dictionary.subtitle" : "studio.dictionary.only",
         )}
       />
@@ -317,9 +318,9 @@ function Snippets() {
   };
   return (
     <div className="studio-page">
-      <Heading
-        title={t("studio.snippets.title")}
-        subtitle={t("studio.snippets.subtitle")}
+      <PageHeading
+        title={t("studio.nav.snippets")}
+        hint={t("studio.snippets.subtitle")}
       />
       <StudioDamaged kind="snippets" />
       <section className="studio-card">
@@ -489,19 +490,6 @@ function SpokenCommands() {
         onChange={(spokenEnter) => changeDictationSettings({ spokenEnter })}
       />
     </section>
-  );
-}
-
-function Heading({ title, subtitle }: { title: string; subtitle: string }) {
-  const t = useT();
-  return (
-    <div className="studio-page-heading">
-      <div>
-        <p className="studio-eyebrow">{t("studio.vocab.eyebrow")}</p>
-        <h1>{title}</h1>
-        <p>{subtitle}</p>
-      </div>
-    </div>
   );
 }
 

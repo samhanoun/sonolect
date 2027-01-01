@@ -38,8 +38,6 @@
   --n-warn-line: rgba(230, 194, 122, 0.2);
   --n-danger: #ef957e;
   --n-danger-fill: #8f2f22;
-  /* The bar on top: texts scroll under it, and must not shine through. */
-  --n-bar: #0d110f;
   --n-veil: rgba(13, 17, 15, 0.92);
   --n-backdrop: rgba(5, 8, 6, 0.6);
   --n-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -119,87 +117,6 @@ body,
     color 120ms var(--n-ease);
 }
 
-/* Sidebar */
-.studio-sidebar {
-  background: var(--n-surface);
-  border-right: 1px solid var(--n-line);
-  color: var(--n-text-2);
-  padding: 24px 16px 16px;
-}
-.studio-brand {
-  color: var(--n-text);
-  font-weight: 600;
-  letter-spacing: -0.8px;
-  padding: 0 12px;
-}
-.studio-brand small {
-  font: 400 11px var(--n-mono);
-  letter-spacing: 0;
-  color: var(--n-text-3);
-}
-.studio-new-recording {
-  background: var(--n-primary);
-  color: var(--n-primary-ink);
-  box-shadow: inset 0 0 0 1px var(--n-primary-line);
-  border-radius: 8px;
-  padding: 12px;
-  margin: 28px 0 24px;
-}
-.studio-new-recording:hover {
-  background: var(--n-primary-hover);
-}
-.studio-new-recording kbd {
-  /* A long shortcut takes two lines, as a long label does. */
-  white-space: normal;
-  color: inherit;
-  border-color: color-mix(in srgb, currentcolor 40%, transparent);
-  opacity: 0.85;
-}
-.studio-nav-group > p {
-  font-size: 11px;
-  letter-spacing: 0;
-  color: var(--n-text-3);
-  margin-bottom: 8px;
-}
-.studio-nav-group nav {
-  gap: 2px;
-}
-.studio-nav-group nav button {
-  color: var(--n-text-2);
-  padding: 8px 12px;
-  min-height: 36px;
-  border-radius: 8px;
-}
-.studio-nav-group nav button:hover {
-  background: var(--n-hover);
-  color: var(--n-text);
-}
-.studio-nav-group nav button.active {
-  background: var(--n-raised);
-  color: var(--n-text);
-  box-shadow: inset 0 0 0 1px var(--n-line-strong);
-}
-.studio-nav-group nav button.active svg {
-  color: var(--n-accent);
-}
-.studio-nav-group nav button span {
-  color: var(--n-accent);
-}
-.studio-sidebar-policy {
-  border-color: var(--n-line-strong);
-  background: var(--n-bg);
-}
-.studio-sidebar-policy > span {
-  color: var(--n-text);
-}
-.studio-sidebar-policy p,
-.studio-version {
-  color: var(--n-text-3);
-}
-.studio-version {
-  font-family: var(--n-mono);
-}
-
 /* Scroll bars: the wide ones of Windows would cut the panels in two. */
 .studio-shell,
 .studio-shell * {
@@ -207,51 +124,6 @@ body,
   scrollbar-color: var(--n-line-strong) transparent;
 }
 
-/* Top bar */
-.studio-topbar {
-  height: 64px;
-  background: var(--n-bar);
-  border-bottom-color: var(--n-line);
-  color: var(--n-text-3);
-  padding: 0 32px;
-}
-.studio-topbar > div:first-child > span {
-  color: var(--n-text-3);
-}
-.studio-topbar strong {
-  color: var(--n-text);
-}
-.studio-shell .studio-mode-control {
-  margin: 0;
-  border-color: var(--n-line-strong);
-  color: var(--n-text-2);
-  background: var(--n-surface);
-}
-.studio-mode-control select {
-  color: var(--n-text) !important;
-}
-.studio-search-button {
-  color: var(--n-text-2);
-}
-
-/* Page */
-.studio-page {
-  padding: 32px 32px 80px;
-}
-.studio-eyebrow {
-  font: 400 12px var(--n-mono) !important;
-  letter-spacing: 0;
-  color: var(--n-accent);
-  margin-bottom: 8px !important;
-}
-.studio-page h1 {
-  font-size: 36px;
-  letter-spacing: -1px;
-  color: var(--n-text);
-}
-.studio-page-heading p:not(.studio-eyebrow) {
-  color: var(--n-text-2);
-}
 .studio-chip {
   border-color: var(--n-line-strong);
   color: var(--n-text-2);

@@ -94,6 +94,7 @@ import {
 } from "../transcriptExport";
 import { readUsage } from "../usage";
 import { Highlighted } from "./Highlighted";
+import { PageHeading } from "./PageHeading";
 import { StudioCaptureText } from "./StudioCaptureText";
 import {
   FilterChips,
@@ -1326,12 +1327,7 @@ export function StudioLibrary({
     );
   return (
     <div ref={page} className="studio-page">
-      <div className="studio-page-heading studio-library-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.library.eyebrow")}</p>
-          <h1>{t("studio.library.title")}</h1>
-          <p>{t("studio.library.subtitle")}</p>
-        </div>
+      <PageHeading title={t("studio.nav.library")}>
         <div className="studio-form-buttons">
           {importing.button}
           <button
@@ -1353,7 +1349,7 @@ export function StudioLibrary({
             </button>
           )}
         </div>
-      </div>
+      </PageHeading>
       {importing.card}
       <input
         ref={search}

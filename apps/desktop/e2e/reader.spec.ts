@@ -89,7 +89,7 @@ const openReader = async (page: Page) => {
   await page.goto("/");
   await openPage(page, "speech");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    /Listen to anything you read/,
+    "Read aloud",
   );
 };
 
@@ -1208,7 +1208,7 @@ test.describe("the voices of the reader", () => {
       .getByRole("button", { name: "Choose an online model" })
       .click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      /Your models, your choice/,
+      "Models & voices",
     );
   });
 });
@@ -1243,7 +1243,7 @@ test.describe("the small player", () => {
       await expect(player(page)).toContainText("Playing");
 
       const dock = page.locator(".studio-recording-dock");
-      await page.getByRole("button", { name: /^New dictation/ }).click();
+      await page.getByRole("button", { name: /^Dictate/ }).click();
       await expect(dock).toBeVisible();
       await expect(mini).toBeVisible();
       expect(await boxesOverlap(mini, dock)).toBe(false);

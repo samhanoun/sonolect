@@ -289,6 +289,8 @@ async function* states(page: Page) {
   yield "whether the others in a call agree";
   await page.getByRole("button", { name: "They know, start" }).click();
   await expect(page.getByRole("timer")).toBeVisible();
+  // The timer is there before the call is, and what is said then is lost.
+  await expect(page.getByRole("button", { name: "Throw away" })).toBeVisible();
   await aConversation(page);
   await callState(page, {
     elapsedMs: 118 * 60_000,
@@ -402,7 +404,7 @@ async function* libraryStates(page: Page) {
   await expect(page.locator(".studio-library-undo button")).toBeVisible();
   yield "a recording that was deleted";
   await page
-    .locator(".studio-library-heading button")
+    .locator(".studio-page-actions button")
     .filter({ has: page.locator("svg.lucide-trash-2") })
     .click();
   // The one that was just deleted is among them.
@@ -490,7 +492,7 @@ async function openLibrary(page: Page, saved: Record<string, string>) {
 /** How far the studio is wider than its window, or a text than its card. */
 const sticksOut = (page: Page) =>
   page.evaluate(() =>
-    [".studio-main", ".studio-sidebar", ".studio-topbar"].filter((place) => {
+    [".studio-main", ".studio-sidebar"].filter((place) => {
       const element = document.querySelector(place)!;
       return element.scrollWidth > element.clientWidth + 1;
     }),

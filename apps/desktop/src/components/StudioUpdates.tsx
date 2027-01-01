@@ -255,8 +255,10 @@ export function SidebarVersion() {
             mayRestartNow() ? void restartForUpdate() : openUpdates()
           }
         >
-          <Download size={14} aria-hidden="true" />
-          {t("studio.updates.waits", { version: waiting })}
+          <Download size={18} aria-hidden="true" />
+          <span className="studio-nav-name">
+            {t("studio.updates.waits", { version: waiting })}
+          </span>
         </button>
       )}
       <p className="studio-version">

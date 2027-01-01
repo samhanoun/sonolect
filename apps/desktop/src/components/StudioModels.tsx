@@ -23,6 +23,7 @@ import {
   isSpeechService,
 } from "../speechServices";
 import { askForSetting } from "../settingsPage";
+import { PageHeading } from "./PageHeading";
 import { ProviderKey } from "./ProviderKey";
 import {
   SpeechModelField,
@@ -265,16 +266,7 @@ export default function StudioModels() {
   }, [refreshKeyStatus]);
   return (
     <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.models.eyebrow")}</p>
-          <h1>{t("studio.models.title")}</h1>
-          <p>{t("studio.models.subtitle")}</p>
-        </div>
-        <span className="studio-chip">
-          <ShieldCheck size={15} /> {t("studio.models.chip")}
-        </span>
-      </div>
+      <PageHeading title={t("studio.nav.models")} />
       <div className="studio-tabs">
         {(["providers", "stt", "tts", "text"] as const).map((value) => (
           <button

@@ -277,7 +277,7 @@ test.describe("Command palette", () => {
     ).toBeVisible();
     await palette(page).getByRole("textbox").fill("babbage");
     await page.keyboard.press("Enter");
-    await expect(title(page)).toHaveText("Find your flow");
+    await expect(title(page)).toHaveText("Transcribe");
     await expect(page.locator(".studio-editor")).toContainText(
       "difference engine",
     );

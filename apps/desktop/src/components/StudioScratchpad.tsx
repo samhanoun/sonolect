@@ -27,6 +27,7 @@ import {
   type Note,
 } from "../scratchpad";
 import { useDesktopStore } from "../store/appStore";
+import { PageHeading } from "./PageHeading";
 import { DictateButton } from "./notes/DictateButton";
 import { NoteList, useNoteFilter } from "./notes/NoteList";
 import { NoteTags } from "./notes/NoteTags";
@@ -80,12 +81,7 @@ export function StudioScratchpad() {
   const problem = error && localizeNativeMessage(error, t);
   return (
     <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.notes.eyebrow")}</p>
-          <h1>{t("studio.notes.title")}</h1>
-          <p>{t("studio.notes.subtitle")}</p>
-        </div>
+      <PageHeading title={t("studio.nav.notes")}>
         <div className="studio-notes-actions">
           <NotesFolderButton />
           {isTauriRuntime() && (
@@ -110,7 +106,7 @@ export function StudioScratchpad() {
             {t("studio.notes.new")}
           </button>
         </div>
-      </div>
+      </PageHeading>
       <NotesFolderCard />
       {(problem || message) && (
         <p className="studio-notice" role="status">

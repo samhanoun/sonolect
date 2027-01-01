@@ -65,7 +65,7 @@ const tooWide = (page: Page) =>
   page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        ".studio-main, .studio-sidebar, .studio-topbar, .studio-notes-window, .studio-notes-window :is(header, footer, .studio-note, .studio-note > :not(.away), .studio-tag-field)",
+        ".studio-main, .studio-sidebar, .studio-notes-window, .studio-notes-window :is(header, footer, .studio-note, .studio-note > :not(.away), .studio-tag-field)",
       ),
     ]
       .filter((element) => element.scrollWidth > element.clientWidth + 1)
@@ -148,8 +148,9 @@ const cutOff = (page: Page) =>
         "select, input[placeholder]",
       ),
     ].flatMap((field) => {
-      // A field that is not shown has no box, and no room to measure.
-      if (!field.getClientRects().length) return [];
+      // A field that is not shown has no box, and no room to measure. Nor has
+      // one that lies unseen over the icon that says the same.
+      if (!field.checkVisibility({ opacityProperty: true })) return [];
       const style = getComputedStyle(field);
       pen.font = style.font;
       const menu = field instanceof HTMLSelectElement;

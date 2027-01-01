@@ -1,23 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  AudioLines,
-  BookOpen,
-  ChartNoAxesColumn,
-  Command,
-  FileAudio,
-  Folder,
-  LayoutDashboard,
-  Mic,
-  NotebookPen,
-  Phone,
-  Search,
-  Settings2,
-  ShieldCheck,
-  SlidersHorizontal,
-  Volume2,
-  Quote,
-  WandSparkles,
-} from "lucide-react";
+import { AudioLines } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import {
   addedNow,
@@ -27,15 +9,10 @@ import {
   type ViewId,
 } from "../store/appStore";
 import { useProviderStore, setProviderMode } from "../providerSettings";
-import { useT, type LocaleKeys } from "../i18n";
-import {
-  isMacPlatform,
-  isTauriRuntime,
-  isWindowsPlatform,
-} from "../desktopNative";
+import { useT } from "../i18n";
+import { isTauriRuntime, isWindowsPlatform } from "../desktopNative";
 import {
   TRANSCRIBING_TIMER_DELAY_MS,
-  compactAccelerator,
   isDictation,
   liveTail,
   pushLevel,
@@ -52,7 +29,6 @@ import { liveTextOf } from "../liveText";
 import { followLibrary } from "../callStore";
 import { followFiles } from "../fileQueue";
 import { useFirstRun, useFirstStart } from "../firstRun";
-import { shortcutKeyNames } from "../shortcuts";
 import { LiveWords } from "./LiveWords";
 import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
@@ -69,7 +45,8 @@ import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
 import { StudioScratchpad } from "./StudioScratchpad";
 import { StudioSpeech } from "./StudioSpeech";
 import { StudioTransforms } from "./StudioTransforms";
-import { SidebarVersion, UpdateNotice } from "./StudioUpdates";
+import { NAVIGATION, StudioSidebar } from "./StudioSidebar";
+import { UpdateNotice } from "./StudioUpdates";
 import { TransformShortcut } from "./TransformShortcut";
 import { StudioVocabulary } from "./StudioVocabulary";
 import { MiniPlayer } from "./reader/MiniPlayer";
@@ -77,6 +54,7 @@ import { useReaderStore } from "../reader/readerStore";
 import "../studio.css";
 import "../studio-night.css";
 import "../studio-day.css";
+import "../styles/frame.css";
 import "../styles/dock.css";
 import "../styles/own-program.css";
 import "../styles/paste.css";
@@ -85,90 +63,6 @@ import "../styles/textai.css";
 import "../styles/reader.css";
 import "../styles/readable.css";
 
-type NavigationGroup = "workspace" | "personalize";
-const navigation: {
-  id: ViewId;
-  label: LocaleKeys;
-  Icon: typeof Mic;
-  group: NavigationGroup;
-}[] = [
-  {
-    id: "home",
-    label: "studio.nav.home",
-    Icon: LayoutDashboard,
-    group: "workspace",
-  },
-  {
-    id: "transcribe",
-    label: "studio.nav.transcribe",
-    Icon: AudioLines,
-    group: "workspace",
-  },
-  {
-    id: "meeting",
-    label: "studio.nav.calls",
-    Icon: Phone,
-    group: "workspace",
-  },
-  {
-    id: "speech",
-    label: "studio.nav.speech",
-    Icon: Volume2,
-    group: "workspace",
-  },
-  {
-    id: "library",
-    label: "studio.nav.library",
-    Icon: Folder,
-    group: "workspace",
-  },
-  {
-    id: "notes",
-    label: "studio.nav.notes",
-    Icon: NotebookPen,
-    group: "workspace",
-  },
-  {
-    id: "insights",
-    label: "studio.nav.insights",
-    Icon: ChartNoAxesColumn,
-    group: "workspace",
-  },
-  {
-    id: "dictionary",
-    label: "studio.nav.dictionary",
-    Icon: BookOpen,
-    group: "personalize",
-  },
-  {
-    id: "snippets",
-    label: "studio.nav.snippets",
-    Icon: Quote,
-    group: "personalize",
-  },
-  {
-    id: "transforms",
-    label: "nav.transforms",
-    Icon: WandSparkles,
-    group: "personalize",
-  },
-  {
-    id: "models",
-    label: "studio.nav.models",
-    Icon: SlidersHorizontal,
-    group: "personalize",
-  },
-  {
-    id: "settings",
-    label: "studio.nav.settings",
-    Icon: Settings2,
-    group: "personalize",
-  },
-];
-const navigationGroups: { id: NavigationGroup; label: LocaleKeys }[] = [
-  { id: "workspace", label: "studio.group.workspace" },
-  { id: "personalize", label: "studio.group.personalize" },
-];
 /** The dock has room for a line or two of live text. */
 const DOCK_LIVE_MAX = 120;
 const DOCK_LEVELS = 5;
@@ -388,17 +282,13 @@ export default function StudioShell() {
   // Not the whole store: this draws the open page again, and the transcript
   // changes on every key press.
   const main = useRef<HTMLElement>(null);
-  const { activeView, privacyLevel, recordingState, shortcuts } =
-    useDesktopStore(
-      useShallow((state) => ({
-        activeView: state.activeView,
-        privacyLevel: state.privacyLevel,
-        recordingState: state.recordingState,
-        shortcuts: state.shortcuts,
-      })),
-    );
-  const { setActiveView, setPrivacyLevel, setCommandOpen, toggleRecording } =
-    useDesktopStore.getState();
+  const { activeView, privacyLevel } = useDesktopStore(
+    useShallow((state) => ({
+      activeView: state.activeView,
+      privacyLevel: state.privacyLevel,
+    })),
+  );
+  const { setActiveView } = useDesktopStore.getState();
   const t = useT();
   const { captures, loaded, refresh, error } = useSavedCaptures();
   useEffect(() => followLibrary(captures), [captures]);
@@ -456,116 +346,10 @@ export default function StudioShell() {
   if (activeView === "onboarding") return <FirstRunShell />;
   return (
     <div className="studio-shell">
-      <aside className="studio-sidebar">
-        <div className="studio-brand">
-          sonolect<span>.</span>
-          <small>{t("studio.brand.tagline")}</small>
-        </div>
-        <button
-          className="studio-new-recording"
-          onClick={() => {
-            setActiveView("transcribe");
-            toggleRecording();
-          }}
-          disabled={
-            recordingState === "uploading" ||
-            recordingState === "requesting-permission"
-          }
-        >
-          <Mic size={18} />
-          {recordingState === "recording"
-            ? t("studio.dictation.stop")
-            : t("studio.dictation.new")}
-          <kbd>
-            {compactAccelerator(
-              shortcuts.toggle,
-              isMacPlatform(),
-              shortcutKeyNames(t),
-            )}
-          </kbd>
-        </button>
-        {navigationGroups.map((group) => (
-          <div className="studio-nav-group" key={group.id}>
-            <p>{t(group.label)}</p>
-            <nav aria-label={t(group.label)}>
-              {navigation
-                .filter((item) => item.group === group.id)
-                .map(({ id, label, Icon }) => (
-                  <button
-                    className={activeView === id ? "active" : ""}
-                    aria-current={activeView === id ? "page" : undefined}
-                    data-view={id}
-                    key={id}
-                    onClick={() => setActiveView(id)}
-                  >
-                    <Icon size={18} />
-                    {t(label)}
-                    {activeView === id && <span aria-hidden="true">•</span>}
-                  </button>
-                ))}
-            </nav>
-          </div>
-        ))}
-        <div className="studio-sidebar-bottom">
-          <div className="studio-sidebar-policy">
-            <span>
-              <i />
-              {privacyLevel === "local"
-                ? t("studio.mode.localProcessing")
-                : t("studio.mode.cloud")}
-            </span>
-            <p>
-              {privacyLevel === "local"
-                ? t("studio.mode.localHint")
-                : t("studio.mode.cloudHint")}
-            </p>
-          </div>
-          <SidebarVersion />
-        </div>
-      </aside>
+      <StudioSidebar />
       <div className="studio-column">
         <UpdateNotice />
         <main ref={main} className="studio-main">
-          <header className="studio-topbar">
-            <div>
-              <small>{t("studio.group.workspace")}</small> <span>/</span>
-              <strong>
-                {t(
-                  navigation.find((item) => item.id === activeView)?.label ??
-                    "studio.nav.settings",
-                )}
-              </strong>
-            </div>
-            <div className="studio-topbar-actions">
-              <label className="studio-mode-control">
-                <ShieldCheck size={16} />
-                <select
-                  aria-label={t("studio.mode.label")}
-                  value={privacyLevel}
-                  onChange={(event) =>
-                    setPrivacyLevel(event.target.value as "local" | "cloud")
-                  }
-                >
-                  <option value="local">{t("studio.mode.local")}</option>
-                  <option value="cloud">{t("studio.mode.cloud")}</option>
-                </select>
-              </label>
-              <button
-                className="studio-search-button"
-                onClick={() => setCommandOpen(true)}
-                aria-label={t("studio.topbar.search")}
-              >
-                <Search size={17} />
-                <kbd>
-                  {compactAccelerator(
-                    shortcuts.commandPalette,
-                    isMacPlatform(),
-                    shortcutKeyNames(t),
-                  )}
-                </kbd>
-              </button>
-            </div>
-          </header>
           {pages[activeView] || pages.home}
         </main>
       </div>
@@ -573,7 +357,7 @@ export default function StudioShell() {
       <MiniPlayer />
       <FileDropCover />
       <StudioNotices />
-      <StudioPalette pages={navigation} captures={captures} />
+      <StudioPalette pages={NAVIGATION} captures={captures} />
     </div>
   );
 }

@@ -23,6 +23,7 @@ import {
   type ReadyTransform,
   type TransformId,
 } from "../transforms";
+import { PageHeading } from "./PageHeading";
 import { WrittenLanguageOptions } from "./StudioLanguages";
 
 const EFFECTS: Record<ReadyTransform, LocaleKeys> = {
@@ -55,13 +56,10 @@ export function StudioTransforms({
   const current = transformName(chosen, transforms, t) ? chosen : "polish";
   return (
     <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.transforms.eyebrow")}</p>
-          <h1>{t("studio.transforms.title")}</h1>
-          <p>{t("studio.transforms.hint")}</p>
-        </div>
-      </div>
+      <PageHeading
+        title={t("nav.transforms")}
+        hint={t("studio.transforms.hint")}
+      />
       <div className="studio-textai-stack">
         <StudioDamaged kind="settings" about={SETTINGS_KEYS.dictation} />
         <section className="studio-card" aria-labelledby="transforms-try">

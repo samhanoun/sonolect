@@ -428,7 +428,7 @@ test.describe("The speech model's own translation", () => {
     await expect(notice).toContainText("Until then, nothing is translated.");
     await notice.getByRole("button").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Make yourself at home",
+      "Settings",
     );
     // It leads to the models, and not only to the settings.
     await expect(

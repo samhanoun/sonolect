@@ -12,6 +12,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useT } from "../../i18n";
 import { useReaderStore } from "../../reader/readerStore";
 import type { BookSummary } from "../../reader/types";
+import { PageHeading } from "../PageHeading";
 import { PasteDialog } from "./PasteDialog";
 import { ReaderProblems } from "./ReaderProblems";
 import { VoiceDialog } from "./VoiceDialog";
@@ -57,12 +58,10 @@ export function ReaderLibrary() {
   );
   return (
     <div className="studio-page reader-library">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.speech.eyebrow")}</p>
-          <h1>{t("studio.speech.title")}</h1>
-          <p>{t("studio.speech.subtitle")}</p>
-        </div>
+      <PageHeading
+        title={t("studio.nav.speech")}
+        hint={t("studio.speech.subtitle")}
+      >
         <button
           type="button"
           className="studio-button ghost"
@@ -71,7 +70,7 @@ export function ReaderLibrary() {
         >
           <Mic2 size={16} /> {t("studio.reader.voices")}
         </button>
-      </div>
+      </PageHeading>
       <input
         ref={picker}
         type="file"

@@ -145,10 +145,10 @@ test.describe("First steps", () => {
     });
 
     await go(page, "Start using Sonolect");
-    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(title(page)).toHaveText("Home");
     await expect(page.locator(".studio-recording-dock")).toHaveCount(0);
     await page.reload();
-    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(title(page)).toHaveText("Home");
   });
 
   test("on a Mac, the last step asks for what pasting needs", async ({
@@ -185,11 +185,11 @@ test.describe("First steps", () => {
       page.getByRole("radio", { name: /^Fast and accurate/ }),
     ).toBeChecked();
     await go(page, "Finish later");
-    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(title(page)).toHaveText("Home");
     await expect(page.getByText(/under “First steps”/)).toBeVisible();
 
     await page.reload();
-    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(title(page)).toHaveText("Home");
     await openSettings(page, "first-steps");
     await go(page, "Go on (1 of 6 done)");
     await expect(current(page)).toContainText("Speech model");
@@ -209,7 +209,7 @@ test.describe("First steps", () => {
     await line.getByRole("button", { name: "Dismiss" }).click();
     await expect(line).toHaveCount(0);
     await page.reload();
-    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(title(page)).toHaveText("Home");
     await expect(line).toHaveCount(0);
   });
 
@@ -237,7 +237,7 @@ test.describe("First steps", () => {
       ),
     );
     await page.goto("/");
-    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(title(page)).toHaveText("Home");
     // The library is still being read.
     const line = page.getByRole("group", { name: "First steps" });
     await page.waitForTimeout(200);
@@ -379,7 +379,7 @@ test.describe("First steps", () => {
 test.describe("First steps for somebody who knows Sonolect", () => {
   const home = async (page: Page) => {
     await page.goto("/");
-    await expect(title(page)).toHaveText("Make room for your thoughts");
+    await expect(title(page)).toHaveText("Home");
   };
 
   test("stay away with a model", async ({ page }) => {

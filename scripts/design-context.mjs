@@ -35,8 +35,10 @@ write(
 );
 write(
   "layouts",
-  "# Current shared layout\nStudioShell (sidebar, quick navigation, header and the active page) is the desktop shell. main.tsx mounts it next to the dictation bubble.\n" +
+  "# Current shared layout\nStudioShell (StudioSidebar, command palette and the active page) is the desktop shell. The page lies as a lighter plate beside the menu; that is in styles/frame.css. main.tsx mounts it next to the dictation bubble.\n" +
     dump("apps/desktop/src/components/StudioShell.tsx") +
+    dump("apps/desktop/src/components/StudioSidebar.tsx") +
+    dump("apps/desktop/src/styles/frame.css") +
     dump("apps/desktop/src/main.tsx"),
 );
 write(
@@ -95,11 +97,11 @@ write(
 );
 write(
   "extractable-components",
-  "# Target extraction selection\nThe shell is StudioShell (apps/desktop/src/components/StudioShell.tsx; state: activeView). The Models & voices page is StudioModels (apps/desktop/src/components/StudioModels.tsx). No layout components are extracted for the canvas; basic input, button and card styles come from the studio.css classes.\n",
+  "# Target extraction selection\nThe shell is StudioShell (apps/desktop/src/components/StudioShell.tsx; state: activeView), its menu StudioSidebar. The Models & voices page is StudioModels (apps/desktop/src/components/StudioModels.tsx). No layout components are extracted for the canvas; basic input, button and card styles come from the studio.css classes.\n",
 );
 fs.writeFileSync(
   ".superdesign/design-system.md",
-  "# Sonolect Studio design direction\n\nTarget: Windows voice workspace, local-first with explicit online providers. New Models & voices page plus shared shell. Primary inspiration: Superdesign mosaic-grid-architecture-style.\n\nPalette: ivory #F5F6F2 main canvas, white #FFFFFF surfaces, forest #1F3429 primary, lime #DDF39A quiet accent, text #202923, muted #6C766E, hairline #E0E6DD. Dark forest sidebar. No gradients/glass effects. Segoe UI/Arial locally available fonts, 14px body, 32px main title, 11px section labels; 4/8/12/16/24/32px spacing; 12px card radius. Native-feeling, calm, spacious, clear hierarchy.\n\nNavigation: Overview, Transcribe, Text to speech, Library, Dictionary, Snippets, Models & voices, Settings. Header: processing mode and model summary. Provider cards: key saved or absent (never fabricated connected state), OpenRouter speech support, OpenCode Zen text-model support, local Whisper. Model selector filters by actual capability. Keys are masked and kept in Windows Credential Manager. Voice playback is manual; no audio starts automatically.\n\nNo customer stats, fake history, fake model prices or fabricated connection success. Empty/loading/error/saved states required. Keyboard focus visible. Reduced motion respected. Model download is distinct from cloud inference.\n",
+  "# Sonolect Studio design direction\n\nTarget: Windows voice workspace, local-first with explicit online providers. New Models & voices page plus shared shell. Primary inspiration: Superdesign mosaic-grid-architecture-style.\n\nPalette: ivory #F5F6F2 main canvas, white #FFFFFF surfaces, forest #1F3429 primary, lime #DDF39A quiet accent, text #202923, muted #6C766E, hairline #E0E6DD. Dark forest sidebar. No gradients/glass effects. Segoe UI/Arial locally available fonts, 14px body, 32px main title, 11px section labels; 4/8/12/16/24/32px spacing; 12px card radius. Native-feeling, calm, spacious, clear hierarchy.\n\nNavigation: Home, Library, Notes; Create: Transcribe, Calls, Read aloud, Assistant; The way you write: Dictionary, Snippets, Transforms; at the foot: Insights, Models & voices, Settings and the processing mode. No header above the page. Provider cards: key saved or absent (never fabricated connected state), OpenRouter speech support, OpenCode Zen text-model support, local Whisper. Model selector filters by actual capability. Keys are masked and kept in Windows Credential Manager. Voice playback is manual; no audio starts automatically.\n\nNo customer stats, fake history, fake model prices or fabricated connection success. Empty/loading/error/saved states required. Keyboard focus visible. Reduced motion respected. Model download is distinct from cloud inference.\n",
 );
 console.log(
   missing.length === 0

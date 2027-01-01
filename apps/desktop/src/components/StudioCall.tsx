@@ -87,6 +87,7 @@ import { askForSetting } from "../settingsPage";
 import { useDesktopStore } from "../store/appStore";
 import { readsHere, textModelFrom } from "../textEngine";
 import { LiveWords } from "./LiveWords";
+import { PageHeading } from "./PageHeading";
 import { StudioCallEvent } from "./StudioCallEvent";
 import { SpeakerField, useCapturePlayer } from "./StudioSegments";
 import { pausedText, sizeOf } from "./StudioDownload";
@@ -173,25 +174,25 @@ export function StudioCall({ captures }: { captures: SavedCapture[] }) {
   const live = phase === "recording" || phase === "finishing";
   return (
     <div className="studio-page studio-call" ref={page}>
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.call.eyebrow")}</p>
-          {phase === "done" ? (
+      <PageHeading
+        title={
+          phase === "done" ? (
             <h1 tabIndex={-1} data-next>
               {t("studio.call.saved")}
             </h1>
           ) : (
-            <h1>{t("studio.call.title")}</h1>
-          )}
-          {!live && phase !== "done" && <p>{t("studio.call.subtitle")}</p>}
-        </div>
+            t("studio.nav.calls")
+          )
+        }
+        hint={!live && phase !== "done" && t("studio.call.subtitle")}
+      >
         {phase === "done" && (
           <button className="studio-button" onClick={closeCall}>
             <Phone size={16} aria-hidden="true" />
             {t("studio.call.again")}
           </button>
         )}
-      </div>
+      </PageHeading>
       {phase !== "done" && <Console phase={phase} />}
       {live && <CallEvent />}
       {!deleted && <Message />}
