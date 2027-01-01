@@ -68,7 +68,7 @@ import {
 import { askForSetting } from "./settingsPage";
 import { isOnThisComputer } from "./speechServices";
 import { pasteKeys, shortcutKeyNames } from "./shortcuts";
-import { useDesktopStore } from "./store/appStore";
+import { useDesktopStore, type SpokenStart } from "./store/appStore";
 import {
   cancelTextTask,
   chatRunner,
@@ -572,8 +572,9 @@ let starting = false;
 /**
  * The shortcut: records a question, or ends the one that is being recorded.
  * Another dictation is left alone; a question asked behind one waits.
+ * `spoken`: words have started it, and not a key.
  */
-export async function askByVoice(): Promise<void> {
+export async function askByVoice(spoken?: SpokenStart): Promise<void> {
   if (!isTauriRuntime()) {
     store().addToast("provider.previewOnly");
     return;
@@ -623,7 +624,7 @@ export async function askByVoice(): Promise<void> {
       return;
     }
     if (now === "completed" || now === "error") store().resetVoiceCapture();
-    void store().startVoiceCapture("hotkey", false, place);
+    void store().startVoiceCapture("hotkey", false, place, spoken);
   } finally {
     starting = false;
   }

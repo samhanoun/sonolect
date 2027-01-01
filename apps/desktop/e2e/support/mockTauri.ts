@@ -374,6 +374,14 @@ export async function installMockTauri(
     selectionFails?: string;
     /** Why no picture can be taken of the window in front. */
     pictureFails?: string;
+    /** What the speech model writes at the beginnings of speech, one by one. */
+    heardStarts?: {
+      text?: string;
+      starts?: boolean;
+      far?: number;
+      /** Why it writes nothing. */
+      fails?: string;
+    }[];
     /** true: a part of each recording is not understood. */
     partMissing?: boolean;
     /** Why a dictation cannot be transcribed. Its recording is kept. */
@@ -452,6 +460,7 @@ export async function installMockTauri(
       selection,
       selectionFails,
       pictureFails,
+      heardStarts,
       partMissing,
       speechFails,
       heardAgain,
@@ -1560,6 +1569,24 @@ export async function installMockTauri(
                 cancelledRuns.add(args.job as string);
                 release("text_engine_run", args.job);
                 return null;
+              case "spoken_start_check":
+                if ((args.words as string).replace(/\W/g, "").length < 6)
+                  throw "These words are too short: others would start a dictation as well.";
+                return null;
+              case "spoken_start_hear": {
+                const { fails, ...heard } = heardStarts.shift() ?? {};
+                if (fails) throw fails;
+                return {
+                  text: "",
+                  starts: false,
+                  goesOn: false,
+                  far: 1,
+                  alone: true,
+                  said: "",
+                  tookMs: 180,
+                  ...heard,
+                };
+              }
               case "screen_picture_take":
                 if (pictureFails) throw pictureFails;
                 return {
@@ -2461,6 +2488,7 @@ export async function installMockTauri(
       selection: [options.selection ?? ""].flat(),
       selectionFails: options.selectionFails ?? "",
       pictureFails: options.pictureFails ?? "",
+      heardStarts: options.heardStarts ?? [],
       partMissing: options.partMissing ?? false,
       speechFails: options.speechFails ?? "",
       heardAgain: options.heardAgain ?? "Transcribed again.",

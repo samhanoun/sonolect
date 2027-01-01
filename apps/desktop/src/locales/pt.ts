@@ -365,6 +365,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "é uma a mais. Cabem 5.000 notas de cada vez.",
   "studio.notes.folder.why.failed": "não pôde ser lido ou salvo.",
   "studio.notes.folder.more": "e mais {count}",
+  "native.spokenTooShort":
+    "Estas palavras são curtas demais: outras também começariam um ditado.",
+  "native.spokenTooLong": "Estas palavras são longas demais.",
   "native.pictureGone": "A imagem não está mais aqui. Capture de novo.",
   "native.pictureFailed": "Não foi possível capturar a imagem.",
   "native.pictureMinimised":
@@ -1598,6 +1601,44 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.capture.quiet": "Eu sussurro ou falo muito baixo",
   "studio.capture.quiet.effect":
     "As palavras ditas em voz baixa ficam mais altas e não são mais confundidas com ruído. Em um lugar barulhento, deixe esta opção desativada.",
+  "studio.voiceStart.title": "Começar falando",
+  "studio.voiceStart.on": "Começar quando eu disser certas palavras",
+  "studio.voiceStart.on.effect":
+    "Sem tecla. O Sonolect mantém seu microfone aberto, e seu modelo de voz olha as primeiras palavras depois de cada silêncio. O que ele ouve não é guardado e nunca sai deste computador. O Windows mostra o tempo todo o sinal do microfone.",
+  "studio.voiceStart.words": "As palavras",
+  "studio.voiceStart.words.effect":
+    "Pelo menos seis letras, e nada que você diga de qualquer forma. “Hey” e um nome funcionam bem.",
+  "studio.voiceStart.opens": "O que elas começam",
+  "studio.voiceStart.opens.effect":
+    "Um ditado vai para onde está o cursor, como com o atalho.",
+  "studio.voiceStart.opens.dictation": "Um ditado",
+  "studio.voiceStart.opens.question": "Uma pergunta ao assistente",
+  "studio.voiceStart.opens.question.effect":
+    "Com uma pergunta, o Sonolect também lê o que está selecionado no aplicativo à frente, como com o atalho.",
+  "studio.voiceStart.pause": "Terminar após uma pausa de",
+  "studio.voiceStart.pause.effect": "O atalho também termina, e Esc descarta.",
+  "studio.voiceStart.state.opens": "Abrindo o microfone…",
+  "studio.voiceStart.state.listening": "À espera de “{words}”.",
+  "studio.voiceStart.state.inCall": "Não enquanto uma chamada é gravada.",
+  "studio.voiceStart.state.noModel":
+    "Isso precisa de um modelo de voz neste computador.",
+  "studio.voiceStart.state.bluetooth":
+    "Não com um microfone Bluetooth: tudo o que você ouve soaria como uma ligação. Escolha outro microfone.",
+  "studio.voiceStart.state.noMicrophone":
+    "Nenhum microfone dá som. O Sonolect tenta de novo sozinho, pelo menos uma vez por minuto.",
+  "studio.voiceStart.slow":
+    "Este computador precisa de mais de dois segundos para as palavras. Um modelo de voz menor é mais rápido.",
+  "studio.voiceStart.problem":
+    "O modelo de voz não conseguiu examinar o que foi dito: {problem}",
+  "studio.voiceStart.try": "Testar as palavras",
+  "studio.voiceStart.try.stop": "Parar de testar",
+  "studio.voiceStart.try.say":
+    "Diga agora “{words}”. Nada começa durante o teste.",
+  "studio.voiceStart.heard.starts": "Ouvido: “{text}” Isso começa.",
+  "studio.voiceStart.heard.nothing": "Ouvido: “{text}” Isso não começa nada.",
+  "studio.voiceStart.accept": "Aceitar também isto",
+  "studio.voiceStart.learned": "Também aceito:",
+  "studio.voiceStart.learned.remove": "Remover “{text}”",
   "studio.capture.languages": "Os idiomas que eu falo",
   "studio.capture.languages.effect":
     "Quando o idioma está em “Detectar automaticamente”, o Sonolect só escolhe entre estes. O menu do ícone perto do relógio mostra só estes.",
@@ -2546,6 +2587,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.language": "Idioma falado",
   "studio.tray.cleanup": "Revisão",
   "studio.tray.quiet": "Voz baixa",
+  "studio.tray.spokenStart": "Começar quando eu disser “{words}”",
+  "studio.tray.waits": "Sonolect: à espera de “{words}”",
   "studio.tray.more": "Mais",
   "studio.tray.freeModel": "Tirar o modelo de fala da memória",
   "studio.tray.hideBubble": "Ocultar o balão por uma hora",
@@ -3179,6 +3222,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.words.microphone":
     "mic, entrada, fone, headset, dispositivo de gravação, nível",
   "studio.words.quiet": "sussurrar, sussurro, falar baixo",
+  "studio.words.spokenStart":
+    "palavra de ativação, ativação por voz, mãos livres, hey, sem tecla",
   "studio.words.memory":
     "RAM, VRAM, descarregar, liberar a memória, memória de vídeo",
   "studio.words.notesWindow":

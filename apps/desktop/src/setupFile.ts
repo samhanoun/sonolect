@@ -104,6 +104,12 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   assistantReads: null,
   assistantAdds: null,
   assistantSees: null,
+  // And whether it listens all the time, to whom.
+  spokenStart: null,
+  spokenStartWords: null,
+  spokenStartLearned: null,
+  spokenStartOpens: null,
+  spokenStartPause: null,
   name: null,
   email: null,
   textSource: null,

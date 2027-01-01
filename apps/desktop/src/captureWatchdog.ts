@@ -13,6 +13,16 @@ export type WatchdogLimits = {
   stopAfterSilence: number;
   /** Ends it after so many minutes in any case; 0 for never. */
   longestMinutes: number;
+  /** Words started it, so that a pause ends it. */
+  handsFree?: HandsFree | undefined;
+};
+
+/** A recording that nobody ends with a key. */
+export type HandsFree = {
+  /** The pause that ends it, in seconds. */
+  pause: number;
+  /** How loud it is there while nobody speaks, from 0 to 1. */
+  noise: number;
 };
 
 /** One of the Studio lasts, and may be silent, as long as it likes. */
@@ -23,10 +33,12 @@ export const limitsFor = (
     stopAfterSilence: number;
     longestDictation: number;
   },
+  handsFree?: HandsFree,
 ): WatchdogLimits => ({
   quietVoice: settings.quietVoice,
-  stopAfterSilence: dictation ? settings.stopAfterSilence : 0,
-  longestMinutes: dictation ? settings.longestDictation : 0,
+  stopAfterSilence: dictation && !handsFree ? settings.stopAfterSilence : 0,
+  longestMinutes: dictation || handsFree ? settings.longestDictation : 0,
+  ...(handsFree ? { handsFree } : {}),
 });
 
 export type WatchdogReport =
@@ -41,6 +53,10 @@ export type WatchdogReport =
   /** Nobody has spoken for as long as the user allows. */
   | "stopSilence"
   | "stopLength"
+  /** What was said without a key is over. */
+  | "stopPause"
+  /** Nothing came after the words that started it. */
+  | "stopNothing"
   /** The microphone gives no sound any more. */
   | "gone"
   /** The computer slept in the middle of the dictation. */
@@ -70,6 +86,10 @@ const MUTED_AGAIN_MS = 60_000;
 /** People think before they speak: the second time it says so again. */
 const SILENT_AFTER_MS = [7_000, 20_000];
 const WARNING_MS = 60_000;
+/** Somebody who has just said the words thinks about what to say. */
+const FIRST_WORDS_MS = 6_000;
+/** How far a voice stands out of the noise around. */
+const STANDS_OUT = 3;
 /** Checks without a single block in between: three seconds. */
 const GONE_CHECKS = 3;
 const CHECK_MS = 1_000;
@@ -133,7 +153,9 @@ export class CaptureWatchdog {
     } else this.nothingSince ??= now;
     // The timer of a hidden window can be slow.
     if (now - this.checkedAt >= 2 * CHECK_MS) this.check(now);
-    const voice = level > (this.limits.quietVoice ? QUIET_VOICE : VOICE);
+    const { quietVoice, handsFree } = this.limits;
+    const least = quietVoice ? QUIET_VOICE : VOICE;
+    const voice = level > Math.max(least, (handsFree?.noise ?? 0) * STANDS_OUT);
     this.voiceBlocks = voice ? this.voiceBlocks + 1 : 0;
     if (this.voiceBlocks < VOICE_BLOCKS) return;
     this.lastVoiceAt = now;
@@ -204,7 +226,14 @@ export class CaptureWatchdog {
   }
 
   private checkEnd(now: number) {
-    const { stopAfterSilence } = this.limits;
+    const { stopAfterSilence, handsFree } = this.limits;
+    if (handsFree) {
+      const silentMs = now - this.lastVoiceAt;
+      if (this.heardVoice && silentMs >= handsFree.pause * 1000)
+        return this.end("stopPause");
+      if (!this.heardVoice && silentMs >= FIRST_WORDS_MS)
+        return this.end("stopNothing");
+    }
     const silenceEndsAt =
       stopAfterSilence > 0
         ? this.lastVoiceAt + stopAfterSilence * 1000

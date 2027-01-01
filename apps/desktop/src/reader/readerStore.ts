@@ -423,6 +423,9 @@ export function languageWithoutVoice(state: ReaderState): string | null {
 const isReading = ({ state }: PlayerSnapshot) =>
   state === "playing" || state === "preparing" || state === "waiting";
 
+/** Whether a voice of Sonolect is heard now, or in a moment. */
+export const readsAloudNow = () => isReading(useReaderStore.getState().player);
+
 const player = createReaderPlayer({
   createAudio: () => new Audio(),
   speak,

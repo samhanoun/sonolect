@@ -284,6 +284,12 @@ Steps:
     - Hide the bubble from screen sharing and share the screen: the window is not seen either.
     - With a screen reader (NVDA, Narrator, VoiceOver): every button says its name, the list says which note is open, and the message after a deletion is announced.
     - On macOS and Linux: the shortcut, the tray and Esc as above, but on macOS the keyboard stays with Sonolect after it until another app is clicked. A right click on a link in the preview and `Open Link` change nothing. On Wayland the system places the window and says nothing about where it was, so only its size comes back; the focus goes where the system sends it.
+32. Words that start a dictation, on Windows:
+    - Switch on `Start when I say some words`, press `Try the words` and say "Hey Sonolect" five times, near and from the other side of the room: the card says each time that it starts. Accept what the model wrote otherwise, and try again.
+    - In Notepad, say the words, wait and go on with a sentence; then say both in one breath: each time only the sentence is pasted, a few seconds after its end. Say the words and nothing else: the bubble goes away by itself and nothing is pasted.
+    - Leave it on for an hour of work with talk, music and a video in the background: note how often something started that nobody asked for, and the load of the processor and of the graphics card meanwhile.
+    - Lock the computer (Win+L), say the words and unlock it: nothing has started. The same during a call that is recorded, and while Sonolect reads aloud.
+    - Unplug the microphone, plug it in again, and let the computer sleep for a minute: the words work again within ten seconds. With a Bluetooth headset the card says why they do not.
 
 ## Recording a call (hand test)
 

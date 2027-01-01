@@ -30,6 +30,13 @@ import {
 import { getT } from "./i18n";
 import type { TranscriptSegment } from "./segmentEditor";
 
+/** The words that start a dictation. */
+export type StartWords = {
+  words: string;
+  /** How the speech model writes them when this user says them. */
+  learned: string[];
+};
+
 export type LiveCaptureSettings = {
   language?: string;
   modelPath?: string;
@@ -46,6 +53,8 @@ export type LiveCaptureSettings = {
   secret?: boolean;
   /** How long to go on when it ends in the middle of a word. */
   tailMs?: number;
+  /** It begins with the words that started it. They are left out of the text. */
+  spokenStart?: StartWords;
   /** "high" keeps a 48 kHz copy of a live recording; speech when absent. */
   quality?: CaptureQuality;
 };

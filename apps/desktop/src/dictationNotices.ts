@@ -149,6 +149,8 @@ const NOTICE_OF: Record<WatchdogReport, NoticeCode | undefined> = {
   endsSoon: "endsSoon",
   stopSilence: "stoppedSilence",
   stopLength: "stoppedLength",
+  stopPause: undefined,
+  stopNothing: undefined,
   gone: "unplugged",
   slept: "slept",
 };
@@ -157,6 +159,8 @@ const NOTICE_OF: Record<WatchdogReport, NoticeCode | undefined> = {
 const ENDS: ReadonlySet<WatchdogReport> = new Set([
   "stopSilence",
   "stopLength",
+  "stopPause",
+  "stopNothing",
   "gone",
   "slept",
 ]);

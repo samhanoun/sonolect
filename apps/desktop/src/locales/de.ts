@@ -379,6 +379,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.notes.folder.why.failed":
     "konnte nicht gelesen oder gespeichert werden.",
   "studio.notes.folder.more": "und {count} weitere",
+  "native.spokenTooShort":
+    "Diese Worte sind zu kurz: Auch andere würden ein Diktat starten.",
+  "native.spokenTooLong": "Diese Worte sind zu lang.",
   "native.pictureGone":
     "Das Bild ist nicht mehr da. Machen Sie es noch einmal.",
   "native.pictureFailed": "Das Bild konnte nicht gemacht werden.",
@@ -1648,6 +1651,46 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.capture.quiet": "Ich flüstere oder spreche sehr leise",
   "studio.capture.quiet.effect":
     "Leise Worte werden verstärkt und nicht mehr für Geräusche gehalten. In einem lauten Raum besser ausschalten.",
+  "studio.voiceStart.title": "Mit der Stimme starten",
+  "studio.voiceStart.on": "Starten, wenn ich bestimmte Worte sage",
+  "studio.voiceStart.on.effect":
+    "Ohne Taste. Sonolect hält Ihr Mikrofon offen, und Ihr Sprachmodell sieht sich nach jeder Stille die ersten Worte an. Was es hört, wird nicht aufbewahrt und verlässt diesen Computer nie. Windows zeigt die ganze Zeit sein Mikrofonzeichen.",
+  "studio.voiceStart.words": "Die Worte",
+  "studio.voiceStart.words.effect":
+    "Mindestens sechs Buchstaben, und nichts, was Sie ohnehin sagen. „Hey“ und ein Name eignen sich gut.",
+  "studio.voiceStart.opens": "Was sie starten",
+  "studio.voiceStart.opens.effect":
+    "Ein Diktat geht dorthin, wo Ihr Cursor steht, wie mit dem Tastenkürzel.",
+  "studio.voiceStart.opens.dictation": "Ein Diktat",
+  "studio.voiceStart.opens.question": "Eine Frage an den Assistenten",
+  "studio.voiceStart.opens.question.effect":
+    "Bei einer Frage liest Sonolect auch, was in der App im Vordergrund markiert ist, wie mit dem Tastenkürzel.",
+  "studio.voiceStart.pause": "Beenden nach einer Pause von",
+  "studio.voiceStart.pause.effect":
+    "Auch das Tastenkürzel beendet es, und Esc verwirft es.",
+  "studio.voiceStart.state.opens": "Das Mikrofon wird geöffnet …",
+  "studio.voiceStart.state.listening": "Wartet auf „{words}“.",
+  "studio.voiceStart.state.inCall":
+    "Nicht, während ein Anruf aufgenommen wird.",
+  "studio.voiceStart.state.noModel":
+    "Dafür braucht es ein Sprachmodell auf diesem Computer.",
+  "studio.voiceStart.state.bluetooth":
+    "Nicht mit einem Bluetooth-Mikrofon: Alles, was Sie hören, würde wie am Telefon klingen. Wählen Sie ein anderes Mikrofon.",
+  "studio.voiceStart.state.noMicrophone":
+    "Kein Mikrofon gibt einen Ton. Sonolect versucht es von selbst erneut, mindestens einmal pro Minute.",
+  "studio.voiceStart.slow":
+    "Dieser Computer braucht mehr als zwei Sekunden für die Worte. Ein kleineres Sprachmodell ist schneller.",
+  "studio.voiceStart.problem":
+    "Das Sprachmodell konnte sich das Gesagte nicht ansehen: {problem}",
+  "studio.voiceStart.try": "Die Worte ausprobieren",
+  "studio.voiceStart.try.stop": "Ausprobieren beenden",
+  "studio.voiceStart.try.say":
+    "Sagen Sie jetzt „{words}“. Beim Ausprobieren wird nichts gestartet.",
+  "studio.voiceStart.heard.starts": "Gehört: „{text}“ Das startet es.",
+  "studio.voiceStart.heard.nothing": "Gehört: „{text}“ Das startet nichts.",
+  "studio.voiceStart.accept": "Auch das annehmen",
+  "studio.voiceStart.learned": "Auch angenommen:",
+  "studio.voiceStart.learned.remove": "„{text}“ entfernen",
   "studio.capture.languages": "Die Sprachen, die ich spreche",
   "studio.capture.languages.effect":
     "Steht die Sprache auf „Automatisch erkennen“, wählt Sonolect nur unter diesen. Auch das Menü des Symbols neben der Uhr zeigt nur diese.",
@@ -2620,6 +2663,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.tray.language": "Gesprochene Sprache",
   "studio.tray.cleanup": "Bereinigung",
   "studio.tray.quiet": "Leise Stimme",
+  "studio.tray.spokenStart": "Starten, wenn ich „{words}“ sage",
+  "studio.tray.waits": "Sonolect: wartet auf „{words}“",
   "studio.tray.more": "Mehr",
   "studio.tray.freeModel": "Erkennungsmodell aus dem Speicher nehmen",
   "studio.tray.hideBubble": "Sprechblase eine Stunde lang ausblenden",
@@ -3268,6 +3313,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.words.sounds": "Piepton, Geräusch, Lautstärke, stumm, Signal",
   "studio.words.microphone": "Mikro, Eingang, Headset, Aufnahmegerät, Pegel",
   "studio.words.quiet": "flüstern, leise sprechen, Flüstermodus",
+  "studio.words.spokenStart":
+    "Aktivierungswort, Sprachaktivierung, freihändig, Weckwort, Hey, ohne Taste",
   "studio.words.memory":
     "RAM, VRAM, entladen, Speicher freigeben, Grafikspeicher",
   "studio.words.notesWindow":

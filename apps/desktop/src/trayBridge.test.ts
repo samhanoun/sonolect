@@ -245,6 +245,30 @@ describe("bubble: what a right click offers", () => {
     assert.ok(find(more.items, "own-program:a1"));
   });
 
+  it("says that it listens for words, and lets go of them with one click", () => {
+    const words = "Hey Sonolect";
+    const choiceOf = (view: { items: TrayItem[] }) => {
+      const item = find(view.items, "spoken-start");
+      return item?.kind === "choice" ? [item.label, item.checked] : undefined;
+    };
+    const label = `studio.tray.spokenStart ${words}`;
+    const off = { words, on: false, listens: false };
+    const view = trayView(facts({ spokenStart: off }), t);
+    assert.equal(view.tooltip, "Sonolect");
+    assert.deepEqual(choiceOf(view), [label, false]);
+    const on = { spokenStart: { words, on: true, listens: true } };
+    const listens = trayView(facts(on), t);
+    assert.equal(listens.tooltip, `studio.tray.waits ${words}`);
+    assert.deepEqual(choiceOf(listens), [label, true]);
+    // What the microphone is used for now comes first.
+    for (const now of [{ state: "listening" }, { call: "recording" }] as const)
+      assert.notEqual(
+        trayView(facts({ ...on, ...now }), t).tooltip,
+        listens.tooltip,
+      );
+    assert.equal(choiceOf(trayView(facts(), t)), undefined);
+  });
+
   it("keeps what is wanted now and then in a menu of its own", () => {
     const inMore = (items: TrayItem[]) => {
       const more = find(items, "more");

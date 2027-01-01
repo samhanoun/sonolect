@@ -48,6 +48,8 @@ fn transcribe(
     let sound = compact_audio::audio_file(&directory, id).ok_or(compact_audio::GONE)?;
     // Its time begins anew: it must not be over in the middle of this.
     forget_after(app, id, keep.wait_for_retry());
+    let start_words =
+        local_history::read_record(&directory, id).and_then(|record| record.local.start_words);
     let asked = Instant::now();
     // Like the language and the model, as the user wants it now.
     let in_english = is_translated(Some(true), None, false) && options().in_english;
@@ -64,7 +66,7 @@ fn transcribe(
         transcribe_saved(
             &sound,
             silence_of_dictations(),
-            cancelled::until_abandoned(transcribe, abandoned),
+            cancelled::until_abandoned(spoken_start::without(start_words, transcribe), abandoned),
             partial_sink(app, id),
         )
         .map(|outcome| (outcome, took_over.happened()))

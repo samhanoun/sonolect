@@ -172,3 +172,51 @@
   cursor: default;
   opacity: 0.35;
 }
+
+/* Trying the words that start a dictation, and what was learned from it. */
+.studio-spoken-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.studio-spoken-try .studio-button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.studio-shell .studio-spoken-try p {
+  flex: 1 1 220px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.studio-spoken-learned {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.studio-spoken-learned ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-spoken-learned li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 12px;
+  border: 1px solid var(--n-line);
+  border-radius: 999px;
+  overflow-wrap: anywhere;
+}
+.studio-shell .studio-spoken-learned li .studio-button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+}
