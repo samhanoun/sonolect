@@ -41,6 +41,42 @@ describe("the dictation settings", () => {
     assert.equal(time('{"holdMs":"450"}'), 300);
   });
 
+  it("start with words that somebody could have said only", () => {
+    const start = (raw: object) => {
+      const read = parseDictationSettings(JSON.stringify(raw));
+      return [
+        read.spokenStart,
+        read.spokenStartWords,
+        read.spokenStartLearned,
+        read.spokenStartOpens,
+        read.spokenStartPause,
+      ];
+    };
+    const usual = [false, "Hey Sonolect", [], "dictation", 3];
+    assert.deepEqual(start({}), usual);
+    assert.deepEqual(
+      start({
+        spokenStart: "yes",
+        spokenStartWords: "  ",
+        spokenStartLearned: "Hey",
+        spokenStartOpens: "everything",
+        spokenStartPause: 0,
+      }),
+      usual,
+    );
+    assert.equal(start({ spokenStartWords: "a".repeat(200) })[1], usual[1]);
+    assert.deepEqual(
+      start({
+        spokenStart: true,
+        spokenStartWords: " Hey computer ",
+        spokenStartLearned: ["one", 2, "three", "4", "5", "6", "7"],
+        spokenStartOpens: "question",
+        spokenStartPause: 5,
+      }),
+      [true, "Hey computer", ["one", "three", "4", "5", "6"], "question", 5],
+    );
+  });
+
   it("know what an earlier version meant by learning words", () => {
     const learns = (raw: string) => parseDictationSettings(raw).learnWords;
     assert.equal(learns('{"learnWords":true}'), "learn");

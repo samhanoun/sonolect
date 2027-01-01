@@ -583,6 +583,8 @@ fn main() {
             streaming::capture_finish,
             streaming::capture_cancel,
             streaming::capture_secret,
+            streaming::spoken_start::spoken_start_hear,
+            streaming::spoken_start::spoken_start_check,
             streaming::attempt::stop_attempt,
             streaming::cancelled::capture_cancel_over,
             streaming::cancelled::capture_cancel_undo,

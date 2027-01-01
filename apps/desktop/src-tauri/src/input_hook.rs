@@ -393,6 +393,15 @@ mod keys {
     }
 }
 
+/// Whether the user is at the computer, and not its lock screen. Elsewhere
+/// than on Windows nothing tells that, so the answer is no.
+pub fn desktop_is_ours() -> bool {
+    #[cfg(target_os = "windows")]
+    return listener::desktop_is_ours();
+    #[cfg(not(target_os = "windows"))]
+    false
+}
+
 #[cfg(target_os = "windows")]
 mod listener {
     use super::keys::{is_mouse_button, Machine, News, Shortcut, MODIFIERS};
@@ -731,7 +740,7 @@ mod listener {
     }
 
     /// Not while the lock screen or a question from Windows has the keyboard.
-    fn desktop_is_ours() -> bool {
+    pub fn desktop_is_ours() -> bool {
         // SAFETY: opens the desktop that has the keyboard, which fails when it
         // is not one of the user's, and closes it again.
         unsafe {

@@ -360,6 +360,9 @@ export const en = {
     "is one too many. 5,000 notes come at a time.",
   "studio.notes.folder.why.failed": "could not be read or saved.",
   "studio.notes.folder.more": "and {count} more",
+  "native.spokenTooShort":
+    "These words are too short: others would start a dictation as well.",
+  "native.spokenTooLong": "These words are too long.",
   "native.pictureGone": "The picture is no longer there. Take it again.",
   "native.pictureFailed": "The picture could not be taken.",
   "native.pictureMinimised":
@@ -1581,6 +1584,45 @@ export const en = {
   "studio.capture.quiet": "I whisper or speak very softly",
   "studio.capture.quiet.effect":
     "Quiet words are made louder and no longer taken for noise. In a loud room, leave this off.",
+  "studio.voiceStart.title": "Start by speaking",
+  "studio.voiceStart.on": "Start when I say some words",
+  "studio.voiceStart.on.effect":
+    "Without a key. Sonolect keeps your microphone open, and your speech model looks at the first words after each silence. What it hears is not kept and never leaves this computer. Windows shows its microphone sign all the time.",
+  "studio.voiceStart.words": "The words",
+  "studio.voiceStart.words.effect":
+    "At least six letters, and nothing that you say anyway. “Hey” and a name works well.",
+  "studio.voiceStart.opens": "What they start",
+  "studio.voiceStart.opens.effect":
+    "A dictation goes where your cursor is, as with the shortcut.",
+  "studio.voiceStart.opens.dictation": "A dictation",
+  "studio.voiceStart.opens.question": "A question to the assistant",
+  "studio.voiceStart.opens.question.effect":
+    "For a question, Sonolect also reads what is selected in the app in front, as with the shortcut.",
+  "studio.voiceStart.pause": "End after a pause of",
+  "studio.voiceStart.pause.effect":
+    "The shortcut ends it too, and Esc throws it away.",
+  "studio.voiceStart.state.opens": "Opening the microphone…",
+  "studio.voiceStart.state.listening": "Listening for “{words}”.",
+  "studio.voiceStart.state.inCall": "Not while a call is recorded.",
+  "studio.voiceStart.state.noModel":
+    "This needs a speech model on this computer.",
+  "studio.voiceStart.state.bluetooth":
+    "Not with a Bluetooth microphone: everything you listen to would sound like a phone call. Choose another microphone.",
+  "studio.voiceStart.state.noMicrophone":
+    "No microphone gives a sound. Sonolect tries again by itself, at least once a minute.",
+  "studio.voiceStart.slow":
+    "This computer needs more than two seconds for the words. A smaller speech model is faster.",
+  "studio.voiceStart.problem":
+    "The speech model could not look at what was said: {problem}",
+  "studio.voiceStart.try": "Try the words",
+  "studio.voiceStart.try.stop": "Stop trying",
+  "studio.voiceStart.try.say":
+    "Say “{words}” now. Nothing is started while you try.",
+  "studio.voiceStart.heard.starts": "Heard: “{text}” That starts it.",
+  "studio.voiceStart.heard.nothing": "Heard: “{text}” That starts nothing.",
+  "studio.voiceStart.accept": "Accept this too",
+  "studio.voiceStart.learned": "Also accepted:",
+  "studio.voiceStart.learned.remove": "Remove “{text}”",
   "studio.capture.languages": "The languages I speak",
   "studio.capture.languages.effect":
     "When the language is on Auto, Sonolect only chooses among these. The menu of the tray icon shows only these.",
@@ -2488,6 +2530,8 @@ export const en = {
   "studio.tray.language": "Spoken language",
   "studio.tray.cleanup": "Clean-up",
   "studio.tray.quiet": "Quiet voice",
+  "studio.tray.spokenStart": "Start when I say “{words}”",
+  "studio.tray.waits": "Sonolect: waiting for “{words}”",
   "studio.tray.more": "More",
   "studio.tray.freeModel": "Take the speech model out of memory",
   "studio.tray.hideBubble": "Hide the bubble for an hour",
@@ -3109,6 +3153,8 @@ export const en = {
   "studio.words.sounds": "beep, noise, volume, mute, tone",
   "studio.words.microphone": "mic, input, headset, recording device, level",
   "studio.words.quiet": "whisper, soft, low voice, quietly",
+  "studio.words.spokenStart":
+    "wake word, voice activation, hands-free, hot word, hey, without a key",
   "studio.words.memory": "RAM, VRAM, unload, free the memory, graphics memory",
   "studio.words.notesWindow": "notes, scratchpad, small window, memo, jot down",
   "studio.words.shortcuts":

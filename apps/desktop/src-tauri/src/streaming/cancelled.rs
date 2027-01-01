@@ -17,6 +17,8 @@ struct Cancelled {
     keep: Keep,
     /// Whether it was to be translated: a question to the assistant is not.
     in_english: bool,
+    /// The words that started it, when its sound begins with them.
+    start_words: Option<spoken_start::StartWords>,
     since: Instant,
     /// Keeps the WAV from being compressed meanwhile.
     _hold: compact_audio::Hold,
@@ -27,6 +29,7 @@ impl Cancelled {
     fn ending(&self, abandoned: &Arc<AtomicBool>) -> Finishing {
         Finishing {
             in_english: self.in_english,
+            start_words: self.start_words.clone(),
             ..Finishing::new(&self.id, Source::Dictation, self.keep, abandoned)
         }
     }
@@ -87,7 +90,13 @@ fn set_listed(app: &tauri::AppHandle, id: &str, listed: bool) -> Result<(), Stri
 
 /// Keeps the dictation `id` for an undo. Not when the list cannot be written:
 /// after a crash nothing would remove it.
-pub(super) fn keep(app: &tauri::AppHandle, id: &str, keep: Keep, in_english: bool) -> bool {
+pub(super) fn keep(
+    app: &tauri::AppHandle,
+    id: &str,
+    keep: Keep,
+    in_english: bool,
+    start_words: impl FnOnce() -> Option<spoken_start::StartWords>,
+) -> bool {
     if keep == Keep::Secret {
         return false;
     }
@@ -102,6 +111,7 @@ pub(super) fn keep(app: &tauri::AppHandle, id: &str, keep: Keep, in_english: boo
         id: id.to_owned(),
         keep,
         in_english,
+        start_words: start_words(),
         since,
         _hold: compact_audio::hold(id),
     });
@@ -280,7 +290,10 @@ fn finish_again(
         transcribe_saved(
             &sound,
             silence_of_dictations(),
-            until_abandoned(transcribe, abandoned),
+            until_abandoned(
+                spoken_start::without(one.start_words.clone(), transcribe),
+                abandoned,
+            ),
             partial_sink(app, id),
         )
         .map(|outcome| (outcome, took_over))
@@ -360,15 +373,21 @@ mod tests {
 
     #[test]
     fn one_that_is_brought_back_is_translated_only_if_it_was_to_be() {
+        // Nor does its text begin with the words that started it.
+        let start_words: Option<spoken_start::StartWords> =
+            serde_json::from_str(r#"{"words":"Hey Sonolect"}"#).unwrap();
         for in_english in [true, false] {
             let one = Cancelled {
                 id: "18-7".into(),
                 keep: Keep::Nothing,
                 in_english,
+                start_words: start_words.clone(),
                 since: Instant::now(),
                 _hold: compact_audio::hold("18-7"),
             };
-            assert_eq!(one.ending(&Arc::default()).in_english, in_english);
+            let ending = one.ending(&Arc::default());
+            assert_eq!(ending.in_english, in_english);
+            assert_eq!(ending.start_words, start_words);
         }
     }
 

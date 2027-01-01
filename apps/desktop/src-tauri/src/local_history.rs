@@ -7,7 +7,10 @@
 //! What only this device knows about a recording (the text as it was pasted,
 //! the app it went to) is in the same file, as `Local`. The sync engine never
 //! reads it, and a version that comes through sync keeps it.
-use super::{streaming::Stays, sync::Hlc};
+use super::{
+    streaming::{spoken_start::StartWords, Stays},
+    sync::Hlc,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
@@ -145,6 +148,10 @@ pub struct Local {
     /// The speech model wrote down in English what was said in `language`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_english: Option<bool>,
+    /// The words that started it, when its sound begins with them: they are no
+    /// part of its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_words: Option<StartWords>,
     /// The first version of the note that has the text it has now, when a
     /// later one only has other tags, say. Without it, that is the last one.
     #[serde(default, skip_serializing_if = "Option::is_none")]

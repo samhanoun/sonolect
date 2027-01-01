@@ -581,7 +581,7 @@ jobs:
             --include-ignored --skip write_dialogue_fixture --skip real_voices_speak \
             app_icon:: speakers:: fbank:: model_download:: graphics_card:: natural_voice:: \
             reader_books:: reader_voices:: spoken_text:: system_voice:: \
-            screen_picture::
+            screen_picture:: spoken_start::
 
       - name: Validate macOS bundle
         if: runner.os == 'macOS'

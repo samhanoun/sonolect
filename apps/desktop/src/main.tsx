@@ -16,6 +16,7 @@ import AssistantWindow from "./components/AssistantWindow";
 import DictationBubble from "./components/DictationBubble";
 import { startAssistantBridge } from "./assistantBridge";
 import { startNotesWindowBridge } from "./notesWindowBridge";
+import { startSpokenStart } from "./spokenStartBridge";
 import { useDictationBubbleBridge } from "./bubbleBridge";
 import { followAppearance } from "./appearance";
 import { startDictationSounds } from "./dictationSounds";
@@ -213,6 +214,7 @@ function App() {
       followModelNow(),
       startCalls(),
       startNotesWindowBridge(),
+      startSpokenStart(),
     ];
     return () => stops.forEach((stop) => stop());
   }, []);

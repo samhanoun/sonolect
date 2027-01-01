@@ -60,6 +60,7 @@ import {
   type STTLanguage,
 } from "./sttLanguages";
 import { useDesktopStore } from "./store/appStore";
+import { spokenStartHere, useSpokenStart } from "./spokenStartBridge";
 import {
   lookForUpdate,
   mayRestartNow,
@@ -114,6 +115,8 @@ export type TrayFacts = {
   cleanupLevel: CleanupLevel;
   /** Whether a whisper is listened for. */
   quietVoice: boolean;
+  /** Words that start a dictation, where they can, and whether they do now. */
+  spokenStart?: { words: string; on: boolean; listens: boolean } | undefined;
   /** Whether the bubble was put away for an hour. */
   bubbleHidden: boolean;
   /** Whether it is never shown anyway. */
@@ -133,12 +136,15 @@ export type TrayFacts = {
 };
 
 function tooltipFor(
-  { state, dictation, problem, call, shortcut }: TrayFacts,
+  { state, dictation, problem, call, shortcut, spokenStart }: TrayFacts,
   t: Translator,
 ) {
   if (state === "idle" && call === "recording") return t("studio.tray.inCall");
   if (state === "idle" && shortcut)
     return t("studio.tray.shortcutTaken", { keys: shortcut.keys });
+  // Nobody should have to wonder why the microphone is open.
+  if (state === "idle" && spokenStart?.listens)
+    return t("studio.tray.waits", { words: spokenStart.words });
   switch (state) {
     case "listening":
       return t(dictation ? "studio.tray.listening" : "studio.tray.recording");
@@ -259,6 +265,18 @@ function sharedItems(facts: TrayFacts, t: Translator) {
         label: t("studio.tray.quiet"),
         checked: facts.quietVoice,
       },
+      ...(facts.spokenStart
+        ? [
+            {
+              kind: "choice",
+              id: "spoken-start",
+              label: t("studio.tray.spokenStart", {
+                words: facts.spokenStart.words,
+              }),
+              checked: facts.spokenStart.on,
+            } as const,
+          ]
+        : []),
       action("shortcuts", t("studio.shortcuts.sheetTitle")),
       action(
         "free-model",
@@ -498,6 +516,8 @@ export function startTrayBridge({
         languages: mine,
         cleanupLevel,
         quietVoice,
+        spokenStart,
+        spokenStartWords,
       } = useDictationSettings.getState();
       const { ready: waiting } = useUpdates.getState();
       const { phase: call } = useCall.getState();
@@ -520,6 +540,13 @@ export function startTrayBridge({
         language: sttLanguage,
         cleanupLevel,
         quietVoice,
+        spokenStart: spokenStartHere()
+          ? {
+              words: spokenStartWords,
+              on: spokenStart,
+              listens: useSpokenStart.getState().state === "listening",
+            }
+          : undefined,
         bubbleHidden: useBubblePlace.getState().hiddenUntil !== undefined,
         bubbleOff: loadBubbleVisibility() === "off",
         modelLoaded: modelIsLoaded(),
@@ -672,6 +699,10 @@ export function startTrayBridge({
           return changeDictationSettings({
             quietVoice: !useDictationSettings.getState().quietVoice,
           });
+        case "spoken-start":
+          return changeDictationSettings({
+            spokenStart: !useDictationSettings.getState().spokenStart,
+          });
         case "hide-bubble":
           return hideBubbleForAnHour();
         case "show-bubble":
@@ -752,6 +783,7 @@ export function startTrayBridge({
           void findMicrophones();
       }),
       useI18nStore.subscribe(push),
+      useSpokenStart.subscribe(push),
       // Other languages may be offered now.
       useDictationSettings.subscribe(push),
       useBubblePlace.subscribe(push),

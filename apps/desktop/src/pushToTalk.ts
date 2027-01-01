@@ -91,7 +91,7 @@ function discardPushToTalk(heldMs: number): void {
  * Hotkey captures paste into the focused app, unless Sonolect itself has
  * focus. A field to practise in is like another app.
  */
-function hotkeySource(): "app" | "hotkey" {
+export function hotkeySource(): "app" | "hotkey" {
   return document.hasFocus() && !practiceField() ? "app" : "hotkey";
 }
 

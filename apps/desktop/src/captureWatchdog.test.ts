@@ -111,6 +111,44 @@ describe("the watchdog of a dictation", () => {
     assert.deepEqual(reports, ["stopSilence"], "and says nothing after that");
   });
 
+  it("ends after a pause what words have started, and soon when nothing follows", () => {
+    const handsFree = { pause: 3, noise: ROOM };
+    const spoken = dictation({ handsFree });
+    spoken.pass(5, ROOM);
+    spoken.pass(2, SPEECH);
+    spoken.pass(2, ROOM);
+    spoken.pass(4, SPEECH);
+    spoken.pass(2, ROOM);
+    assert.deepEqual(spoken.reports, []);
+    spoken.pass(2, ROOM);
+    assert.deepEqual(spoken.reports, ["stopPause"]);
+
+    const nothing = dictation({ handsFree });
+    nothing.pass(7, ROOM);
+    assert.deepEqual(nothing.reports, ["stopNothing"]);
+
+    // Beside a loud fan, the fan is no voice.
+    for (const noise of [0.006, ROOM]) {
+      const beside = dictation({ handsFree: { pause: 3, noise } });
+      beside.pass(2, SPEECH);
+      beside.pass(5, 0.007);
+      assert.equal(beside.reports.length, noise === ROOM ? 0 : 1);
+    }
+
+    const settings = {
+      quietVoice: false,
+      stopAfterSilence: 60,
+      longestDictation: 30,
+    };
+    for (const isDictation of [true, false])
+      assert.deepEqual(limitsFor(isDictation, settings, handsFree), {
+        quietVoice: false,
+        stopAfterSilence: 0,
+        longestMinutes: 30,
+        handsFree,
+      });
+  });
+
   it("warns a minute before the time limit, which the user can move", () => {
     const { reports, pass, watchdog, now } = dictation({ longestMinutes: 10 });
     pass(9 * 60, SPEECH);

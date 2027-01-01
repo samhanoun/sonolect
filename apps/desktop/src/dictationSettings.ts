@@ -119,7 +119,23 @@ export type DictationSettings = CleanupSettings & {
   assistantAdds: boolean;
   /** Whether it gets a picture of the window a question is spoken in. */
   assistantSees: boolean;
+  /** Whether words that are said start a dictation, without a key. */
+  spokenStart: boolean;
+  spokenStartWords: string;
+  /** How the speech model writes them when this user says them. */
+  spokenStartLearned: string[];
+  spokenStartOpens: SpokenStartOpens;
+  /** The pause that ends what they started, in seconds. */
+  spokenStartPause: number;
 };
+
+/** What the words start. */
+export const SPOKEN_START_OPENS = ["dictation", "question"] as const;
+export type SpokenStartOpens = (typeof SPOKEN_START_OPENS)[number];
+export const SPOKEN_START_PAUSES = [2, 3, 5, 10] as const;
+/** More ways to write the same words would start with others too. */
+export const MOST_LEARNED = 5;
+export const LONGEST_WORDS = 80;
 
 /** In minutes. The recorder takes no more than the last one. */
 export const CALL_LENGTHS = [30, 60, 120, 180, 240] as const;
@@ -174,6 +190,11 @@ export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   assistantReads: false,
   assistantAdds: false,
   assistantSees: false,
+  spokenStart: false,
+  spokenStartWords: "Hey Sonolect",
+  spokenStartLearned: [],
+  spokenStartOpens: "dictation",
+  spokenStartPause: 3,
 };
 
 /** What is done with a word that the user corrected. */
@@ -202,6 +223,8 @@ const CHOICES: Record<string, readonly unknown[] | undefined> = {
   bubbleText: BUBBLE_TEXTS,
   learnWords: LEARN_WORDS,
   longestCall: CALL_LENGTHS,
+  spokenStartOpens: SPOKEN_START_OPENS,
+  spokenStartPause: SPOKEN_START_PAUSES,
 };
 
 /** Reads each setting by itself: a damaged one does not take the others along. */
@@ -242,6 +265,20 @@ export function parseDictationSettings(raw: string | null): DictationSettings {
     appStyles: parseAppStyles(saved.appStyles),
     transforms: parseOwnTransforms(saved.transforms),
     summaryTemplates: parseSummaryTemplates(saved.summaryTemplates),
+    spokenStartWords:
+      typeof saved.spokenStartWords === "string" &&
+      saved.spokenStartWords.trim() &&
+      saved.spokenStartWords.length <= LONGEST_WORDS
+        ? saved.spokenStartWords.trim()
+        : DEFAULT_DICTATION_SETTINGS.spokenStartWords,
+    spokenStartLearned: Array.isArray(saved.spokenStartLearned)
+      ? saved.spokenStartLearned
+          .filter(
+            (text): text is string =>
+              typeof text === "string" && text.length <= LONGEST_WORDS,
+          )
+          .slice(0, MOST_LEARNED)
+      : [],
     languages: parseMyLanguages(
       saved.languages,
       STT_LANGUAGES.map(({ code }) => code),

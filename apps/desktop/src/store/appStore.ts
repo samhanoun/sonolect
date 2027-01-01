@@ -49,6 +49,7 @@ import {
 import {
   limitsFor,
   watchCapture,
+  type HandsFree,
   type RunningWatchdog,
 } from "../captureWatchdog";
 import {
@@ -151,7 +152,11 @@ import {
   setProviderMode,
   usesSpeechService,
 } from "../providerSettings";
-import { asLiveResult, type LiveCaptureNativeResult } from "../liveCapture";
+import {
+  asLiveResult,
+  type LiveCaptureNativeResult,
+  type StartWords,
+} from "../liveCapture";
 import {
   loadCaptureSource,
   recordLive,
@@ -223,6 +228,12 @@ type SavedFrom = {
 };
 
 type FailedDictation = { captureId: string; durationMs: number };
+
+/** A recording that was started by words. */
+export type SpokenStart = HandsFree & {
+  /** The words, when it begins with them. */
+  words?: StartWords | undefined;
+};
 /** The parts of a recording that was added to the open text. */
 type AddedToText = { captureId: string | undefined; ids: string[] };
 
@@ -369,6 +380,8 @@ export type DesktopState = {
     byHold?: boolean,
     /** Where it goes, when that was asked before. */
     remembered?: DictationPlace,
+    /** Words have started it, and not a key. */
+    spoken?: SpokenStart,
   ) => Promise<void>;
   stopVoiceCapture: () => void;
   /**
@@ -700,7 +713,9 @@ function startQueuedCapture() {
 }
 
 /** The microphone the next recording wants, as the settings say. */
-const microphoneWish = (quality: CaptureQuality): MicrophoneWish => ({
+export const microphoneWish = (
+  quality: CaptureQuality = captureQuality(),
+): MicrophoneWish => ({
   order: useMicOrder.getState().order,
   quality,
   quietVoice: useDictationSettings.getState().quietVoice,
@@ -722,14 +737,22 @@ function letEarGo(ear: Promise<Ear> | undefined) {
 }
 
 /** Listens along with who speaks, and ends what cannot go on. */
-function watchSpeaker(dictation: boolean, stream: MediaStream) {
+function watchSpeaker(
+  dictation: boolean,
+  stream: MediaStream,
+  handsFree?: HandsFree,
+) {
   stopWatching();
   spokeSoftly = false;
   watchdog = watchCapture(
-    limitsFor(dictation, useDictationSettings.getState()),
+    limitsFor(dictation, useDictationSettings.getState(), handsFree),
     (report) => {
-      if (noticeFromWatchdog(report, dictation))
-        useDesktopStore.getState().stopVoiceCapture();
+      if (!noticeFromWatchdog(report, dictation)) return;
+      const { stopVoiceCapture, cancelVoiceCapture } =
+        useDesktopStore.getState();
+      // Nothing was said that could be written, or brought back.
+      if (report === "stopNothing") cancelVoiceCapture({ undo: false });
+      else stopVoiceCapture();
     },
   );
   watchdog.follow(stream.getAudioTracks?.()[0]);
@@ -1896,7 +1919,12 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     void queuedEar?.then((ear) => ear.pause()).catch(() => undefined);
     set({ startedByHold: false, queuedEnded: true });
   },
-  startVoiceCapture: async (source = "app", byHold = false, remembered) => {
+  startVoiceCapture: async (
+    source = "app",
+    byHold = false,
+    remembered,
+    spoken,
+  ) => {
     const placeNow = () =>
       source === "app" ? undefined : (remembered ?? rememberPlace());
     keepShortcuts(get().shortcuts);
@@ -1994,9 +2022,11 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     clearNotice();
 
     // A recording started in the Studio can take what is playing on this
-    // computer instead of the microphone. A dictation is always spoken.
+    // computer instead of the microphone. A dictation is always spoken, and
+    // so is what begins with words.
     if (
       source === "app" &&
+      !spoken &&
       get().captureSource === "system" &&
       isTauriRuntime()
     ) {
@@ -2138,7 +2168,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
           showNotice("micAsks");
           await nativeProviderCall("bubble_open_main").catch(() => undefined);
         }
-        ear = await (early ?? microphoneKeeper.take(microphoneWish(quality)));
+        ear = await (early ??
+          microphoneKeeper.take(microphoneWish(quality), Boolean(spoken)));
         clearNotice("micAsks");
       }
       const opened =
@@ -2183,7 +2214,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
         // The app's own recorder: no length limit short of four hours, the
         // audio goes to disk as it is spoken, and text arrives at each pause.
         if (online) await setProviderMode(get().privacyLevel === "cloud");
-        watchSpeaker(isDictation(source), stream);
+        watchSpeaker(isDictation(source), stream, spoken);
         const live = await recordLive(
           stream,
           {
@@ -2194,6 +2225,7 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
             intoApp: isDictation(source),
             ...(get().dictationAsks ? { forget: true } : {}),
             ...(secret ? { secret } : {}),
+            ...(spoken?.words ? { spokenStart: spoken.words } : {}),
             ...(online
               ? { provider: onlineChoice.provider, model: onlineChoice.model }
               : {}),

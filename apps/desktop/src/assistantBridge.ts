@@ -68,7 +68,7 @@ import {
 import { askForSetting } from "./settingsPage";
 import { isOnThisComputer } from "./speechServices";
 import { pasteKeys, shortcutKeyNames } from "./shortcuts";
-import { useDesktopStore } from "./store/appStore";
+import { useDesktopStore, type SpokenStart } from "./store/appStore";
 import {
   cancelTextTask,
   chatRunner,
@@ -363,7 +363,7 @@ async function showPicture(what: PictureOf, same = false) {
     if (mine !== taking) return forgetPicture(taken.picture.id);
     about = topicOf(taken);
     // Another model was chosen while it was taken.
-    if (look !== looks) return void lookWhoSees();
+    if (look !== looks) void lookWhoSees();
   } catch (error) {
     if (mine !== taking) return;
     pictureTrouble = messageOf(error);
@@ -572,8 +572,9 @@ let starting = false;
 /**
  * The shortcut: records a question, or ends the one that is being recorded.
  * Another dictation is left alone; a question asked behind one waits.
+ * `spoken`: words have started it, and not a key.
  */
-export async function askByVoice(): Promise<void> {
+export async function askByVoice(spoken?: SpokenStart): Promise<void> {
   if (!isTauriRuntime()) {
     store().addToast("provider.previewOnly");
     return;
@@ -623,7 +624,7 @@ export async function askByVoice(): Promise<void> {
       return;
     }
     if (now === "completed" || now === "error") store().resetVoiceCapture();
-    void store().startVoiceCapture("hotkey", false, place);
+    void store().startVoiceCapture("hotkey", false, place, spoken);
   } finally {
     starting = false;
   }

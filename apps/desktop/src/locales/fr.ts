@@ -370,6 +370,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.notes.folder.why.many": "est de trop\u00a0: 5 000 notes à la fois.",
   "studio.notes.folder.why.failed": "n’a pas pu être lu ou enregistré.",
   "studio.notes.folder.more": "et {count} de plus",
+  "native.spokenTooShort":
+    "Ces mots sont trop courts\u00a0: d’autres démarreraient aussi une dictée.",
+  "native.spokenTooLong": "Ces mots sont trop longs.",
   "native.pictureGone": "L’image n’est plus là. Reprenez-la.",
   "native.pictureFailed": "L’image n’a pas pu être prise.",
   "native.pictureMinimised":
@@ -1650,6 +1653,47 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.capture.quiet": "Je chuchote ou je parle très bas",
   "studio.capture.quiet.effect":
     "Les mots prononcés tout bas sont amplifiés et ne passent plus pour du bruit. Dans un lieu bruyant, laissez cette option désactivée.",
+  "studio.voiceStart.title": "Démarrer à la voix",
+  "studio.voiceStart.on": "Démarrer quand je dis certains mots",
+  "studio.voiceStart.on.effect":
+    "Sans touche. Sonolect garde votre micro ouvert, et votre modèle vocal regarde les premiers mots après chaque silence. Ce qu’il entend n’est pas gardé et ne quitte jamais cet ordinateur. Windows affiche tout le temps son signe de micro.",
+  "studio.voiceStart.words": "Les mots",
+  "studio.voiceStart.words.effect":
+    "Au moins six lettres, et rien que vous dites de toute façon. «\u00a0Hey\u00a0» et un nom conviennent bien.",
+  "studio.voiceStart.opens": "Ce qu’ils démarrent",
+  "studio.voiceStart.opens.effect":
+    "Une dictée va là où se trouve votre curseur, comme avec le raccourci.",
+  "studio.voiceStart.opens.dictation": "Une dictée",
+  "studio.voiceStart.opens.question": "Une question à l’assistant",
+  "studio.voiceStart.opens.question.effect":
+    "Pour une question, Sonolect lit aussi ce qui est sélectionné dans l’application au premier plan, comme avec le raccourci.",
+  "studio.voiceStart.pause": "Arrêter après une pause de",
+  "studio.voiceStart.pause.effect":
+    "Le raccourci l’arrête aussi, et Échap la supprime.",
+  "studio.voiceStart.state.opens": "Ouverture du micro…",
+  "studio.voiceStart.state.listening": "Attend «\u00a0{words}\u00a0».",
+  "studio.voiceStart.state.inCall": "Pas pendant l’enregistrement d’un appel.",
+  "studio.voiceStart.state.noModel":
+    "Il faut pour cela un modèle vocal sur cet ordinateur.",
+  "studio.voiceStart.state.bluetooth":
+    "Pas avec un micro Bluetooth\u00a0: tout ce que vous écoutez aurait le son d’un appel téléphonique. Choisissez un autre micro.",
+  "studio.voiceStart.state.noMicrophone":
+    "Aucun micro ne donne de son. Sonolect réessaie tout seul, au moins une fois par minute.",
+  "studio.voiceStart.slow":
+    "Cet ordinateur met plus de deux secondes à comprendre les mots. Un modèle vocal plus petit est plus rapide.",
+  "studio.voiceStart.problem":
+    "Le modèle vocal n’a pas pu examiner ce qui a été dit : {problem}",
+  "studio.voiceStart.try": "Essayer les mots",
+  "studio.voiceStart.try.stop": "Arrêter l’essai",
+  "studio.voiceStart.try.say":
+    "Dites maintenant «\u00a0{words}\u00a0». Rien ne démarre pendant l’essai.",
+  "studio.voiceStart.heard.starts":
+    "Entendu\u00a0: «\u00a0{text}\u00a0» Cela démarre.",
+  "studio.voiceStart.heard.nothing":
+    "Entendu\u00a0: «\u00a0{text}\u00a0» Cela ne démarre rien.",
+  "studio.voiceStart.accept": "Accepter aussi cela",
+  "studio.voiceStart.learned": "Aussi accepté\u00a0:",
+  "studio.voiceStart.learned.remove": "Retirer «\u00a0{text}\u00a0»",
   "studio.capture.languages": "Les langues que je parle",
   "studio.capture.languages.effect":
     "Quand la langue est sur « Auto », Sonolect choisit seulement parmi celles-ci. Le menu de l’icône dans la zone de notification ne montre qu’elles.",
@@ -2630,6 +2674,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.tray.language": "Langue parlée",
   "studio.tray.cleanup": "Retouche",
   "studio.tray.quiet": "Voix basse",
+  "studio.tray.spokenStart": "Démarrer quand je dis «\u00a0{words}\u00a0»",
+  "studio.tray.waits": "Sonolect\u00a0: attend «\u00a0{words}\u00a0»",
   "studio.tray.more": "Plus",
   "studio.tray.freeModel": "Retirer le modèle vocal de la mémoire",
   "studio.tray.hideBubble": "Masquer la bulle pendant une heure",
@@ -3281,6 +3327,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.words.microphone":
     "micro, entrée, casque, appareil d’enregistrement, niveau",
   "studio.words.quiet": "chuchoter, murmurer, doucement, tout bas",
+  "studio.words.spokenStart":
+    "mot d’activation, activation vocale, mains libres, mot-clé, hey, sans touche",
   "studio.words.memory":
     "RAM, VRAM, décharger, libérer la mémoire, mémoire graphique",
   "studio.words.notesWindow":

@@ -45,6 +45,7 @@ import { StudioOwnProgram } from "./StudioOwnProgram";
 import { StudioDictationSettings } from "./StudioDictationSettings";
 import { StudioPasteSettings } from "./StudioPasteSettings";
 import { StudioSoundSettings } from "./StudioSoundSettings";
+import { StudioSpokenStart } from "./StudioSpokenStart";
 import { StudioAppearance } from "./StudioAppearance";
 import { StudioBubblePlace } from "./StudioBubblePlace";
 import { StudioDiagnostics } from "./StudioDiagnostics";
@@ -1082,6 +1083,7 @@ export function StudioSettings({
           dictation: (
             <>
               <StartAndEnd />
+              <StudioSpokenStart />
               {spokenLanguage}
               <MyLanguages />
               <StudioPasteSettings />

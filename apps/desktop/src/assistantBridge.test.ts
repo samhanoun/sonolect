@@ -363,6 +363,20 @@ describe("the assistant and its window", () => {
     );
   });
 
+  it("has its picture also when another model was chosen while it was taken", async () => {
+    openAssistant();
+    held = "screen_picture_take";
+    await press({ do: "picture", what: "window" });
+    modelOnline = true;
+    useDictationSettings.setState({ textModel: "ada-3b:cloud" });
+    useDictationSettings.setState({ textModel: "ada-3b" });
+    release();
+    await settle();
+    const { takes, picture } = await shown();
+    assert.equal(takes, false);
+    assert.equal(picture!.goesTo!.place, "online");
+  });
+
   it("forgets a picture that comes after the window was closed", async () => {
     openAssistant();
     held = "screen_picture_take";

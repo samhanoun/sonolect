@@ -45,6 +45,8 @@ pub mod attempt;
 pub mod calls;
 /// Brings back a dictation that was cancelled a moment ago.
 pub mod cancelled;
+/// Starting a dictation by words that are said.
+pub mod spoken_start;
 
 pub const SAMPLE_RATE: u64 = 16_000;
 /// Four hours, the longest session the product promises.
@@ -2214,7 +2216,8 @@ fn is_translated(into_app: Option<bool>, forget: Option<bool>, secret: bool) -> 
 /// `into_app` says whether what is said goes into another app, and `forget`
 /// that nothing of it is kept, whatever the user keeps of a dictation: a
 /// question to the assistant. With `secret` it goes into a password field, and
-/// not even a file of its sound is made meanwhile.
+/// not even a file of its sound is made meanwhile. `spoken_start` are the
+/// words that started it, when its sound begins with them: they are left out.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)] // They are the names the page sends.
 pub fn capture_begin(
@@ -2229,6 +2232,7 @@ pub fn capture_begin(
     into_app: Option<bool>,
     forget: Option<bool>,
     secret: Option<bool>,
+    spoken_start: Option<spoken_start::StartWords>,
 ) -> Result<String, String> {
     let secret = secret == Some(true);
     let quality = if secret {
@@ -2252,6 +2256,9 @@ pub fn capture_begin(
         (None, Some(true)) => Source::Dictation,
         _ => Source::Device,
     };
+    if source == Source::Dictation {
+        spoken_start::give_up();
+    }
     // Only a dictation is translated, as with a text model. What the assistant
     // is asked, and what is recorded in the Studio, stay as they were said.
     let in_english = is_translated(into_app, forget, secret) && options().in_english;
@@ -2288,20 +2295,28 @@ pub fn capture_begin(
         },
         in_english,
     )?;
+    let transcribe = spoken_start::without(spoken_start.clone(), transcribe);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?;
     let id = format!("{}-{}", now.as_nanos(), std::process::id());
     let directory = local_history::directory(&app)?;
     let mut record = begun(&id, now.as_millis() as u64, told, file.as_deref(), into_app);
+    // Its sound begins with them whenever it is written down again.
+    record.local.start_words.clone_from(&spoken_start);
     let hold = compact_audio::hold(&id);
     let show = model_for_words.map(|model| {
+        let sink = preview_sink(&app, &id);
+        let show: Box<dyn Fn(u64, String) + Send> = match spoken_start {
+            Some(words) => Box::new(words.out_of_preview(sink)),
+            None => Box::new(sink),
+        };
         local_previewer(
             language.clone(),
             model,
             source == Source::Dictation,
             in_english,
-            preview_sink(&app, &id),
+            show,
         )
     });
     let mut audio = LiveAudio::begin(
@@ -2533,6 +2548,8 @@ struct Finishing {
     keep: Keep,
     /// See `Live`: one that is brought back is written down in the same way.
     in_english: bool,
+    /// The words that started it, when its sound begins with them.
+    start_words: Option<spoken_start::StartWords>,
     /// Ends its transcription.
     abandoned: Arc<AtomicBool>,
     stage: Stage,
@@ -2550,6 +2567,7 @@ impl Finishing {
             source,
             keep,
             in_english: false,
+            start_words: None,
             abandoned: Arc::clone(abandoned),
             stage: Stage::Transcribing,
             page_gone: false,
@@ -2579,6 +2597,7 @@ pub async fn capture_finish(app: tauri::AppHandle, id: String) -> Result<Finishe
             let abandoned = &live.audio.recorder.abandoned;
             finishing.push(Finishing {
                 in_english: live.in_english,
+                start_words: live.record.local.start_words.clone(),
                 ..Finishing::new(&id, live.source, live.keep, abandoned)
             });
         }
@@ -2828,7 +2847,9 @@ pub fn capture_cancel(
             }
             let kept = undo
                 && finishing.stage == Stage::Transcribing
-                && cancelled::keep(&app, &id, finishing.keep, finishing.in_english);
+                && cancelled::keep(&app, &id, finishing.keep, finishing.in_english, || {
+                    finishing.start_words.clone()
+                });
             if kept {
                 finishing.stage = Stage::Cancelled;
             }
@@ -2842,7 +2863,9 @@ pub fn capture_cancel(
     let live = take_live(&id)?;
     if undo
         && live.source == Source::Dictation
-        && cancelled::keep(&app, &id, live.keep, live.in_english)
+        && cancelled::keep(&app, &id, live.keep, live.in_english, || {
+            live.record.local.start_words.clone()
+        })
     {
         live.audio.abandon();
         return Ok(true);
@@ -2893,7 +2916,8 @@ pub fn retranscribe(
     // user deletes while this runs stays deleted.
     let record = local_history::read_record(&directory, id);
     let had_record = record.is_some();
-    let dictated = record.is_some_and(|record| record.is_dictation());
+    let dictated = record.as_ref().is_some_and(|record| record.is_dictation());
+    let start_words = record.and_then(|record| record.local.start_words);
     let told = language_told(
         app,
         language.clone(),
@@ -2921,6 +2945,7 @@ pub fn retranscribe(
         };
         let (transcribe, took_over) =
             transcriber(app, language, model_path, provider, model, said, false)?;
+        let transcribe = spoken_start::without(start_words, transcribe);
         let outcome = saved_samples(&wav).and_then(|samples| {
             let samples = watch.follow(samples);
             transcribe_samples(
@@ -3295,6 +3320,48 @@ mod tests {
         let told: Vec<_> = told.lock().unwrap().iter().flatten().cloned().collect();
         assert_eq!(told, ["fr"], "all of them at once");
         assert!(outcome.error.is_none());
+    }
+
+    #[test]
+    fn a_saved_recording_is_written_down_without_the_words_that_started_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let wav = folder.path().join("7-1.wav");
+        let audio = [speech(5.0), silence(1.0), speech(5.0), silence(1.0)].concat();
+        fs::write(&wav, wav_bytes(&audio)).unwrap();
+        // In one language, and in two: then the pieces are heard one by one.
+        for languages in [1, 2] {
+            let mut answers = [
+                "Hey Sonolect, elle arrive demain.",
+                "Hey Sonolect is a name.",
+            ]
+            .into_iter();
+            let engine: Transcriber = Box::new(move |_| {
+                if CHANGE.take() == Change::Within && languages == 2 {
+                    return Ok(WhisperResult {
+                        languages: vec!["fr".into(), "en".into()],
+                        ..Default::default()
+                    });
+                }
+                let text = answers.next().unwrap_or_default();
+                let language = if text.contains("name") { "en" } else { "fr" };
+                Ok(WhisperResult {
+                    text: text.into(),
+                    language: Some(language.into()),
+                    ..Default::default()
+                })
+            });
+            let words = serde_json::from_str(r#"{"words":"Hey Sonolect"}"#).unwrap();
+            let engine = spoken_start::without(Some(words), engine);
+            let outcome = transcribe_file(&wav, engine, Box::new(|_, _| ())).unwrap();
+            assert!(
+                outcome.text.starts_with("Elle arrive demain."),
+                "{languages}: {}",
+                outcome.text
+            );
+            if languages == 2 {
+                assert!(outcome.text.ends_with("Hey Sonolect is a name."));
+            }
+        }
     }
 
     #[test]

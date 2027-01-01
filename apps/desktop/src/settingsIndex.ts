@@ -110,6 +110,18 @@ export const SETTINGS: readonly SettingEntry[] = [
   ),
   ...card(
     "dictation",
+    "spoken-start",
+    "studio.voiceStart.title",
+    { words: ["studio.words.spokenStart"], needs: "windows" },
+    {
+      on: [
+        "studio.voiceStart.on",
+        { words: ["studio.voiceStart.on.effect", "studio.words.spokenStart"] },
+      ],
+    },
+  ),
+  ...card(
+    "dictation",
     "speech-language",
     "studio.tray.language",
     { words: ["studio.words.languages"] },
