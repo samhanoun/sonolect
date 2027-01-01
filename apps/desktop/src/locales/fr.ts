@@ -1016,7 +1016,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.languages.notFound": "Aucune langue ne porte ce nom.",
   "studio.settings.modeHint":
     "Le mode Local uniquement bloque tout traitement en ligne de l'audio et du texte. La consultation du catalogue et le téléchargement de modèles sont des actions distinctes.",
-  "studio.settings.shortcutsTitle": "Raccourcis et stockage",
+  "studio.settings.shortcutsTitle": "Raccourcis de dictée",
+  "studio.shortcuts.more": "Autres raccourcis",
   "studio.settings.shortcutToggle": "Démarrer ou arrêter l'enregistrement",
   "studio.settings.shortcutHold": "Maintenir pour parler",
   "studio.settings.shortcutNav": "Navigation rapide",
@@ -1048,7 +1049,8 @@ export const fr: Record<LocaleKeys, string> = {
     "Les enregistrements peuvent durer jusqu'à quatre heures et sont conservés sur cet appareil pendant la durée choisie ci-dessus. Les clés API utilisent le Gestionnaire d'identification Windows.",
   "studio.settings.previewNotice":
     "Ceci est l'aperçu dans le navigateur. L'installation des modèles et la reconnaissance locale fonctionnent dans l'application de bureau Sonolect.",
-  "studio.privacy.title": "Confidentialité et conservation",
+  "studio.privacy.title": "Enregistrements conservés",
+  "studio.privacy.everything": "Tout supprimer",
   "studio.privacy.subtitle":
     "En mode Local uniquement, les enregistrements et les transcriptions ne quittent jamais cet appareil.",
   "studio.privacy.keep": "Conserver les enregistrements",
@@ -1679,6 +1681,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.capture.languages.detect": "Détecter la langue",
   "studio.capture.languages.full": "{count} langues au maximum.",
   "studio.capture.keep": "Ce qui reste d’une dictée",
+  "studio.capture.memory": "Mémoire",
   "studio.capture.keep.effect":
     "Pour les dictées dans d’autres applications. Les enregistrements du Studio sont toujours gardés.",
   "studio.capture.keep.all": "Le texte et le son",
@@ -2052,9 +2055,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.transcribe.new": "Nouveau",
   "studio.transcribe.newHint":
     "Commence une transcription vide. Annuler fait revenir celle-ci.",
-  "studio.dictationSettings.title": "Dictée",
-  "studio.dictationSettings.hint":
-    "Comment vos mots arrivent dans l’application où vous écrivez.",
+  "studio.dictationSettings.title": "Autour du curseur",
+  "studio.dictationSettings.learning": "Apprendre de vous",
   "studio.dictationSettings.spaceAfter":
     "Ajouter une espace après chaque dictée",
   "studio.dictationSettings.spaceAfter.effect":
@@ -2773,6 +2775,7 @@ export const fr: Record<LocaleKeys, string> = {
     "Vous la voyez toujours, comme la petite fenêtre de notes, mais pas les réunions, les enregistrements ni les captures d’écran. Sur un ancien Windows 10, un rectangle noir les remplace.",
   "studio.startup.words":
     "Piloter la dictée depuis un script ou un autre outil",
+  "studio.startup.words.all": "Les mots, avec des exemples",
   "studio.startup.words.hint":
     "Relancez Sonolect avec l’un de ces mots. La copie déjà ouverte s’occupe du reste.",
   "studio.startup.word.toggle": "démarre ou arrête une dictée",
@@ -2858,6 +2861,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.cleanup.why.changed":
     "Le modèle a changé ce que vous avez dit, donc son texte n’a pas été gardé. Voici le texte des règles d’écriture.",
   "studio.cleanup.limits": "Durée et langues",
+  "studio.cleanup.translation": "Traduction",
   "studio.cleanup.seconds": "Attente maximale pour une dictée courte",
   "studio.cleanup.seconds.hint":
     "Une fois ce délai passé, le texte est collé sans retouche. Les longues dictées ont un peu plus de temps, et les très courtes n’attendent pas du tout.",
@@ -3250,20 +3254,43 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.rules.codeNames": "Écrire les noms de code",
   "studio.rules.codeNames.effect":
     "«\u00a0Camel case user name\u00a0» devient userName, et «\u00a0main point tsx\u00a0» main.tsx. Aussi snake, pascal, kebab et constant case. Dans un éditeur de code, «\u00a0mentionne main point tsx\u00a0» devient @main.tsx.",
-  "studio.group.dictation": "Dictée",
-  "studio.group.dictation.hint":
-    "Comment une dictée commence et finit, et où vont vos mots.",
   "studio.group.microphone.hint":
-    "Celui qui écoute, et ce qui se passe s’il n’est pas branché.",
+    "Le micro qui écoute, quand il commence et s’arrête, et ce que vous entendez pendant ce temps.",
+  "studio.group.languages": "Langues",
+  "studio.group.languages.hint":
+    "Les langues que vous parlez, et celle dans laquelle votre texte est écrit.",
   "studio.group.shortcuts.hint":
     "Les touches qui fonctionnent dans toutes les applications.",
   "studio.group.model": "Modèle vocal",
   "studio.group.model.hint": "Ce qui transforme votre voix en texte.",
-  "studio.group.writing": "Écriture et retouche",
-  "studio.group.writing.hint": "L’allure de votre texte avant le collage.",
-  "studio.group.tools": "Outils d’IA et appareils",
-  "studio.group.tools.hint":
-    "L’assistant, et ce qui peut aussi lire vos notes.",
+  "studio.group.writing": "Écriture",
+  "studio.group.writing.hint":
+    "Majuscules, ponctuation, listes et nombres : des règles fixes, sans modèle de texte.",
+  "studio.group.cleanup": "Retouche par l’IA",
+  "studio.group.cleanup.hint":
+    "Un modèle de texte relit votre dictée avant le collage, si vous le voulez.",
+  "studio.group.paste": "Collage",
+  "studio.group.paste.hint":
+    "Comment vos mots arrivent dans l’application où vous écrivez.",
+  "studio.group.bubble": "Bulle",
+  "studio.group.bubble.hint":
+    "Ce que vous voyez à l’écran pendant que vous parlez.",
+  "studio.group.calls": "Appels et résumés",
+  "studio.group.calls.hint":
+    "La durée d’enregistrement d’un appel, le calendrier qui lui donne son nom et la forme de son résumé.",
+  "studio.group.assistant.hint":
+    "Ce que vous pouvez demander à la voix, et ce qu’il peut lire pour répondre.",
+  "studio.group.connect": "Connexions",
+  "studio.group.connect.hint":
+    "Les autres programmes qui lisent vos notes, modifient vos textes ou lancent une dictée.",
+  "studio.group.look.hint":
+    "Clair ou sombre, la taille des textes et la langue de Sonolect.",
+  "studio.group.system": "Système",
+  "studio.group.system.hint":
+    "Comment Sonolect démarre, reste à jour et vous suit sur un autre appareil.",
+  "studio.group.help": "Aide",
+  "studio.group.help.hint":
+    "Les premiers pas à refaire, et un rapport en cas de problème.",
   "studio.group.privacy": "Confidentialité et données",
   "studio.group.privacy.hint":
     "Ce qui reste sur cet ordinateur, et ce qui peut partir en ligne.",
@@ -3275,8 +3302,10 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.words.home": "vue d’ensemble, début, tableau de bord",
   "studio.words.speech":
     "synthèse vocale, lire, voix, écouter, livre, document, PDF",
-  "studio.group.sonolect.hint": "L’application elle-même.",
   "studio.settings.groups": "Parties des réglages",
+  "studio.settings.path": "La dictée, dans l’ordre",
+  "studio.settings.tools": "Autres outils",
+  "studio.group.microphone": "Micro et écoute",
   "studio.settings.search": "Chercher dans les réglages",
   "studio.settings.search.placeholder": "Chercher…",
   "studio.settings.search.clear": "Effacer la recherche",

@@ -198,12 +198,14 @@ test.describe("the last dictation", () => {
     await page.keyboard.press("Control+Alt+Shift+B");
     await expect(row.locator("kbd")).toHaveText("Ctrl+Alt+Shift+B");
     await expect
-      .poll(async () =>
-        (await nativeCalls(page, "plugin:global-shortcut|register")).flatMap(
-          ({ args }) => (args as { shortcuts: string[] }).shortcuts,
-        ),
+      .poll(
+        async () =>
+          (await nativeCalls(page, "plugin:global-shortcut|register"))
+            .flatMap(({ args }) => (args as { shortcuts: string[] }).shortcuts)
+            .filter((keys) => keys === "CommandOrControl+Alt+Shift+B").length,
       )
-      .toContain("CommandOrControl+Alt+Shift+B");
+      // The first time it is only tried.
+      .toBeGreaterThan(1);
 
     await page.evaluate(() => {
       document.hasFocus = () => false;

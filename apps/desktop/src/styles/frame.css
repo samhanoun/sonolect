@@ -336,6 +336,17 @@
   gap: 8px;
 }
 
+/* Only for who listens. */
+.studio-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Over the middle of the page, whatever the menu takes. */
 .studio-recording-dock,
 .reader-mini {

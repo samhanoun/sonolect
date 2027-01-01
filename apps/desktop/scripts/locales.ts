@@ -173,6 +173,7 @@ export const SAME: Partial<Record<SupportedLocale, readonly LocaleKeys[]>> = {
   ],
   de: [
     "studio.version",
+    "studio.group.system",
     "studio.library.retryOnline",
     "studio.segments.viewText",
     "studio.library.pause",

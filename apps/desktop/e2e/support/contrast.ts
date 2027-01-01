@@ -142,7 +142,16 @@ export function faintThings(page: Page): Promise<Faint[]> {
     >("input, textarea, select")) {
       if (!shown(field) || disabled(field)) continue;
       const style = getComputedStyle(field);
-      judge(field, "value", style.color, 4.5);
+      // A tick box has no text. A drawn one shows by its knob what it is.
+      if (/^(checkbox|radio)$/.test(field.type)) {
+        if (style.appearance === "none")
+          judge(
+            field,
+            "knob",
+            getComputedStyle(field, "::after").backgroundColor,
+            3,
+          );
+      } else judge(field, "value", style.color, 4.5);
       if ("placeholder" in field && field.placeholder)
         judge(
           field,

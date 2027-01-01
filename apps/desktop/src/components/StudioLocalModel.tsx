@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { Cpu } from "lucide-react";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { useT } from "../i18n";
 import {
@@ -33,16 +32,9 @@ export function StudioLocalModel() {
   // The quick one to take instead, on a processor.
   const quick = recommended === PARAKEET ? PARAKEET : "base-q8_0";
   return (
-    <section className="studio-card">
-      <div className="studio-card-heading">
-        <div className="studio-icon">
-          <Cpu size={25} />
-        </div>
-        <div>
-          <h3>{t("studio.settings.whisperTitle")}</h3>
-          <p>{t("studio.settings.whisperMeta")}</p>
-        </div>
-      </div>
+    <section className="studio-card" aria-labelledby="local-model">
+      <h3 id="local-model">{t("studio.settings.whisperTitle")}</h3>
+      <p className="studio-muted">{t("studio.settings.whisperMeta")}</p>
       {status && !status.ready && (
         <p className="studio-muted">{t("studio.settings.modelMissing")}</p>
       )}

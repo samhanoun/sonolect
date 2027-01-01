@@ -33,6 +33,22 @@ export function rememberGroup(group: SettingsGroup): void {
   saveSettings(LAST_GROUP_KEY, group);
 }
 
+const opened = new Set<(group: SettingsGroup) => void>();
+
+/** The user goes to a part of the settings, and on from its top. */
+export function openGroup(group: SettingsGroup): void {
+  rememberGroup(group);
+  for (const then of opened) then(group);
+}
+
+/** Calls `then` whenever the user goes to a part. Returns how to stop. */
+export function onGroupOpened(
+  then: (group: SettingsGroup) => void,
+): () => void {
+  opened.add(then);
+  return () => opened.delete(then);
+}
+
 /**
  * The settings show `id`, one of the entries of the index, now or as soon as
  * they are opened.

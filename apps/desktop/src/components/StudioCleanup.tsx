@@ -150,7 +150,7 @@ export function StudioCleanup() {
     <>
       <Level />
       <Model />
-      <TimeAndLanguages />
+      <Limits />
       <Styles />
     </>
   );
@@ -772,9 +772,34 @@ function WhoTranslates() {
   );
 }
 
-function TimeAndLanguages() {
+/** Dictations written in another language than the one they are spoken in. */
+export function TranslateDictations() {
   const t = useT();
-  const { cleanupSeconds, cleanupLanguages, translateTo, ...settings } =
+  const { translateTo } = useDictationSettings();
+  return (
+    <section className="studio-card" aria-labelledby="translate-dictations">
+      <h3 id="translate-dictations">{t("studio.cleanup.translation")}</h3>
+      <label>
+        {t("studio.cleanup.translate")}
+        <select
+          value={translateTo}
+          onChange={(event) =>
+            changeDictationSettings({ translateTo: event.target.value })
+          }
+        >
+          <option value="">{t("studio.cleanup.translate.no")}</option>
+          <WrittenLanguageOptions chosen={translateTo} />
+        </select>
+      </label>
+      {translateTo && <WhoTranslates />}
+    </section>
+  );
+}
+
+/** How long the clean-up may take, and which languages it is for. */
+function Limits() {
+  const t = useT();
+  const { cleanupSeconds, cleanupLanguages, ...settings } =
     useDictationSettings();
   const mine = settings.languages;
   const named = (code: string, name: string) =>
@@ -782,42 +807,27 @@ function TimeAndLanguages() {
   return (
     <section className="studio-card" aria-labelledby="cleanup-time">
       <h3 id="cleanup-time">{t("studio.cleanup.limits")}</h3>
-      <div className="studio-form-grid studio-form-grid-two">
-        <label>
-          {t("studio.cleanup.seconds")}
-          <select
-            value={cleanupSeconds}
-            aria-describedby="cleanup-seconds-hint"
-            onChange={(event) =>
-              changeDictationSettings({
-                cleanupSeconds: Number(event.target.value),
-              })
-            }
-          >
-            {CLEANUP_SECONDS.map((value) => (
-              <option key={value} value={value}>
-                {seconds(value, t)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("studio.cleanup.translate")}
-          <select
-            value={translateTo}
-            onChange={(event) =>
-              changeDictationSettings({ translateTo: event.target.value })
-            }
-          >
-            <option value="">{t("studio.cleanup.translate.no")}</option>
-            <WrittenLanguageOptions chosen={translateTo} />
-          </select>
-        </label>
-      </div>
-      <p id="cleanup-seconds-hint" className="studio-muted studio-form-hint">
+      <label>
+        {t("studio.cleanup.seconds")}
+        <select
+          value={cleanupSeconds}
+          aria-describedby="cleanup-seconds-hint"
+          onChange={(event) =>
+            changeDictationSettings({
+              cleanupSeconds: Number(event.target.value),
+            })
+          }
+        >
+          {CLEANUP_SECONDS.map((value) => (
+            <option key={value} value={value}>
+              {seconds(value, t)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p id="cleanup-seconds-hint" className="studio-muted">
         {t("studio.cleanup.seconds.hint")}
       </p>
-      {translateTo && <WhoTranslates />}
       <details className="studio-details">
         <summary>
           {cleanupLanguages.length

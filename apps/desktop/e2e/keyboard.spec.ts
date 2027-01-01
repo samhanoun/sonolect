@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SETTINGS } from "../src/settingsIndex";
 import { calendarOf, workFile } from "./support/calls";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
 import { installMicrophone } from "./support/microphone";
@@ -7,6 +6,8 @@ import {
   PAGES,
   everySettingsGroup,
   groupButton,
+  groupIsOpen,
+  groupOf,
   pageButton,
 } from "./support/navigate";
 
@@ -196,13 +197,10 @@ for (const view of PAGES)
 
 /** Opens the settings where the card `id` is, with the Enter key. */
 async function openWithEnter(page: Page, id: string) {
-  const { group } = SETTINGS.find((one) => one.id === id)!;
+  const group = groupOf(id);
   await pageButton(page, "settings").press("Enter");
   await groupButton(page, group).press("Enter");
-  await expect(groupButton(page, group)).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  await groupIsOpen(page, group);
 }
 
 test("the first steps need no mouse", async ({ page }) => {

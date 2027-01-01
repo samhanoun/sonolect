@@ -31,7 +31,10 @@ test.describe("Sonolect in Windows", () => {
     await withWindows.click();
     await expect(withWindows).toBeChecked();
 
-    const hideBubble = card.getByLabel("Hide the bubble from screen sharing");
+    await openSettings(page, "windows.sharing");
+    const hideBubble = page
+      .getByRole("region", { name: "Dictation bubble" })
+      .getByLabel("Hide the bubble from screen sharing");
     await hideBubble.click();
     await expect(hideBubble).toBeChecked();
     expect(
@@ -61,11 +64,11 @@ test.describe("Sonolect in Windows", () => {
 
   test("shows words for scripts, and examples to copy", async ({ page }) => {
     await openOnWindows(page);
-    await openSettings(page, "windows");
-    const card = page.getByRole("region", { name: "Sonolect in Windows" });
-    await card
-      .getByText("Control dictation from a script or another tool")
-      .click();
+    await openSettings(page, "script");
+    const card = page.getByRole("region", {
+      name: "Control dictation from a script or another tool",
+    });
+    await card.getByText("The words, with examples").click();
     await expect(card.getByText("--copy-last", { exact: true })).toBeVisible();
     const program =
       "C:\\Users\\Ada\\AppData\\Local\\Sonolect\\sonolect_desktop.exe";

@@ -131,7 +131,7 @@ all of them once more.
 the recognition, for dictations into other apps (`in_english`). The large turbo
 model never learned it and is not offered for it (`translates` in
 `model_file.rs`). The words that were said can be had with "Transcribe again",
-as long as the audio of dictations is kept (Settings, Microphone); the settings
+as long as the audio of dictations is kept (Settings, Microphone and listening); the settings
 say so when it is not. Speech services do not translate. When one stops in the
 middle of a dictation, the local model translates the rest only if all that the
 service wrote is in English. Another device gets such a recording as English,
@@ -144,7 +144,7 @@ On Windows (`src/pasteTarget.ts`, and `target.rs`, `insertion.rs`,
 
 - **Which window.** The one in front when the dictation started. It is brought
   back at the end, and checked to be in front right before the keys go out.
-  Settings, Where your words go, can choose the window in front at the end.
+  Settings, Pasting, can choose the window in front at the end.
 - **How.** Ctrl+V, Ctrl+Shift+V, Shift+Insert, typing, or copy only, by the
   kind of app: `target.rs` knows the usual terminals, editors and remote
   desktops, and takes an unknown program with a telling name for a terminal.
@@ -187,7 +187,7 @@ come back there, and with `xsel` nothing does: install `xclip` or
 `wl-clipboard`.
 
 On a Mac, the keys that paste need the accessibility right. The first steps and
-Settings › Where your words go ask for it; until then a dictation is only
+Settings › Pasting ask for it; until then a dictation is only
 copied, and the bubble says so. `Info.plist` gives the reasons macOS shows when
 it asks for the microphone, and `Entitlements.plist` holds what a signed app
 needs to ask at all. None of this has been tried by hand on a Mac or on Linux
@@ -219,11 +219,12 @@ On Windows, UI Automation tells what stands in the field of another app
   The dictation into it is kept in memory, and nothing of it stays
   (`src/secretField.ts`, `Keep::Secret` in `streaming.rs`).
 
-Both can be switched off in Settings, Dictation.
+Both can be switched off in Settings: the learning under Writing, the text
+around the cursor under Pasting.
 
 ## Writing style
 
-Settings, Writing style: how a dictation is written down, before any AI
+Settings, Writing: how a dictation is written down, before any AI
 clean-up (`src/textRules.ts`, `src/spokenNumbers.ts`). The card shows the result
 on a sentence that can be changed.
 

@@ -8,21 +8,13 @@ import {
 } from "../dictationSettings";
 import { StudioOption } from "./StudioOption";
 
-/** How a dictation goes into the app in front. */
-export function StudioDictationSettings() {
+/** How a dictation fits into what is written already. */
+export function AroundTheCursor() {
   const t = useT();
-  const {
-    spaceAfter,
-    fitCursor,
-    commandsInTerminals,
-    commandsInEditors,
-    learnWords,
-    autoPaste,
-  } = useDictationSettings();
+  const { spaceAfter, fitCursor, autoPaste } = useDictationSettings();
   return (
     <section className="studio-card" aria-labelledby="dictation-settings">
       <h3 id="dictation-settings">{t("studio.dictationSettings.title")}</h3>
-      <p className="studio-muted">{t("studio.dictationSettings.hint")}</p>
       <StudioOption
         title={t("studio.dictationSettings.spaceAfter")}
         effect={t("studio.dictationSettings.spaceAfter.effect")}
@@ -39,6 +31,17 @@ export function StudioDictationSettings() {
           onChange={(fitCursor) => changeDictationSettings({ fitCursor })}
         />
       )}
+    </section>
+  );
+}
+
+/** What Sonolect does with a word that the user corrects. */
+export function LearnWordsSettings() {
+  const t = useT();
+  const { learnWords, autoPaste } = useDictationSettings();
+  return (
+    <section className="studio-card" aria-labelledby="learn-words">
+      <h3 id="learn-words">{t("studio.dictationSettings.learning")}</h3>
       <label>
         {t("studio.dictationSettings.learnWords")}
         <select
@@ -61,29 +64,34 @@ export function StudioDictationSettings() {
           )}
         </small>
       </label>
-      {isWindowsPlatform() && (
-        <>
-          <details className="studio-details">
-            <summary>{t("studio.commands.title")}</summary>
-            <StudioOption
-              title={t("studio.commands.terminals")}
-              effect={t("studio.commands.terminals.effect")}
-              checked={commandsInTerminals}
-              onChange={(commandsInTerminals) =>
-                changeDictationSettings({ commandsInTerminals })
-              }
-            />
-            <StudioOption
-              title={t("studio.commands.editors")}
-              effect={t("studio.commands.editors.effect")}
-              checked={commandsInEditors}
-              onChange={(commandsInEditors) =>
-                changeDictationSettings({ commandsInEditors })
-              }
-            />
-          </details>
-        </>
-      )}
+    </section>
+  );
+}
+
+/** Commands are written as they are typed, and not as sentences. */
+export function CommandSettings() {
+  const t = useT();
+  const { commandsInTerminals, commandsInEditors } = useDictationSettings();
+  if (!isWindowsPlatform()) return null;
+  return (
+    <section className="studio-card" aria-labelledby="command-settings">
+      <h3 id="command-settings">{t("studio.commands.title")}</h3>
+      <StudioOption
+        title={t("studio.commands.terminals")}
+        effect={t("studio.commands.terminals.effect")}
+        checked={commandsInTerminals}
+        onChange={(commandsInTerminals) =>
+          changeDictationSettings({ commandsInTerminals })
+        }
+      />
+      <StudioOption
+        title={t("studio.commands.editors")}
+        effect={t("studio.commands.editors.effect")}
+        checked={commandsInEditors}
+        onChange={(commandsInEditors) =>
+          changeDictationSettings({ commandsInEditors })
+        }
+      />
     </section>
   );
 }

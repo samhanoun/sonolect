@@ -984,7 +984,8 @@ export const en = {
   "studio.languages.notFound": "No language has that name.",
   "studio.settings.modeHint":
     "Local only blocks online audio and text processing. Model catalog lookups and downloads are separate actions.",
-  "studio.settings.shortcutsTitle": "Shortcuts & storage",
+  "studio.settings.shortcutsTitle": "Dictation shortcuts",
+  "studio.shortcuts.more": "More shortcuts",
   "studio.settings.shortcutToggle": "Toggle recording",
   "studio.settings.shortcutHold": "Hold to talk",
   "studio.settings.shortcutNav": "Quick navigation",
@@ -1016,7 +1017,8 @@ export const en = {
     "Recordings can run up to four hours and are saved on this device for as long as you choose above. API keys use Windows Credential Manager.",
   "studio.settings.previewNotice":
     "This is the browser preview. Model installation and local speech run in the Sonolect desktop app.",
-  "studio.privacy.title": "Privacy & retention",
+  "studio.privacy.title": "Saved recordings",
+  "studio.privacy.everything": "Delete everything",
   "studio.privacy.subtitle":
     "Recordings and transcripts never leave this device in Local only.",
   "studio.privacy.keep": "Keep recordings",
@@ -1608,6 +1610,7 @@ export const en = {
   "studio.capture.languages.detect": "Detect the language",
   "studio.capture.languages.full": "{count} languages at most.",
   "studio.capture.keep": "What stays of a dictation",
+  "studio.capture.memory": "Memory",
   "studio.capture.keep.effect":
     "For dictations into other apps. Recordings made in the Studio are always kept.",
   "studio.capture.keep.all": "Text and audio",
@@ -1931,9 +1934,8 @@ export const en = {
   "studio.transcribe.new": "New",
   "studio.transcribe.newHint":
     "Start an empty transcript. Undo brings this one back.",
-  "studio.dictationSettings.title": "Dictation",
-  "studio.dictationSettings.hint":
-    "How your words go into the app you are writing in.",
+  "studio.dictationSettings.title": "Around the cursor",
+  "studio.dictationSettings.learning": "Learning from you",
   "studio.dictationSettings.spaceAfter": "Add a space after each dictation",
   "studio.dictationSettings.spaceAfter.effect":
     "So that the next one does not touch it. Not after a snippet said alone, such as an email address.",
@@ -2625,6 +2627,7 @@ export const en = {
   "studio.startup.hideBubble.effect":
     "You still see it, and the small window for notes. Meetings, recordings and screenshots see neither. On an older Windows 10 they show a black box in their place.",
   "studio.startup.words": "Control dictation from a script or another tool",
+  "studio.startup.words.all": "The words, with examples",
   "studio.startup.words.hint":
     "Start Sonolect again with one of these words. The copy that is running does the rest.",
   "studio.startup.word.toggle": "starts or stops a dictation",
@@ -2706,6 +2709,7 @@ export const en = {
   "studio.cleanup.why.changed":
     "The model changed what you said, so its text was not used. This is the text of the writing rules.",
   "studio.cleanup.limits": "Time and languages",
+  "studio.cleanup.translation": "Translation",
   "studio.cleanup.seconds": "Longest wait for a short dictation",
   "studio.cleanup.seconds.hint":
     "When the time is up, the text is pasted without the clean-up. Long dictations get a little more time, and very short ones do not wait at all.",
@@ -3080,19 +3084,41 @@ export const en = {
   "studio.rules.codeNames": "Write names for code",
   "studio.rules.codeNames.effect":
     "“Camel case user name” becomes userName, and “main dot tsx” main.tsx. Also snake, pascal, kebab and constant case. In a code editor, “tag main dot tsx” becomes @main.tsx.",
-  "studio.group.dictation": "Dictation",
-  "studio.group.dictation.hint":
-    "How a dictation starts and ends, and where your words go.",
   "studio.group.microphone.hint":
-    "Which one listens, and what happens when it is not connected.",
+    "Which microphone listens, when it starts and stops, and what you hear meanwhile.",
+  "studio.group.languages": "Languages",
+  "studio.group.languages.hint":
+    "The languages you speak, and the one your text is written in.",
   "studio.group.shortcuts.hint": "The keys that work in every app.",
   "studio.group.model": "Speech model",
   "studio.group.model.hint": "What turns your voice into text.",
-  "studio.group.writing": "Writing and clean-up",
-  "studio.group.writing.hint": "What your text looks like before it is pasted.",
-  "studio.group.tools": "AI tools and devices",
-  "studio.group.tools.hint":
-    "The assistant, and what else may read your notes.",
+  "studio.group.writing": "Writing",
+  "studio.group.writing.hint":
+    "Capitals, punctuation, lists and numbers: fixed rules, without a text model.",
+  "studio.group.cleanup": "AI clean-up",
+  "studio.group.cleanup.hint":
+    "A text model goes over your dictation before it is pasted, if you want that.",
+  "studio.group.paste": "Pasting",
+  "studio.group.paste.hint":
+    "How your words get into the app you are writing in.",
+  "studio.group.bubble": "Bubble",
+  "studio.group.bubble.hint": "What you see on the screen while you speak.",
+  "studio.group.calls": "Calls and summaries",
+  "studio.group.calls.hint":
+    "How long a call is recorded, the calendar that names it, and what its summary looks like.",
+  "studio.group.assistant.hint":
+    "What you can ask by voice, and what it may read for that.",
+  "studio.group.connect": "Connections",
+  "studio.group.connect.hint":
+    "Other programs that read your notes, change your texts or start a dictation.",
+  "studio.group.look.hint":
+    "Light or dark, the size of the texts, and the language of Sonolect.",
+  "studio.group.system": "System",
+  "studio.group.system.hint":
+    "How Sonolect starts, stays up to date and comes along to another device.",
+  "studio.group.help": "Help",
+  "studio.group.help.hint":
+    "The first steps once more, and a report for when something goes wrong.",
   "studio.group.privacy": "Privacy and data",
   "studio.group.privacy.hint":
     "What stays on this computer, and what may go online.",
@@ -3103,8 +3129,10 @@ export const en = {
   "studio.sidebar.showNames": "Show names",
   "studio.words.home": "overview, start, beginning",
   "studio.words.speech": "text to speech, voice, listen, book, document, PDF",
-  "studio.group.sonolect.hint": "The app itself.",
   "studio.settings.groups": "Parts of the settings",
+  "studio.settings.path": "Dictation, step by step",
+  "studio.settings.tools": "Other tools",
+  "studio.group.microphone": "Microphone and listening",
   "studio.settings.search": "Search the settings",
   "studio.settings.search.placeholder": "Search…",
   "studio.settings.search.clear": "Clear the search",

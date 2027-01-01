@@ -34,17 +34,15 @@ import { FileDropCover } from "./StudioFileQueue";
 import StudioModels from "./StudioModels";
 import { StudioFirstRun } from "./StudioFirstRun";
 import { StudioPalette } from "./StudioPalette";
-import {
-  StudioOverview,
-  StudioTranscribe,
-  StudioSettings,
-} from "./StudioWorkbench";
+import { StudioOverview, StudioTranscribe } from "./StudioWorkbench";
 import { StudioCall } from "./StudioCall";
 import { StudioInsights } from "./StudioInsights";
 import { StudioLibrary, useSavedCaptures } from "./StudioLibrary";
 import { StudioScratchpad } from "./StudioScratchpad";
 import { StudioSpeech } from "./StudioSpeech";
 import { StudioTransforms } from "./StudioTransforms";
+import { StudioSettings } from "./StudioSettings";
+import { SettingsMenu } from "./StudioSettingsMenu";
 import { NAVIGATION, StudioSidebar } from "./StudioSidebar";
 import { UpdateNotice } from "./StudioUpdates";
 import { TransformShortcut } from "./TransformShortcut";
@@ -346,6 +344,7 @@ export default function StudioShell() {
   return (
     <div className="studio-shell">
       <StudioSidebar />
+      {activeView === "settings" && <SettingsMenu />}
       <div className="studio-column">
         <UpdateNotice />
         <main ref={main} className="studio-main">

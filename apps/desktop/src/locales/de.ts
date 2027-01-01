@@ -1013,7 +1013,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.languages.notFound": "Keine Sprache heißt so.",
   "studio.settings.modeHint":
     "„Nur lokal“ verhindert, dass Audio und Text online verarbeitet werden. Modelllisten abrufen und Modelle herunterladen sind getrennte Aktionen.",
-  "studio.settings.shortcutsTitle": "Tastenkürzel & Speicher",
+  "studio.settings.shortcutsTitle": "Tastenkürzel zum Diktieren",
+  "studio.shortcuts.more": "Weitere Tastenkürzel",
   "studio.settings.shortcutToggle": "Aufnahme ein/aus",
   "studio.settings.shortcutHold": "Zum Sprechen gedrückt halten",
   "studio.settings.shortcutNav": "Schnellsuche",
@@ -1046,7 +1047,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Aufnahmen können bis zu vier Stunden dauern und bleiben so lange auf diesem Gerät, wie Sie oben festlegen. API-Schlüssel liegen in der Anmeldeinformationsverwaltung von Windows.",
   "studio.settings.previewNotice":
     "Das ist die Browser-Vorschau. Modelle installieren und Sprache lokal erkennen kann nur die Desktop-App von Sonolect.",
-  "studio.privacy.title": "Datenschutz & Aufbewahrung",
+  "studio.privacy.title": "Gespeicherte Aufnahmen",
+  "studio.privacy.everything": "Alles löschen",
   "studio.privacy.subtitle":
     "Bei „Nur lokal“ verlassen Aufnahmen und Transkripte dieses Gerät nie.",
   "studio.privacy.keep": "Aufnahmen behalten",
@@ -1675,6 +1677,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.capture.languages.detect": "Sprache erkennen lassen",
   "studio.capture.languages.full": "Höchstens {count} Sprachen.",
   "studio.capture.keep": "Was von einem Diktat bleibt",
+  "studio.capture.memory": "Arbeitsspeicher",
   "studio.capture.keep.effect":
     "Für Diktate in andere Apps. Aufnahmen im Studio werden immer behalten.",
   "studio.capture.keep.all": "Text und Audio",
@@ -2043,9 +2046,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.transcribe.new": "Neu",
   "studio.transcribe.newHint":
     "Beginnt ein leeres Transkript. „Rückgängig“ holt dieses hier zurück.",
-  "studio.dictationSettings.title": "Diktat",
-  "studio.dictationSettings.hint":
-    "Wie Ihre Worte in die App kommen, in der Sie schreiben.",
+  "studio.dictationSettings.title": "Rund um den Cursor",
+  "studio.dictationSettings.learning": "Von Ihnen lernen",
   "studio.dictationSettings.spaceAfter":
     "Nach jedem Diktat ein Leerzeichen setzen",
   "studio.dictationSettings.spaceAfter.effect":
@@ -2761,6 +2763,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Sie selbst sehen sie weiterhin, ebenso das kleine Fenster für Notizen. In Meetings, Aufzeichnungen und Bildschirmfotos fehlen beide. Bei einem älteren Windows 10 erscheint an ihrer Stelle ein schwarzer Kasten.",
   "studio.startup.words":
     "Diktate per Skript oder mit einem anderen Werkzeug steuern",
+  "studio.startup.words.all": "Die Wörter, mit Beispielen",
   "studio.startup.words.hint":
     "Starten Sie Sonolect noch einmal mit einem dieser Wörter. Das bereits laufende Sonolect erledigt den Rest.",
   "studio.startup.word.toggle": "startet oder beendet ein Diktat",
@@ -2845,6 +2848,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.why.changed":
     "Das Modell hat verändert, was Sie gesagt haben. Sein Text wurde deshalb nicht verwendet. Das ist der Text nach den Schreibregeln.",
   "studio.cleanup.limits": "Zeit und Sprachen",
+  "studio.cleanup.translation": "Übersetzung",
   "studio.cleanup.seconds": "Längste Wartezeit bei einem kurzen Diktat",
   "studio.cleanup.seconds.hint":
     "Ist die Zeit um, wird der Text ohne Bereinigung eingefügt. Lange Diktate bekommen etwas mehr Zeit, und sehr kurze warten gar nicht.",
@@ -3237,20 +3241,42 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.rules.codeNames": "Namen für Code schreiben",
   "studio.rules.codeNames.effect":
     "„Camel case user name“ wird zu userName und „main Punkt tsx“ zu main.tsx. Auch snake, pascal, kebab und constant case. In einem Code-Editor wird „erwähne main Punkt tsx“ zu @main.tsx.",
-  "studio.group.dictation": "Diktieren",
-  "studio.group.dictation.hint":
-    "Wie ein Diktat beginnt und endet und wohin Ihr Text geht.",
   "studio.group.microphone.hint":
-    "Welches Mikrofon zuhört und was geschieht, wenn es nicht angeschlossen ist.",
+    "Welches Mikrofon zuhört, wann es beginnt und aufhört, und was Sie dabei hören.",
+  "studio.group.languages": "Sprachen",
+  "studio.group.languages.hint":
+    "Die Sprachen, die Sie sprechen, und die, in der Ihr Text geschrieben wird.",
   "studio.group.shortcuts.hint": "Die Tasten, die in jeder App funktionieren.",
   "studio.group.model": "Erkennungsmodell",
   "studio.group.model.hint": "Was aus Ihrer Stimme Text macht.",
-  "studio.group.writing": "Schreiben und bereinigen",
+  "studio.group.writing": "Schreibweise",
   "studio.group.writing.hint":
-    "Wie Ihr Text aussieht, bevor er eingefügt wird.",
-  "studio.group.tools": "KI-Werkzeuge und Geräte",
-  "studio.group.tools.hint":
-    "Der Assistent, und was Ihre Notizen sonst noch lesen darf.",
+    "Großschreibung, Satzzeichen, Listen und Zahlen: feste Regeln, ohne Textmodell.",
+  "studio.group.cleanup": "KI-Bereinigung",
+  "studio.group.cleanup.hint":
+    "Ein Textmodell überarbeitet Ihr Diktat vor dem Einfügen, wenn Sie das möchten.",
+  "studio.group.paste": "Einfügen",
+  "studio.group.paste.hint":
+    "Wie Ihre Wörter in die App kommen, in der Sie schreiben.",
+  "studio.group.bubble": "Blase",
+  "studio.group.bubble.hint":
+    "Was Sie auf dem Bildschirm sehen, während Sie sprechen.",
+  "studio.group.calls": "Anrufe und Zusammenfassungen",
+  "studio.group.calls.hint":
+    "Wie lange ein Anruf aufgenommen wird, welcher Kalender ihn benennt und wie seine Zusammenfassung aussieht.",
+  "studio.group.assistant.hint":
+    "Was Sie per Stimme fragen können und was er dafür lesen darf.",
+  "studio.group.connect": "Verbindungen",
+  "studio.group.connect.hint":
+    "Andere Programme, die Ihre Notizen lesen, Ihre Texte ändern oder ein Diktat starten.",
+  "studio.group.look.hint":
+    "Hell oder dunkel, die Größe der Texte und die Sprache von Sonolect.",
+  "studio.group.system": "System",
+  "studio.group.system.hint":
+    "Wie Sonolect startet, aktuell bleibt und auf ein anderes Gerät mitkommt.",
+  "studio.group.help": "Hilfe",
+  "studio.group.help.hint":
+    "Die ersten Schritte noch einmal und ein Bericht, falls etwas schiefgeht.",
   "studio.group.privacy": "Datenschutz und Daten",
   "studio.group.privacy.hint":
     "Was auf diesem Computer bleibt und was online gehen darf.",
@@ -3261,8 +3287,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.sidebar.showNames": "Namen anzeigen",
   "studio.words.home": "Übersicht, Anfang",
   "studio.words.speech": "Sprachausgabe, Stimme, anhören, Buch, Dokument, PDF",
-  "studio.group.sonolect.hint": "Die App selbst.",
   "studio.settings.groups": "Bereiche der Einstellungen",
+  "studio.settings.path": "Das Diktat, Schritt für Schritt",
+  "studio.settings.tools": "Weitere Werkzeuge",
+  "studio.group.microphone": "Mikrofon und Zuhören",
   "studio.settings.search": "Einstellungen durchsuchen",
   "studio.settings.search.placeholder": "Suchen…",
   "studio.settings.search.clear": "Suche leeren",

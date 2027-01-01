@@ -98,8 +98,8 @@ export function StartsWithWindows() {
   );
 }
 
-/** The words for scripts and key pads, and examples to copy. */
-function Words() {
+/** Dictation from scripts and key pads: the words, and examples to copy. */
+export function ScriptSettings() {
   const t = useT();
   const [program, setProgram] = useState("sonolect_desktop.exe");
   const [said, setSaid] = useState("");
@@ -110,68 +110,70 @@ function Words() {
       .then(({ program }) => program && setProgram(program))
       .catch(() => undefined);
   }, []);
+  if (!isWindowsPlatform()) return null;
   return (
-    <details className="studio-shell-words">
-      <summary>{t("studio.startup.words")}</summary>
+    <section className="studio-card" aria-labelledby="script-settings">
+      <h3 id="script-settings">{t("studio.startup.words")}</h3>
       <p className="studio-muted">{t("studio.startup.words.hint")}</p>
-      <dl>
-        {WORDS.map(([word, effect]) => (
-          <div key={word}>
-            <dt>
-              <code>{word}</code>
-            </dt>
-            <dd>{t(effect)}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="studio-muted">{t("studio.startup.codes")}</p>
-      {TOOLS.map(([id, name, hint]) => (
-        <section key={id} aria-labelledby={`startup-${id}`}>
-          <h4 id={`startup-${id}`}>{name}</h4>
-          <p className="studio-muted">{t(hint)}</p>
-          <pre className="studio-code" tabIndex={0}>
-            {examples[id]}
-          </pre>
-          <button
-            type="button"
-            className="studio-button secondary"
-            aria-label={t("studio.startup.example.copy", { name })}
-            onClick={() =>
-              void copyText(examples[id]).then((copied) =>
-                setSaid(
-                  t(
-                    copied
-                      ? "studio.startup.example.copied"
-                      : "studio.transcribe.copyBlocked",
-                    { name },
+      <details className="studio-shell-words">
+        <summary>{t("studio.startup.words.all")}</summary>
+        <dl>
+          {WORDS.map(([word, effect]) => (
+            <div key={word}>
+              <dt>
+                <code>{word}</code>
+              </dt>
+              <dd>{t(effect)}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="studio-muted">{t("studio.startup.codes")}</p>
+        {TOOLS.map(([id, name, hint]) => (
+          <section key={id} aria-labelledby={`startup-${id}`}>
+            <h4 id={`startup-${id}`}>{name}</h4>
+            <p className="studio-muted">{t(hint)}</p>
+            <pre className="studio-code" tabIndex={0}>
+              {examples[id]}
+            </pre>
+            <button
+              type="button"
+              className="studio-button secondary"
+              aria-label={t("studio.startup.example.copy", { name })}
+              onClick={() =>
+                void copyText(examples[id]).then((copied) =>
+                  setSaid(
+                    t(
+                      copied
+                        ? "studio.startup.example.copied"
+                        : "studio.transcribe.copyBlocked",
+                      { name },
+                    ),
                   ),
-                ),
-              )
-            }
-          >
-            <Copy size={15} />
-            {t("studio.common.copy")}
-          </button>
-        </section>
-      ))}
-      {said && (
-        <p role="status" className="studio-notice">
-          {said}
-        </p>
-      )}
-    </details>
+                )
+              }
+            >
+              <Copy size={15} />
+              {t("studio.common.copy")}
+            </button>
+          </section>
+        ))}
+        {said && (
+          <p role="status" className="studio-notice">
+            {said}
+          </p>
+        )}
+      </details>
+    </section>
   );
 }
 
-/** How Sonolect sits in Windows. Elsewhere there is nothing to set yet. */
-export function StudioStartupSettings() {
+/** Keeps the bubble out of what others see of this screen. */
+export function HideFromSharing() {
   const t = useT();
   const hidden = useDictationSettings((state) => state.hideBubbleFromSharing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-
   if (!isWindowsPlatform()) return null;
-
   const hide = async (on: boolean) => {
     setBusy(true);
     setError(undefined);
@@ -183,11 +185,8 @@ export function StudioStartupSettings() {
       setBusy(false);
     }
   };
-
   return (
-    <section className="studio-card" aria-labelledby="startup-settings">
-      <h3 id="startup-settings">{t("studio.startup.title")}</h3>
-      <StartsWithWindows />
+    <>
       <StudioOption
         title={t("studio.startup.hideBubble")}
         effect={t("studio.startup.hideBubble.effect")}
@@ -200,7 +199,18 @@ export function StudioStartupSettings() {
           {error}
         </p>
       )}
-      <Words />
+    </>
+  );
+}
+
+/** How Sonolect sits in Windows. Elsewhere there is nothing to set yet. */
+export function StudioStartupSettings() {
+  const t = useT();
+  if (!isWindowsPlatform()) return null;
+  return (
+    <section className="studio-card" aria-labelledby="startup-settings">
+      <h3 id="startup-settings">{t("studio.startup.title")}</h3>
+      <StartsWithWindows />
     </section>
   );
 }

@@ -87,7 +87,7 @@ test.describe("note sync", () => {
     await page.goto("/");
     await openSettings(page, "recordings");
     await expect(
-      page.getByRole("heading", { name: "Privacy & retention" }),
+      page.getByRole("heading", { name: "Saved recordings" }),
     ).toBeVisible();
     await expect(
       page.getByText("Sync is turned off on this device too."),
