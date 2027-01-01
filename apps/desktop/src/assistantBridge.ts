@@ -363,7 +363,7 @@ async function showPicture(what: PictureOf, same = false) {
     if (mine !== taking) return forgetPicture(taken.picture.id);
     about = topicOf(taken);
     // Another model was chosen while it was taken.
-    if (look !== looks) return void lookWhoSees();
+    if (look !== looks) void lookWhoSees();
   } catch (error) {
     if (mine !== taking) return;
     pictureTrouble = messageOf(error);
