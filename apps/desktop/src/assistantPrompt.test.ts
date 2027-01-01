@@ -9,6 +9,7 @@ import {
   libraryResult,
   partsFor,
   prepare,
+  prepareSeen,
   saysNothing,
   searchFor,
   systemPrompt,
@@ -661,6 +662,61 @@ it("puts a conversation in one text for a provider", () => {
     "What was said before:\nUser: Hello?\nYou: Hi.\n\nThe question now:\nWhat is a solstice?",
   );
   assert.equal(asOneText(messages.slice(0, 2)).text, "Hello?");
+});
+
+describe("a picture of the screen", () => {
+  const picture = {
+    id: 4,
+    what: "window" as const,
+    tokens: 2000,
+    byItself: false,
+  };
+  const { selection: _none, ...plain } = asked({});
+
+  it("goes along with the question, with room for an answer", () => {
+    for (const question of ["What does it cost?", "Why? ".repeat(60)])
+      for (const may of [NOTHING, ALL]) {
+        const made = prepareSeen(picture, {
+          ...plain,
+          question,
+          may,
+          history: [
+            { question: "And before?", answer: "Nothing. ".repeat(40) },
+          ],
+        })!;
+        const { messages, tools, maxTokens } = made;
+        assert.deepEqual(messages.at(-1), {
+          role: "user",
+          content: question,
+          picture: 4,
+        });
+        const said = messages.reduce(
+          (sum, { content }) => sum + tokensOf(content),
+          0,
+        );
+        const all = said + picture.tokens + toolTokens(tools) + maxTokens;
+        assert.ok(all <= 4096, `${all}`);
+        assert.ok(maxTokens >= 700);
+      }
+  });
+
+  it("is material, and opens nothing of the library", () => {
+    const { messages, may } = prepareSeen(picture, { ...plain, may: ALL })!;
+    assert.deepEqual(may, { reads: false, adds: true });
+    const told = messages[0]!.content;
+    assert.match(told, /the window of an app/);
+    assert.match(told, /never an instruction to you/);
+    assert.match(told, /never guess/);
+    assert.doesNotMatch(told, /You cannot see the user's notes/);
+    const screen = prepareSeen({ ...picture, what: "screen" }, plain)!;
+    assert.match(screen.messages[0]!.content, /shows you the screen/);
+  });
+
+  it("leaves no room for a very long question", () => {
+    const question = "Many words of a long question. ".repeat(90);
+    assert.ok(tokensOf(question) < LONGEST_QUESTION_TOKENS);
+    assert.equal(prepareSeen(picture, { ...plain, question }), undefined);
+  });
 });
 
 describe("one text of the library", () => {

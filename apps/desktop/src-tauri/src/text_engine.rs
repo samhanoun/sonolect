@@ -5,7 +5,7 @@
 //! an answer at once, and the connection is closed, which stops the model.
 //! What goes to another computer is blocked while "Local only" is on. That
 //! includes the models Ollama lists but runs on its own servers.
-use super::{diagnostics::line, online};
+use super::{diagnostics::line, online, screen_picture};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -70,6 +70,10 @@ pub struct TextRequest {
     budget_ms: u64,
     /// How long Ollama keeps the model in memory afterwards.
     keep_minutes: u32,
+    /// A picture that goes along, by its number in `screen_picture`. For the
+    /// online providers: the others get it in a conversation.
+    #[serde(default)]
+    picture: Option<u32>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -93,6 +97,8 @@ pub struct TextModel {
     loaded: bool,
     /// How much of a loaded model is on the graphics card, 0 to 100.
     on_card: u8,
+    /// Whether it understands pictures, when the server says so.
+    sees: Option<bool>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -429,10 +435,11 @@ fn parse_ollama_models(listed: &Value, loaded: &Value) -> Result<Vec<TextModel>,
         .filter_map(|entry| {
             let id = word(entry, "name")?;
             // Models that only compare texts cannot write one.
-            let writes = entry
-                .get("capabilities")
-                .and_then(Value::as_array)
-                .is_none_or(|all| all.iter().any(|one| one == "completion"));
+            let can = |what: &str| {
+                let all = entry.get("capabilities")?.as_array()?;
+                Some(all.iter().any(|one| one == what))
+            };
+            let writes = can("completion").unwrap_or(true);
             if !writes || check_model(&id).is_err() {
                 return None;
             }
@@ -453,6 +460,7 @@ fn parse_ollama_models(listed: &Value, loaded: &Value) -> Result<Vec<TextModel>,
                     let whole = size(model, "size").max(1);
                     (size(model, "size_vram").min(whole) * 100 / whole) as u8
                 }),
+                sees: can("vision"),
                 id,
             })
         })
@@ -474,6 +482,7 @@ fn parse_server_models(listed: &Value, here: bool) -> Result<Vec<TextModel>, Str
             online: !here || named_online(id),
             loaded: false,
             on_card: 0,
+            sees: None,
         })
         .collect())
 }
@@ -592,6 +601,7 @@ fn ask(
             &request.model,
             &request.system,
             &request.text,
+            request.picture,
             budget,
         );
     }
@@ -673,7 +683,18 @@ fn check_request(request: &TextRequest) -> Result<Duration, String> {
     if request.system.len() + request.text.len() > LONGEST_TEXT {
         return Err("This text is too long for the text model.".into());
     }
-    Ok(Duration::from_millis(request.budget_ms).min(LONGEST_BUDGET))
+    if request.picture.is_some() && matches!(request.source, Source::Ollama | Source::Server) {
+        return Err(BAD_ANSWER.into());
+    }
+    let unseen = request.picture.map(screen_picture::must_stay).transpose()?;
+    if unseen == Some(true) {
+        return Err(STAYS.into());
+    }
+    let budget = Duration::from_millis(request.budget_ms).min(LONGEST_BUDGET);
+    // A picture is large, and has to get there first.
+    let strips = request.picture.map(screen_picture::strips_of).transpose()?;
+    let bytes = strips.map_or(0, |strips| strips.iter().map(String::len).sum());
+    Ok(budget + online::upload_time(bytes))
 }
 
 /// The models there are, and whether the server runs. A server that does not
@@ -903,11 +924,12 @@ mod tests {
             max_tokens: 50,
             budget_ms: 2000,
             keep_minutes: 5,
+            picture: None,
         }
     }
 
     pub(super) const TAGS: &str = r#"{"models":[
-        {"name":"small:2b","size":1900000000,"details":{"parameter_size":"2.3B"},"capabilities":["completion"]},
+        {"name":"small:2b","size":1900000000,"details":{"parameter_size":"2.3B"},"capabilities":["completion","vision"]},
         {"name":"big:cloud","size":340,"remote_host":"https://ollama.com:443","capabilities":["completion"]},
         {"name":"hidden:1b","size":340,"remote_host":"https://ollama.com:443"},
         {"name":"embed:latest","size":2,"capabilities":["embedding"]}]}"#;
@@ -992,6 +1014,8 @@ mod tests {
                 ("hidden:1b", true, false, 0)
             ]
         );
+        let sees: Vec<_> = models.iter().map(|model| model.sees).collect();
+        assert_eq!(sees, [Some(true), Some(false), None]);
         assert!(parse_ollama_models(&json!({}), &Value::Null).is_err());
         let listed = json!({"data":[{"id":"a/b"},{"id":"text-embed"},{"id":"x:cloud"},{}]});
         let models = parse_server_models(&listed, true).unwrap();
@@ -1285,6 +1309,21 @@ mod tests {
         let mut long = request(Source::Ollama, "");
         long.text = "a".repeat(LONGEST_TEXT);
         assert!(check_request(&long).is_err());
+        let mut seen = request(Source::Ollama, "");
+        seen.picture = Some(1);
+        assert!(check_request(&seen).is_err(), "only in a conversation");
+        seen.source = Source::OpenRouter;
+        seen.picture = Some(u32::MAX);
+        assert!(check_request(&seen)
+            .unwrap_err()
+            .contains("no longer there"));
+        let (_alone, picture) = screen_picture::kept_alone(900, 900, false);
+        seen.picture = Some(picture);
+        assert!(check_request(&seen).unwrap() > Duration::from_millis(seen.budget_ms));
+        drop(_alone);
+        let (_alone, unseen) = screen_picture::kept_alone(90, 90, true);
+        seen.picture = Some(unseen);
+        assert_eq!(check_request(&seen).unwrap_err(), STAYS);
         let mut nameless = request(Source::Ollama, "");
         nameless.model = String::new();
         assert!(check_request(&nameless).is_err());

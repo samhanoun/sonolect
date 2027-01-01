@@ -233,6 +233,8 @@ Steps:
     - Put the cursor in the field of the window and hold the push-to-talk key: what is said becomes the next question.
     - Minimise the window with Win+Down and ask again: it is there.
     - Select a piece of HTML and ask to change a word in it: the tags come back as they were.
+    - With a model that understands pictures, press `Show a window` over a browser, a mail and a spreadsheet: the picture is of that window alone, also when others cover it or it stands on a second screen with another scale, and the answer has the right words and numbers. The picture of `Show the whole screen` has neither the bubble nor the assistant in it, and both stay where they are. Try a minimised window, a video with copy protection and an app that runs as administrator: the window says why there is no picture, or the part is black.
+    - Switch on `Let it see the window I am in`, select nothing and ask by voice about what is in front: the picture stands above the question. With a selected text there is none. With an online provider, the window says that it has not seen the window.
 28. Parakeet, on a computer without a graphics card (or with `The processor only` in Settings), with four to eight processor cores:
     - Start with an empty profile: the first steps recommend `Fast and accurate`. Download it, pause, quit, start again and continue. Then dictate in the first steps.
     - Dictate short phrases in your language, one word such as "yes", and two long sentences: the text is there about a second after the end of the speech, words appear while you speak, and no word such as "and" or "uh" is added at the end.

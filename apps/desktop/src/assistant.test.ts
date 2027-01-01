@@ -598,6 +598,179 @@ describe("the library", () => {
   });
 });
 
+describe("a picture of the screen", () => {
+  const picture = {
+    id: 4,
+    what: "window" as const,
+    tokens: 1900,
+    byItself: false,
+  };
+  const pictureIn = ({ tasks }: ReturnType<typeof withModel>, at = -1) =>
+    tasks.at(at)?.messages.at(-1)?.picture;
+
+  it("goes along with each question about it", async () => {
+    const one = withModel([() => ({ text: "9:40." }), () => ({ text: "3." })]);
+    one.ask("When does it leave?", { picture });
+    await one.until(over(one));
+    one.ask("Where?");
+    await one.until(() => one.tasks.length === 2 && over(one)());
+    assert.deepEqual([pictureIn(one, 0), pictureIn(one, 1)], [4, 4]);
+    assert.equal(one.turn().unseen, undefined);
+    assert.equal(one.looked.length, 0, "the library stays closed");
+  });
+
+  it("goes only where the user was told that it goes", async () => {
+    const nas = { place: "server" as const, name: "nas" };
+    const script = [1, 2, 3, 4].map((at) => () => ({ text: `PIN ${at}.` }));
+    const one = withModel(script);
+    const next = async (question: string, topic?: object) => {
+      const before = one.tasks.length;
+      one.ask(question, topic);
+      await one.until(() => one.tasks.length > before && over(one)());
+      const { stays } = one.tasks.at(-1)!;
+      return [pictureIn(one), stays, one.turn().unseen];
+    };
+    one.model.from = nas;
+    const shown = { picture: { ...picture, goesTo: nas } };
+    assert.deepEqual(await next("What?", shown), [4, false, undefined]);
+    // Another server, then: the picture does not follow.
+    one.model.from = { place: "server", name: "other" };
+    assert.deepEqual(await next("And?"), [undefined, false, "elsewhere"]);
+
+    // It was to stay here. So do the answers about it.
+    one.model.from = { place: "here", name: "" };
+    const here = { picture: { ...picture, goesTo: one.model.from } };
+    assert.deepEqual(await next("What?", here), [4, true, undefined]);
+    one.model.from = nas;
+    assert.deepEqual(await next("And?"), [undefined, false, "elsewhere"]);
+    assert.doesNotMatch(JSON.stringify(one.tasks.at(-1)!.messages), /PIN/);
+  });
+
+  it("is sent to a provider with the question", async () => {
+    const one = withModel([]);
+    const sent: unknown[] = [];
+    const from = { place: "online" as const, name: "OpenRouter" };
+    Object.assign(one.model, {
+      from,
+      chat: undefined,
+      ask: async (task: { picture?: number }) => {
+        sent.push(task.picture);
+        return { text: "9:40.", complete: true, ms: 1 };
+      },
+    });
+    one.ask("When?", { picture: { ...picture, goesTo: from } });
+    await one.until(over(one));
+    assert.deepEqual(sent, [4]);
+    one.ask("And without one?", {});
+    await one.until(() => sent.length === 2 && over(one)());
+    assert.deepEqual(sent, [4, undefined]);
+  });
+
+  it("is not asked about when the model cannot see", async () => {
+    const one = withModel([]);
+    one.model.sees = false;
+    one.ask("When?", { picture });
+    await one.until(over(one));
+    assert.equal(one.turn().fault, "blind");
+    assert.equal(one.tasks.length, 0);
+  });
+
+  it("that was taken by itself never leaves this computer", async () => {
+    const byItself = { ...picture, byItself: true };
+    const one = withModel([
+      () => ({ text: "The PIN is 4417." }),
+      () => ({ text: "No idea." }),
+      () => ({ text: "No idea." }),
+    ]);
+    one.ask("What is this?", { picture: byItself });
+    await one.until(over(one));
+    assert.equal(pictureIn(one), 4);
+    assert.equal(one.tasks[0]!.stays, true);
+
+    // Another model is chosen: neither the picture nor what was read in it
+    // goes there.
+    one.model.from = { place: "server", name: "nas" } as never;
+    one.ask("And now?");
+    await one.until(() => one.tasks.length === 2 && over(one)());
+    assert.equal(one.turn().unseen, "elsewhere");
+    assert.equal(pictureIn(one), undefined);
+    assert.doesNotMatch(JSON.stringify(one.tasks[1]!.messages), /4417/);
+
+    one.model.from = { place: "here", name: "" };
+    one.model.sees = false;
+    one.ask("And this?", { picture: byItself });
+    await one.until(() => one.tasks.length === 3 && over(one)());
+    assert.equal(one.turn().unseen, "blind");
+    assert.equal(one.turn().answer, "No idea.");
+  });
+
+  it("that nobody has chosen is left out when it is in the way", async () => {
+    const byItself = { ...picture, byItself: true };
+    const refuses = () => Promise.reject(new Error("No images here."));
+    const one = withModel([refuses, () => ({ text: "Lima." })]);
+    one.ask("What is the capital of Peru?", { picture: byItself });
+    await one.until(over(one));
+    assert.deepEqual([pictureIn(one, 0), pictureIn(one, 1)], [4, undefined]);
+    assert.deepEqual(
+      [one.turn().unseen, one.turn().answer],
+      ["blind", "Lima."],
+    );
+    assert.equal(one.turn().fromLibrary, false);
+
+    // A model that sees pictures has failed for another reason.
+    const other = withModel([refuses]);
+    other.model.sees = true;
+    other.ask("What is the capital of Peru?", { picture: byItself });
+    await other.until(over(other));
+    assert.deepEqual(
+      [other.turn().unseen, other.turn().phase],
+      [undefined, "failed"],
+    );
+
+    const two = withModel([() => ({ text: "Dear Ada." })]);
+    two.ask("Many words of a long task. ".repeat(90), { picture: byItself });
+    await two.until(over(two));
+    assert.deepEqual(
+      [two.turn().unseen, two.turn().phase],
+      ["tooLong", "done"],
+    );
+
+    // One that the user shows is what the question is about.
+    const three = withModel([refuses]);
+    three.ask("What is this?", { picture });
+    await three.until(over(three));
+    assert.equal(three.turn().phase, "failed");
+    assert.match(three.turn().error, /No images here/);
+  });
+
+  it("is said to be missing when none could be taken", async () => {
+    const one = withModel([() => ({ text: "Hm." })]);
+    one.ask("What is this?", { noPicture: "failed" });
+    await one.until(over(one));
+    assert.equal(one.turn().unseen, "failed");
+    assert.equal(one.turn().answer, "Hm.");
+  });
+
+  it("is too much beside a very long question", async () => {
+    const one = withModel([]);
+    one.ask("Many words of a long question. ".repeat(90), { picture });
+    await one.until(over(one));
+    assert.equal(one.turn().fault, "tooLong");
+  });
+
+  it("says nothing about how long an answer usually takes", async () => {
+    const took: number[] = [];
+    const one = withModel([() => ({ text: "1." }), () => ({ text: "2." })]);
+    one.model.took = (ms) => void took.push(ms);
+    one.ask("What is this?", { picture });
+    await one.until(over(one));
+    assert.equal(took.length, 0);
+    one.ask("And two?", {});
+    await one.until(() => one.tasks.length === 2 && over(one)());
+    assert.equal(took.length, 1);
+  });
+});
+
 describe("how long an answer took", () => {
   it("is told once it is there, and not when it was stopped or held up", async () => {
     const times: number[] = [];

@@ -360,6 +360,14 @@ export const en = {
     "is one too many. 5,000 notes come at a time.",
   "studio.notes.folder.why.failed": "could not be read or saved.",
   "studio.notes.folder.more": "and {count} more",
+  "native.pictureGone": "The picture is no longer there. Take it again.",
+  "native.pictureFailed": "The picture could not be taken.",
+  "native.pictureMinimised":
+    "This window is minimised, so there is nothing to see in it.",
+  "native.pictureHangs": "This app does not answer at the moment.",
+  "native.pictureHides":
+    "This app does not let others take a picture of its window.",
+  "native.pictureWindows": "Pictures of the screen work on Windows only.",
   "native.noEarlierText": "There is no earlier text for this recording.",
   "native.update.connection":
     "The update could not be fetched. Check the internet connection and try again.",
@@ -2331,6 +2339,9 @@ export const en = {
   "studio.assistant.adds": "Let it propose notes and words",
   "studio.assistant.adds.effect":
     "A new note, or a word for the dictionary. You see each one before it is added, and say yes or no.",
+  "studio.assistant.sees": "Let it see the window I am in",
+  "studio.assistant.sees.effect":
+    "When you ask by voice and nothing is selected, a picture of that window goes with your question. Only with a text model on this computer that can see pictures. It is never saved, and it is gone when you close the assistant.",
   "studio.assistant.type": "Type a question",
   "assistant.title": "Assistant",
   "assistant.close": "Close",
@@ -2426,6 +2437,30 @@ export const en = {
   "assistant.undo.kept":
     "It was changed or deleted since then, so nothing was taken back.",
   "assistant.undo.failed": "This could not be taken back.",
+  "assistant.picture.take": "Show a window",
+  "assistant.picture.take.hint":
+    "Show the window behind this one. You see the picture before it is sent.",
+  "assistant.picture.app": "Picture of {app}",
+  "assistant.picture.window": "Picture of a window",
+  "assistant.picture.screen": "Picture of the whole screen",
+  "assistant.picture.stays":
+    "Goes with your question and stays on this computer.",
+  "assistant.picture.goesTo": "Is sent to {name} with your question.",
+  "assistant.picture.blind":
+    "This text model cannot see pictures. Choose one that can, such as Qwen3.5 or Gemma.",
+  "assistant.picture.toScreen": "Show the whole screen",
+  "assistant.picture.toWindow": "Show only the window",
+  "assistant.picture.remove": "Remove the picture",
+  "assistant.picture.ready": "The picture is there. Ask your question.",
+  "assistant.ask.picture": "Ask something about the picture",
+  "assistant.unseen.elsewhere":
+    "The assistant has not seen your screen: this text model does not run on this computer.",
+  "assistant.unseen.blind":
+    "The assistant has not seen your screen: this text model cannot see pictures.",
+  "assistant.unseen.tooLong":
+    "The assistant has not seen your screen: beside a question this long, there is no room for a picture.",
+  "assistant.unseen.failed":
+    "The assistant has not seen your screen: no picture of it could be taken.",
   "assistant.ready": "The answer is there.",
   "assistant.ready.asks": "The assistant wants to add something.",
   "studio.tray.listening": "Sonolect: listening",

@@ -4503,6 +4503,7 @@ dependencies = [
  "num_cpus",
  "ogg",
  "opus",
+ "png",
  "ptts",
  "realfft",
  "regex",

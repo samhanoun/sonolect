@@ -47,6 +47,8 @@ export async function openAssistant(
       ({ settings, saved }) => {
         // Another app is in front.
         document.hasFocus = () => false;
+        // What is on the screen and selected is read there only.
+        Object.defineProperty(navigator, "platform", { get: () => "Win32" });
         localStorage.setItem("sonolect.dictation.v1", settings);
         for (const [name, value] of Object.entries(saved))
           localStorage.setItem(`sonolect.${name}`, value);
@@ -238,7 +240,7 @@ export async function* assistantStates(
   await seen(".assistant-from");
   yield { state: "an answer that is cut", answers: answers! };
   // The button of the composer: asked in this window, it goes on.
-  await answers!.locator(".assistant-composer button").first().click();
+  await answers!.locator(".assistant-composer .lucide-mic").click();
   await seen(".assistant-composer.hearing");
   yield { state: "listening", answers: answers! };
   await close();
@@ -274,6 +276,43 @@ export async function* assistantStates(
   await askByVoice(studio!);
   await seen(".assistant-composer .assistant-warning");
   yield { state: "a question to type", answers: answers! };
+  await close();
+
+  // A picture that can go to the model, and then one that it cannot see.
+  await open({ chat: [{ text: ANSWER }] });
+  await openEmpty();
+  await answers!.locator(".assistant-composer .lucide-camera").click();
+  await seen(".assistant-about img");
+  yield { state: "a picture to ask about", answers: answers! };
+  await ask();
+  await seen(".assistant-turn img");
+  await seen(".assistant-from");
+  yield { state: "an answer about a picture", answers: answers! };
+  await close();
+
+  await open({ textModels: [{ id: MODEL, sees: false }] });
+  await openEmpty();
+  await answers!.locator(".assistant-composer .lucide-camera").click();
+  await seen(".assistant-picture small.away");
+  yield { state: "a picture that the model cannot see", answers: answers! };
+  await ask();
+  await seen(".assistant-turn .assistant-warning");
+  yield { state: "a question about a picture not seen", answers: answers! };
+  await close();
+
+  await open(
+    {
+      pictureFails:
+        "This app does not let others take a picture of its window.",
+      chat: [{ text: ANSWER }],
+    },
+    { assistantSees: true },
+  );
+  await speak(studio!);
+  await seen(".assistant-from");
+  await answers!.locator(".assistant-composer .lucide-camera").click();
+  await seen(".assistant-composer .assistant-warning");
+  yield { state: "no picture could be taken", answers: answers! };
   await close();
 
   await open({ chat: [{ text: ANSWER, withoutTools: true }] }, BOTH_ON);

@@ -379,6 +379,14 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.notes.folder.why.failed":
     "konnte nicht gelesen oder gespeichert werden.",
   "studio.notes.folder.more": "und {count} weitere",
+  "native.pictureGone":
+    "Das Bild ist nicht mehr da. Machen Sie es noch einmal.",
+  "native.pictureFailed": "Das Bild konnte nicht gemacht werden.",
+  "native.pictureMinimised":
+    "Dieses Fenster ist minimiert, darin ist also nichts zu sehen.",
+  "native.pictureHangs": "Diese App antwortet gerade nicht.",
+  "native.pictureHides": "Diese App lässt kein Bild ihres Fensters zu.",
+  "native.pictureWindows": "Bilder vom Bildschirm gibt es nur unter Windows.",
   "native.noEarlierText": "Zu dieser Aufnahme gibt es keinen früheren Text.",
   "native.update.connection":
     "Das Update konnte nicht geladen werden. Prüfen Sie die Internetverbindung, und versuchen Sie es noch einmal.",
@@ -2460,6 +2468,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.assistant.adds": "Darf Notizen und Wörter vorschlagen",
   "studio.assistant.adds.effect":
     "Eine neue Notiz oder ein Wort für das Wörterbuch. Sie sehen alles, bevor es hinzugefügt wird, und sagen Ja oder Nein.",
+  "studio.assistant.sees": "Darf das Fenster sehen, in dem ich bin",
+  "studio.assistant.sees.effect":
+    "Wenn Sie per Sprache fragen und nichts markiert ist, geht ein Bild dieses Fensters mit Ihrer Frage mit. Nur mit einem Textmodell auf diesem Computer, das Bilder sehen kann. Es wird nie gespeichert und ist weg, sobald Sie den Assistenten schließen.",
   "studio.assistant.type": "Frage eintippen",
   "assistant.title": "Assistent",
   "assistant.close": "Schließen",
@@ -2557,6 +2568,30 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "assistant.undo.kept":
     "Seitdem geändert oder gelöscht. Es wurde nichts rückgängig gemacht.",
   "assistant.undo.failed": "Das ließ sich nicht rückgängig machen.",
+  "assistant.picture.take": "Ein Fenster zeigen",
+  "assistant.picture.take.hint":
+    "Das Fenster hinter diesem zeigen. Sie sehen das Bild, bevor es gesendet wird.",
+  "assistant.picture.app": "Bild von {app}",
+  "assistant.picture.window": "Bild eines Fensters",
+  "assistant.picture.screen": "Bild des ganzen Bildschirms",
+  "assistant.picture.stays":
+    "Geht mit Ihrer Frage mit und bleibt auf diesem Computer.",
+  "assistant.picture.goesTo": "Wird mit Ihrer Frage an {name} gesendet.",
+  "assistant.picture.blind":
+    "Dieses Textmodell kann keine Bilder sehen. Wählen Sie eines, das es kann, etwa Qwen3.5 oder Gemma.",
+  "assistant.picture.toScreen": "Den ganzen Bildschirm zeigen",
+  "assistant.picture.toWindow": "Nur das Fenster zeigen",
+  "assistant.picture.remove": "Das Bild entfernen",
+  "assistant.picture.ready": "Das Bild ist da. Stellen Sie Ihre Frage.",
+  "assistant.ask.picture": "Fragen Sie etwas zum Bild",
+  "assistant.unseen.elsewhere":
+    "Der Assistent hat Ihren Bildschirm nicht gesehen: Dieses Textmodell läuft nicht auf diesem Computer.",
+  "assistant.unseen.blind":
+    "Der Assistent hat Ihren Bildschirm nicht gesehen: Dieses Textmodell kann keine Bilder sehen.",
+  "assistant.unseen.tooLong":
+    "Der Assistent hat Ihren Bildschirm nicht gesehen: Neben einer so langen Frage ist kein Platz für ein Bild.",
+  "assistant.unseen.failed":
+    "Der Assistent hat Ihren Bildschirm nicht gesehen: Es ließ sich kein Bild davon machen.",
   "assistant.ready": "Die Antwort ist da.",
   "assistant.ready.asks": "Der Assistent möchte etwas hinzufügen.",
   "studio.tray.listening": "Sonolect: hört zu",

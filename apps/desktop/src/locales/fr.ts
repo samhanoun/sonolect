@@ -370,6 +370,15 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.notes.folder.why.many": "est de trop\u00a0: 5 000 notes à la fois.",
   "studio.notes.folder.why.failed": "n’a pas pu être lu ou enregistré.",
   "studio.notes.folder.more": "et {count} de plus",
+  "native.pictureGone": "L’image n’est plus là. Reprenez-la.",
+  "native.pictureFailed": "L’image n’a pas pu être prise.",
+  "native.pictureMinimised":
+    "Cette fenêtre est réduite, il n’y a donc rien à y voir.",
+  "native.pictureHangs": "Cette application ne répond pas pour le moment.",
+  "native.pictureHides":
+    "Cette application n’autorise pas d’image de sa fenêtre.",
+  "native.pictureWindows":
+    "Les images de l’écran ne fonctionnent que sous Windows.",
   "native.noEarlierText":
     "Il n’y a pas de texte antérieur pour cet enregistrement.",
   "native.update.connection":
@@ -2468,6 +2477,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.assistant.adds": "L’autoriser à proposer des notes et des mots",
   "studio.assistant.adds.effect":
     "Une nouvelle note, ou un mot pour le dictionnaire. Vous voyez chaque ajout avant qu’il soit fait, et dites oui ou non.",
+  "studio.assistant.sees": "L’autoriser à voir la fenêtre où je suis",
+  "studio.assistant.sees.effect":
+    "Quand vous posez une question à la voix sans rien sélectionner, une image de cette fenêtre part avec votre question. Seulement avec un modèle de texte sur cet ordinateur qui sait lire les images. Elle n’est jamais enregistrée et disparaît quand vous fermez l’assistant.",
   "studio.assistant.type": "Écrire une question",
   "assistant.title": "Assistant",
   "assistant.close": "Fermer",
@@ -2565,6 +2577,30 @@ export const fr: Record<LocaleKeys, string> = {
   "assistant.undo.kept":
     "Il a été modifié ou supprimé depuis, donc rien n’a été annulé.",
   "assistant.undo.failed": "L’ajout n’a pas pu être annulé.",
+  "assistant.picture.take": "Montrer une fenêtre",
+  "assistant.picture.take.hint":
+    "Montrer la fenêtre derrière celle-ci. Vous voyez l’image avant son envoi.",
+  "assistant.picture.app": "Image de {app}",
+  "assistant.picture.window": "Image d’une fenêtre",
+  "assistant.picture.screen": "Image de tout l’écran",
+  "assistant.picture.stays":
+    "Part avec votre question et reste sur cet ordinateur.",
+  "assistant.picture.goesTo": "Est envoyée à {name} avec votre question.",
+  "assistant.picture.blind":
+    "Ce modèle de texte ne sait pas lire les images. Choisissez-en un qui le peut, comme Qwen3.5 ou Gemma.",
+  "assistant.picture.toScreen": "Montrer tout l’écran",
+  "assistant.picture.toWindow": "Montrer seulement la fenêtre",
+  "assistant.picture.remove": "Retirer l’image",
+  "assistant.picture.ready": "L’image est prête. Posez votre question.",
+  "assistant.ask.picture": "Posez une question sur l’image",
+  "assistant.unseen.elsewhere":
+    "L’assistant n’a pas vu votre écran\u00a0: ce modèle de texte ne tourne pas sur cet ordinateur.",
+  "assistant.unseen.blind":
+    "L’assistant n’a pas vu votre écran\u00a0: ce modèle de texte ne sait pas lire les images.",
+  "assistant.unseen.tooLong":
+    "L’assistant n’a pas vu votre écran\u00a0: avec une question aussi longue, il n’y a pas de place pour une image.",
+  "assistant.unseen.failed":
+    "L’assistant n’a pas vu votre écran\u00a0: aucune image n’a pu en être prise.",
   "assistant.ready": "La réponse est là.",
   "assistant.ready.asks": "L’assistant veut ajouter quelque chose.",
   "studio.tray.listening": "Sonolect\u00a0: à l’écoute",

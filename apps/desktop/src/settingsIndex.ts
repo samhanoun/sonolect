@@ -439,6 +439,10 @@ export const SETTINGS: readonly SettingEntry[] = [
         "studio.assistant.adds",
         { words: ["studio.assistant.adds.effect"] },
       ],
+      sees: [
+        "studio.assistant.sees",
+        { words: ["studio.assistant.sees.effect"], needs: "windows" },
+      ],
     },
   ),
   ...card("tools", "sync", "studio.sync.title", {

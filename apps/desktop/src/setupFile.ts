@@ -103,6 +103,7 @@ const PART_OF: Record<keyof DictationSettings, SetupPart | null> = {
   // So is what a model may see and do.
   assistantReads: null,
   assistantAdds: null,
+  assistantSees: null,
   name: null,
   email: null,
   textSource: null,

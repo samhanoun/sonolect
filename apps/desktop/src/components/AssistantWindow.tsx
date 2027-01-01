@@ -7,11 +7,14 @@ import {
   type ReactNode,
 } from "react";
 import {
+  AppWindow,
   BookPlus,
+  Camera,
   Check,
   Copy,
   CornerDownLeft,
   Mic,
+  Monitor,
   NotebookPen,
   Pencil,
   RotateCcw,
@@ -35,6 +38,8 @@ import {
   type AssistantNotice,
   type AboutText,
   type AssistantView,
+  type NextPicture,
+  type PictureView,
   type ProposalView,
   type TurnView,
 } from "../assistantWindow";
@@ -48,6 +53,7 @@ import {
   type LocaleKeys,
   type Translator,
 } from "../i18n";
+import { smallPicture } from "../screenPicture";
 import { dragWindow } from "../windowDrag";
 import { AnswerText } from "./AnswerText";
 import "../styles/assistant.css";
@@ -521,6 +527,7 @@ function Turn({
     void send({ do: "again", turn: turn.id, question: turn.question });
   const small = [
     turn.partly && t("assistant.partly"),
+    turn.unseen && t(UNSEEN[turn.unseen]),
     turn.cut && t("assistant.cut"),
     turn.withoutTools && t("assistant.withoutTools"),
     turn.phase === "stopped" && t("assistant.stopped"),
@@ -546,6 +553,7 @@ function Turn({
         </div>
       )}
       {turn.about && <About about={turn.about} />}
+      {turn.picture && <Picture picture={turn.picture} />}
       {turn.notRead && (
         <p className="assistant-small">{t("assistant.selection.notRead")}</p>
       )}
@@ -583,7 +591,9 @@ function Turn({
                 )
               : fault === "empty"
                 ? t("assistant.fault.empty")
-                : turn.error}
+                : fault === "blind"
+                  ? t("assistant.picture.blind")
+                  : turn.error}
           </p>
         ))}
       {(turn.phase === "failed" || turn.phase === "stopped") &&
@@ -653,6 +663,129 @@ function About({ about: { title, text, cut } }: { about: AboutText }) {
   );
 }
 
+/** A picture that the assistant got or will get, and what it is of. */
+function Picture({
+  picture: { id, what, app },
+  children,
+}: {
+  picture: PictureView;
+  children?: ReactNode;
+}) {
+  const t = useT();
+  const [address, setAddress] = useState("");
+  useEffect(() => {
+    let over = false;
+    let made = "";
+    void smallPicture(id)
+      .then((address) => {
+        made = address;
+        if (over) URL.revokeObjectURL(made);
+        else setAddress(made);
+      })
+      // Its name is enough to know which one it is.
+      .catch(() => undefined);
+    return () => {
+      over = true;
+      URL.revokeObjectURL(made);
+      setAddress("");
+    };
+  }, [id]);
+  const of =
+    what === "screen"
+      ? t("assistant.picture.screen")
+      : app
+        ? t("assistant.picture.app", { app })
+        : t("assistant.picture.window");
+  return (
+    <div className="assistant-picture">
+      {address && <img src={address} alt="" />}
+      <div>
+        <span>
+          {what === "screen" ? (
+            <Monitor size={14} aria-hidden="true" />
+          ) : (
+            <AppWindow size={14} aria-hidden="true" />
+          )}
+          {of}
+        </span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const whereItGoes = (
+  goesTo: NonNullable<NextPicture["goesTo"]>,
+  t: Translator,
+) =>
+  goesTo.place === "here"
+    ? t("assistant.picture.stays")
+    : t("assistant.picture.goesTo", { name: goesTo.name });
+
+/** The one that goes with the next question: the user sees it before. */
+function PictureToSend({ picture }: { picture: NextPicture }) {
+  const t = useT();
+  const { what, goesTo, blind } = picture;
+  const other = what === "window" ? "screen" : "window";
+  return (
+    <div className="assistant-about">
+      <Picture picture={picture}>
+        {goesTo && !blind && (
+          <small className={goesTo.place === "here" ? "" : "away"}>
+            {whereItGoes(goesTo, t)}
+          </small>
+        )}
+        {blind && (
+          <small className="away" role="alert">
+            {t("assistant.picture.blind")}
+          </small>
+        )}
+        <div className="assistant-buttons start">
+          {blind && (
+            <button
+              type="button"
+              className="studio-button ghost"
+              onClick={() => void send({ do: "settings" })}
+            >
+              <Settings2 size={14} />
+              {t("assistant.settings")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="studio-button ghost"
+            onClick={() =>
+              void send({ do: "picture", what: other, same: true })
+            }
+          >
+            {t(
+              other === "screen"
+                ? "assistant.picture.toScreen"
+                : "assistant.picture.toWindow",
+            )}
+          </button>
+        </div>
+      </Picture>
+      <button
+        type="button"
+        className="assistant-icon"
+        aria-label={t("assistant.picture.remove")}
+        title={t("assistant.picture.remove")}
+        onClick={() => void send({ do: "picture", what: "none", same: false })}
+      >
+        <X size={15} />
+      </button>
+    </div>
+  );
+}
+
+const UNSEEN: Record<NonNullable<TurnView["unseen"]>, LocaleKeys> = {
+  elsewhere: "assistant.unseen.elsewhere",
+  blind: "assistant.unseen.blind",
+  tooLong: "assistant.unseen.tooLong",
+  failed: "assistant.unseen.failed",
+};
+
 const HEARING: Record<Exclude<AssistantView["hearing"], "no">, LocaleKeys> = {
   starting: "assistant.hearing.starting",
   listening: "assistant.hearing.listening",
@@ -665,7 +798,11 @@ function Composer({ view }: { view: AssistantView }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const state = useRef<HTMLParagraphElement>(null);
   const done = useRef<HTMLButtonElement>(null);
-  const { hearing, obstacle } = view;
+  const { hearing, obstacle, picture, takes, pictureTrouble } = view;
+  useEffect(() => {
+    // The button that was pressed may be gone, and a question comes next.
+    if (picture?.id !== undefined || isLost()) field.current?.focus();
+  }, [picture?.id]);
   useEffect(() => {
     if (hearing === "no") field.current?.focus();
     // The field, or the button that was pressed, is gone.
@@ -691,7 +828,8 @@ function Composer({ view }: { view: AssistantView }) {
       </footer>
     );
   const ask = () => {
-    if (!draft.trim()) return;
+    // A picture that is being taken belongs to this question.
+    if (!draft.trim() || takes) return;
     void send({ do: "ask", question: draft });
     setDraft("");
   };
@@ -702,11 +840,17 @@ function Composer({ view }: { view: AssistantView }) {
           {view.trouble}
         </p>
       )}
+      {pictureTrouble && (
+        <p className="assistant-warning" role="alert">
+          {pictureTrouble}
+        </p>
+      )}
       {view.about && (
         <div className="assistant-about">
           <About about={view.about} />
         </div>
       )}
+      {picture && <PictureToSend picture={picture} />}
       <QuestionField
         fieldRef={field}
         value={draft}
@@ -714,14 +858,33 @@ function Composer({ view }: { view: AssistantView }) {
         placeholder={t(
           view.about
             ? "assistant.ask.about"
-            : view.turns.length
-              ? "assistant.ask.further"
-              : "assistant.ask.first",
+            : picture
+              ? "assistant.ask.picture"
+              : view.turns.length
+                ? "assistant.ask.further"
+                : "assistant.ask.first",
         )}
         disabled={obstacle !== undefined}
         onChange={setDraft}
         onSend={ask}
       />
+      {isWindowsPlatform() && (
+        <button
+          type="button"
+          className="assistant-icon"
+          aria-label={t("assistant.picture.take")}
+          title={t("assistant.picture.take.hint")}
+          disabled={obstacle !== undefined}
+          // Not "disabled": the keyboard stays where it was.
+          aria-disabled={takes}
+          onClick={() => {
+            if (!takes)
+              void send({ do: "picture", what: "window", same: false });
+          }}
+        >
+          <Camera size={17} />
+        </button>
+      )}
       <button
         type="button"
         className="assistant-icon"
@@ -741,13 +904,22 @@ function Composer({ view }: { view: AssistantView }) {
         className="assistant-icon main"
         aria-label={t("assistant.ask.send")}
         title={t("assistant.ask.send")}
-        disabled={!draft.trim() || obstacle !== undefined}
+        disabled={!draft.trim() || takes || obstacle !== undefined}
         onClick={ask}
       >
         <SendHorizontal size={16} />
       </button>
     </footer>
   );
+}
+
+/** The same of a picture that waits, with where it goes before it is sent. */
+function pictureSpoken(picture: NextPicture | undefined, t: Translator) {
+  // An alert says that this model sees none.
+  if (!picture || picture.blind) return "";
+  const { goesTo } = picture;
+  const ready = t("assistant.picture.ready");
+  return goesTo ? `${ready} ${whereItGoes(goesTo, t)}` : ready;
 }
 
 /** What a screen reader hears of it: not each word as it is written. */
@@ -770,6 +942,8 @@ const NOTHING_YET: AssistantView = {
   heard: "",
   trouble: "",
   works: false,
+  takes: false,
+  pictureTrouble: "",
   keys: "",
 };
 
@@ -870,6 +1044,8 @@ export default function AssistantWindow() {
     last?.phase,
     shown.notice,
     shown.trouble,
+    shown.picture?.id,
+    shown.pictureTrouble,
   ]);
 
   return (
@@ -928,6 +1104,9 @@ export default function AssistantWindow() {
       <Composer key={shown.session} view={shown} />
       <p className="assistant-spoken" role="status">
         {spokenState(shown, t)}
+      </p>
+      <p className="assistant-spoken" aria-live="polite">
+        {pictureSpoken(shown.picture, t)}
       </p>
     </main>
   );
