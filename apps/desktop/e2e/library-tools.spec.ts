@@ -581,6 +581,19 @@ test.describe("keys in the list", () => {
     await expect(box("5000-1")).not.toBeChecked();
   });
 
+  test("Shift begins at the one that is open when a search took the last one away", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    await openRow(row(page, at(2)));
+    await search(page).fill("number 1");
+    await expect(row(page, at(2))).toHaveCount(0);
+    await expect(rows(page).first()).toHaveAttribute("aria-current", "true");
+    const boxes = rows(page).locator(".studio-library-item > input");
+    await boxes.nth(3).click({ modifiers: ["Shift"] });
+    await expect(selection(page)).toContainText("4 selected");
+  });
+
   test("Shift and an arrow begin where the focus is", async ({ page }) => {
     await open(page, {}, { recordings: twenty() });
     const text = row(page, at(10)).locator(".studio-library-item p");

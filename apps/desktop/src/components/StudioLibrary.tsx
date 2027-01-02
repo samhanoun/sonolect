@@ -1367,8 +1367,11 @@ export function StudioLibrary({
   };
 
   const ids = () => drawn.map(({ id }) => id);
+  /** Where Shift begins: a search can have taken the last one out of the list. */
+  const anchor = () =>
+    last.current && ids().includes(last.current) ? last.current : active;
   /** Selects all from where it began to this one: at `start`, when it does so now. */
-  const extendTo = (id: string, start = last.current ?? active ?? id) => {
+  const extendTo = (id: string, start = anchor() ?? id) => {
     began.current ??= { id: start, before: selected };
     const { id: from, before } = began.current;
     setSelected(new Set([...before, ...between(ids(), from, id)]));
