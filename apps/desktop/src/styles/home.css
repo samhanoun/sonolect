@@ -476,6 +476,7 @@
 
 .studio-home-figures {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   justify-items: start;
   gap: 12px;
@@ -483,6 +484,10 @@
 
 .studio-home-figures h3 {
   line-height: 32px;
+}
+
+.studio-home-figures .studio-button {
+  white-space: normal;
 }
 
 .studio-home-figures > h3:not(:first-child) {
