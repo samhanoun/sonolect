@@ -67,6 +67,34 @@ test.describe("the graphics card for local speech", () => {
     await expect(failed).toBeHidden();
   });
 
+  test("says what went wrong, also after a look at another page", async ({
+    page,
+  }) => {
+    await open(page, { names: [RADEON, RTX], chosen: RTX, problem: null });
+    // Loading the model on the other card takes a while, and fails.
+    await page.evaluate(() => {
+      const native = (
+        window as unknown as {
+          __TAURI_INTERNALS__: {
+            invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
+          };
+        }
+      ).__TAURI_INTERNALS__;
+      const { invoke } = native;
+      native.invoke = (command, ...rest) =>
+        command === "choose_graphics_card"
+          ? new Promise((_, fail) =>
+              setTimeout(() => fail("The model file is damaged."), 800),
+            )
+          : invoke(command, ...rest);
+    });
+    await choice(page).selectOption(RADEON);
+    await openSettings(page, "look");
+    await page.waitForTimeout(900);
+    await openSettings(page, "model");
+    await expect(page.getByText("The model file is damaged.")).toBeVisible();
+  });
+
   test("is looked at again when a model has been loaded", async ({ page }) => {
     await open(page, { names: [RTX], chosen: RTX, problem: null });
     await expect(choice(page)).toHaveValue(RTX);

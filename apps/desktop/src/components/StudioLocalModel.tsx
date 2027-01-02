@@ -6,6 +6,7 @@ import {
   MODEL_TEXTS,
   PARAKEET,
   lookForModels,
+  modelProblem,
   useModelInstall,
 } from "../modelInstall";
 import { useDesktopStore } from "../store/appStore";
@@ -20,7 +21,8 @@ import { useLanguagesInUse, useRecommendedModel } from "./useSpeechModel";
 export function StudioLocalModel() {
   const t = useT();
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const { models, status, installed, error } = useModelInstall();
+  const { models, status, installed } = useModelInstall();
+  const error = useModelInstall(modelProblem);
   useEffect(() => {
     if (isTauriRuntime()) void lookForModels(modelPath);
   }, [modelPath]);

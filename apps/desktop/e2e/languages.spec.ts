@@ -55,6 +55,14 @@ const openIn = async (
     ([locale = "", textSize = ""]) => {
       localStorage.setItem("sonolect.locale", locale);
       localStorage.setItem("sonolect.textSize", textSize);
+      localStorage.setItem(
+        "sonolect.dictation.v1",
+        JSON.stringify({
+          appRules: [
+            { exe: "code.exe", name: "Visual Studio Code", method: "auto" },
+          ],
+        }),
+      );
     },
     [locale, textSize],
   );
@@ -128,6 +136,37 @@ const tooLow = (page: Page) =>
     return low;
   });
 
+/**
+ * The settings whose control leaves its place, or leaves no room for the name
+ * of the setting beside it.
+ */
+const squeezed = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLLabelElement>(
+        ".studio-settings-group label:has(> :is(select, input))",
+      ),
+    ]
+      .filter((row) => row.checkVisibility())
+      .flatMap((row) => {
+        const name = row.textContent?.trim().slice(0, 40);
+        const place = row.getBoundingClientRect();
+        const control = row
+          .querySelector(":scope > :is(select, input)")!
+          .getBoundingClientRect();
+        if (control.right > place.right + 1 || control.left < place.left - 1)
+          return [`${name}: leaves its place`];
+        const { display, gridTemplateColumns } = getComputedStyle(row);
+        const [words = "", ...others] = gridTemplateColumns.split(" ");
+        return display === "grid" &&
+          others.length === 1 &&
+          !row.matches(".studio-option, .studio-choice") &&
+          parseFloat(words) < row.clientWidth * 0.35
+          ? [`${name}: ${words} of ${row.clientWidth} px for its name`]
+          : [];
+      }),
+  );
+
 /** What a button or a field cuts off. */
 const cutOff = (page: Page) =>
   page.evaluate(() => {
@@ -180,6 +219,25 @@ const cutOff = (page: Page) =>
     return [...cut.map(({ textContent }) => textContent ?? ""), ...fields];
   });
 
+for (const locale of LAUNCH_LOCALES)
+  for (const textSize of ["100", "125"])
+    test(`the settings have room in the usual window, ${locale} at ${textSize} %`, async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await openIn(page, locale, textSize);
+      await everySettingsGroup(page, async (group) => {
+        await page.evaluate(() => {
+          for (const more of document.querySelectorAll("details"))
+            more.open = true;
+        });
+        expect.soft(await tooWide(page), group).toEqual([]);
+        expect.soft(await squeezed(page), group).toEqual([]);
+        expect.soft(await cutOff(page), group).toEqual([]);
+      });
+    });
+
 for (const locale of LAUNCH_LOCALES) {
   if (locale === "en") continue;
   const text = textIn(TEXTS[locale]);
@@ -199,6 +257,7 @@ for (const locale of LAUNCH_LOCALES) {
               more.open = true;
           });
           expect.soft(await tooWide(page), where).toEqual([]);
+          expect.soft(await squeezed(page), where).toEqual([]);
           // With the largest texts, an example in a field may be cut.
           if (textSize === "100")
             expect.soft(await cutOff(page), where).toEqual([]);

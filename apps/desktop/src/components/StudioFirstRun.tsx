@@ -33,6 +33,7 @@ import {
   PARAKEET,
   lookForModels,
   selectModel,
+  modelProblem,
   useModelInstall,
   type ModelId,
 } from "../modelInstall";
@@ -167,7 +168,8 @@ function LanguageStep({
 function ModelStep() {
   const t = useT();
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const { models, status, installing, error } = useModelInstall();
+  const { models, status, installing } = useModelInstall();
+  const error = useModelInstall(modelProblem);
   const graphics = useGraphicsCards(modelPath);
   const { cards, inUse } = graphics;
   const [picked, setPicked] = useState<ModelId>();
@@ -514,7 +516,8 @@ function PracticeStep({
       })),
     );
   const outcome = useDesktopStore((state) => state.dictationOutcome);
-  const { status, installing, progress, error } = useModelInstall();
+  const { status, installing, progress } = useModelInstall();
+  const error = useModelInstall(modelProblem);
   const kept = useDictationSettings(
     (state) => state.keepDictations !== "nothing",
   );

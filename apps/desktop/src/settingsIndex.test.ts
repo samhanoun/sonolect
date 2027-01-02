@@ -169,6 +169,9 @@ describe("the index of the settings", () => {
       ["start with windows", "windows.start"],
       ["ollama", "text-model"],
       ["outlook", "calls.calendar"],
+      // What these groups were called before the settings had pages.
+      ["writing and clean-up", "cleanup"],
+      ["ai tools and devices", "ai-tools"],
     ] as const)
       assert.ok(search(en, query).slice(0, 3).includes(id), query);
     for (const [query, id] of [
@@ -180,6 +183,8 @@ describe("the index of the settings", () => {
       ["ponctuation", "style.punctuation"],
       ["presse papiers", "paste.keep"],
       ["agenda", "calls.calendar"],
+      ["ecriture et retouche", "cleanup"],
+      ["outils d'ia et appareils", "ai-tools"],
     ] as const)
       assert.ok(
         search(fr, query).slice(0, 3).includes(id),

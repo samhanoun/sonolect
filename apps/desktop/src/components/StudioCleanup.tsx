@@ -323,7 +323,7 @@ function Model() {
       <h3 id="text-model">{t("studio.textModel.title")}</h3>
       <p className="studio-muted">{t("studio.textModel.hint")}</p>
       <div className="studio-form-grid studio-form-grid-two">
-        <label>
+        <label className="studio-long-choice">
           {t("studio.textModel.source")}
           <select
             value={textSource}

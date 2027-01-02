@@ -2225,7 +2225,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.paste.replaced":
     "Enquanto isso, outra coisa foi copiada. Agora seu ditado está na área de transferência: pressione {key}.",
   "bubble.paste.notAllowed":
-    "Copiado. O macOS ainda não deixa o Sonolect colar: veja “Para onde vão suas palavras” nas configurações. Até lá, pressione {key}.",
+    "Copiado. O macOS ainda não deixa o Sonolect colar: veja “Colagem” nas configurações. Até lá, pressione {key}.",
   "bubble.paste.lineBreak":
     "Não colado: aqui, uma simples quebra de linha poderia executar um comando.",
   "bubble.paste.enterMissed": "Colado. Pressione Enter você mesmo.",
@@ -3168,7 +3168,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.group.paste": "Colagem",
   "studio.group.paste.hint":
     "Como suas palavras chegam ao aplicativo em que você escreve.",
-  "studio.group.bubble": "Bolha",
+  "studio.group.bubble": "Balão",
   "studio.group.bubble.hint": "O que você vê na tela enquanto fala.",
   "studio.group.calls": "Chamadas e resumos",
   "studio.group.calls.hint":
@@ -3237,9 +3237,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.words.graphics":
     "placa de vídeo, placa gráfica, GPU, processador, CPU, velocidade",
   "studio.words.cleanup":
-    "IA, reescrever, corrigir, limpar, gramática, hesitações, vícios de linguagem",
+    "IA, reescrever, corrigir, limpar, gramática, hesitações, vícios de linguagem, escrita e revisão",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistente, Claude, Cursor, acesso",
+  "studio.words.aiTools": "MCP, assistente, Claude, Cursor, acesso, Ferramentas de IA e dispositivos",
   "studio.words.assistant": "perguntar, pergunta, resposta, IA, chat, agente",
   "studio.words.online": "nuvem, internet, offline, local, privacidade",
   "studio.words.recordings":
@@ -3296,7 +3296,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.setting": "Configuração",
   "studio.firstRun.later": "Terminar depois",
   "studio.firstRun.later.toast":
-    "Você pode continuar quando quiser nas configurações, em “Primeiros passos”.",
+    "Você pode continuar quando quiser nas configurações, em “Ajuda”.",
   "studio.firstRun.done": "feito",
   "studio.firstRun.percent": "{progress}%",
   "studio.firstRun.next": "Continuar",

@@ -2177,7 +2177,7 @@ export const en = {
   "bubble.paste.replaced":
     "Something else was copied meanwhile. Your dictation is on the clipboard now: press {key}.",
   "bubble.paste.notAllowed":
-    "Copied. macOS does not let Sonolect paste yet: see “Where your words go” in Settings. Until then, press {key}.",
+    "Copied. macOS does not let Sonolect paste yet: see “Pasting” in Settings. Until then, press {key}.",
   "bubble.paste.lineBreak":
     "Not pasted: a line break alone could run a command here.",
   "bubble.paste.enterMissed": "Pasted. Press Enter yourself.",
@@ -3165,9 +3165,9 @@ export const en = {
     "speech recognition, transcription, accuracy, speed, download, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics": "graphics card, GPU, processor, CPU, speed",
   "studio.words.cleanup":
-    "AI, rewrite, correct, grammar, hesitations, filler words",
+    "AI, rewrite, correct, grammar, hesitations, filler words, writing and clean-up",
   "studio.words.textModel": "AI, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, access",
+  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, access, AI tools and devices",
   "studio.words.assistant": "ask, question, answer, AI, chat, agent",
   "studio.words.online": "cloud, internet, offline, local, privacy",
   "studio.words.recordings": "retention, history, storage, disk space, delete",
@@ -3221,7 +3221,7 @@ export const en = {
   "studio.palette.setting": "Setting",
   "studio.firstRun.later": "Finish later",
   "studio.firstRun.later.toast":
-    "You can go on at any time in the settings, under “First steps”.",
+    "You can go on at any time in the settings, under “Help”.",
   "studio.firstRun.done": "done",
   "studio.firstRun.percent": "{progress}%",
   "studio.firstRun.next": "Continue",

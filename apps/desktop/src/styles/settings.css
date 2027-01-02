@@ -15,8 +15,9 @@
 .studio-settings-menu nav {
   flex: 1;
   min-height: 0;
-  margin-top: 6px;
-  padding-bottom: 12px;
+  /* Room for the ring around the button in use. */
+  margin: 6px -4px 0;
+  padding: 0 4px 12px;
   overflow-y: auto;
 }
 
@@ -83,7 +84,7 @@
 }
 
 .studio-settings-path li::before,
-.studio-settings-path li + li::after {
+.studio-settings-path li::after {
   position: absolute;
   z-index: 1;
   content: "";
@@ -100,11 +101,26 @@
   background: var(--n-bg);
 }
 
-.studio-settings-path li + li::after {
-  top: calc(-50% + 4px);
+/* In two halves, each from its own step: a name may take two lines. */
+.studio-settings-path li::after {
+  top: 0;
+  bottom: -1px;
   left: 15px;
   width: 2px;
-  height: calc(100% - 9px);
+  background: linear-gradient(
+    var(--n-accent-line) calc(50% - 5px),
+    transparent 0 calc(50% + 5px),
+    var(--n-accent-line) 0
+  );
+}
+
+.studio-settings-path li:first-child::after {
+  top: calc(50% + 5px);
+  background: var(--n-accent-line);
+}
+
+.studio-settings-path li:last-child::after {
+  bottom: calc(50% + 5px);
   background: var(--n-accent-line);
 }
 
@@ -291,7 +307,8 @@
   )
   > label:not(.studio-choice, .studio-option, .studio-capture-find) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The words keep their place; a long choice gives way. */
+  grid-template-columns: minmax(40%, 1fr) minmax(0, auto);
   align-items: center;
   column-gap: 28px;
   max-width: none;
@@ -330,11 +347,20 @@
 
 .studio-shell
   .studio-settings-group
-  label:not(.studio-choice, .studio-option, .studio-capture-find)
+  :is(
+    .studio-card,
+    .studio-capture-grid,
+    .studio-capture-memory,
+    .studio-form-grid,
+    .studio-form-grid > div,
+    .studio-details,
+    .studio-capture-order
+  )
+  > label:not(.studio-choice, .studio-option, .studio-capture-find)
   > :is(select, input:not([type="checkbox"], [type="range"])) {
   width: auto;
-  min-width: 170px;
-  max-width: 420px;
+  min-width: min(170px, 100%);
+  max-width: min(420px, 100%);
   margin: 0;
   padding-block: 7px;
   font-size: 14px;
@@ -437,6 +463,10 @@
 
 .studio-shell .studio-option:has(input:disabled) {
   cursor: default;
+}
+
+/* Only the switch: what it does can still be read. */
+.studio-shell .studio-option input:disabled {
   opacity: 0.55;
 }
 
@@ -508,8 +538,8 @@
   margin: 8px 8px 14px 0;
 }
 
-.studio-settings-group .studio-notice {
-  margin: 4px 0 14px;
+.studio-shell .studio-settings-group .studio-notice {
+  margin: 4px 0 14px !important;
 }
 
 .studio-settings-group .studio-textai-actions {
@@ -564,7 +594,7 @@
 }
 
 /* A kind of app is a row of its own already. */
-@container studio (max-width: 1100px) {
+@container studio (860px < width <= 1100px) {
   .studio-settings-group .studio-textai-kind {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   }
@@ -637,6 +667,24 @@
 @container studio (max-width: 1000px) {
   .studio-settings-menu {
     width: 212px;
+  }
+  /* The ones with the longest choices: these are read in full, below. */
+  .studio-shell
+    .studio-settings-group
+    :is(.studio-card, .studio-form-grid)
+    > label.studio-long-choice:not(.studio-choice, .studio-option) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .studio-shell
+    .studio-settings-group
+    :is(.studio-card, .studio-form-grid)
+    > label.studio-long-choice:not(.studio-choice, .studio-option)
+    > select {
+    grid-row: auto;
+    grid-column: 1;
+    justify-self: start;
+    max-width: 100%;
   }
 }
 

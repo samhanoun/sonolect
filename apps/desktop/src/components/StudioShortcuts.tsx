@@ -219,9 +219,13 @@ export function StudioShortcuts() {
     setSlot(next);
     setNotice({ text: "" });
   };
+  // Who leaves the page is not recording keys any more, also once back.
   useEffect(
     () => () => {
       attempt.current += 1;
+      workedOn.current = null;
+      setSlot(null);
+      setNotice({ text: "" });
     },
     [],
   );
@@ -406,7 +410,7 @@ export function StudioShortcuts() {
                   </li>
                 )}
                 {!limit && !slot && combinations.length < MOST_COMBINATIONS && (
-                  <li>
+                  <li className="studio-keys-add">
                     <button
                       type="button"
                       className="studio-button ghost"
@@ -453,7 +457,7 @@ export function StudioShortcuts() {
             </div>
           );
         })}
-        <label>
+        <label className="studio-long-choice">
           {t("studio.shortcuts.tap")}
           <select
             value={tapToLock}

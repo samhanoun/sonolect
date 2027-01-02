@@ -24,6 +24,7 @@ import {
 } from "../persistence";
 import {
   defaultShortcuts,
+  withDefaultShortcuts,
   keepShortcuts,
   loadShortcuts,
   serializeShortcuts,
@@ -318,6 +319,7 @@ export type DesktopState = {
   setExtraShortcut: (action: ExtraAction, accelerator?: string) => void;
   /** Puts all of them in the place of those there are. */
   setShortcuts: (config: ShortcutConfig) => void;
+  /** Those of dictation only. */
   resetShortcuts: () => void;
   setShortcutsSuspended: (suspended: boolean) => void;
   /** The list of shortcuts, over the whole window. */
@@ -1803,7 +1805,8 @@ export const useDesktopStore = create<DesktopState>((set, get) => ({
     saveSettings(SETTINGS_KEYS.shortcuts, serializeShortcuts(config));
     set({ shortcuts: config });
   },
-  resetShortcuts: () => get().setShortcuts(defaultShortcuts()),
+  resetShortcuts: () =>
+    get().setShortcuts(withDefaultShortcuts(get().shortcuts)),
   setShortcutsSuspended: (suspended) => set({ shortcutsSuspended: suspended }),
   micDeviceId: loadMicDeviceId(),
   captureSource: loadCaptureSource(),

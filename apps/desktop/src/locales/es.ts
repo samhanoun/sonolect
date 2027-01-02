@@ -2240,7 +2240,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "bubble.paste.replaced":
     "Mientras tanto se copió otra cosa. Su dictado está ahora en el portapapeles: pulse {key}.",
   "bubble.paste.notAllowed":
-    "Copiado. macOS aún no deja que Sonolect pegue: vea «Adónde va su texto» en los ajustes. Hasta entonces, pulse {key}.",
+    "Copiado. macOS aún no deja que Sonolect pegue: vea «Pegado» en los ajustes. Hasta entonces, pulse {key}.",
   "bubble.paste.lineBreak":
     "No se pegó: aquí, un salto de línea solo podría ejecutar un comando.",
   "bubble.paste.enterMissed": "Pegado. Pulse Intro usted mismo.",
@@ -3184,7 +3184,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.group.writing": "Escritura",
   "studio.group.writing.hint":
     "Mayúsculas, puntuación, listas y números: reglas fijas, sin modelo de texto.",
-  "studio.group.cleanup": "Retoque con IA",
+  "studio.group.cleanup": "Corrección con IA",
   "studio.group.cleanup.hint":
     "Un modelo de texto repasa su dictado antes de pegarlo, si usted quiere.",
   "studio.group.paste": "Pegado",
@@ -3259,9 +3259,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "reconocimiento de voz, transcripción, precisión, velocidad, descarga, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics": "tarjeta gráfica, GPU, procesador, CPU, velocidad",
   "studio.words.cleanup":
-    "IA, reescribir, corregir, limpiar, gramática, dudas, muletillas",
+    "IA, reescribir, corregir, limpiar, gramática, dudas, muletillas, escritura y corrección",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, asistente, Claude, Cursor, acceso",
+  "studio.words.aiTools": "MCP, asistente, Claude, Cursor, acceso, Herramientas de IA y dispositivos",
   "studio.words.assistant": "preguntar, pregunta, respuesta, IA, chat, agente",
   "studio.words.online": "nube, internet, sin conexión, local, privacidad",
   "studio.words.recordings":
@@ -3320,7 +3320,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.setting": "Ajuste",
   "studio.firstRun.later": "Terminar más tarde",
   "studio.firstRun.later.toast":
-    "Puede continuar cuando quiera en los ajustes, en «Primeros pasos».",
+    "Puede continuar cuando quiera en los ajustes, en «Ayuda».",
   "studio.firstRun.done": "hecho",
   "studio.firstRun.percent": "{progress}\u00a0%",
   "studio.firstRun.next": "Continuar",

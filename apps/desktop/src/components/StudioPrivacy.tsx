@@ -86,7 +86,7 @@ export function RecordingsKept({
         onMessage={setMessage}
         onRemoved={onLibraryChanged}
       />
-      <label>
+      <label className="studio-long-choice">
         {t("studio.storage.format")}
         <select
           value={format}

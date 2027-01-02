@@ -145,6 +145,26 @@ export function withExtraShortcut(
   return next;
 }
 
+/**
+ * `config` with the shortcuts of dictation as they were at first. The others
+ * stay, except one that a default needs.
+ */
+export function withDefaultShortcuts(
+  config: ShortcutConfig,
+  defaults = defaultShortcuts(),
+): ShortcutConfig {
+  let next = defaults;
+  for (const action of EXTRA_ACTIONS) {
+    const keys = config[action];
+    if (keys && !findShortcutConflict(next, action, keys))
+      next = withExtraShortcut(next, action, keys);
+  }
+  for (const [id, keys] of Object.entries(config.transforms ?? {}))
+    if (!findShortcutConflict(next, transformUse(id), keys))
+      next = withTransformShortcut(next, id, keys);
+  return next;
+}
+
 /** Reads saved shortcuts; what is damaged or missing gets its default. */
 export function parseShortcuts(raw: string | null): ShortcutConfig {
   let config = defaultShortcuts();

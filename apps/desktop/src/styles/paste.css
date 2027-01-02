@@ -18,7 +18,7 @@
 }
 .studio-paste-rules li {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.9fr) auto;
   gap: 14px;
   align-items: end;
   padding: 12px 14px;
@@ -61,7 +61,7 @@
   color: var(--n-text-2);
   font-size: 12px;
 }
-@container studio (max-width: 860px) {
+@container studio (max-width: 1100px) {
   .studio-paste-rules li {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }

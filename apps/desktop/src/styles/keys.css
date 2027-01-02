@@ -23,6 +23,12 @@
   padding: 0;
   list-style: none;
 }
+/* One combination: the button for another one is beside it. */
+.studio-keys-row ul:has(> li:first-child + .studio-keys-add) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .studio-keys-row li,
 .studio-keys-more {
   display: flex;

@@ -11,6 +11,7 @@ import {
 import { installMockTauri } from "./support/mockTauri";
 import {
   groupButton,
+  everySettingsGroup,
   groupOf,
   openPage,
   openSettings,
@@ -75,8 +76,11 @@ test.describe("Settings in groups", () => {
     // The first page is open without having been left.
     expect(group).not.toBe(SETTINGS_GROUPS[0]);
     await openSettings(page, "paste");
+    const main = page.locator(".studio-main");
+    await main.evaluate((main) => main.scrollTo(0, 200));
+    await expect(main).not.toHaveJSProperty("scrollTop", 0);
     await openPage(page, "library");
-    await expect(page.locator(".studio-main")).toHaveJSProperty("scrollTop", 0);
+    await expect(main).toHaveJSProperty("scrollTop", 0);
     await openPage(page, "settings");
     await expect(current(page)).toHaveText(titleOf(group));
     await page.reload();
@@ -84,6 +88,44 @@ test.describe("Settings in groups", () => {
     await expect(
       page.getByRole("heading", { level: 2, name: titleOf(group) }),
     ).toBeInViewport();
+  });
+
+  test("every card is in the list of the search, under its page", async ({
+    page,
+  }) => {
+    await open(page);
+    await everySettingsGroup(page, async (group) => {
+      const cards = new Set(
+        SETTINGS.filter((one) => one.group === group).map(
+          ({ card }) => en[card],
+        ),
+      );
+      await expect
+        .poll(async () =>
+          (await page.locator(".studio-card h3:visible").allTextContents())
+            .map((title) => title.trim())
+            .sort(),
+        )
+        .toEqual([...cards].sort());
+    });
+  });
+
+  test("a shortcut is not recorded any more once its page was left", async ({
+    page,
+  }) => {
+    await open(page);
+    await openSettings(page, "shortcuts");
+    const row = page.getByRole("group", { name: "Hold to talk" });
+    await row.getByRole("button", { name: /^Change/ }).click();
+    const more = page.getByRole("group", { name: "Copy last dictation" });
+    await expect(row.getByText("Press keys…")).toBeVisible();
+    await openSettings(page, "look");
+    await openSettings(page, "shortcuts");
+    await expect(row.getByRole("button", { name: /^Change/ })).toBeVisible();
+    await more.getByRole("button", { name: /^Set/ }).click();
+    await openSettings(page, "look");
+    await openSettings(page, "shortcuts");
+    await expect(more.getByRole("button", { name: /^Set/ })).toBeVisible();
   });
 
   test("keeps what was typed while another page is open", async ({ page }) => {
@@ -171,7 +213,15 @@ for (const [locale, texts, field] of [
       await open(page);
       const input = page.getByRole("combobox", { name: field });
       const lost: string[] = [];
-      for (const { id, card, label } of SETTINGS) {
+      for (const { id, card, label, group } of SETTINGS) {
+        // From another page each time: this one has to open first.
+        await groupButton(
+          page,
+          SETTINGS_GROUPS.find((one) => one !== group)!,
+        ).click();
+        await expect(
+          page.locator(".studio-settings-group h2:visible"),
+        ).toBeFocused();
         await input.fill(texts[label ?? card]);
         await page.locator(`[data-setting="${id}"]`).click();
         // Its card lights up first when the setting itself is still loading.
@@ -182,7 +232,23 @@ for (const [locale, texts, field] of [
         );
         await expect(lit)
           .toBeInViewport({ timeout: 2500 })
-          .catch(() => lost.push(id));
+          .catch(() => lost.push(`${id}: not in sight`));
+        // One goes on from there with the keyboard.
+        await expect
+          .poll(
+            () =>
+              lit.evaluate(
+                (lit) =>
+                  lit.contains(document.activeElement) ||
+                  // Nothing in it can be used yet.
+                  !lit.querySelector(
+                    "input:enabled, select:enabled, textarea:enabled, button:enabled, summary, h3",
+                  ),
+              ),
+            { timeout: 2000 },
+          )
+          .toBe(true)
+          .catch(() => lost.push(`${id}: not focused`));
         await page.evaluate(() =>
           document
             .querySelectorAll(".studio-found")

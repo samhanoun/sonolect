@@ -7,6 +7,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { isTauriRuntime, isWindowsPlatform } from "../desktopNative";
 import { useT, type Translator } from "../i18n";
 import { lightUp } from "../lightUp";
@@ -85,7 +86,7 @@ function focusOn(found: HTMLElement, whole: boolean): boolean {
   // A heading takes the focus only here, and not by Tab.
   if (whole && control) control.tabIndex = -1;
   control?.focus({ preventScroll: true });
-  return control !== null;
+  return control !== null && document.activeElement === control;
 }
 
 /** Shows a setting, and its card until the setting is there. */
@@ -99,6 +100,11 @@ function showSetting({ card, label, within }: SettingEntry, t: Translator) {
       t(card),
       [label, within].flatMap((words) => (words ? [t(words)] : [])),
     );
+    if (place && !place.card.checkVisibility()) {
+      // Its page is still on its way.
+      if (left) waiting = setTimeout(() => look(left - 1), WAIT_MS);
+      return;
+    }
     if (place && place.found !== shown) {
       shown = place.found;
       focused = false;
@@ -136,15 +142,17 @@ export function StudioSettingsGroups({
 
   useEffect(
     () =>
-      onGroupOpened((group) =>
+      onGroupOpened((group) => {
+        // What was looked for on another page is not wanted any more.
+        stopLooking.current?.();
         // Once it is in sight.
         requestAnimationFrame(() => {
           toTop();
           document
             .getElementById(headingId(group))
             ?.focus({ preventScroll: true });
-        }),
-      ),
+        });
+      }),
     [toTop],
   );
 
@@ -157,7 +165,8 @@ export function StudioSettingsGroups({
         (one) => one.id === id,
       );
       if (!entry) return;
-      rememberGroup(entry.group);
+      // The page has to stand before something on it can be brought into view.
+      flushSync(() => rememberGroup(entry.group));
       stopLooking.current?.();
       stopLooking.current = showSetting(entry, t);
     });

@@ -2294,7 +2294,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "bubble.paste.replaced":
     "Inzwischen wurde etwas anderes kopiert. Ihr Diktat liegt jetzt in der Zwischenablage: Drücken Sie {key}.",
   "bubble.paste.notAllowed":
-    "Kopiert. macOS lässt Sonolect noch nicht einfügen: siehe „Wohin Ihr Text geht“ in den Einstellungen. Drücken Sie bis dahin {key}.",
+    "Kopiert. macOS lässt Sonolect noch nicht einfügen: siehe „Einfügen“ in den Einstellungen. Drücken Sie bis dahin {key}.",
   "bubble.paste.lineBreak":
     "Nicht eingefügt: Ein Zeilenumbruch allein könnte hier einen Befehl ausführen.",
   "bubble.paste.enterMissed": "Eingefügt. Drücken Sie die Eingabetaste selbst.",
@@ -3258,7 +3258,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.group.paste": "Einfügen",
   "studio.group.paste.hint":
     "Wie Ihre Wörter in die App kommen, in der Sie schreiben.",
-  "studio.group.bubble": "Blase",
+  "studio.group.bubble": "Sprechblase",
   "studio.group.bubble.hint":
     "Was Sie auf dem Bildschirm sehen, während Sie sprechen.",
   "studio.group.calls": "Anrufe und Zusammenfassungen",
@@ -3326,9 +3326,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Spracherkennung, Transkription, Genauigkeit, Tempo, Download, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics": "Grafikkarte, GPU, Prozessor, CPU, Tempo",
   "studio.words.cleanup":
-    "KI, umschreiben, korrigieren, Grammatik, Zögern, Füllwörter",
+    "KI, umschreiben, korrigieren, Grammatik, Zögern, Füllwörter, schreiben und bereinigen",
   "studio.words.textModel": "KI, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, Assistent, Claude, Cursor, Zugriff",
+  "studio.words.aiTools": "MCP, Assistent, Claude, Cursor, Zugriff, KI-Werkzeuge und Geräte",
   "studio.words.assistant": "fragen, Frage, Antwort, KI, Chat, Agent",
   "studio.words.online": "Cloud, Internet, offline, lokal, Datenschutz",
   "studio.words.recordings":
@@ -3387,7 +3387,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.setting": "Einstellung",
   "studio.firstRun.later": "Später fertig machen",
   "studio.firstRun.later.toast":
-    "Sie können jederzeit in den Einstellungen unter „Erste Schritte“ weitermachen.",
+    "Sie können jederzeit in den Einstellungen unter „Hilfe“ weitermachen.",
   "studio.firstRun.done": "erledigt",
   "studio.firstRun.percent": "{progress}\u00a0%",
   "studio.firstRun.next": "Weiter",

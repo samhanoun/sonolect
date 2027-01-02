@@ -2275,7 +2275,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "bubble.paste.replaced":
     "Nel frattempo è stato copiato altro. Ora la dettatura è negli appunti: premi {key}.",
   "bubble.paste.notAllowed":
-    "Copiato. macOS non lascia ancora incollare Sonolect: vedi «Dove vanno le tue parole» nelle impostazioni. Fino ad allora, premi {key}.",
+    "Copiato. macOS non lascia ancora incollare Sonolect: vedi «Incolla» nelle impostazioni. Fino ad allora, premi {key}.",
   "bubble.paste.lineBreak":
     "Non incollato: qui una semplice interruzione di riga potrebbe eseguire un comando.",
   "bubble.paste.enterMissed": "Incollato. Premi tu Invio.",
@@ -3228,7 +3228,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.group.writing": "Scrittura",
   "studio.group.writing.hint":
     "Maiuscole, punteggiatura, elenchi e numeri: regole fisse, senza modello di testo.",
-  "studio.group.cleanup": "Revisione con l’IA",
+  "studio.group.cleanup": "Pulizia con l’IA",
   "studio.group.cleanup.hint":
     "Un modello di testo rivede la dettatura prima di incollarla, se lo desideri.",
   "studio.group.paste": "Incolla",
@@ -3305,9 +3305,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.words.graphics":
     "scheda grafica, scheda video, GPU, processore, CPU, velocità",
   "studio.words.cleanup":
-    "IA, riscrivere, correggere, ripulire, grammatica, esitazioni, intercalari",
+    "IA, riscrivere, correggere, ripulire, grammatica, esitazioni, intercalari, scrittura e pulizia",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistente, Claude, Cursor, accesso",
+  "studio.words.aiTools": "MCP, assistente, Claude, Cursor, accesso, Strumenti di IA e dispositivi",
   "studio.words.assistant": "chiedere, domanda, risposta, IA, chat, agente",
   "studio.words.online": "cloud, internet, offline, locale, privacy",
   "studio.words.recordings":
@@ -3366,7 +3366,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.setting": "Impostazione",
   "studio.firstRun.later": "Finisci più tardi",
   "studio.firstRun.later.toast":
-    "Puoi continuare in qualsiasi momento nelle impostazioni, in «Primi passi».",
+    "Puoi continuare in qualsiasi momento nelle impostazioni, in «Aiuto».",
   "studio.firstRun.done": "fatto",
   "studio.firstRun.percent": "{progress}%",
   "studio.firstRun.next": "Continua",

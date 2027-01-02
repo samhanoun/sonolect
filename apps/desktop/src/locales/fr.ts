@@ -2307,7 +2307,7 @@ export const fr: Record<LocaleKeys, string> = {
   "bubble.paste.replaced":
     "Autre chose a été copié entre-temps. Votre dictée est maintenant dans le presse-papiers\u00a0: appuyez sur {key}.",
   "bubble.paste.notAllowed":
-    "Copié. macOS ne laisse pas encore Sonolect coller : voyez « Où vont vos mots » dans les réglages. D’ici là, appuyez sur {key}.",
+    "Copié. macOS ne laisse pas encore Sonolect coller : voyez « Collage » dans les réglages. D’ici là, appuyez sur {key}.",
   "bubble.paste.lineBreak":
     "Non collé\u00a0: un simple retour à la ligne pourrait lancer une commande ici.",
   "bubble.paste.enterMissed": "Collé. Appuyez vous-même sur Entrée.",
@@ -3342,9 +3342,9 @@ export const fr: Record<LocaleKeys, string> = {
     "reconnaissance vocale, transcription, précision, vitesse, téléchargement, Whisper, Parakeet, NVIDIA",
   "studio.words.graphics": "carte graphique, GPU, processeur, CPU, vitesse",
   "studio.words.cleanup":
-    "IA, réécrire, corriger, nettoyage, grammaire, hésitations, tics de langage",
+    "IA, réécrire, corriger, nettoyage, grammaire, hésitations, tics de langage, écriture et retouche",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, accès",
+  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, accès, Outils d’IA et appareils",
   "studio.words.assistant": "demander, question, réponse, IA, chat, agent",
   "studio.words.online": "cloud, internet, hors ligne, local, confidentialité",
   "studio.words.recordings":
@@ -3403,7 +3403,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.palette.setting": "Réglage",
   "studio.firstRun.later": "Terminer plus tard",
   "studio.firstRun.later.toast":
-    "Vous pouvez reprendre à tout moment dans les réglages, sous «\u00a0Premiers pas\u00a0».",
+    "Vous pouvez reprendre à tout moment dans les réglages, sous «\u00a0Aide\u00a0».",
   "studio.firstRun.done": "terminé",
   "studio.firstRun.percent": "{progress}\u00a0%",
   "studio.firstRun.next": "Continuer",

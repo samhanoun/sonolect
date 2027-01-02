@@ -655,23 +655,6 @@ body {
   margin-top: 0;
   padding: 9px 10px;
 }
-.studio-card.studio-privacy {
-  margin: 20px 0;
-}
-.studio-privacy-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 14px;
-  margin-top: 4px;
-}
-.studio-privacy-actions label {
-  flex: 1 1 220px;
-}
-/* Wide enough for the longest choice ("High quality (Opus, 48 kHz, …)"). */
-.studio-privacy-actions label.studio-storage-format {
-  flex-basis: 420px;
-}
 .studio-button.danger {
   background: var(--n-danger-fill);
   border-color: var(--n-danger-fill);

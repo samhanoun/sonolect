@@ -25,7 +25,7 @@ of any dictation (`streaming/again.rs`). When nothing is heard, or the user
 gives up, it stays in the Library as it was.
 
 It ends with a space, so that the next one does not touch it (Settings,
-Dictation). Not after a line break, "press enter", a snippet said alone, or
+Pasting). Not after a line break, "press enter", a snippet said alone, or
 Chinese and Japanese text.
 
 ## The first time on a graphics card
@@ -131,7 +131,7 @@ all of them once more.
 the recognition, for dictations into other apps (`in_english`). The large turbo
 model never learned it and is not offered for it (`translates` in
 `model_file.rs`). The words that were said can be had with "Transcribe again",
-as long as the audio of dictations is kept (Settings, Microphone and listening); the settings
+as long as the audio of dictations is kept (Settings, Privacy and data); the settings
 say so when it is not. Speech services do not translate. When one stops in the
 middle of a dictation, the local model translates the rest only if all that the
 service wrote is in English. Another device gets such a recording as English,
