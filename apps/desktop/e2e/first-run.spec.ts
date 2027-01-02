@@ -186,7 +186,7 @@ test.describe("First steps", () => {
     ).toBeChecked();
     await go(page, "Finish later");
     await expect(title(page)).toHaveText("Home");
-    await expect(page.getByText(/under “First steps”/)).toBeVisible();
+    await expect(page.getByText(/under “Help”/)).toBeVisible();
 
     await page.reload();
     await expect(title(page)).toHaveText("Home");
