@@ -44,13 +44,19 @@
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
-/* Beside the tools, the text takes the height of the window and stays. */
+/*
+ * Beside the tools, the text takes the height of the window and stays. Its
+ * segments are a list with a height of their own, which grows with the window.
+ */
 @container studio (min-width: 921px) {
-  .studio-editor-layout > .studio-editor {
+  .studio-editor-layout > .studio-editor:has(> textarea) {
     position: sticky;
     top: 0;
   }
-  .studio-shell .studio-editor-layout > .studio-editor textarea {
+  .studio-shell .studio-editor-layout > .studio-editor > textarea {
     height: clamp(240px, 100vh - 545px, 900px);
+  }
+  .studio-editor .studio-segment-list {
+    max-height: max(520px, 100vh - 545px);
   }
 }

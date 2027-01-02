@@ -41,6 +41,9 @@ test.describe("segment editor", () => {
 
     await page.getByRole("button", { name: "Segments", exact: true }).click();
     await expect(segmentList(page).getByRole("listitem")).toHaveCount(3);
+    // A short one takes one line, however high the whole text is.
+    const line = (await segmentText(page, 1).boundingBox())!;
+    expect(line.height).toBeLessThan(60);
     // Typed text has no audio, so there is nothing to play.
     await expect(page.getByRole("button", { name: /^Play from/ })).toHaveCount(
       0,
