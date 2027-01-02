@@ -13,6 +13,7 @@ import {
   libraryNotes,
   libraryRecordings,
   libraryTrash,
+  openRow,
 } from "./support/library";
 import { installMicrophone } from "./support/microphone";
 import {
@@ -342,8 +343,8 @@ async function* firstSteps(page: Page) {
  */
 async function* libraryStates(page: Page) {
   const card = (id: string) => page.locator(`[data-row="${id}"]`);
-  const action = (id: string, icon: string) =>
-    card(id)
+  const action = async (id: string, icon: string) =>
+    (await openRow(card(id)))
       .locator(".studio-card-actions button")
       .filter({ has: page.locator(`svg.lucide-${icon}`) });
   await openPage(page, "library");
@@ -370,7 +371,7 @@ async function* libraryStates(page: Page) {
   yield "a search";
   await page.locator(".studio-search").fill("");
   await expect(page.locator(".studio-library-day")).not.toHaveCount(0);
-  await action("5000-1", "tag").click();
+  await (await action("5000-1", "tag")).click();
   yield "the tags of a recording";
   await page.keyboard.press("Escape");
 
@@ -391,7 +392,7 @@ async function* libraryStates(page: Page) {
   yield "one is transcribed, another one waits";
   await page.locator(".studio-retry-row button").click();
   await expect(page.locator(".studio-retry-row")).toHaveCount(0);
-  await action("5000-1", "refresh-cw").click();
+  await (await action("5000-1", "refresh-cw")).click();
   yield "how it is transcribed again";
   await card("5000-1").locator("form .studio-button").first().click();
   await expect(page.locator(".studio-retry-state progress")).toBeVisible();
@@ -400,7 +401,7 @@ async function* libraryStates(page: Page) {
   yield "the old text beside the new one";
   await page.locator(".studio-compare button").first().click();
 
-  await action("2000-1", "trash-2").click();
+  await (await action("2000-1", "trash-2")).click();
   await expect(page.locator(".studio-library-undo button")).toBeVisible();
   yield "a recording that was deleted";
   await page
@@ -421,7 +422,9 @@ async function* libraryStates(page: Page) {
   yield "the tags of the notes";
 
   await openPage(page, "library");
-  await card("4000-1")
+  await (
+    await openRow(card("4000-1"))
+  )
     .locator(".studio-card-actions button")
     .filter({ hasText: "→" })
     .click();
@@ -492,10 +495,18 @@ async function openLibrary(page: Page, saved: Record<string, string>) {
 /** How far the studio is wider than its window, or a text than its card. */
 const sticksOut = (page: Page) =>
   page.evaluate(() =>
-    [".studio-main", ".studio-sidebar"].filter((place) => {
-      const element = document.querySelector(place)!;
-      return element.scrollWidth > element.clientWidth + 1;
-    }),
+    [
+      ".studio-main",
+      ".studio-sidebar",
+      // These scroll on their own, so the page does not show it.
+      ".studio-library-side",
+      ".studio-library-open:not([hidden])",
+      ".studio-tag-manage > ul",
+    ].filter((place) =>
+      [...document.querySelectorAll(place)].some(
+        (one) => one.scrollWidth > one.clientWidth + 1,
+      ),
+    ),
   );
 
 for (const theme of ["dark", "light"]) {
@@ -659,10 +670,10 @@ const lostInContrast = (page: Page) =>
     const chosen = shown(
       "[aria-current]:not([aria-current='false']), [aria-pressed='true'], [aria-selected='true'], .studio-choice:has(input:checked)",
     ).filter((one) => {
-      // A recording of the library is chosen by the frame of its card.
+      // A recording of the library is chosen by the frame of its entry.
       const css = getComputedStyle(
         one.matches(".studio-library-row")
-          ? one.querySelector(".studio-library-card")!
+          ? one.querySelector(".studio-library-item")!
           : one,
       );
       return ![css.backgroundColor, css.color, css.borderColor].includes(

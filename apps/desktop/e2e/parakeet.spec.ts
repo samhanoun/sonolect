@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { faintThings } from "./support/contrast";
+import { openRow } from "./support/library";
 import {
   installMockTauri,
   nativeCalls,
@@ -442,7 +443,10 @@ for (const theme of ["dark", "light"])
       expect.soft(await faintThings(page), String(text)).toEqual([]);
     };
     await openPage(page, "library");
-    await page.getByRole("button", { name: "Transcribe again" }).last().click();
+    const japanese = await openRow(
+      page.locator(`[data-row="${recording.id}"]`),
+    );
+    await japanese.getByRole("button", { name: "Transcribe again" }).click();
     await readable(/It does not hear: Japanese/);
     await openPage(page, "insights");
     await readable(/For 1 more dictation, the language is not known/);

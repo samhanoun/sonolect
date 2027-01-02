@@ -36,7 +36,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Testo dall’editor",
   "studio.library.hasSummary": "con un riassunto",
   "studio.library.keys":
-    "Scorri le registrazioni con le frecce. Invio ne apre una, Spazio la seleziona, Canc la elimina.",
+    "Scorri le registrazioni con le frecce: ognuna viene mostrata, e Tab porta al suo interno. Invio ne apre il testo nell’editor, Spazio la seleziona, Canc la elimina.",
   "studio.library.today": "Oggi",
   "studio.library.yesterday": "Ieri",
   "studio.library.showMore": "Mostra altro",
@@ -1171,7 +1171,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Voce in testo",
   "studio.task.tts": "Testo in voce",
   "studio.task.text": "Modifica del testo",
-  "studio.models.tabProviders": "Fornitori",
+  "studio.models.tabProviders": "Servizi in rete",
+  "studio.models.where": "Chi ascolta le tue dettature",
+  "studio.models.onlineEdit": "Modifica in rete, nella pagina Trascrivi",
   "studio.models.provider": "Fornitore",
   "studio.models.providerFor": "Fornitore per {task}",
   "studio.models.model": "Modello",
@@ -1210,12 +1212,10 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.models.localBody":
     "Il modello vocale funziona sul tuo computer. Nessuna chiave API. Nessun account. Nessun audio caricato online.",
   "studio.models.manageLocal": "Gestisci il modello locale",
-  "studio.models.workflowTitle": "Un modello per ogni passaggio",
-  "studio.models.workflowBody": "Ogni compito può usare un modello diverso.",
-  "studio.models.chooseModel": "Scegli un modello →",
   "studio.models.controlTitle": "Decidi sempre tu",
   "studio.models.controlBody":
     "Aggiungere una chiave non cambia la modalità di elaborazione. Audio e testo vanno online solo quando scegli l’elaborazione nel cloud.",
+  "studio.models.workflowBody": "Ogni compito può usare un modello diverso.",
   "studio.models.privateDefault": "Privato fin dall’inizio",
   "studio.models.filtered":
     "I modelli sono filtrati in base alle funzioni pubblicate dal fornitore.",

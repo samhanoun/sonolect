@@ -188,6 +188,25 @@ export function shownText(capture: SavedCapture): string {
   return captureTexts(capture)[0]?.text ?? "";
 }
 
+/**
+ * What the list shows of a recording: its text. While something is searched
+ * for, the one that has it, which can be an older text or the user's notes.
+ */
+export function textInList(
+  capture: SavedCapture,
+  terms: readonly string[],
+): string {
+  const text = shownText(capture);
+  if (!terms.length) return text;
+  return (
+    [
+      text,
+      ...captureTexts(capture).map((one) => one.text),
+      capture.ownNotes ?? "",
+    ].find((one) => findTerms(one, terms).length > 0) ?? text
+  );
+}
+
 // The accents of Latin, Greek and Cyrillic. The marks of other scripts are
 // letters of their own there.
 const ACCENTS = /[\u0300-\u036f]/g;

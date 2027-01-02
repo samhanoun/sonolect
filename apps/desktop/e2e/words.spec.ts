@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { openRow, recordings } from "./support/library";
 import {
   emitNativeEvent,
   installMockTauri,
@@ -79,7 +80,7 @@ test.describe("the last dictation", () => {
     expect((await pasted(page))[0]!.text).toMatch(/^Part 1\./);
     expect(await nativeCalls(page, "capture_cancel_over")).toEqual([]);
     await openPage(page, "library");
-    await expect(page.locator(".studio-library-card")).toHaveCount(1);
+    await expect(recordings(page)).toHaveCount(1);
   });
 
   test("is tried again when it failed, from the bubble and by a key", async ({
@@ -120,7 +121,7 @@ test.describe("the last dictation", () => {
     await pressShortcut(page, "transform", "Pressed", false);
     await expect.poll(async () => (await pasted(page)).length).toBe(2);
     await openPage(page, "library");
-    await expect(page.locator(".studio-library-card")).toHaveCount(2);
+    await expect(recordings(page)).toHaveCount(2);
   });
 
   test("the bubble has a button for that", async ({ page }) => {
@@ -506,7 +507,7 @@ test.describe("transcripts of other apps", () => {
     expect(await nativeCalls(page, "add_local_transcripts")).toEqual([]);
     await preview.getByRole("button", { name: "Add 2 transcripts" }).click();
 
-    const cards = page.locator(".studio-library-card");
+    const cards = recordings(page);
     await expect(cards).toHaveCount(3);
     const [added] = await nativeCalls(page, "add_local_transcripts");
     expect(
@@ -522,7 +523,7 @@ test.describe("transcripts of other apps", () => {
       },
       { startMs: 4000, endMs: 6250, text: "Shall we start?", speaker: "Grace" },
     ]);
-    const card = cards.filter({ hasText: "Ideas" });
+    const card = await openRow(cards.filter({ hasText: "Ideas" }));
     await expect(card).toContainText("Imported transcript");
     await expect(card).toContainText("A garden on the roof.");
     await expect(card.getByRole("button", { name: /Play/ })).toHaveCount(0);

@@ -5,6 +5,7 @@ import {
   libraryRecordings,
   libraryTrash,
   noon,
+  openRow,
 } from "./support/library";
 import {
   EMIT_HOOK,
@@ -14,6 +15,7 @@ import {
   type MockCapture,
 } from "./support/mockTauri";
 import { openPage, openSettings, pageButton } from "./support/navigate";
+import { watchPlayback } from "./support/playback";
 import { textMark } from "../src/savedSummary";
 
 const rows = (page: Page) => page.locator("[data-row]");
@@ -85,7 +87,7 @@ test.describe("tags and filters", () => {
     page,
   }) => {
     await open(page);
-    const card = row(page, "2000-1");
+    const card = await openRow(row(page, "2000-1"));
     await card.getByRole("button", { name: "Tags", exact: true }).click();
     const field = card.getByLabel("New tag");
     await expect(field).toBeFocused();
@@ -248,7 +250,7 @@ test.describe("tags and filters", () => {
 
   test("two active tags that become one stand there once", async ({ page }) => {
     await open(page);
-    const card = row(page, "4000-1");
+    const card = await openRow(row(page, "4000-1"));
     await card.getByRole("button", { name: "Budget" }).click();
     await card.getByRole("button", { name: "Workshop" }).click();
     const chips = page.getByRole("group", { name: "Active filters" });
@@ -273,7 +275,7 @@ test.describe("tags and filters", () => {
     page,
   }) => {
     await open(page);
-    const card = row(page, "4000-1");
+    const card = await openRow(row(page, "4000-1"));
     const chips = page.getByRole("group", { name: "Active filters" });
     const chip = (name: string) =>
       chips.getByRole("button", { name: `Remove the filter “${name}”` });
@@ -331,9 +333,7 @@ test.describe("tags and filters", () => {
         "“Invoice” did not fit on 1 recording: it has 20 tags already.",
       ),
     ).toBeVisible();
-    await expect(
-      row(page, "4000-1").getByRole("button", { name: "Invoice" }),
-    ).toBeVisible();
+    await expect(row(page, "4000-1")).toContainText("#Invoice");
   });
 
   test("a note has tags, and the list shows only those with one", async ({
@@ -409,7 +409,8 @@ test.describe("the trash", () => {
   }) => {
     await page.clock.install({ time: new Date(noon()) });
     await open(page);
-    await row(page, "3000-1").getByRole("button", { name: "Delete" }).click();
+    const gone = await openRow(row(page, "3000-1"));
+    await gone.getByRole("button", { name: "Delete" }).click();
     await expect(
       page.getByText("1 recording moved to the trash."),
     ).toBeVisible();
@@ -418,7 +419,8 @@ test.describe("the trash", () => {
     await expect(rows(page)).toHaveCount(5);
     expect(await nativeCalls(page, "delete_local_captures")).toHaveLength(0);
 
-    await row(page, "3000-1").getByRole("button", { name: "Delete" }).click();
+    await openRow(gone);
+    await gone.getByRole("button", { name: "Delete" }).click();
     await page.clock.runFor(11_000);
     await expect
       .poll(async () => (await args(page, "delete_local_captures"))[0])
@@ -433,7 +435,8 @@ test.describe("the trash", () => {
     page,
   }) => {
     await open(page, { trash: libraryTrash() });
-    await row(page, "3000-1").getByRole("button", { name: "Delete" }).click();
+    const gone = await openRow(row(page, "3000-1"));
+    await gone.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
     await page.getByRole("button", { name: "Trash" }).click();
     const list = page.getByRole("list", { name: "Trash" });
@@ -459,7 +462,8 @@ test.describe("the trash", () => {
     page,
   }) => {
     await open(page);
-    await row(page, "3000-1").getByRole("button", { name: "Delete" }).click();
+    const gone = await openRow(row(page, "3000-1"));
+    await gone.getByRole("button", { name: "Delete" }).click();
     await openPage(page, "notes");
     await pageButton(page, "library").focus();
     await page.keyboard.press("Enter");
@@ -551,7 +555,7 @@ test.describe("keys in the list", () => {
     await expect(page.locator(".studio-library-selection")).toHaveCount(0);
     await search(page).fill("");
     // Nor in the title of a recording, nor on one of its buttons.
-    const card = row(page, "4000-1");
+    const card = await openRow(row(page, "4000-1"));
     await card.getByRole("button", { name: "Rename" }).click();
     await page.keyboard.press("End");
     await page.keyboard.press("Space");
@@ -577,9 +581,22 @@ test.describe("keys in the list", () => {
     await expect(box("5000-1")).not.toBeChecked();
   });
 
+  test("Shift begins at the one that is open when a search took the last one away", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    await openRow(row(page, at(2)));
+    await search(page).fill("number 1");
+    await expect(row(page, at(2))).toHaveCount(0);
+    await expect(rows(page).first()).toHaveAttribute("aria-current", "true");
+    const boxes = rows(page).locator(".studio-library-item > input");
+    await boxes.nth(3).click({ modifiers: ["Shift"] });
+    await expect(selection(page)).toContainText("4 selected");
+  });
+
   test("Shift and an arrow begin where the focus is", async ({ page }) => {
     await open(page, {}, { recordings: twenty() });
-    const text = row(page, at(10)).locator(".studio-transcript-preview");
+    const text = row(page, at(10)).locator(".studio-library-item p");
     await text.click();
     await expect(row(page, at(10))).toBeFocused();
     await page.keyboard.press("Shift+ArrowUp");
@@ -691,40 +708,44 @@ test.describe("keys in the list", () => {
     await expect(row(page, best!)).toBeFocused();
   });
 
-  test("the bar of the selection never covers the row with the focus", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 900, height: 700 });
-    await open(page, {}, { recordings: twenty() });
-    await row(page, at(12)).focus();
-    await page.keyboard.press("Space");
-    const tools = selection(page);
-    const isFree = async (place: number) => {
-      await expect(row(page, at(place))).toBeFocused();
+  for (const width of [820, 900])
+    test(`the bar of the selection never covers the row with the focus, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await open(page, {}, { recordings: twenty() });
+      await row(page, at(12)).focus();
+      await page.keyboard.press("Space");
+      const tools = selection(page);
+      const isFree = async (place: number) => {
+        await expect(row(page, at(place))).toBeFocused();
+        await expect
+          .poll(async () => {
+            const [bar, one] = [
+              (await tools.boundingBox())!,
+              (await row(page, at(place)).boundingBox())!,
+            ];
+            // Beside the list it could only cover the one that is open.
+            if (bar.x < one.x + one.width) return one.y - (bar.y + bar.height);
+            const open = page.locator(".studio-library-open:visible");
+            return (await open.boundingBox())!.y - (bar.y + bar.height);
+          })
+          .toBeGreaterThanOrEqual(0);
+      };
+      for (let place = 11; place > 4; place -= 1) {
+        await page.keyboard.press("ArrowUp");
+        await isFree(place);
+      }
+      // It grows with what is open in it.
+      const before = (await tools.boundingBox())!.height;
+      await tools.getByRole("button", { name: "Tags", exact: true }).click();
       await expect
-        .poll(async () => {
-          const [bar, one] = [
-            (await tools.boundingBox())!,
-            (await row(page, at(place)).boundingBox())!,
-          ];
-          return one.y - (bar.y + bar.height);
-        })
-        .toBeGreaterThanOrEqual(0);
-    };
-    for (let place = 11; place > 4; place -= 1) {
+        .poll(async () => (await tools.boundingBox())!.height)
+        .toBeGreaterThan(before);
+      await row(page, at(4)).focus();
       await page.keyboard.press("ArrowUp");
-      await isFree(place);
-    }
-    // It grows with what is open in it.
-    const before = (await tools.boundingBox())!.height;
-    await tools.getByRole("button", { name: "Tags", exact: true }).click();
-    await expect
-      .poll(async () => (await tools.boundingBox())!.height)
-      .toBeGreaterThan(before);
-    await row(page, at(4)).focus();
-    await page.keyboard.press("ArrowUp");
-    await isFree(3);
-  });
+      await isFree(3);
+    });
 
   test("stand in the list of all shortcuts", async ({ page }) => {
     await open(page);
@@ -780,12 +801,168 @@ test("the best match comes first, unless the user wants another order", async ({
   await expect(order).toHaveValue("newest");
 });
 
+test.describe("the recording that is open", () => {
+  const pane = (page: Page) => page.locator(".studio-library-open:visible");
+
+  test("stands beside the list, or under its line without room for both", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    const places = async () => {
+      const line = row(page, at(3)).locator(".studio-library-item");
+      return [(await line.boundingBox())!, (await pane(page).boundingBox())!];
+    };
+    await openRow(row(page, at(3)));
+    await expect(row(page, at(3))).toHaveAttribute("aria-current", "true");
+    await expect(page.locator("[data-row][aria-current]")).toHaveCount(1);
+    let [line, open_] = await places();
+    expect(open_!.x).toBeGreaterThanOrEqual(line!.x + line!.width);
+    await page.setViewportSize({ width: 820, height: 700 });
+    [line, open_] = await places();
+    expect(open_!.y).toBeGreaterThanOrEqual(line!.y + line!.height - 1);
+    expect(open_!.x).toBeLessThanOrEqual(line!.x + 1);
+  });
+
+  test("follows the arrow keys, and Tab leads into it", async ({ page }) => {
+    await open(page, {}, { recordings: twenty() });
+    await expect(pane(page)).toContainText("This is number 1.");
+    await row(page, at(1)).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(pane(page)).toContainText("This is number 2.");
+    await page.keyboard.press("Tab");
+    await expect(box(page, at(2))).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(pane(page).locator(":focus")).toHaveCount(1);
+  });
+
+  test("is in sight when its line was the last one that could be seen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 820, height: 700 });
+    await open(page, {}, { recordings: twenty() });
+    const main = (await page.locator(".studio-main").boundingBox())!;
+    const lines = page.locator(".studio-library-item");
+    const tops = await lines.evaluateAll((all) =>
+      all.map((one) => one.getBoundingClientRect().top),
+    );
+    const last = tops.filter((top) => top < main.y + main.height - 30).length;
+    const box_ = (await lines.nth(last - 1).boundingBox())!;
+    await page.mouse.click(box_.x + 200, box_.y + 12);
+    await expect(
+      pane(page).getByText(`This is number ${last}.`),
+    ).toBeInViewport();
+    // And the one that is gone to with the keys, whatever closes above it.
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      pane(page).getByText(`This is number ${last + 1}.`),
+    ).toBeInViewport();
+    await page.keyboard.press("End");
+    await expect(pane(page).getByText("This is number 20.")).toBeInViewport();
+  });
+
+  test("is the next one after its button Delete, and not the first", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    const card = await openRow(row(page, at(10)));
+    // A double click is not meant for the one that takes its place.
+    await card.getByRole("button", { name: "Delete" }).dblclick();
+    await expect(rows(page)).toHaveCount(19);
+    await expect(pane(page)).toContainText("This is number 11.");
+  });
+
+  test("stays when another is ticked, when a newer one comes and in another order", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    await openRow(row(page, at(4)));
+    await box(page, at(7)).check();
+    await expect(pane(page)).toContainText("This is number 4.");
+    await page.getByLabel("Sort by", { exact: true }).selectOption("oldest");
+    await expect(pane(page)).toContainText("This is number 4.");
+    await search(page).fill("number 4");
+    await expect(pane(page)).toContainText("This is number 4.");
+  });
+
+  test("keeps what is chosen in its form, and leaves the keys to the list", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    const card = await openRow(row(page, at(2)));
+    await card.getByRole("button", { name: "Tags", exact: true }).click();
+    await expect(card.getByLabel("New tag")).toBeFocused();
+    await page.keyboard.type("budget 2027");
+    await openRow(row(page, at(1)));
+    await page.keyboard.press("ArrowDown");
+    await expect(row(page, at(2))).toBeFocused();
+    await expect(card.getByLabel("New tag")).toHaveValue("budget 2027");
+    await page.keyboard.press("ArrowDown");
+    await expect(row(page, at(3))).toBeFocused();
+  });
+
+  test("leaves the one that sounds its button in the list", async ({
+    page,
+  }) => {
+    await watchPlayback(page);
+    await open(page);
+    const card = await openRow(row(page, "4000-1"));
+    await card.getByRole("button", { name: "Listen" }).click();
+    await expect(card.getByRole("button", { name: "Pause" })).toBeVisible();
+    await openRow(row(page, "3000-1"));
+    const pause = row(page, "4000-1").getByRole("button", { name: "Pause" });
+    await expect(pause).toHaveCount(1);
+    await pause.click();
+    await expect(
+      row(page, "4000-1").getByRole("button", { name: "Listen" }),
+    ).toBeFocused();
+    // It is paused from the list, without opening it.
+    await expect(row(page, "3000-1")).toHaveAttribute("aria-current", "true");
+  });
+});
+
+test("the list says why a recording was found, and which ones failed", async ({
+  page,
+}) => {
+  const [dictation, call, ...others] = libraryRecordings();
+  await open(
+    page,
+    {},
+    {
+      recordings: [
+        {
+          ...dictation!,
+          transcript: "",
+          finalText: undefined,
+          error: "No text.",
+        },
+        {
+          ...call!,
+          error: "The disk is full.",
+          ownNotes: "Ask the caretaker about the key.",
+        },
+        ...others,
+      ],
+    },
+  );
+  const line = (id: string) => row(page, id).locator(".studio-library-item");
+  await openRow(row(page, "3000-1"));
+  // The first has no text at all, the second the part that was understood.
+  await expect(line("5000-1")).toContainText("No text.");
+  for (const id of ["5000-1", "4000-1"])
+    await expect(line(id)).toContainText("Retry needed");
+  await expect(line("4000-1")).toContainText("Let us start with the budget.");
+  await expect(line("3000-1")).not.toContainText("Retry needed");
+  await expect(line("4000-1")).toContainText("#Workshop");
+  await search(page).fill("caretaker");
+  await expect(line("4000-1").locator("mark")).toHaveText("caretaker");
+});
+
 test("what is typed on a recording stays while somebody searches", async ({
   page,
 }) => {
   await open(page);
-  const card = row(page, "4000-1");
-  const notes = card.getByLabel("My notes");
+  const card = await openRow(row(page, "4000-1"));
+  const notes = card.getByRole("textbox", { name: "My notes" });
   await card.getByRole("button", { name: "Add notes" }).click();
   await expect(notes).toBeFocused();
   await notes.fill("Ask for the invoice");
@@ -815,9 +992,8 @@ test("what is typed on a recording stays while somebody searches", async ({
 
 test.describe("a summary", () => {
   const editor = async (page: Page, id: string) => {
-    await row(page, id)
-      .getByRole("button", { name: /^Open editor/ })
-      .click();
+    const card = await openRow(row(page, id));
+    await card.getByRole("button", { name: /^Open editor/ }).click();
     return page.getByRole("region", { name: "Summary" });
   };
 
@@ -825,7 +1001,9 @@ test.describe("a summary", () => {
     page,
   }) => {
     await open(page);
-    await expect(row(page, "4000-1")).toContainText("with a summary");
+    await expect(
+      row(page, "4000-1").getByRole("img", { name: "with a summary" }),
+    ).toBeVisible();
     let panel = await editor(page, "4000-1");
     await expect(panel).toContainText("Meeting");
     await expect(panel).toContainText("llama3.2");
@@ -935,8 +1113,10 @@ test.describe("a summary", () => {
     ]);
     await openPage(page, "library");
     await expect(
-      rows(page).filter({ hasText: "The workshop moves to March. Ada" }),
-    ).toContainText("with a summary");
+      rows(page)
+        .filter({ hasText: "The workshop moves to March. Ada" })
+        .getByRole("img", { name: "with a summary" }),
+    ).toBeVisible();
   });
 
   test("put into the text, it is not older than the text", async ({ page }) => {
@@ -1022,7 +1202,7 @@ test.describe("a summary", () => {
 
   test("goes out with the text, with what is ticked", async ({ page }) => {
     await open(page);
-    const card = row(page, "4000-1");
+    const card = await openRow(row(page, "4000-1"));
     await card.getByRole("button", { name: "Export" }).click();
     const download = page.waitForEvent("download");
     await card.getByRole("button", { name: "Markdown (.md)" }).click();
@@ -1103,7 +1283,9 @@ test.describe("sound and text for different times", () => {
     expect(await nativeCalls(page, "purge_local_captures")).toHaveLength(0);
     await expect(rows(page)).toHaveCount(6);
     await expect(
-      row(page, "1500-1").getByRole("button", { name: "Listen" }),
+      (await openRow(row(page, "1500-1"))).getByRole("button", {
+        name: "Listen",
+      }),
     ).toHaveCount(0);
     // Another one has no sound any more, and a favourite keeps its own.
     const question =
@@ -1115,16 +1297,15 @@ test.describe("sound and text for different times", () => {
     page,
   }) => {
     await open(page);
-    const silent = row(page, "2000-1");
+    const whole = await openRow(row(page, "4000-1"));
+    for (const name of ["Listen", "Save audio", "Transcribe again"])
+      await expect(whole.getByRole("button", { name })).toHaveCount(1);
+    const silent = await openRow(row(page, "2000-1"));
     await expect(silent).toContainText(
       "The audio of this recording is no longer on this device.",
     );
-    for (const name of ["Listen", "Save audio", "Transcribe again"]) {
+    for (const name of ["Listen", "Save audio", "Transcribe again"])
       await expect(silent.getByRole("button", { name })).toHaveCount(0);
-      await expect(
-        row(page, "4000-1").getByRole("button", { name }),
-      ).toHaveCount(1);
-    }
     // Among several, only the others are transcribed again.
     await silent.getByRole("checkbox").first().check();
     const tools = page.locator(".studio-library-selection");
@@ -1140,7 +1321,7 @@ test.describe("transcribing again", () => {
   const HEARD =
     "can you send me the budget for the painter until friday please";
   const retry = async (page: Page, id: string) => {
-    const card = row(page, id);
+    const card = await openRow(row(page, id));
     await card.getByRole("button", { name: "Transcribe again" }).click();
     return { card, form: card.getByRole("form", { name: "Transcribe again" }) };
   };

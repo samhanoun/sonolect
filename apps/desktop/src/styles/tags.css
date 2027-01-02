@@ -152,6 +152,13 @@
   font-size: 12px;
   white-space: nowrap;
 }
+/* In the column of the library the buttons stand under the name. */
+.studio-library-side .studio-tag-manage li {
+  flex-wrap: wrap;
+}
+.studio-library-side .studio-tag-manage li > span {
+  flex: 1 1 calc(100% - 120px);
+}
 .studio-tag-manage li .studio-link {
   flex: none;
 }

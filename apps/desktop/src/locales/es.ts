@@ -35,7 +35,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Texto del editor",
   "studio.library.hasSummary": "con un resumen",
   "studio.library.keys":
-    "Recorra las grabaciones con las flechas. Intro abre una, Espacio la selecciona, Supr la elimina.",
+    "Recorra las grabaciones con las flechas: cada una se muestra, y Tab lleva a ella. Intro abre su texto en el editor, Espacio la selecciona, Supr la elimina.",
   "studio.library.today": "Hoy",
   "studio.library.yesterday": "Ayer",
   "studio.library.showMore": "Mostrar más",
@@ -1164,7 +1164,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Voz a texto",
   "studio.task.tts": "Texto a voz",
   "studio.task.text": "Edición de texto",
-  "studio.models.tabProviders": "Proveedores",
+  "studio.models.tabProviders": "Servicios en línea",
+  "studio.models.where": "Quién escucha sus dictados",
+  "studio.models.onlineEdit": "Edición en línea, en la página Transcribir",
   "studio.models.provider": "Proveedor",
   "studio.models.providerFor": "Proveedor de {task}",
   "studio.models.model": "Modelo",
@@ -1203,12 +1205,10 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.models.localBody":
     "El modelo de voz funciona en su equipo. Sin clave de API. Sin cuenta. Sin subir audio.",
   "studio.models.manageLocal": "Gestionar el modelo local",
-  "studio.models.workflowTitle": "Prepare su trabajo con la voz",
-  "studio.models.workflowBody": "Cada tarea puede usar un modelo distinto.",
-  "studio.models.chooseModel": "Elegir un modelo →",
   "studio.models.controlTitle": "Siempre bajo su control",
   "studio.models.controlBody":
     "Añadir una clave no cambia el modo de procesamiento. El audio y el texto solo salen a internet cuando usted elige el procesamiento en la nube.",
+  "studio.models.workflowBody": "Cada tarea puede usar un modelo distinto.",
   "studio.models.privateDefault": "Privado desde el principio",
   "studio.models.filtered":
     "Los modelos se filtran según las capacidades que publica el proveedor.",

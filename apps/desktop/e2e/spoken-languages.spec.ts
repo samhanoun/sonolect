@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { textMark } from "../src/savedSummary";
+import { openRow } from "./support/library";
 import {
   emitNativeEvent,
   installMockTauri,
@@ -333,14 +334,15 @@ test.describe("A recording in two languages", () => {
       ],
     });
     await openPage(page, "library");
-    await expect(page.getByText(/French and English/).first()).toBeVisible();
+    const translated = await openRow(
+      page.locator('[data-row="1700000000000-41"]'),
+    );
     await expect(
-      page.getByText(/translated by the speech model/).first(),
+      translated.getByText(/translated by the speech model/),
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Transcribe again" })
-      .first()
-      .click();
+    const both = await openRow(page.locator(`[data-row="${recording.id}"]`));
+    await expect(both.getByText(/French and English/)).toBeVisible();
+    await both.getByRole("button", { name: "Transcribe again" }).click();
     await expect(page.getByLabel(/^Language/).last()).toHaveValue("auto");
   });
 });
@@ -755,7 +757,9 @@ test.describe("The translation of a transcript", () => {
     const entry = page
       .locator("[data-row]")
       .filter({ hasText: "Bonjour à tous" });
-    await expect(entry.first()).toContainText("with a summary");
+    await expect(
+      entry.first().getByRole("img", { name: "with a summary" }),
+    ).toBeVisible();
     expect(await nativeCalls(page, "save_summary")).toHaveLength(1);
   });
 

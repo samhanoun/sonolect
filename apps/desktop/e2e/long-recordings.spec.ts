@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { recordings } from "./support/library";
 import {
   emitNativeEvent,
   installMockTauri,
@@ -54,7 +55,9 @@ test.describe("audio and video files", () => {
     await openPage(page, "library");
     await page.getByRole("button", { name: "Show all", exact: true }).click();
     await expect(page.getByText(/Part 79\. Part 80\./)).toBeVisible();
-    await expect(page.getByText("meeting", { exact: true })).toBeVisible();
+    await expect(
+      recordings(page).getByRole("heading", { name: "meeting", exact: true }),
+    ).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -132,7 +135,9 @@ test.describe("audio and video files", () => {
     await releaseNative(page, "audio_file_transcribe");
     await expect(rows(page)).toContainText("saved in the library");
     await openPage(page, "library");
-    await expect(page.getByText("next", { exact: true })).toBeVisible();
+    await expect(
+      recordings(page).getByRole("heading", { name: "next", exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("lecture", { exact: true })).toBeHidden();
   });
 

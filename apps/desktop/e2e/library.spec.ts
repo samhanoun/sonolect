@@ -4,9 +4,11 @@ import {
   nativeCalls,
   type MockCapture,
 } from "./support/mockTauri";
+import { openRow, recordings } from "./support/library";
 import { openPage } from "./support/navigate";
 
-const cards = (page: Page) => page.locator(".studio-card");
+/** The recording that is open beside the list. */
+const cards = (page: Page) => page.locator(".studio-library-card");
 const DAY = 86_400_000;
 const now = Date.now();
 
@@ -56,18 +58,19 @@ test.describe("library", () => {
     await installMockTauri(page, LIBRARY);
     await page.goto("/");
     await openPage(page, "library");
-    await expect(cards(page)).toHaveCount(3);
+    await expect(recordings(page)).toHaveCount(3);
     await expect(
       page.getByRole("heading", { level: 2, name: "Today" }),
     ).toBeVisible();
 
     const search = page.getByLabel("Search saved recordings");
     await search.fill("ETE");
-    await expect(cards(page)).toHaveCount(1);
-    await expect(page.locator("mark")).toHaveText("été");
+    await expect(recordings(page)).toHaveCount(1);
+    await expect(page.locator(".studio-library-item mark")).toHaveText("été");
+    await expect(cards(page).locator("mark")).toHaveText("été");
     // Only in what was said: that text is shown then.
     await search.fill("um");
-    await expect(page.locator("mark")).toHaveText("um");
+    await expect(cards(page).locator("mark")).toHaveText("um");
     await search.fill("");
 
     const filter = (name: string) =>
@@ -75,12 +78,12 @@ test.describe("library", () => {
         .getByRole("group", { name: "Show" })
         .getByRole("button", { name: new RegExp(`^${name}`) });
     await filter("Favourites").click();
-    await expect(cards(page)).toHaveCount(1);
+    await expect(recordings(page)).toHaveCount(1);
     await filter("Failed").click();
-    await expect(cards(page)).toContainText("Retry needed");
+    await expect(recordings(page)).toContainText("Retry needed");
     await filter("All").click();
     await page.getByLabel("Sort by").selectOption("longest");
-    await expect(cards(page).first()).toContainText("Vacances");
+    await expect(recordings(page).first()).toContainText("Vacances");
   });
 
   test("both texts of a dictation are kept, also after another transcription", async ({
@@ -218,7 +221,7 @@ test.describe("library", () => {
     await page.getByRole("button", { name: "Markdown (.md)" }).click();
     expect((await download).suggestedFilename()).toBe("sonolect-recordings.md");
     await page.getByRole("button", { name: "Delete selected" }).click();
-    await expect(cards(page)).toHaveCount(0);
+    await expect(recordings(page)).toHaveCount(0);
     await expect(
       page.getByText("3 recordings moved to the trash."),
     ).toBeVisible();
@@ -228,15 +231,13 @@ test.describe("library", () => {
     await expect(page.getByText("The budget is late.")).toHaveCount(0);
     await openPage(page, "library");
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(cards(page)).toHaveCount(3);
+    await expect(recordings(page)).toHaveCount(3);
     // The keyboard always finds the way back, also one deletion later.
     const undo = page.getByRole("button", { name: "Undo" });
     for (const left of [2, 1]) {
-      await cards(page)
-        .last()
-        .getByRole("button", { name: "Delete", exact: true })
-        .click();
-      await expect(cards(page)).toHaveCount(left);
+      const last = await openRow(recordings(page).last());
+      await last.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(recordings(page)).toHaveCount(left);
       await expect(undo).toBeFocused();
     }
   });
@@ -251,14 +252,17 @@ test.describe("library", () => {
     await installMockTauri(page, many);
     await page.goto("/");
     await openPage(page, "library");
-    await expect(cards(page).first()).toBeVisible();
-    expect(await cards(page).count()).toBeLessThan(200);
+    await expect(recordings(page).first()).toBeVisible();
+    expect(await recordings(page).count()).toBeLessThan(200);
     await page.getByLabel("Search saved recordings").fill("number 1999.");
-    await expect(cards(page)).toHaveCount(1, { timeout: 1_000 });
+    await expect(recordings(page)).toHaveCount(1, { timeout: 1_000 });
     // The next page opens at its top, however far down the library was.
     await page.getByLabel("Search saved recordings").fill("");
-    await expect(cards(page).nth(20)).toBeAttached();
-    await cards(page).nth(20).scrollIntoViewIfNeeded();
+    await page.setViewportSize({ width: 820, height: 700 });
+    await expect(recordings(page).nth(20)).toBeAttached();
+    await recordings(page).nth(20).scrollIntoViewIfNeeded();
+    const main = page.locator(".studio-main");
+    expect(await main.evaluate((one) => one.scrollTop)).toBeGreaterThan(0);
     await openPage(page, "insights");
     await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
   });

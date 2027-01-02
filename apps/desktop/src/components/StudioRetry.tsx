@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Columns2, X } from "lucide-react";
+import { Columns2, RefreshCw, X } from "lucide-react";
 import { restorePreviousText, type SavedCapture } from "../captureStorage";
 import { CLEANUP_LEVELS, type CleanupLevel } from "../cleanup";
 import { useDictationSettings } from "../dictationSettings";
@@ -297,6 +297,66 @@ export function RetryState({ id }: { id: string }) {
         {t("studio.common.cancel")}
       </button>
     </div>
+  );
+}
+
+/** The same in a few words, for the list. Nothing is announced from there. */
+export function RetryInShort({
+  id,
+  stops,
+}: {
+  id: string;
+  /** Whether it can be stopped from here: it is not the one that is open. */
+  stops: boolean;
+}) {
+  const t = useT();
+  const running = useRetries((state) =>
+    state.running?.id === id ? state.running : undefined,
+  );
+  const waiting = useRetries((state) => state.waiting.includes(id));
+  const end = useRetries((state) => state.ends[id]);
+  if (!running && !waiting)
+    return end === "new" ? (
+      <span className="studio-library-item-state">
+        {t("studio.compare.isNew")}
+      </span>
+    ) : null;
+  const counted = running && !running.cleaning && !running.waits;
+  return (
+    <span className="studio-library-item-state">
+      <RefreshCw size={13} aria-hidden="true" />
+      {t(
+        !running
+          ? "studio.retry.waiting"
+          : running.cleaning
+            ? "studio.retry.cleaning"
+            : running.waits
+              ? "studio.retry.dictationFirst"
+              : "studio.library.transcribing",
+      )}
+      {counted && running.percent > 0 && (
+        <span>
+          {(running.percent / 100).toLocaleString(t.locale, {
+            style: "percent",
+          })}
+        </span>
+      )}
+      {running && stops && (
+        <button
+          type="button"
+          className="studio-library-item-button"
+          aria-label={t("studio.common.cancel")}
+          title={t("studio.common.cancel")}
+          onClick={({ currentTarget }) => {
+            // The button is gone once it has stopped.
+            currentTarget.closest<HTMLElement>("[data-row]")?.focus();
+            stopTranscribing();
+          }}
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
+      )}
+    </span>
   );
 }
 

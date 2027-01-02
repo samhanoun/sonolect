@@ -36,7 +36,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Text aus dem Editor",
   "studio.library.hasSummary": "mit Zusammenfassung",
   "studio.library.keys":
-    "Mit den Pfeiltasten gehen Sie durch die Aufnahmen. Die Eingabetaste öffnet eine, die Leertaste wählt sie aus, Entf löscht sie.",
+    "Mit den Pfeiltasten gehen Sie durch die Aufnahmen: Jede wird angezeigt, und Tab führt in sie hinein. Die Eingabetaste öffnet ihren Text im Editor, die Leertaste wählt sie aus, Entf löscht sie.",
   "studio.library.today": "Heute",
   "studio.library.yesterday": "Gestern",
   "studio.library.showMore": "Mehr anzeigen",
@@ -1184,7 +1184,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Sprache in Text",
   "studio.task.tts": "Text in Sprache",
   "studio.task.text": "Textbearbeitung",
-  "studio.models.tabProviders": "Anbieter",
+  "studio.models.tabProviders": "Dienste im Internet",
+  "studio.models.where": "Wer Ihre Diktate hört",
+  "studio.models.onlineEdit":
+    "Online bearbeiten, auf der Seite „Transkribieren“",
   "studio.models.provider": "Anbieter",
   "studio.models.providerFor": "Anbieter für {task}",
   "studio.models.model": "Modell",
@@ -1223,13 +1226,11 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.models.localBody":
     "Das Erkennungsmodell läuft auf Ihrem Computer. Kein API-Schlüssel. Kein Konto. Kein Hochladen von Audio.",
   "studio.models.manageLocal": "Lokales Modell verwalten",
-  "studio.models.workflowTitle": "Modelle für jeden Schritt",
-  "studio.models.workflowBody":
-    "Jede Aufgabe kann ein anderes Modell verwenden.",
-  "studio.models.chooseModel": "Modell wählen →",
   "studio.models.controlTitle": "Sie behalten die Kontrolle",
   "studio.models.controlBody":
     "Ein neuer Schlüssel ändert nichts an der Art der Verarbeitung. Audio und Text gehen nur online, wenn Sie die Cloud-Verarbeitung wählen.",
+  "studio.models.workflowBody":
+    "Jede Aufgabe kann ein anderes Modell verwenden.",
   "studio.models.privateDefault": "Von Anfang an privat",
   "studio.models.filtered":
     "Die Modelle sind nach den Angaben des Anbieters gefiltert.",

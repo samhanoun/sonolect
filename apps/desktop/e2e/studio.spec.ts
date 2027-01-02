@@ -363,9 +363,12 @@ test.describe("Sonolect studio", () => {
 
   test("models page lists both providers and task tabs", async ({ page }) => {
     await openPage(page, "models");
-    await expect(page.getByText("OpenRouter").first()).toBeVisible();
-    await expect(page.getByText("OpenCode Zen").first()).toBeVisible();
-    for (const tab of ["Speech to text", "Text to speech", "Text editing"]) {
+    for (const tab of [
+      "Speech to text",
+      "Text editing",
+      "Text to speech",
+      "Online services",
+    ]) {
       await page
         .getByRole("main")
         .getByRole("button", { name: tab, exact: true })
@@ -374,6 +377,30 @@ test.describe("Sonolect studio", () => {
         page.getByRole("main").getByRole("button", { name: tab, exact: true }),
       ).toHaveClass(/active/);
     }
+    for (const provider of ["OpenRouter", "OpenCode Zen"])
+      await expect(
+        page.getByRole("heading", { name: provider }).first(),
+      ).toBeVisible();
+  });
+
+  test("the editing model is chosen where the models for it are", async ({
+    page,
+  }) => {
+    await openPage(page, "transcribe");
+    await page
+      .getByRole("button", {
+        name: /^Choose editing model/,
+        includeHidden: true,
+      })
+      .evaluate((button: HTMLButtonElement) => button.click());
+    const main = page.getByRole("main");
+    const tab = main.getByRole("button", { name: "Text editing", exact: true });
+    await expect(tab).toHaveAttribute("aria-current", "true");
+    // What runs on this computer comes from the settings, and leads there.
+    await main.getByRole("button", { name: /^More settings:/ }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeVisible();
   });
 });
 

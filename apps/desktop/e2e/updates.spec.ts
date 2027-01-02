@@ -213,7 +213,7 @@ test.describe("updates", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Yes, every day" }).click();
     await openPage(page, "library");
-    const main = page.locator(".studio-main");
+    const main = page.locator(".studio-library-side");
     await expect(main.getByText("Ada Lovelace").nth(20)).toBeAttached();
     await main.evaluate((view) => view.scrollTo(0, 1500));
     const from = await main.evaluate((view) => view.scrollTop);

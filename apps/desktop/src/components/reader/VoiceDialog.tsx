@@ -1,6 +1,7 @@
 import { Cloud, Download, Square, Trash2, Volume2 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { languageName, useT, type Translator } from "../../i18n";
+import { openModels } from "../../modelsAsked";
 import { useProviderStore } from "../../providerSettings";
 import { languageToRead, useReaderStore } from "../../reader/readerStore";
 import { baseLanguage } from "../../reader/sentences";
@@ -271,7 +272,7 @@ function OnlineVoices({
           className="studio-button secondary"
           onClick={() => {
             onClose();
-            useDesktopStore.getState().setActiveView("models");
+            openModels("tts");
           }}
         >
           {t("studio.reader.chooseOnlineModel")}

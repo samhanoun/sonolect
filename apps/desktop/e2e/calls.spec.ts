@@ -9,6 +9,7 @@ import {
   workFile,
 } from "./support/calls";
 import { faintThings } from "./support/contrast";
+import { recordings } from "./support/library";
 import {
   CALL_ID,
   emitNativeEvent,
@@ -420,7 +421,7 @@ test.describe("Calls", () => {
     expect(await nativeCalls(page, "audio_file_cancel")).toEqual([]);
     expect(await nativeCalls(page, "call_cancel")).toEqual([]);
     await openPage(page, "library");
-    await expect(page.locator(".studio-transcript-preview")).toHaveCount(2);
+    await expect(recordings(page)).toHaveCount(2);
   });
 
   test("an update waits for the end of a call", async ({ page }) => {

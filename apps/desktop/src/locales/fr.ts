@@ -35,7 +35,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.kindComposed": "Texte de l’éditeur",
   "studio.library.hasSummary": "avec un résumé",
   "studio.library.keys":
-    "Parcourez les enregistrements avec les flèches. Entrée en ouvre un, Espace le sélectionne, Suppr le supprime.",
+    "Parcourez les enregistrements avec les flèches : chacun s’affiche, et Tab y mène. Entrée ouvre son texte dans l’éditeur, Espace le sélectionne, Suppr le supprime.",
   "studio.library.today": "Aujourd’hui",
   "studio.library.yesterday": "Hier",
   "studio.library.showMore": "Afficher la suite",
@@ -857,7 +857,7 @@ export const fr: Record<LocaleKeys, string> = {
   // Studio library
   "studio.library.title": "Votre bibliothèque vocale",
   "studio.library.searchLabel": "Rechercher dans les enregistrements",
-  "studio.library.searchPlaceholder": "Rechercher dans vos enregistrements…",
+  "studio.library.searchPlaceholder": "Chercher un enregistrement…",
   "studio.library.noMatch": "Aucun enregistrement correspondant",
   "studio.library.emptyTitle": "Tout commence ici.",
   "studio.library.tryOther": "Essayez un autre mot.",
@@ -1190,7 +1190,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.task.stt": "Reconnaissance vocale",
   "studio.task.tts": "Synthèse vocale",
   "studio.task.text": "Réécriture de texte",
-  "studio.models.tabProviders": "Fournisseurs",
+  "studio.models.tabProviders": "Services en ligne",
+  "studio.models.where": "Qui écoute vos dictées",
+  "studio.models.onlineEdit": "Retouche en ligne, dans la page Transcrire",
   "studio.models.provider": "Fournisseur",
   "studio.models.providerFor": "Fournisseur\u00a0: {task}",
   "studio.models.model": "Modèle",
@@ -1229,13 +1231,11 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.models.localBody":
     "Le modèle vocal fonctionne sur votre ordinateur. Sans clé API. Sans compte. Sans envoi d’audio.",
   "studio.models.manageLocal": "Gérer le modèle local",
-  "studio.models.workflowTitle": "Configurez votre flux vocal",
-  "studio.models.workflowBody":
-    "Chaque tâche peut utiliser un modèle différent.",
-  "studio.models.chooseModel": "Choisir un modèle →",
   "studio.models.controlTitle": "Toujours sous votre contrôle",
   "studio.models.controlBody":
     "Ajouter une clé ne change pas votre mode de traitement. L'audio et le texte ne partent en ligne que si vous choisissez le traitement cloud.",
+  "studio.models.workflowBody":
+    "Chaque tâche peut utiliser un modèle différent.",
   "studio.models.privateDefault": "Privé par défaut",
   "studio.models.filtered":
     "Les modèles sont filtrés selon les capacités publiées par le fournisseur.",

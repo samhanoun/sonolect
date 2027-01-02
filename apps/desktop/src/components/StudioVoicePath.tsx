@@ -7,6 +7,7 @@ import {
 } from "../dictationSettings";
 import { languageName, useT, type LocaleKeys } from "../i18n";
 import { unheard, useLocalModel } from "../localModel";
+import { openModels } from "../modelsAsked";
 import {
   MODEL_TEXTS,
   lookForModels,
@@ -163,7 +164,6 @@ function LanguageMenu() {
 function ModelMenu() {
   const t = useT();
   const service = useProviderStore((state) => state.preferences.stt);
-  const setActiveView = useDesktopStore((state) => state.setActiveView);
   return (
     <>
       {useServiceHears() && service.provider !== "local" ? (
@@ -181,7 +181,7 @@ function ModelMenu() {
       ) : (
         <LocalModels />
       )}
-      <button type="button" onClick={() => setActiveView("models")}>
+      <button type="button" onClick={() => openModels("stt")}>
         {t("studio.nav.models")}
       </button>
     </>

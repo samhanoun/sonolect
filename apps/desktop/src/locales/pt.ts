@@ -35,7 +35,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Texto do editor",
   "studio.library.hasSummary": "com um resumo",
   "studio.library.keys":
-    "Percorra as gravações com as setas. Enter abre uma, Espaço seleciona, Delete exclui.",
+    "Percorra as gravações com as setas: cada uma é mostrada, e Tab leva até ela. Enter abre o texto no editor, Espaço seleciona, Delete exclui.",
   "studio.library.today": "Hoje",
   "studio.library.yesterday": "Ontem",
   "studio.library.showMore": "Mostrar mais",
@@ -67,7 +67,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.transcribeAgain": "Transcrever de novo",
   "studio.library.retryModel": "Modelo",
   "studio.library.retryUsual": "{name}, o que você costuma usar",
-  "studio.library.retryUsualModel": "O modelo que você costuma usar",
+  "studio.library.retryUsualModel": "O modelo habitual",
   "studio.library.retryOnline": "Online: {name}",
   "studio.library.retryStart": "Transcrever",
   "studio.library.retryNote":
@@ -1155,7 +1155,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Voz em texto",
   "studio.task.tts": "Texto em voz",
   "studio.task.text": "Edição de texto",
-  "studio.models.tabProviders": "Provedores",
+  "studio.models.tabProviders": "Serviços na internet",
+  "studio.models.where": "Quem ouve seus ditados",
+  "studio.models.onlineEdit": "Edição na internet, na página Transcrever",
   "studio.models.provider": "Provedor",
   "studio.models.providerFor": "Provedor para {task}",
   "studio.models.model": "Modelo",
@@ -1194,12 +1196,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.models.localBody":
     "O modelo de fala funciona no seu computador. Sem chave de API. Sem conta. Sem envio de áudio.",
   "studio.models.manageLocal": "Gerenciar o modelo local",
-  "studio.models.workflowTitle": "Um modelo para cada etapa",
-  "studio.models.workflowBody": "Cada tarefa pode usar um modelo diferente.",
-  "studio.models.chooseModel": "Escolher um modelo →",
   "studio.models.controlTitle": "Você sempre decide",
   "studio.models.controlBody":
     "Adicionar uma chave não muda o modo de processamento. Áudio e texto só vão para a internet quando você escolhe o processamento na nuvem.",
+  "studio.models.workflowBody": "Cada tarefa pode usar um modelo diferente.",
   "studio.models.privateDefault": "Privado desde o início",
   "studio.models.filtered":
     "Os modelos são filtrados pelos recursos que o provedor publica.",

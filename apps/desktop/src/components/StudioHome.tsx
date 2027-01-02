@@ -30,7 +30,7 @@ import {
 } from "../store/appStore";
 import { useUsage } from "../usage";
 import { FirstStepsReminder } from "./StudioFirstRun";
-import { KIND_NAMES, dayName } from "./StudioLibrary";
+import { KIND_ICONS, KIND_NAMES, dayName } from "./StudioLibrary";
 import { UpdateQuestion } from "./StudioUpdates";
 import { VoicePath } from "./StudioVoicePath";
 import { useServiceHears } from "./useSpeechModel";
@@ -213,13 +213,6 @@ function Tools() {
     </div>
   );
 }
-
-const KIND_ICONS = {
-  dictation: Mic,
-  recording: AudioLines,
-  call: Phone,
-  file: FileAudio,
-} as const;
 
 /** How many of the newest there are. The rest is in the library. */
 const NEWEST = 8;

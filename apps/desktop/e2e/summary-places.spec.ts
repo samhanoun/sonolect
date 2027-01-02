@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { textMark } from "../src/savedSummary";
+import { openRow } from "./support/library";
 import {
   installMockTauri,
   nativeCalls,
@@ -90,10 +91,8 @@ async function open(
 
 async function edit(page: Page, { id, transcript }: MockCapture) {
   await openPage(page, "library");
-  await page
-    .locator(`[data-row="${id}"]`)
-    .getByRole("button", { name: /^Open editor/ })
-    .click();
+  const card = await openRow(page.locator(`[data-row="${id}"]`));
+  await card.getByRole("button", { name: /^Open editor/ }).click();
   await expect(editor(page)).toHaveValue(
     new RegExp(`^${transcript!.slice(0, 20)}`),
   );
@@ -151,6 +150,7 @@ const save = async (page: Page) => {
 const remove = async (page: Page, id: string) => {
   await openPage(page, "library");
   const entry = page.locator(`[data-row^="${id}"]`);
+  await openRow(entry);
   await entry
     .getByRole("button", { name: /^Delete/ })
     .first()
