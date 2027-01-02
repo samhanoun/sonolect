@@ -4,6 +4,7 @@ import {
   useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,7 @@ import {
   Star,
   Tag,
   Trash2,
+  VolumeX,
 } from "lucide-react";
 import { notesChangedInLibrary } from "../callStore";
 import { rememberAudioless, rememberInvited } from "../captureAudio";
@@ -57,6 +59,7 @@ import {
   libraryView,
   searchTerms,
   shownText,
+  textInList,
   type JointFormat,
   type LibraryDay,
   type LibraryFilter,
@@ -280,8 +283,8 @@ const FORMAT_NAMES: Record<TranscriptExportFormat, LocaleKeys> = {
 const FORMATS = Object.keys(FORMAT_NAMES) as TranscriptExportFormat[];
 
 /**
- * What is typed on a card and not saved yet. A search or a filter can take the
- * card away meanwhile: it comes back with its text.
+ * What is typed on a card and not saved yet. A search, a filter or another
+ * page can take the card away meanwhile: it comes back with its text.
  */
 const unsaved = new Map<string, { panel: "title" | "notes"; text: string }>();
 
@@ -493,6 +496,8 @@ type Playback = { playing: boolean; positionMs: number };
 
 /** So much of a text says which recording it is. */
 const SPOKEN = 120;
+/** So much of it stands in two lines of the list, with what was searched for. */
+const TWO_LINES = 110;
 
 /** Opens a recording in the studio, where its text is changed. */
 function openInStudio(capture: SavedCapture) {
@@ -548,6 +553,10 @@ const CaptureCard = memo(function CaptureCard({
   );
   /** Whether it was opened here: only then its field takes the focus. */
   const [opened, setOpened] = useState(false);
+  // What was opened once stays, out of sight: with what is typed, chosen or
+  // unfolded in it, and without taking the focus when its turn comes again.
+  const [seen, setSeen] = useState(active);
+  if (active && !seen) setSeen(true);
   const row = useRef<HTMLDivElement>(null);
   const running = useRetries((state) => state.running?.id);
   const waiting = useRetries((state) => state.waiting.includes(capture.id));
@@ -567,9 +576,15 @@ const CaptureCard = memo(function CaptureCard({
     : made.toLocaleTimeString(t.locale, { hour: "2-digit", minute: "2-digit" });
   const audio = capture.hasAudio !== false;
   const imported = capture.addedAtMs !== undefined;
+  const noAudio =
+    !audio &&
+    !imported &&
+    t(cameThroughSync(capture) ? "studio.library.noAudio" : "native.audioGone");
   const hasSummary =
     capture.extra?.summary !== undefined && savedSummary(capture) !== undefined;
   const text = shownText(capture);
+  const listed = textInList(capture, terms);
+  const failure = capture.error && localizeNativeMessage(capture.error, t);
   const opener = (kind: Panel) => ({
     "aria-expanded": panel === kind,
     onClick: () => {
@@ -618,6 +633,7 @@ const CaptureCard = memo(function CaptureCard({
       data-row={capture.id}
       tabIndex={active ? 0 : -1}
       aria-selected={selected}
+      aria-current={active ? "true" : undefined}
       // What it is, when it was, and how it begins. The rest is inside.
       aria-label={[
         kind,
@@ -654,7 +670,10 @@ const CaptureCard = memo(function CaptureCard({
           }
         />
         <div className="studio-library-item-top">
-          <KindIcon size={14} aria-hidden="true" />
+          <KindIcon size={14} aria-hidden="true">
+            {/* The row says it, and the words beside it are the app then. */}
+            {capture.app && kind && <title>{kind}</title>}
+          </KindIcon>
           <span>
             {capture.app ? (
               <Highlighted text={capture.app} terms={terms} />
@@ -673,8 +692,56 @@ const CaptureCard = memo(function CaptureCard({
               <title>{t("studio.library.hasSummary")}</title>
             </ListChecks>
           )}
+          {capture.ownNotes && (
+            <NotebookPen
+              size={13}
+              role="img"
+              aria-label={t("studio.call.notes")}
+            >
+              <title>{t("studio.call.notes")}</title>
+            </NotebookPen>
+          )}
+          {noAudio && (
+            <VolumeX size={14} role="img" aria-label={noAudio}>
+              <title>{noAudio}</title>
+            </VolumeX>
+          )}
           {capture.pinned && (
-            <Star size={13} className="pinned" aria-hidden="true" />
+            <Star
+              size={13}
+              className="pinned"
+              role="img"
+              aria-label={t("studio.library.favourite")}
+            >
+              <title>{t("studio.library.favourite")}</title>
+            </Star>
+          )}
+          {/* It goes on while another one is read. */}
+          {!active && playback && (
+            <button
+              type="button"
+              className="studio-library-item-button"
+              title={t(
+                playback.playing
+                  ? "studio.library.pause"
+                  : "studio.library.listen",
+              )}
+              aria-label={t(
+                playback.playing
+                  ? "studio.library.pause"
+                  : "studio.library.listen",
+              )}
+              onClick={() => onPlay(capture)}
+            >
+              {playback.playing ? (
+                <Pause size={13} aria-hidden="true" />
+              ) : (
+                <Play size={13} aria-hidden="true" />
+              )}
+              <span className="studio-playhead">
+                {formatTimestamp(playback.positionMs)}
+              </span>
+            </button>
           )}
           <time dateTime={made.toISOString()}>{when}</time>
         </div>
@@ -683,28 +750,48 @@ const CaptureCard = memo(function CaptureCard({
             <Highlighted text={capture.title} terms={terms} />
           </strong>
         )}
-        <p dir="auto" className={text ? "" : "failed"}>
-          {text ? (
-            <Highlighted text={excerpt(text, terms).text} terms={terms} />
+        <p dir="auto">
+          {listed ? (
+            <Highlighted
+              text={
+                excerpt(listed, terms, terms.length ? TWO_LINES : undefined)
+                  .text
+              }
+              terms={terms}
+            />
+          ) : failure ? (
+            <Highlighted text={failure} terms={terms} />
           ) : (
-            t(
-              capture.error
-                ? "studio.library.retryNeeded"
-                : "studio.library.noTranscript",
-            )
+            t("studio.library.noTranscript")
           )}
         </p>
-        {/* Beside the list there is more about the one that is open. */}
-        {!active && <RetryInShort id={capture.id} />}
-        {!active && capture.conflictOf && (
+        {own.length > 0 && (
+          <span className="studio-library-item-tags">
+            {own.map((tag) => (
+              <span key={tag} dir="auto">
+                #<Highlighted text={tag} terms={terms} />
+              </span>
+            ))}
+          </span>
+        )}
+        <RetryInShort id={capture.id} stops={!active} />
+        {failure && !busy && (
+          <span className="studio-library-item-state failed" title={failure}>
+            {t("studio.library.retryNeeded")}
+          </span>
+        )}
+        {capture.conflictOf && (
           <span className="studio-library-item-state failed">
             {t("studio.library.conflictCopy")}
           </span>
         )}
       </div>
-      {active && (
-        <div role="gridcell" className="studio-library-open">
-          <article className="studio-card studio-library-card">
+      {(active || seen) && (
+        <div role="gridcell" className="studio-library-open" hidden={!active}>
+          <article
+            className="studio-card studio-library-card"
+            aria-label={capture.title || made.toLocaleString(t.locale)}
+          >
             <div className="studio-library-head">
               <span className="studio-library-meta">
                 {[
@@ -819,23 +906,13 @@ const CaptureCard = memo(function CaptureCard({
             ) : (
               <TagPills tags={own} onChoose={onTag} />
             )}
-            {capture.error && (
-              <p className="studio-muted">
-                {localizeNativeMessage(capture.error, t)}
-              </p>
-            )}
+            {failure && <p className="studio-muted">{failure}</p>}
             {originalDate && (
               <p className="studio-muted">
                 {t("studio.library.conflictOf", { date: originalDate })}
               </p>
             )}
-            {!audio && !imported && (
-              <p className="studio-muted">
-                {cameThroughSync(capture)
-                  ? t("studio.library.noAudio")
-                  : t("native.audioGone")}
-              </p>
-            )}
+            {noAudio && <p className="studio-muted">{noAudio}</p>}
             <div className="studio-card-actions">
               {audio && (
                 <button
@@ -930,7 +1007,11 @@ const CaptureCard = memo(function CaptureCard({
                 type="button"
                 className="studio-link muted"
                 disabled={busy}
-                onClick={() => onDelete([capture.id])}
+                // The next one has its button in the same place: a double
+                // click is not meant for that one.
+                onClick={({ detail }) => {
+                  if (detail < 2) onDelete([capture.id]);
+                }}
               >
                 <Trash2 size={14} aria-hidden="true" />
                 {t("studio.common.delete")}
@@ -1078,6 +1159,14 @@ export function StudioLibrary({
     () => libraryView(captures, { query: searched, filter, sort, narrow }),
     [captures, searched, filter, sort, narrow],
   );
+  // What is open stays open, also the first one when a newer one comes before
+  // it: until the user goes to another one. Where it is not in the list, the
+  // first one stands in for it.
+  const [activeId, setActive] = useState<string>();
+  const place = visible.findIndex(({ id }) => id === activeId);
+  const active = place < 0 ? visible[0]?.id : activeId;
+  if (activeId === undefined && active) setActive(active);
+  if (place >= rows) setRows(place + 1);
   const drawn = useMemo(() => visible.slice(0, rows), [visible, rows]);
   /** Whether the order is that of the days, which then stand above them. */
   const byDay = sort === "newest" || sort === "oldest";
@@ -1111,11 +1200,11 @@ export function StudioLibrary({
     return at === undefined ? undefined : new Date(at).toLocaleString(t.locale);
   };
 
-  const [activeId, setActive] = useState<string>();
+  /** The one that was gone to or ticked last: Shift begins there. */
+  const last = useRef<string>(undefined);
   /** Where a row of selected recordings began, and what was selected then. */
   const began = useRef<{ id: string; before: ReadonlySet<string> }>(undefined);
-  // Another list begins at its top. The recording that is open stays open as
-  // long as it is in the list, and comes back with it.
+  // Another list begins at its top.
   useEffect(() => {
     setRows(ROWS);
     began.current = undefined;
@@ -1155,7 +1244,6 @@ export function StudioLibrary({
     () => () => {
       sayInLibrary("");
       compareTexts("");
-      unsaved.clear();
     },
     [],
   );
@@ -1184,18 +1272,29 @@ export function StudioLibrary({
   const list = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
-  const active = drawn.some(({ id }) => id === activeId)
-    ? activeId
-    : drawn[0]?.id;
   const rowOf = (id: string | undefined) =>
     [...(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find(
       (one) => one.dataset.row === id,
     );
-  const goTo = (id: string | undefined) => {
+  /** Counts up when a recording is gone to, which is then brought into view. */
+  const [reached, setReached] = useState(0);
+  const reach = (id: string | undefined) => {
     setActive(id);
-    const row = rowOf(id);
-    row?.focus();
+    last.current = id;
+    setReached((count) => count + 1);
+  };
+  // Only now the one before is closed and this one open, which moves both when
+  // they open under their lines.
+  useLayoutEffect(() => {
+    if (!reached) return;
+    const row = rowOf(active);
     row?.scrollIntoView({ block: "nearest" });
+    // It can be higher than the window: then its line counts.
+    row?.firstElementChild?.scrollIntoView({ block: "nearest" });
+  }, [reached]);
+  const goTo = (id: string | undefined) => {
+    reach(id);
+    rowOf(id)?.focus({ preventScroll: true });
   };
   /** Back to the list: the button that was pressed is gone. */
   const toList = () =>
@@ -1244,12 +1343,16 @@ export function StudioLibrary({
     const from = mine && positionMs < capture.durationMs - 250 ? positionMs : 0;
     void play(capture.id, from);
   }, []);
-  const remove = useCallback((ids: string[]) => {
+  const remove = useCallback((gone: string[]) => {
     const { captureId, playing, pause } = playerNow.current;
-    if (playing && captureId && ids.includes(captureId)) pause();
+    if (playing && captureId && gone.includes(captureId)) pause();
+    const { ids, active, reach } = now.current;
+    // The next one takes its place, not the first of the list.
+    if (active && gone.includes(active))
+      reach(afterDeleting(ids(), active, gone));
     sayInLibrary("");
-    pendingDeletes().remove(ids);
-    useDesktopStore.getState().forgetFailed(ids);
+    pendingDeletes().remove(gone);
+    useDesktopStore.getState().forgetFailed(gone);
     began.current = undefined;
     setSelected(new Set());
   }, []);
@@ -1260,14 +1363,15 @@ export function StudioLibrary({
 
   const ids = () => drawn.map(({ id }) => id);
   /** Selects all from where it began to this one: at `start`, when it does so now. */
-  const extendTo = (id: string, start = active ?? id) => {
+  const extendTo = (id: string, start = last.current ?? active ?? id) => {
     began.current ??= { id: start, before: selected };
     const { id: from, before } = began.current;
     setSelected(new Set([...before, ...between(ids(), from, id)]));
   };
   const select = (id: string, on: boolean, range: boolean) => {
-    setActive(id);
-    if (range && on) return extendTo(id);
+    if (range && on) extendTo(id);
+    last.current = id;
+    if (range && on) return;
     const next = new Set(selected);
     if (on) next.add(id);
     else next.delete(id);
@@ -1340,11 +1444,14 @@ export function StudioLibrary({
     }));
 
   // The cards are only drawn again when something of theirs has changed.
-  const now = useRef({ select, onKey, showTag });
-  const [onReach] = useState(() => (id: string) => setActive(id));
+  const latest = { select, onKey, showTag, ids, active, reach };
+  const now = useRef(latest);
+  const [onReach] = useState(() => (id: string) => {
+    if (id !== now.current.active) now.current.reach(id);
+  });
   useEffect(() => {
     playerNow.current = player;
-    now.current = { select, onKey, showTag };
+    now.current = latest;
   });
   const [onSelect] = useState(
     () => (id: string, on: boolean, range: boolean) =>
@@ -1432,15 +1539,17 @@ export function StudioLibrary({
       <div className="studio-library-side">
         <PageHeading title={t("studio.nav.library")}>
           <div className="studio-form-buttons">
-            {importing.button}
+            {/* Beside the name of the page, the others under it. */}
             <button
               type="button"
-              className="studio-button secondary"
+              className="studio-button ghost studio-library-refresh"
+              aria-label={t("studio.common.refresh")}
+              title={t("studio.common.refresh")}
               onClick={() => void refresh()}
             >
-              <RefreshCw size={15} aria-hidden="true" />
-              {t("studio.common.refresh")}
+              <RefreshCw size={16} aria-hidden="true" />
             </button>
+            {importing.button}
             {isTauriRuntime() && (
               <button
                 type="button"

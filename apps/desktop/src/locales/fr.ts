@@ -35,7 +35,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.kindComposed": "Texte de l’éditeur",
   "studio.library.hasSummary": "avec un résumé",
   "studio.library.keys":
-    "Parcourez les enregistrements avec les flèches. Entrée en ouvre un, Espace le sélectionne, Suppr le supprime.",
+    "Parcourez les enregistrements avec les flèches : chacun s’affiche, et Tab y mène. Entrée ouvre son texte dans l’éditeur, Espace le sélectionne, Suppr le supprime.",
   "studio.library.today": "Aujourd’hui",
   "studio.library.yesterday": "Hier",
   "studio.library.showMore": "Afficher la suite",
@@ -864,7 +864,6 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.emptyBody":
     "Vos enregistrements apparaîtront ici après une dictée ou un import audio dans l'application de bureau.",
   "studio.library.createFirst": "Créer votre premier enregistrement",
-  "studio.transcripts.import.short": "Importer",
   "studio.transcripts.import": "Importer des transcriptions",
   "studio.transcripts.import.effect":
     "Texte, Markdown, sous-titres (SRT, VTT) et JSON, de Sonolect et d’autres applications",
@@ -1235,6 +1234,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.models.controlTitle": "Toujours sous votre contrôle",
   "studio.models.controlBody":
     "Ajouter une clé ne change pas votre mode de traitement. L'audio et le texte ne partent en ligne que si vous choisissez le traitement cloud.",
+  "studio.models.workflowBody":
+    "Chaque tâche peut utiliser un modèle différent.",
+  "studio.models.privateDefault": "Privé par défaut",
   "studio.models.filtered":
     "Les modèles sont filtrés selon les capacités publiées par le fournisseur.",
   "studio.models.zenNotice":

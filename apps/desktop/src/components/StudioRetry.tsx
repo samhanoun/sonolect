@@ -301,7 +301,14 @@ export function RetryState({ id }: { id: string }) {
 }
 
 /** The same in a few words, for the list. Nothing is announced from there. */
-export function RetryInShort({ id }: { id: string }) {
+export function RetryInShort({
+  id,
+  stops,
+}: {
+  id: string;
+  /** Whether it can be stopped from here: it is not the one that is open. */
+  stops: boolean;
+}) {
   const t = useT();
   const running = useRetries((state) =>
     state.running?.id === id ? state.running : undefined,
@@ -333,6 +340,21 @@ export function RetryInShort({ id }: { id: string }) {
             style: "percent",
           })}
         </span>
+      )}
+      {running && stops && (
+        <button
+          type="button"
+          className="studio-library-item-button"
+          aria-label={t("studio.common.cancel")}
+          title={t("studio.common.cancel")}
+          onClick={({ currentTarget }) => {
+            // The button is gone once it has stopped.
+            currentTarget.closest<HTMLElement>("[data-row]")?.focus();
+            stopTranscribing();
+          }}
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
       )}
     </span>
   );

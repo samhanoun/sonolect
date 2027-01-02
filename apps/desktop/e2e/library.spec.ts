@@ -258,8 +258,11 @@ test.describe("library", () => {
     await expect(recordings(page)).toHaveCount(1, { timeout: 1_000 });
     // The next page opens at its top, however far down the library was.
     await page.getByLabel("Search saved recordings").fill("");
+    await page.setViewportSize({ width: 820, height: 700 });
     await expect(recordings(page).nth(20)).toBeAttached();
     await recordings(page).nth(20).scrollIntoViewIfNeeded();
+    const main = page.locator(".studio-main");
+    expect(await main.evaluate((one) => one.scrollTop)).toBeGreaterThan(0);
     await openPage(page, "insights");
     await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
   });

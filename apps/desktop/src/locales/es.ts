@@ -35,7 +35,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Texto del editor",
   "studio.library.hasSummary": "con un resumen",
   "studio.library.keys":
-    "Recorra las grabaciones con las flechas. Intro abre una, Espacio la selecciona, Supr la elimina.",
+    "Recorra las grabaciones con las flechas: cada una se muestra, y Tab lleva a ella. Intro abre su texto en el editor, Espacio la selecciona, Supr la elimina.",
   "studio.library.today": "Hoy",
   "studio.library.yesterday": "Ayer",
   "studio.library.showMore": "Mostrar más",
@@ -843,7 +843,6 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.library.emptyBody":
     "Sus grabaciones aparecerán aquí cuando dicte o importe audio en la aplicación de escritorio.",
   "studio.library.createFirst": "Crear su primera grabación",
-  "studio.transcripts.import.short": "Importar",
   "studio.transcripts.import": "Importar transcripciones",
   "studio.transcripts.import.effect":
     "Texto, Markdown, subtítulos (SRT, VTT) y JSON, de Sonolect y otras aplicaciones",
@@ -1209,6 +1208,8 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.models.controlTitle": "Siempre bajo su control",
   "studio.models.controlBody":
     "Añadir una clave no cambia el modo de procesamiento. El audio y el texto solo salen a internet cuando usted elige el procesamiento en la nube.",
+  "studio.models.workflowBody": "Cada tarea puede usar un modelo distinto.",
+  "studio.models.privateDefault": "Privado desde el principio",
   "studio.models.filtered":
     "Los modelos se filtran según las capacidades que publica el proveedor.",
   "studio.models.zenNotice":

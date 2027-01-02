@@ -223,9 +223,9 @@ test.describe("segment editor", () => {
     await openPage(page, "library");
     await expect(recordings(page, "Edited in the studio.")).toHaveCount(1);
     await expect(
-      recordings(page, "Edited on the phone.").getByText("Conflict copy", {
-        exact: true,
-      }),
+      recordings(page, "Edited on the phone.")
+        .getByText("Conflict copy", { exact: true })
+        .first(),
     ).toBeVisible();
     await openRow(recordings(page, "Edited in the studio."));
 

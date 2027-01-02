@@ -1210,6 +1210,10 @@ test.describe("the voices of the reader", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Models & voices",
     );
+    // At the models for that, not at those that hear a dictation.
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Text to speech" }),
+    ).toBeVisible();
   });
 });
 

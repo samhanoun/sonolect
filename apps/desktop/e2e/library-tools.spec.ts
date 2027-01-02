@@ -15,6 +15,7 @@ import {
   type MockCapture,
 } from "./support/mockTauri";
 import { openPage, openSettings, pageButton } from "./support/navigate";
+import { watchPlayback } from "./support/playback";
 import { textMark } from "../src/savedSummary";
 
 const rows = (page: Page) => page.locator("[data-row]");
@@ -332,9 +333,7 @@ test.describe("tags and filters", () => {
         "“Invoice” did not fit on 1 recording: it has 20 tags already.",
       ),
     ).toBeVisible();
-    await expect(
-      row(page, "4000-1").getByRole("button", { name: "Invoice" }),
-    ).toBeVisible();
+    await expect(row(page, "4000-1")).toContainText("#Invoice");
   });
 
   test("a note has tags, and the list shows only those with one", async ({
@@ -713,9 +712,10 @@ test.describe("keys in the list", () => {
               (await tools.boundingBox())!,
               (await row(page, at(place)).boundingBox())!,
             ];
-            // Beside the list there is nothing of it to cover.
-            if (bar.x >= one.x + one.width) return 0;
-            return one.y - (bar.y + bar.height);
+            // Beside the list it could only cover the one that is open.
+            if (bar.x < one.x + one.width) return one.y - (bar.y + bar.height);
+            const open = page.locator(".studio-library-open:visible");
+            return (await open.boundingBox())!.y - (bar.y + bar.height);
           })
           .toBeGreaterThanOrEqual(0);
       };
@@ -788,12 +788,168 @@ test("the best match comes first, unless the user wants another order", async ({
   await expect(order).toHaveValue("newest");
 });
 
+test.describe("the recording that is open", () => {
+  const pane = (page: Page) => page.locator(".studio-library-open:visible");
+
+  test("stands beside the list, or under its line without room for both", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    const places = async () => {
+      const line = row(page, at(3)).locator(".studio-library-item");
+      return [(await line.boundingBox())!, (await pane(page).boundingBox())!];
+    };
+    await openRow(row(page, at(3)));
+    await expect(row(page, at(3))).toHaveAttribute("aria-current", "true");
+    await expect(page.locator("[data-row][aria-current]")).toHaveCount(1);
+    let [line, open_] = await places();
+    expect(open_!.x).toBeGreaterThanOrEqual(line!.x + line!.width);
+    await page.setViewportSize({ width: 820, height: 700 });
+    [line, open_] = await places();
+    expect(open_!.y).toBeGreaterThanOrEqual(line!.y + line!.height - 1);
+    expect(open_!.x).toBeLessThanOrEqual(line!.x + 1);
+  });
+
+  test("follows the arrow keys, and Tab leads into it", async ({ page }) => {
+    await open(page, {}, { recordings: twenty() });
+    await expect(pane(page)).toContainText("This is number 1.");
+    await row(page, at(1)).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(pane(page)).toContainText("This is number 2.");
+    await page.keyboard.press("Tab");
+    await expect(box(page, at(2))).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(pane(page).locator(":focus")).toHaveCount(1);
+  });
+
+  test("is in sight when its line was the last one that could be seen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 820, height: 700 });
+    await open(page, {}, { recordings: twenty() });
+    const main = (await page.locator(".studio-main").boundingBox())!;
+    const lines = page.locator(".studio-library-item");
+    const tops = await lines.evaluateAll((all) =>
+      all.map((one) => one.getBoundingClientRect().top),
+    );
+    const last = tops.filter((top) => top < main.y + main.height - 30).length;
+    const box_ = (await lines.nth(last - 1).boundingBox())!;
+    await page.mouse.click(box_.x + 200, box_.y + 12);
+    await expect(
+      pane(page).getByText(`This is number ${last}.`),
+    ).toBeInViewport();
+    // And the one that is gone to with the keys, whatever closes above it.
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      pane(page).getByText(`This is number ${last + 1}.`),
+    ).toBeInViewport();
+    await page.keyboard.press("End");
+    await expect(pane(page).getByText("This is number 20.")).toBeInViewport();
+  });
+
+  test("is the next one after its button Delete, and not the first", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    const card = await openRow(row(page, at(10)));
+    // A double click is not meant for the one that takes its place.
+    await card.getByRole("button", { name: "Delete" }).dblclick();
+    await expect(rows(page)).toHaveCount(19);
+    await expect(pane(page)).toContainText("This is number 11.");
+  });
+
+  test("stays when another is ticked, when a newer one comes and in another order", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    await openRow(row(page, at(4)));
+    await box(page, at(7)).check();
+    await expect(pane(page)).toContainText("This is number 4.");
+    await page.getByLabel("Sort by", { exact: true }).selectOption("oldest");
+    await expect(pane(page)).toContainText("This is number 4.");
+    await search(page).fill("number 4");
+    await expect(pane(page)).toContainText("This is number 4.");
+  });
+
+  test("keeps what is chosen in its form, and leaves the keys to the list", async ({
+    page,
+  }) => {
+    await open(page, {}, { recordings: twenty() });
+    const card = await openRow(row(page, at(2)));
+    await card.getByRole("button", { name: "Tags", exact: true }).click();
+    await expect(card.getByLabel("New tag")).toBeFocused();
+    await page.keyboard.type("budget 2027");
+    await openRow(row(page, at(1)));
+    await page.keyboard.press("ArrowDown");
+    await expect(row(page, at(2))).toBeFocused();
+    await expect(card.getByLabel("New tag")).toHaveValue("budget 2027");
+    await page.keyboard.press("ArrowDown");
+    await expect(row(page, at(3))).toBeFocused();
+  });
+
+  test("leaves the one that sounds its button in the list", async ({
+    page,
+  }) => {
+    await watchPlayback(page);
+    await open(page);
+    const card = await openRow(row(page, "4000-1"));
+    await card.getByRole("button", { name: "Listen" }).click();
+    await expect(card.getByRole("button", { name: "Pause" })).toBeVisible();
+    await openRow(row(page, "3000-1"));
+    const pause = row(page, "4000-1").getByRole("button", { name: "Pause" });
+    await expect(pause).toHaveCount(1);
+    await pause.click();
+    await expect(
+      row(page, "4000-1").getByRole("button", { name: "Listen" }),
+    ).toBeFocused();
+    // It is paused from the list, without opening it.
+    await expect(row(page, "3000-1")).toHaveAttribute("aria-current", "true");
+  });
+});
+
+test("the list says why a recording was found, and which ones failed", async ({
+  page,
+}) => {
+  const [dictation, call, ...others] = libraryRecordings();
+  await open(
+    page,
+    {},
+    {
+      recordings: [
+        {
+          ...dictation!,
+          transcript: "",
+          finalText: undefined,
+          error: "No text.",
+        },
+        {
+          ...call!,
+          error: "The disk is full.",
+          ownNotes: "Ask the caretaker about the key.",
+        },
+        ...others,
+      ],
+    },
+  );
+  const line = (id: string) => row(page, id).locator(".studio-library-item");
+  await openRow(row(page, "3000-1"));
+  // The first has no text at all, the second the part that was understood.
+  await expect(line("5000-1")).toContainText("No text.");
+  for (const id of ["5000-1", "4000-1"])
+    await expect(line(id)).toContainText("Retry needed");
+  await expect(line("4000-1")).toContainText("Let us start with the budget.");
+  await expect(line("3000-1")).not.toContainText("Retry needed");
+  await expect(line("4000-1")).toContainText("#Workshop");
+  await search(page).fill("caretaker");
+  await expect(line("4000-1").locator("mark")).toHaveText("caretaker");
+});
+
 test("what is typed on a recording stays while somebody searches", async ({
   page,
 }) => {
   await open(page);
   const card = await openRow(row(page, "4000-1"));
-  const notes = card.getByLabel("My notes");
+  const notes = card.getByRole("textbox", { name: "My notes" });
   await card.getByRole("button", { name: "Add notes" }).click();
   await expect(notes).toBeFocused();
   await notes.fill("Ask for the invoice");

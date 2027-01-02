@@ -194,12 +194,12 @@ export function useTranscriptImport(
       <button
         type="button"
         className="studio-button secondary"
-        title={`${t("studio.transcripts.import")}. ${t("studio.transcripts.import.effect")}`}
+        title={t("studio.transcripts.import.effect")}
         disabled={busy}
         onClick={() => input.current?.click()}
       >
         <FileInput size={15} aria-hidden="true" />
-        {t("studio.transcripts.import.short")}
+        {t("studio.transcripts.import")}
       </button>
     </>
   );

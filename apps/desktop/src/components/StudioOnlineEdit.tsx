@@ -5,6 +5,7 @@ import {
   useDictationSettings,
 } from "../dictationSettings";
 import { useT } from "../i18n";
+import { openModels } from "../modelsAsked";
 import { useProviderStore } from "../providerSettings";
 import { useDesktopStore } from "../store/appStore";
 import { TEXT_SOURCES } from "../textEngine";
@@ -33,7 +34,6 @@ export function StudioOnlineEdit({
 }) {
   const t = useT();
   const transcript = useDesktopStore((state) => state.transcript);
-  const setActiveView = useDesktopStore((state) => state.setActiveView);
   const { provider, model } = useProviderStore(
     (state) => state.preferences.text,
   );
@@ -121,7 +121,7 @@ export function StudioOnlineEdit({
       <button
         type="button"
         className="studio-link"
-        onClick={() => setActiveView("models")}
+        onClick={() => openModels("text")}
       >
         {t("studio.transcribe.chooseModel")}
       </button>

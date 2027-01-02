@@ -495,10 +495,18 @@ async function openLibrary(page: Page, saved: Record<string, string>) {
 /** How far the studio is wider than its window, or a text than its card. */
 const sticksOut = (page: Page) =>
   page.evaluate(() =>
-    [".studio-main", ".studio-sidebar"].filter((place) => {
-      const element = document.querySelector(place)!;
-      return element.scrollWidth > element.clientWidth + 1;
-    }),
+    [
+      ".studio-main",
+      ".studio-sidebar",
+      // These scroll on their own, so the page does not show it.
+      ".studio-library-side",
+      ".studio-library-open:not([hidden])",
+      ".studio-tag-manage > ul",
+    ].filter((place) =>
+      [...document.querySelectorAll(place)].some(
+        (one) => one.scrollWidth > one.clientWidth + 1,
+      ),
+    ),
   );
 
 for (const theme of ["dark", "light"]) {

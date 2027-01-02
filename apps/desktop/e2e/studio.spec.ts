@@ -382,6 +382,26 @@ test.describe("Sonolect studio", () => {
         page.getByRole("heading", { name: provider }).first(),
       ).toBeVisible();
   });
+
+  test("the editing model is chosen where the models for it are", async ({
+    page,
+  }) => {
+    await openPage(page, "transcribe");
+    await page
+      .getByRole("button", {
+        name: /^Choose editing model/,
+        includeHidden: true,
+      })
+      .evaluate((button: HTMLButtonElement) => button.click());
+    const main = page.getByRole("main");
+    const tab = main.getByRole("button", { name: "Text editing", exact: true });
+    await expect(tab).toHaveAttribute("aria-current", "true");
+    // What runs on this computer comes from the settings, and leads there.
+    await main.getByRole("button", { name: /^More settings:/ }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeVisible();
+  });
 });
 
 /** Requests that leave the dev server, from the page and its workers. */

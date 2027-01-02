@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Check,
   Cpu,
   RefreshCw,
   Route,
@@ -7,6 +8,7 @@ import {
   Terminal,
   ArrowUpRight,
 } from "lucide-react";
+import { MODEL_TABS, useModelsAsked, type ModelTab } from "../modelsAsked";
 import { useDesktopStore } from "../store/appStore";
 import {
   useProviderStore,
@@ -285,10 +287,15 @@ function FromSettings({
   );
 }
 
-const TABS = ["stt", "text", "tts", "providers"] as const;
-
 export default function StudioModels() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("stt");
+  const [tab, setTab] = useState<ModelTab>("stt");
+  // Another page asks for a part of this one.
+  const asked = useModelsAsked((state) => state.tab);
+  useEffect(() => {
+    if (!asked) return;
+    setTab(asked);
+    useModelsAsked.setState({ tab: null });
+  }, [asked]);
   const { refreshKeyStatus, message } = useProviderStore();
   const t = useT();
   useEffect(() => {
@@ -297,8 +304,9 @@ export default function StudioModels() {
   return (
     <div className="studio-page studio-models">
       <PageHeading title={t("studio.nav.models")} />
+      <p className="studio-muted">{t("studio.models.workflowBody")}</p>
       <div className="studio-tabs">
-        {TABS.map((value) => (
+        {MODEL_TABS.map((value) => (
           <button
             key={value}
             className={value === tab ? "active" : ""}
@@ -357,6 +365,10 @@ export default function StudioModels() {
               <h3>{t("studio.models.controlTitle")}</h3>
               <p>{t("studio.models.controlBody")}</p>
             </div>
+            <span>
+              <Check size={15} aria-hidden="true" />
+              {t("studio.models.privateDefault")}
+            </span>
           </div>
           <div className="studio-grid two">
             <ProviderCard provider="openrouter" />

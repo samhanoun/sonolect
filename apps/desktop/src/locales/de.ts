@@ -36,7 +36,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Text aus dem Editor",
   "studio.library.hasSummary": "mit Zusammenfassung",
   "studio.library.keys":
-    "Mit den Pfeiltasten gehen Sie durch die Aufnahmen. Die Eingabetaste öffnet eine, die Leertaste wählt sie aus, Entf löscht sie.",
+    "Mit den Pfeiltasten gehen Sie durch die Aufnahmen: Jede wird angezeigt, und Tab führt in sie hinein. Die Eingabetaste öffnet ihren Text im Editor, die Leertaste wählt sie aus, Entf löscht sie.",
   "studio.library.today": "Heute",
   "studio.library.yesterday": "Gestern",
   "studio.library.showMore": "Mehr anzeigen",
@@ -863,7 +863,6 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.emptyBody":
     "Ihre Aufnahmen erscheinen hier, sobald Sie in der Desktop-App diktieren oder Audio importieren.",
   "studio.library.createFirst": "Erste Aufnahme erstellen",
-  "studio.transcripts.import.short": "Importieren",
   "studio.transcripts.import": "Transkripte importieren",
   "studio.transcripts.import.effect":
     "Text, Markdown, Untertitel (SRT, VTT) und JSON, aus Sonolect und anderen Apps",
@@ -1230,6 +1229,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.models.controlTitle": "Sie behalten die Kontrolle",
   "studio.models.controlBody":
     "Ein neuer Schlüssel ändert nichts an der Art der Verarbeitung. Audio und Text gehen nur online, wenn Sie die Cloud-Verarbeitung wählen.",
+  "studio.models.workflowBody":
+    "Jede Aufgabe kann ein anderes Modell verwenden.",
+  "studio.models.privateDefault": "Von Anfang an privat",
   "studio.models.filtered":
     "Die Modelle sind nach den Angaben des Anbieters gefiltert.",
   "studio.models.zenNotice":

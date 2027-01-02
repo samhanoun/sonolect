@@ -66,7 +66,8 @@
 @media (forced-colors: active) {
   :is(.studio-shell, .assistant)
     :is(
-      [aria-current]:not([aria-current="false"]),
+      [aria-current]:not([aria-current="false"], .studio-library-row),
+      .studio-library-row[aria-current="true"] > .studio-library-item,
       [aria-pressed="true"],
       [role="option"][aria-selected="true"],
       .studio-choice:has(input:checked)

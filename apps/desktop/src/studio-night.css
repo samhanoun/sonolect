@@ -266,16 +266,6 @@ body,
   font: 400 11px var(--n-mono);
   letter-spacing: 0;
 }
-.studio-workflow-row {
-  color: var(--n-text);
-  border-bottom-color: var(--n-line);
-}
-.studio-workflow-row:hover > span:last-child {
-  color: var(--n-accent);
-}
-.studio-workflow-row > span:last-child {
-  color: var(--n-text-3);
-}
 .studio-notice {
   background: var(--n-accent-soft);
   border-color: var(--n-accent-line);

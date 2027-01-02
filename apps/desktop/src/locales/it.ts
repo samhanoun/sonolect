@@ -36,7 +36,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Testo dall’editor",
   "studio.library.hasSummary": "con un riassunto",
   "studio.library.keys":
-    "Scorri le registrazioni con le frecce. Invio ne apre una, Spazio la seleziona, Canc la elimina.",
+    "Scorri le registrazioni con le frecce: ognuna viene mostrata, e Tab porta al suo interno. Invio ne apre il testo nell’editor, Spazio la seleziona, Canc la elimina.",
   "studio.library.today": "Oggi",
   "studio.library.yesterday": "Ieri",
   "studio.library.showMore": "Mostra altro",
@@ -852,7 +852,6 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.library.emptyBody":
     "Le registrazioni compariranno qui dopo che avrai dettato o importato un audio nell’app desktop.",
   "studio.library.createFirst": "Crea la tua prima registrazione",
-  "studio.transcripts.import.short": "Importa",
   "studio.transcripts.import": "Importa trascrizioni",
   "studio.transcripts.import.effect":
     "Testo, Markdown, sottotitoli (SRT, VTT) e JSON, da Sonolect e da altre app",
@@ -1216,6 +1215,8 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.models.controlTitle": "Decidi sempre tu",
   "studio.models.controlBody":
     "Aggiungere una chiave non cambia la modalità di elaborazione. Audio e testo vanno online solo quando scegli l’elaborazione nel cloud.",
+  "studio.models.workflowBody": "Ogni compito può usare un modello diverso.",
+  "studio.models.privateDefault": "Privato fin dall’inizio",
   "studio.models.filtered":
     "I modelli sono filtrati in base alle funzioni pubblicate dal fornitore.",
   "studio.models.zenNotice":

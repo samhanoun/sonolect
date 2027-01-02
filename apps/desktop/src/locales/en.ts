@@ -33,7 +33,7 @@ export const en = {
   "studio.library.kindComposed": "Text from the editor",
   "studio.library.hasSummary": "with a summary",
   "studio.library.keys":
-    "Go through the recordings with the arrow keys. Enter opens one, Space selects it, Delete deletes it.",
+    "Go through the recordings with the arrow keys: each one is shown, and Tab leads into it. Enter opens its text in the editor, Space selects it, Delete deletes it.",
   "studio.library.today": "Today",
   "studio.library.yesterday": "Yesterday",
   "studio.library.showMore": "Show more",
@@ -837,7 +837,6 @@ export const en = {
   "studio.library.emptyBody":
     "Your recordings will appear here after you dictate or import audio in the desktop app.",
   "studio.library.createFirst": "Create your first recording",
-  "studio.transcripts.import.short": "Import",
   "studio.transcripts.import": "Import transcripts",
   "studio.transcripts.import.effect":
     "Text, Markdown, subtitles (SRT, VTT) and JSON, from Sonolect and other apps",
@@ -1190,6 +1189,8 @@ export const en = {
   "studio.models.controlTitle": "Always in your control",
   "studio.models.controlBody":
     "Adding a key doesn’t change your processing mode. Audio and text only go online when you choose cloud processing.",
+  "studio.models.workflowBody": "Each task can use a different model.",
+  "studio.models.privateDefault": "Private by default",
   "studio.models.filtered":
     "Models are filtered by the provider’s published capabilities.",
   "studio.models.zenNotice":

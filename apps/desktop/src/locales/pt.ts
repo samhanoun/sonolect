@@ -35,7 +35,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.kindComposed": "Texto do editor",
   "studio.library.hasSummary": "com um resumo",
   "studio.library.keys":
-    "Percorra as gravações com as setas. Enter abre uma, Espaço seleciona, Delete exclui.",
+    "Percorra as gravações com as setas: cada uma é mostrada, e Tab leva até ela. Enter abre o texto no editor, Espaço seleciona, Delete exclui.",
   "studio.library.today": "Hoje",
   "studio.library.yesterday": "Ontem",
   "studio.library.showMore": "Mostrar mais",
@@ -838,7 +838,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.emptyBody":
     "Suas gravações aparecerão aqui depois que você ditar ou importar áudio no app para computador.",
   "studio.library.createFirst": "Criar sua primeira gravação",
-  "studio.transcripts.import.short": "Importar",
   "studio.transcripts.import": "Importar transcrições",
   "studio.transcripts.import.effect":
     "Texto, Markdown, legendas (SRT, VTT) e JSON, do Sonolect e de outros apps",
@@ -1200,6 +1199,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.models.controlTitle": "Você sempre decide",
   "studio.models.controlBody":
     "Adicionar uma chave não muda o modo de processamento. Áudio e texto só vão para a internet quando você escolhe o processamento na nuvem.",
+  "studio.models.workflowBody": "Cada tarefa pode usar um modelo diferente.",
+  "studio.models.privateDefault": "Privado desde o início",
   "studio.models.filtered":
     "Os modelos são filtrados pelos recursos que o provedor publica.",
   "studio.models.zenNotice":
