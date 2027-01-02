@@ -1099,6 +1099,8 @@ function UndoDelete({
 
 /** How many recordings are drawn at first, and again each time the end is near. */
 const ROWS = 40;
+/** So many more are drawn at once, down to the one that is open. */
+const FURTHER = 200;
 
 export function dayName(day: LibraryDay, t: ReturnType<typeof useT>) {
   if (day.when === "today") return t("studio.library.today");
@@ -1166,12 +1168,14 @@ export function StudioLibrary({
   );
   // What is open stays open, also the first one when a newer one comes before
   // it: until the user goes to another one. Where it is not in the list, the
-  // first one stands in for it.
+  // first one stands in for it. Thousands are not drawn for it: far down in a
+  // new order, it makes room for the first one.
   const [activeId, setActive] = useState<string>();
   const place = visible.findIndex(({ id }) => id === activeId);
-  const active = place < 0 ? visible[0]?.id : activeId;
-  if (activeId === undefined && active) setActive(active);
-  if (place >= rows) setRows(place + 1);
+  const far = place >= rows + FURTHER;
+  const active = place < 0 || far ? visible[0]?.id : activeId;
+  if ((activeId === undefined || far) && active) setActive(active);
+  if (place >= rows && !far) setRows(place + 1);
   const drawn = useMemo(() => visible.slice(0, rows), [visible, rows]);
   /** Whether the order is that of the days, which then stand above them. */
   const byDay = sort === "newest" || sort === "oldest";

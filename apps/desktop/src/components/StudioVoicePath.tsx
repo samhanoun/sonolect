@@ -30,7 +30,7 @@ import { openGroup } from "../settingsPage";
 import { isOnThisComputer } from "../speechServices";
 import { useDesktopStore, type RecordingState } from "../store/appStore";
 import { isOnlineSource } from "../textEngine";
-import { RULE_PRESETS, presetOf, type RulePreset } from "../textRules";
+import { presetOf, withPreset, type RulePreset } from "../textRules";
 import { UnheardNotice } from "./StudioModelHints";
 import { StudioOption } from "./StudioOption";
 import { useMicrophoneTest } from "./useMicrophoneTest";
@@ -256,7 +256,7 @@ function WritingMenu() {
         }))}
         onChoose={(preset) =>
           changeDictationSettings({
-            rules: { ...rules, ...RULE_PRESETS[preset as RulePreset] },
+            rules: withPreset(rules, preset as RulePreset),
           })
         }
       />

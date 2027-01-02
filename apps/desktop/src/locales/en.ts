@@ -480,9 +480,9 @@ export const en = {
   "studio.path.model.none": "None yet",
   "studio.path.model.unset": "No model chosen yet",
   "studio.path.model.service":
-    "{service} hears your dictations, with the model {model}. You change both in the settings of the speech model.",
+    "{service} hears your dictations, with the model {model}. You change both in “Models & voices”.",
   "studio.path.model.noService":
-    "{service} has no model yet, so dictations cannot be transcribed. Choose one in the settings of the speech model.",
+    "{service} has no model yet, so dictations cannot be transcribed. Choose one in “Models & voices”.",
   "studio.path.here": "On this computer",
   "studio.path.online": "Online",
   "studio.path.writing.own": "Your own rules",
@@ -2718,7 +2718,7 @@ export const en = {
   "studio.cleanup.strong.example":
     "We should meet on Tuesday with the drawings.",
   "studio.cleanup.needsModel":
-    "Choose a text model below. Until then, your dictations follow the writing rules only.",
+    "This needs a text model, and none is chosen yet. Until then, your dictations follow the writing rules only.",
   "studio.cleanup.try": "Try it",
   "studio.cleanup.try.said": "What you say",
   "studio.cleanup.try.result": "What is pasted",
@@ -2809,7 +2809,7 @@ export const en = {
     "The connection to this server is not encrypted: others in your network could read the text.",
   "studio.textModel.loadList": "Load the list",
   "studio.textModel.noKey":
-    "Save a key for {provider} on the Models page first.",
+    "Save a key for {provider} first, in “Models & voices”, under “Online services”.",
   "studio.textModel.more": "Add a small model",
   "studio.textModel.more.hint":
     "These are free to use, also at work, and speak many languages. The smaller ones answer faster and take less memory.",

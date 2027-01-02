@@ -7,8 +7,8 @@ import {
 import { useT, type LocaleKeys } from "../i18n";
 import { useDesktopStore } from "../store/appStore";
 import {
-  RULE_PRESETS,
   presetOf,
+  withPreset,
   type RulePreset,
   type TextRules,
 } from "../textRules";
@@ -73,12 +73,7 @@ export function StudioWritingRules() {
               type="radio"
               name="writing-rules"
               checked={preset === name}
-              onChange={() =>
-                change({
-                  ...RULE_PRESETS[name],
-                  moreFillers: rules.moreFillers,
-                })
-              }
+              onChange={() => change(withPreset(rules, name))}
             />
             <strong>{t(title)}</strong>
             <small>{t(effect)}</small>

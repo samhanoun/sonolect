@@ -8,6 +8,7 @@ import {
   applySpokenPunctuation,
   parseTextRules,
   presetOf,
+  withPreset,
   withoutStumbles,
   type TextRules,
 } from "./textRules";
@@ -229,5 +230,10 @@ describe("the saved rules", () => {
     assert.equal(presetOf(chat), "chat");
     assert.equal(presetOf(DEFAULT_TEXT_RULES), "written");
     assert.equal(presetOf({ ...chat, digits: true }), undefined);
+    // Another set leaves the words alone that the user added.
+    assert.deepEqual(withPreset({ ...chat, digits: true }, "small"), {
+      ...RULE_PRESETS.small,
+      moreFillers: "basically",
+    });
   });
 });

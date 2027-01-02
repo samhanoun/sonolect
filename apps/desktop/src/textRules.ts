@@ -46,6 +46,12 @@ export const RULE_PRESETS = {
 
 export type RulePreset = keyof typeof RULE_PRESETS;
 
+/** These rules with another ready-made set, and what the user added. */
+export const withPreset = (
+  { moreFillers }: TextRules,
+  name: RulePreset,
+): TextRules => ({ ...RULE_PRESETS[name], moreFillers });
+
 const RULES = Object.keys(DEFAULT_TEXT_RULES) as (keyof TextRules)[];
 
 /** Which ready-made set these rules are, if they are one. */
