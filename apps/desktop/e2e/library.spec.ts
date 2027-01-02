@@ -256,8 +256,17 @@ test.describe("library", () => {
     expect(await recordings(page).count()).toBeLessThan(200);
     await page.getByLabel("Search saved recordings").fill("number 1999.");
     await expect(recordings(page)).toHaveCount(1, { timeout: 1_000 });
-    // The next page opens at its top, however far down the library was.
+    // The one that is open is far down afterwards, or in another order. The
+    // first one is open then: not all the others are drawn down to it.
+    await recordings(page).first().click();
     await page.getByLabel("Search saved recordings").fill("");
+    await expect(recordings(page).first()).toContainText("Number 0.");
+    expect(await recordings(page).count()).toBeLessThan(200);
+    await page.getByLabel("Sort by").selectOption("oldest");
+    await expect(recordings(page).first()).toContainText("Number 1999.");
+    expect(await recordings(page).count()).toBeLessThan(200);
+    await page.getByLabel("Sort by").selectOption("newest");
+    // The next page opens at its top, however far down the library was.
     await page.setViewportSize({ width: 820, height: 700 });
     await expect(recordings(page).nth(20)).toBeAttached();
     await recordings(page).nth(20).scrollIntoViewIfNeeded();

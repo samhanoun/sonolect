@@ -495,9 +495,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.path.model.none": "Aucun pour l’instant",
   "studio.path.model.unset": "Aucun modèle choisi",
   "studio.path.model.service":
-    "{service} écoute vos dictées, avec le modèle {model}. Vous changez les deux dans les réglages du modèle vocal.",
+    "{service} écoute vos dictées, avec le modèle {model}. Vous changez les deux dans « Modèles et voix ».",
   "studio.path.model.noService":
-    "{service} n’a pas encore de modèle : vos dictées ne peuvent pas être transcrites. Choisissez-en un dans les réglages du modèle vocal.",
+    "{service} n’a pas encore de modèle : vos dictées ne peuvent pas être transcrites. Choisissez-en un dans « Modèles et voix ».",
   "studio.path.here": "Sur cet ordinateur",
   "studio.path.online": "En ligne",
   "studio.path.writing.own": "Vos règles",
@@ -2870,7 +2870,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.cleanup.strong.example":
     "Nous devrions nous voir mardi avec les plans.",
   "studio.cleanup.needsModel":
-    "Choisissez un modèle de texte ci-dessous. En attendant, vos dictées suivent seulement les règles d’écriture.",
+    "Il faut pour cela un modèle de texte, et aucun n’est encore choisi. En attendant, vos dictées suivent seulement les règles d’écriture.",
   "studio.cleanup.try": "Essayer",
   "studio.cleanup.try.said": "Ce que vous dites",
   "studio.cleanup.try.result": "Ce qui est collé",
@@ -2963,7 +2963,7 @@ export const fr: Record<LocaleKeys, string> = {
     "La connexion à ce serveur n’est pas chiffrée\u00a0: d’autres personnes de votre réseau pourraient lire le texte.",
   "studio.textModel.loadList": "Charger la liste",
   "studio.textModel.noKey":
-    "Enregistrez d’abord une clé pour {provider} sur la page Modèles.",
+    "Enregistrez d’abord une clé pour {provider}, dans « Modèles et voix », sous « Services en ligne ».",
   "studio.textModel.more": "Ajouter un petit modèle",
   "studio.textModel.more.hint":
     "Ils sont gratuits, même au travail, et parlent de nombreuses langues. Les plus petits répondent plus vite et prennent moins de mémoire.",

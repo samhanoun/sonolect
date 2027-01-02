@@ -498,9 +498,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.path.model.none": "Ancora nessuno",
   "studio.path.model.unset": "Nessun modello scelto",
   "studio.path.model.service":
-    "{service} ascolta le tue dettature, con il modello {model}. Cambi entrambi nelle impostazioni del modello vocale.",
+    "{service} ascolta le tue dettature, con il modello {model}. Cambi entrambi in «Modelli e voci».",
   "studio.path.model.noService":
-    "{service} non ha ancora un modello, quindi le tue dettature non si possono trascrivere. Scegline uno nelle impostazioni del modello vocale.",
+    "{service} non ha ancora un modello, quindi le tue dettature non si possono trascrivere. Scegline uno in «Modelli e voci».",
   "studio.path.here": "Su questo computer",
   "studio.path.online": "In rete",
   "studio.path.writing.own": "Le tue regole",
@@ -2828,7 +2828,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.strong.effect": "Riscritto, breve e chiaro.",
   "studio.cleanup.strong.example": "Il gruppo si vede martedì con i disegni.",
   "studio.cleanup.needsModel":
-    "Scegli un modello di testo qui sotto. Fino ad allora, le dettature seguono solo le regole di scrittura.",
+    "Per questo serve un modello di testo, e non ne hai ancora scelto uno. Fino ad allora, le dettature seguono solo le regole di scrittura.",
   "studio.cleanup.try": "Prova",
   "studio.cleanup.try.said": "Che cosa dici",
   "studio.cleanup.try.result": "Che cosa viene incollato",
@@ -2922,7 +2922,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
     "La connessione a questo server non è crittografata: altre persone nella tua rete potrebbero leggere il testo.",
   "studio.textModel.loadList": "Carica l’elenco",
   "studio.textModel.noKey":
-    "Salva prima una chiave per {provider} nella pagina dei modelli.",
+    "Salva prima una chiave per {provider} nella pagina «Modelli e voci», in «Servizi in rete».",
   "studio.textModel.more": "Aggiungi un modello piccolo",
   "studio.textModel.more.hint":
     "Si possono usare gratis, anche per lavoro, e parlano molte lingue. I più piccoli rispondono più in fretta e occupano meno memoria.",

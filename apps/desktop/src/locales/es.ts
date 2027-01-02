@@ -492,9 +492,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.path.model.none": "Ninguno todavía",
   "studio.path.model.unset": "Ningún modelo elegido",
   "studio.path.model.service":
-    "{service} escucha sus dictados, con el modelo {model}. Ambos se cambian en los ajustes del modelo de voz.",
+    "{service} escucha sus dictados, con el modelo {model}. Ambos se cambian en «Modelos y voces».",
   "studio.path.model.noService":
-    "{service} aún no tiene modelo, así que sus dictados no se pueden transcribir. Elija uno en los ajustes del modelo de voz.",
+    "{service} aún no tiene modelo, así que sus dictados no se pueden transcribir. Elija uno en «Modelos y voces».",
   "studio.path.here": "En este ordenador",
   "studio.path.online": "En línea",
   "studio.path.writing.own": "Sus reglas",
@@ -2791,7 +2791,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.strong.example":
     "Deberíamos vernos el martes con los planos.",
   "studio.cleanup.needsModel":
-    "Elija abajo un modelo de texto. Hasta entonces, sus dictados solo siguen las reglas de escritura.",
+    "Para esto hace falta un modelo de texto, y aún no hay ninguno elegido. Hasta entonces, sus dictados solo siguen las reglas de escritura.",
   "studio.cleanup.try": "Probar",
   "studio.cleanup.try.said": "Lo que usted dice",
   "studio.cleanup.try.result": "Lo que se pega",
@@ -2883,7 +2883,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
     "La conexión con este servidor no está cifrada: otras personas en su red podrían leer el texto.",
   "studio.textModel.loadList": "Cargar la lista",
   "studio.textModel.noKey":
-    "Guarde primero una clave de {provider} en la página «Modelos y voces».",
+    "Guarde primero una clave de {provider} en la página «Modelos y voces», en «Servicios en línea».",
   "studio.textModel.more": "Añadir un modelo pequeño",
   "studio.textModel.more.hint":
     "Son gratuitos, también en el trabajo, y hablan muchos idiomas. Los más pequeños responden antes y ocupan menos memoria.",

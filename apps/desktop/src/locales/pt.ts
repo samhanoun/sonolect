@@ -488,9 +488,9 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.path.model.none": "Nenhum ainda",
   "studio.path.model.unset": "Nenhum modelo escolhido",
   "studio.path.model.service":
-    "{service} ouve seus ditados, com o modelo {model}. Você muda os dois nas configurações do modelo de fala.",
+    "{service} ouve seus ditados, com o modelo {model}. Você muda os dois em “Modelos e vozes”.",
   "studio.path.model.noService":
-    "{service} ainda não tem um modelo, então seus ditados não podem ser transcritos. Escolha um nas configurações do modelo de fala.",
+    "{service} ainda não tem um modelo, então seus ditados não podem ser transcritos. Escolha um em “Modelos e vozes”.",
   "studio.path.here": "Neste computador",
   "studio.path.online": "Na internet",
   "studio.path.writing.own": "Suas regras",
@@ -2777,7 +2777,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.strong.example":
     "Devíamos nos encontrar na terça com os desenhos.",
   "studio.cleanup.needsModel":
-    "Escolha um modelo de texto abaixo. Até lá, seus ditados seguem só as regras de escrita.",
+    "Para isso é preciso um modelo de texto, e nenhum foi escolhido ainda. Até lá, seus ditados seguem só as regras de escrita.",
   "studio.cleanup.try": "Experimentar",
   "studio.cleanup.try.said": "O que você diz",
   "studio.cleanup.try.result": "O que é colado",
@@ -2870,7 +2870,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "A conexão com este servidor não é criptografada: outras pessoas na sua rede poderiam ler o texto.",
   "studio.textModel.loadList": "Carregar a lista",
   "studio.textModel.noKey":
-    "Salve primeiro uma chave para {provider} na página de modelos.",
+    "Salve primeiro uma chave para {provider} na página “Modelos e vozes”, em “Serviços na internet”.",
   "studio.textModel.more": "Adicionar um modelo pequeno",
   "studio.textModel.more.hint":
     "São gratuitos, inclusive para uso no trabalho, e falam muitos idiomas. Os menores respondem mais rápido e ocupam menos memória.",

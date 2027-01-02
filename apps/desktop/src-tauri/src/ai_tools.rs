@@ -505,7 +505,7 @@ impl Server<'_> {
         } else {
             Err(
                 "The user has not allowed AI tools to read Sonolect. It can be switched on in \
-                 Sonolect, Settings, AI tools."
+                 Sonolect, Settings, Connections, AI tools."
                     .into(),
             )
         };

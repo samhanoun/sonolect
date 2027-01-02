@@ -76,7 +76,7 @@ test.describe("The way of a dictation", () => {
       "AI clean-up: cannot work yet",
     );
     await expect(menu(page).getByRole("status")).toContainText(
-      "Choose a text model below.",
+      "This needs a text model, and none is chosen yet.",
     );
 
     // Another stage takes its place. Nothing is pasted by itself any more.
@@ -91,6 +91,26 @@ test.describe("The way of a dictation", () => {
     await expect(
       page.getByRole("checkbox", { name: /^Paste/ }).first(),
     ).not.toBeChecked();
+  });
+
+  test("another way of writing keeps the words the user wants left out", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      [],
+      {},
+      {
+        "dictation.v1": JSON.stringify({
+          rules: { moreFillers: "basically, en gros" },
+        }),
+      },
+    );
+    await stage(page, "writing").getByRole("button").first().click();
+    await menu(page).getByLabel("Small letters").check();
+    expect(await keptSettings(page)).toMatchObject({
+      rules: { capitals: false, moreFillers: "basically, en gros" },
+    });
   });
 
   test("takes another speech model, and another language", async ({ page }) => {

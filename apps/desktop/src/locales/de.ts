@@ -502,9 +502,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.path.model.none": "Noch keines",
   "studio.path.model.unset": "Noch kein Modell gewählt",
   "studio.path.model.service":
-    "{service} hört Ihre Diktate, mit dem Modell {model}. Beides ändern Sie in den Einstellungen des Erkennungsmodells.",
+    "{service} hört Ihre Diktate, mit dem Modell {model}. Beides ändern Sie unter „Modelle & Stimmen“.",
   "studio.path.model.noService":
-    "Für {service} ist noch kein Modell gewählt, daher kann kein Diktat erkannt werden. Wählen Sie eines in den Einstellungen des Erkennungsmodells.",
+    "Für {service} ist noch kein Modell gewählt, daher kann kein Diktat erkannt werden. Wählen Sie eines unter „Modelle & Stimmen“.",
   "studio.path.here": "Auf diesem Computer",
   "studio.path.online": "Im Internet",
   "studio.path.writing.own": "Eigene Regeln",
@@ -2857,7 +2857,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.strong.example":
     "Wir sollten uns am Dienstag mit den Plänen treffen.",
   "studio.cleanup.needsModel":
-    "Wählen Sie unten ein Textmodell. Bis dahin gelten für Ihre Diktate nur die Schreibregeln.",
+    "Dafür ist ein Textmodell nötig, und es ist noch keines gewählt. Bis dahin gelten für Ihre Diktate nur die Schreibregeln.",
   "studio.cleanup.try": "Ausprobieren",
   "studio.cleanup.try.said": "Was Sie sagen",
   "studio.cleanup.try.result": "Was eingefügt wird",
@@ -2950,7 +2950,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
     "Die Verbindung zu diesem Server ist nicht verschlüsselt: Andere in Ihrem Netzwerk könnten den Text lesen.",
   "studio.textModel.loadList": "Liste laden",
   "studio.textModel.noKey":
-    "Speichern Sie zuerst auf der Seite „Modelle & Stimmen“ einen Schlüssel für {provider}.",
+    "Speichern Sie zuerst einen Schlüssel für {provider}: auf der Seite „Modelle & Stimmen“, unter „Dienste im Internet“.",
   "studio.textModel.more": "Ein kleines Modell hinzufügen",
   "studio.textModel.more.hint":
     "Diese Modelle können viele Sprachen und sind kostenlos, auch für den beruflichen Einsatz. Die kleineren antworten schneller und brauchen weniger Speicher.",
