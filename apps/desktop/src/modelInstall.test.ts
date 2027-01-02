@@ -6,6 +6,7 @@ import {
   installModel,
   lookForModels,
   modelProblem,
+  selectModel,
   removeModel,
   stopInstall,
   useModelInstall,
@@ -158,6 +159,16 @@ describe("the speech models and their download", () => {
     await again;
     assert.equal(downloads, 2);
     assert.equal(state().installed, SMALL.id);
+  });
+
+  it("says no more of a failure once another model is taken", async () => {
+    const done = installModel(SMALL.id);
+    await pause();
+    fail("The connection was lost.");
+    await done;
+    assert.notEqual(modelProblem(state()), "");
+    selectModel("base-q8_0", "ggml-base-q8_0.bin");
+    assert.equal(modelProblem(state()), "");
   });
 
   it("goes on from what a paused download has left", async () => {

@@ -358,9 +358,9 @@
   )
   > label:not(.studio-choice, .studio-option, .studio-capture-find)
   > :is(select, input:not([type="checkbox"], [type="range"])) {
-  width: auto;
+  width: var(--field, auto);
   min-width: min(170px, 100%);
-  max-width: min(420px, 100%);
+  max-width: var(--field-most, min(420px, 100%));
   margin: 0;
   padding-block: 7px;
   font-size: 14px;
@@ -684,7 +684,7 @@
     grid-row: auto;
     grid-column: 1;
     justify-self: start;
-    max-width: 100%;
+    --field-most: 100%;
   }
 }
 
@@ -725,8 +725,10 @@
     > :is(select, input, .studio-input-action) {
     grid-row: auto;
     grid-column: 1;
-    width: 100%;
-    max-width: none;
+  }
+  .studio-settings-group {
+    --field: 100%;
+    --field-most: none;
   }
   .studio-settings-group .studio-card {
     padding-inline: 14px;

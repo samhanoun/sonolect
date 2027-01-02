@@ -151,11 +151,22 @@ const squeezed = (page: Page) =>
       .flatMap((row) => {
         const name = row.textContent?.trim().slice(0, 40);
         const place = row.getBoundingClientRect();
-        const control = row
-          .querySelector(":scope > :is(select, input)")!
-          .getBoundingClientRect();
+        const field = row.querySelector(":scope > :is(select, input)")!;
+        const control = field.getBoundingClientRect();
         if (control.right > place.right + 1 || control.left < place.left - 1)
           return [`${name}: leaves its place`];
+        // Below its name, a field takes the whole line in the narrowest window.
+        const narrow =
+          document.querySelector(".studio-settings-menu")!.clientWidth < 200;
+        if (
+          narrow &&
+          getComputedStyle(row).gridTemplateColumns.split(" ").length === 1 &&
+          field.matches("select, [type=text], [type=number], :not([type])") &&
+          getComputedStyle(row).display === "grid" &&
+          !row.matches(".studio-long-choice") &&
+          control.width < place.width * 0.95
+        )
+          return [`${name}: does not fill its line`];
         const { display, gridTemplateColumns } = getComputedStyle(row);
         const [words = "", ...others] = gridTemplateColumns.split(" ");
         return display === "grid" &&

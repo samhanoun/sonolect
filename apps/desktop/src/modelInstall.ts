@@ -144,7 +144,7 @@ export function selectModel(id: string, path: string): void {
     modelPath: path,
     command: [],
   });
-  useModelInstall.setState({ status: { ready: true, path } });
+  useModelInstall.setState({ status: { ready: true, path }, failed: "" });
 }
 
 /** What came of a download that was stopped goes too. */
