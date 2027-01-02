@@ -391,7 +391,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "native.noteTooLong": "Questa nota è troppo lunga per essere salvata.",
   "studio.nav.home": "Home",
   "studio.nav.transcribe": "Trascrivi",
-  "studio.nav.speech": "Lettura",
+  "studio.nav.speech": "Lettura ad alta voce",
   "studio.nav.library": "Libreria",
   "studio.nav.dictionary": "Dizionario",
   "studio.nav.snippets": "Frammenti",
@@ -3235,6 +3235,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.sidebar.search": "Cerca",
   "studio.sidebar.hideNames": "Mostra solo le icone",
   "studio.sidebar.showNames": "Mostra i nomi",
+  "studio.words.home": "panoramica, inizio",
   "studio.words.speech":
     "sintesi vocale, leggere, ascoltare, libro, documento, PDF",
   "studio.group.sonolect.hint": "L’app stessa.",

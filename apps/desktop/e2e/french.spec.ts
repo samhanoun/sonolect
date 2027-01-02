@@ -12,7 +12,7 @@ const FRENCH_TITLES: Record<PageId, string> = {
   home: "Accueil",
   transcribe: "Transcrire",
   meeting: "Appels",
-  speech: "Lecture",
+  speech: "Lecture à voix haute",
   library: "Bibliothèque",
   notes: "Notes",
   insights: "Statistiques",

@@ -391,7 +391,7 @@ export const fr: Record<LocaleKeys, string> = {
   "native.noteTooLong": "Cette note est trop longue pour être enregistrée.",
   "studio.nav.home": "Accueil",
   "studio.nav.transcribe": "Transcrire",
-  "studio.nav.speech": "Lecture",
+  "studio.nav.speech": "Lecture à voix haute",
   "studio.nav.library": "Bibliothèque",
   "studio.nav.dictionary": "Dictionnaire",
   "studio.nav.snippets": "Extraits",
@@ -3272,6 +3272,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.sidebar.search": "Rechercher",
   "studio.sidebar.hideNames": "Afficher seulement les icônes",
   "studio.sidebar.showNames": "Afficher les noms",
+  "studio.words.home": "vue d’ensemble, début, tableau de bord",
   "studio.words.speech":
     "synthèse vocale, lire, voix, écouter, livre, document, PDF",
   "studio.group.sonolect.hint": "L’application elle-même.",

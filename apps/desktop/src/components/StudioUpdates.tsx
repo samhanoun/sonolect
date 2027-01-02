@@ -244,21 +244,21 @@ export function UpdateNotice() {
 export function SidebarVersion() {
   const t = useT();
   const waiting = useUpdates((state) => state.ready?.version);
+  const waits = waiting && t("studio.updates.waits", { version: waiting });
   return (
     <>
-      {waiting && (
+      {waits && (
         <button
           type="button"
           className="studio-update-waits"
+          title={waits}
           // While something is going on, the card says what it waits for.
           onClick={() =>
             mayRestartNow() ? void restartForUpdate() : openUpdates()
           }
         >
           <Download size={18} aria-hidden="true" />
-          <span className="studio-nav-name">
-            {t("studio.updates.waits", { version: waiting })}
-          </span>
+          <span className="studio-nav-name">{waits}</span>
         </button>
       )}
       <p className="studio-version">

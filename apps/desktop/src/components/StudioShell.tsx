@@ -289,7 +289,6 @@ export default function StudioShell() {
     })),
   );
   const { setActiveView } = useDesktopStore.getState();
-  const t = useT();
   const { captures, loaded, refresh, error } = useSavedCaptures();
   useEffect(() => followLibrary(captures), [captures]);
   // A long library would leave the next page scrolled to its middle.

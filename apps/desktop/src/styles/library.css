@@ -1,15 +1,4 @@
 /* Library, insights and notes */
-/* Its buttons go below the title before they squeeze it. */
-.studio-library-heading {
-  flex-wrap: wrap;
-  row-gap: 18px;
-}
-.studio-library-heading > div:first-child {
-  flex: 1 1 380px;
-}
-.studio-library-heading .studio-form-buttons {
-  flex-wrap: wrap;
-}
 .studio-shell .studio-library-tools {
   display: flex;
   flex-wrap: wrap;

@@ -895,8 +895,7 @@
     justify-content: flex-end;
   }
   .reader-mini {
-    left: calc(50% + 95px);
-    width: min(440px, calc(100vw / var(--n-zoom) - 230px));
+    width: min(440px, calc(100vw / var(--n-zoom) - var(--menu) - 40px));
   }
 }
 @container studio (max-width: 760px) {

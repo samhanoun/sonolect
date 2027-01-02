@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LAUNCH_LOCALES, LOCALE_NAMES } from "../src/i18n";
 import { TEXTS } from "../scripts/locales";
+import { textIn } from "./support/texts";
 import { calendarOf, statesOfCalls, workFile } from "./support/calls";
 import { statesOfLanguages } from "./support/languages";
 import { installMockTauri, type MockCapture } from "./support/mockTauri";
@@ -132,12 +133,14 @@ const cutOff = (page: Page) =>
   page.evaluate(() => {
     const cut = [
       ...document.querySelectorAll(
-        ".studio-shell :is(button, label, h1, h2, h3, legend, summary, .studio-tabs *)",
+        ".studio-shell :is(button, label, h1, h2, h3, legend, summary, .studio-tabs *, .studio-nav-name)",
       ),
     ].filter(
       (element) =>
         element.scrollWidth > element.clientWidth + 1 &&
         element.clientWidth > 1 &&
+        // The narrow menu shows its icons, and keeps the names for listeners.
+        getComputedStyle(element).opacity !== "0" &&
         getComputedStyle(element).overflowX !== "visible",
     );
     // A menu and an empty field do not tell that their text is cut: measure it.
@@ -162,7 +165,8 @@ const cutOff = (page: Page) =>
         parseFloat(style.borderRightWidth) -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
-        (menu ? arrow : 0);
+        // Without the arrow of the system, its own one lies in the padding.
+        (menu && style.appearance !== "none" ? arrow : 0);
       const texts = menu
         ? [...field.options].map(({ text }) => text)
         : [field.placeholder];
@@ -178,7 +182,7 @@ const cutOff = (page: Page) =>
 
 for (const locale of LAUNCH_LOCALES) {
   if (locale === "en") continue;
-  const text = (key: string) => TEXTS[locale][key]!;
+  const text = textIn(TEXTS[locale]);
 
   test.describe(LOCALE_NAMES[locale], () => {
     for (const textSize of ["100", "125", "150"])
@@ -308,10 +312,9 @@ for (const locale of LAUNCH_LOCALES) {
       await openIn(page, "en");
       await openSettings(page, "language");
       await page.getByLabel("Interface language").selectOption(locale);
-      const here = page.getByRole("heading", {
-        name: text("studio.settings.title"),
-      });
-      await expect(here.first()).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        text("studio.nav.settings"),
+      );
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       expect(
         await page.evaluate(() => localStorage.getItem("sonolect.locale")),

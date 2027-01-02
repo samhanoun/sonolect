@@ -131,6 +131,7 @@
     outline-offset: 2px;
   }
   .studio-shell .studio-new-recording,
+  .studio-shell .studio-update-waits,
   .studio-recording-dock button {
     border: 1px solid ButtonText !important;
   }

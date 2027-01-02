@@ -292,7 +292,7 @@ export function StudioSettingsGroups({
     const follow = () => {
       frame = 0;
       if (chosen.current) return;
-      const top = main.getBoundingClientRect().top + 140;
+      const top = main.getBoundingClientRect().top + 76;
       const passed = SETTINGS_GROUPS.filter(
         (group) =>
           (document.getElementById(headingId(group))?.getBoundingClientRect()

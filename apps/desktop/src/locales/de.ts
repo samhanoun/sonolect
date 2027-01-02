@@ -3259,6 +3259,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.sidebar.search": "Suchen",
   "studio.sidebar.hideNames": "Nur Symbole anzeigen",
   "studio.sidebar.showNames": "Namen anzeigen",
+  "studio.words.home": "Übersicht, Anfang",
   "studio.words.speech": "Sprachausgabe, Stimme, anhören, Buch, Dokument, PDF",
   "studio.group.sonolect.hint": "Die App selbst.",
   "studio.settings.groups": "Bereiche der Einstellungen",

@@ -3101,6 +3101,7 @@ export const en = {
   "studio.sidebar.search": "Search",
   "studio.sidebar.hideNames": "Show icons only",
   "studio.sidebar.showNames": "Show names",
+  "studio.words.home": "overview, start, beginning",
   "studio.words.speech": "text to speech, voice, listen, book, document, PDF",
   "studio.group.sonolect.hint": "The app itself.",
   "studio.settings.groups": "Parts of the settings",

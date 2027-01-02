@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { TEXTS } from "../../scripts/locales";
+import { textIn } from "./texts";
 import type { LaunchLocale } from "../../src/i18n";
 import { installMockTauri, releaseNative, type MockCapture } from "./mockTauri";
 import { openPage, openSettings } from "./navigate";
@@ -85,7 +86,7 @@ export async function* statesOfLanguages(
   newPage: () => Promise<Page>,
   { locale = "en", theme = "dark" }: { locale?: LaunchLocale; theme?: string },
 ): AsyncGenerator<{ page: Page; state: string }> {
-  const text = (key: string) => TEXTS[locale][key]!;
+  const text = textIn(TEXTS[locale]);
   const beginning = (key: string) =>
     text(key).split("{")[0]!.replace(/\s+$/, "");
   // Colours change over a moment.

@@ -1023,6 +1023,13 @@ export function StudioSettings({
           <option value="cloud">{t("studio.mode.cloud")}</option>
         </select>
       </label>
+      <p className="studio-muted">
+        {t(
+          state.privacyLevel === "local"
+            ? "studio.mode.localHint"
+            : "studio.mode.cloudHint",
+        )}
+      </p>
       <p className="studio-muted">{t("studio.settings.modeHint")}</p>
     </section>
   );

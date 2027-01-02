@@ -17,15 +17,17 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Square,
   Volume2,
   WandSparkles,
 } from "lucide-react";
+import { useId } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { openAssistant } from "../assistantBridge";
 import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { compactAccelerator } from "../dictationBubble";
-import { useT, type LocaleKeys } from "../i18n";
+import { useT, type LocaleKeys, type Translator } from "../i18n";
 import { loadSettings, saveSettings } from "../persistence";
 import { shortcutKeyNames } from "../shortcuts";
 import { useDesktopStore, type ViewId } from "../store/appStore";
@@ -45,6 +47,7 @@ export const NAVIGATION: readonly NavigationItem[] = [
   {
     id: "home",
     label: "studio.nav.home",
+    words: "studio.words.home",
     Icon: House,
     group: "workspace",
   },
@@ -139,14 +142,14 @@ function Dictate() {
       keys: state.shortcuts.toggle,
     })),
   );
-  const name =
-    recordingState === "recording"
-      ? t("studio.dictation.stop")
-      : t("studio.sidebar.dictate");
+  const recording = recordingState === "recording";
+  const name = t(
+    recording ? "studio.dictation.stop" : "studio.sidebar.dictate",
+  );
   return (
     <button
       className="studio-new-recording"
-      title={name}
+      title={withKeys(name, keys, t)}
       onClick={() => {
         const { setActiveView, toggleRecording } = useDesktopStore.getState();
         setActiveView("transcribe");
@@ -157,34 +160,41 @@ function Dictate() {
         recordingState === "requesting-permission"
       }
     >
-      <Mic size={18} />
+      {recording ? <Square size={18} /> : <Mic size={18} />}
       <span className="studio-nav-name">{name}</span>
       <Keys of={keys} />
     </button>
   );
 }
 
+const keysText = (of: string, t: Translator) =>
+  compactAccelerator(of, isMacPlatform(), shortcutKeyNames(t));
+
+/** What a button does, with its keys: the narrow menu has no room for them. */
+const withKeys = (name: string, keys: string, t: Translator) =>
+  `${name} (${keysText(keys, t)})`;
+
 function Keys({ of }: { of: string }) {
   const t = useT();
-  return (
-    <kbd>{compactAccelerator(of, isMacPlatform(), shortcutKeyNames(t))}</kbd>
-  );
+  return <kbd>{keysText(of, t)}</kbd>;
 }
 
 /** Where words are worked on: always in view, and one click to change. */
 function ModeControl() {
   const t = useT();
   const mode = useDesktopStore((state) => state.privacyLevel);
+  const effect = useId();
+  const local = mode === "local";
+  const hint = t(local ? "studio.mode.localHint" : "studio.mode.cloudHint");
   return (
     <label
       className="studio-mode-control"
-      title={t(
-        mode === "local" ? "studio.mode.localHint" : "studio.mode.cloudHint",
-      )}
+      title={`${t(local ? "studio.mode.local" : "studio.mode.cloud")}. ${hint}`}
     >
-      {mode === "local" ? <ShieldCheck size={18} /> : <Cloud size={18} />}
+      {local ? <ShieldCheck size={18} /> : <Cloud size={18} />}
       <select
         aria-label={t("studio.mode.label")}
+        aria-describedby={effect}
         value={mode}
         onChange={(event) =>
           useDesktopStore
@@ -196,6 +206,9 @@ function ModeControl() {
         <option value="cloud">{t("studio.mode.cloud")}</option>
       </select>
       <ChevronsUpDown size={15} />
+      <span id={effect} hidden>
+        {hint}
+      </span>
     </label>
   );
 }
@@ -222,7 +235,7 @@ export function StudioSidebar() {
   return (
     <aside className={`studio-sidebar ${narrow || inSettings ? "narrow" : ""}`}>
       <div className="studio-sidebar-top">
-        <p className="studio-brand">
+        <p className="studio-brand" role="img" aria-label="Sonolect">
           s<b>onolect</b>
           <span>.</span>
         </p>
@@ -242,49 +255,56 @@ export function StudioSidebar() {
       <button
         type="button"
         className="studio-search-button"
-        title={t("studio.quickNav.find")}
+        title={withKeys(t("studio.quickNav.find"), search, t)}
         onClick={() => setCommandOpen(true)}
       >
         <Search size={18} />
         <span className="studio-nav-name">{t("studio.sidebar.search")}</span>
         <Keys of={search} />
       </button>
-      {GROUPS.map((group) => (
-        <div className="studio-nav-group" data-group={group.id} key={group.id}>
-          {!group.quiet && <p aria-hidden="true">{t(group.label)}</p>}
-          <nav aria-label={t(group.label)}>
-            {NAVIGATION.filter((item) => item.group === group.id).map(
-              ({ id, label, Icon }) => (
+      {/* In a low window only this part scrolls: the rest stays in view. */}
+      <div className="studio-nav">
+        {GROUPS.map((group) => (
+          <div
+            className="studio-nav-group"
+            data-group={group.id}
+            key={group.id}
+          >
+            {!group.quiet && <p aria-hidden="true">{t(group.label)}</p>}
+            <nav aria-label={t(group.label)}>
+              {NAVIGATION.filter((item) => item.group === group.id).map(
+                ({ id, label, Icon }) => (
+                  <button
+                    type="button"
+                    className={activeView === id ? "active" : ""}
+                    aria-current={activeView === id ? "page" : undefined}
+                    data-view={id}
+                    title={t(label)}
+                    key={id}
+                    onClick={() => setActiveView(id)}
+                  >
+                    <Icon size={18} />
+                    <span className="studio-nav-name">{t(label)}</span>
+                  </button>
+                ),
+              )}
+              {group.id === "create" && isTauriRuntime() && (
+                // It opens in a small window of its own, over any app.
                 <button
                   type="button"
-                  className={activeView === id ? "active" : ""}
-                  aria-current={activeView === id ? "page" : undefined}
-                  data-view={id}
-                  title={t(label)}
-                  key={id}
-                  onClick={() => setActiveView(id)}
+                  title={t("studio.assistant.title")}
+                  onClick={openAssistant}
                 >
-                  <Icon size={18} />
-                  <span className="studio-nav-name">{t(label)}</span>
+                  <MessageSquareText size={18} />
+                  <span className="studio-nav-name">
+                    {t("studio.assistant.title")}
+                  </span>
                 </button>
-              ),
-            )}
-            {group.id === "create" && isTauriRuntime() && (
-              // It opens in a small window of its own, over any app.
-              <button
-                type="button"
-                title={t("studio.assistant.title")}
-                onClick={openAssistant}
-              >
-                <MessageSquareText size={18} />
-                <span className="studio-nav-name">
-                  {t("studio.assistant.title")}
-                </span>
-              </button>
-            )}
-          </nav>
-        </div>
-      ))}
+              )}
+            </nav>
+          </div>
+        ))}
+      </div>
       <ModeControl />
       <SidebarVersion />
     </aside>

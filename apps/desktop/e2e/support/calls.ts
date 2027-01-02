@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { LaunchLocale } from "../../src/i18n";
 import { TEXTS } from "../../scripts/locales";
+import { textIn } from "./texts";
 import { CALL_ID, emitNativeEvent, releaseNative } from "./mockTauri";
 
 type Side = {
@@ -109,7 +110,7 @@ export async function aConversation(page: Page) {
  * call has to be held.
  */
 export async function* statesOfCalls(page: Page, locale: LaunchLocale = "en") {
-  const text = (key: string) => TEXTS[locale][`studio.call.${key}`]!;
+  const text = textIn(TEXTS[locale], "studio.call.");
   const press = (key: string) =>
     page
       .getByRole("button", { name: text(key), exact: true })
