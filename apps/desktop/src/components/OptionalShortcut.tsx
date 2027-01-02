@@ -48,9 +48,13 @@ export function OptionalShortcut({
     if (!slot && wasOpen.current) button.current?.focus();
     wasOpen.current = slot !== null;
   }, [slot]);
+  // Who leaves the page is not recording keys any more, also once back.
   useEffect(
     () => () => {
       attempt.current += 1;
+      wasOpen.current = false;
+      setSlot(null);
+      setNotice("");
     },
     [],
   );

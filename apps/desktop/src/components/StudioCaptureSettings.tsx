@@ -211,10 +211,10 @@ export function MyLanguages() {
   );
 }
 
-/** What stays on this computer, and in its memory. */
-export function KeepAndFree() {
+/** How long the speech model stays in memory. */
+export function ModelMemory() {
   const t = useT();
-  const { keepDictations, freeModelAfter } = useDictationSettings();
+  const { freeModelAfter } = useDictationSettings();
   const [freeing, setFreeing] = useState(false);
   const [message, setMessage] = useState("");
   const free = async () => {
@@ -229,35 +229,8 @@ export function KeepAndFree() {
     }
   };
   return (
-    <section className="studio-card" aria-labelledby="capture-keep">
-      <h3 id="capture-keep">{t("studio.capture.keep")}</h3>
-      <p className="studio-muted" id="capture-keep-effect">
-        {t("studio.capture.keep.effect")}
-      </p>
-      <div
-        className="studio-choices"
-        role="radiogroup"
-        aria-labelledby="capture-keep"
-        aria-describedby="capture-keep-effect"
-      >
-        {KEEP_DICTATIONS.map((choice) => {
-          const [title, effect] = KEEP_TEXTS[choice];
-          return (
-            <label key={choice} className="studio-choice">
-              <input
-                type="radio"
-                name="keep-dictations"
-                checked={keepDictations === choice}
-                onChange={() =>
-                  changeDictationSettings({ keepDictations: choice })
-                }
-              />
-              <strong>{t(title)}</strong>
-              <small>{t(effect)}</small>
-            </label>
-          );
-        })}
-      </div>
+    <section className="studio-card" aria-labelledby="capture-memory">
+      <h3 id="capture-memory">{t("studio.capture.memory")}</h3>
       <div className="studio-capture-memory">
         <Choose
           label={t("studio.capture.free")}
@@ -289,6 +262,44 @@ export function KeepAndFree() {
           {message}
         </p>
       )}
+    </section>
+  );
+}
+
+/** What is kept of a dictation once it is written. */
+export function WhatStays() {
+  const t = useT();
+  const { keepDictations } = useDictationSettings();
+  return (
+    <section className="studio-card" aria-labelledby="capture-keep">
+      <h3 id="capture-keep">{t("studio.capture.keep")}</h3>
+      <p className="studio-muted" id="capture-keep-effect">
+        {t("studio.capture.keep.effect")}
+      </p>
+      <div
+        className="studio-choices"
+        role="radiogroup"
+        aria-labelledby="capture-keep"
+        aria-describedby="capture-keep-effect"
+      >
+        {KEEP_DICTATIONS.map((choice) => {
+          const [title, effect] = KEEP_TEXTS[choice];
+          return (
+            <label key={choice} className="studio-choice">
+              <input
+                type="radio"
+                name="keep-dictations"
+                checked={keepDictations === choice}
+                onChange={() =>
+                  changeDictationSettings({ keepDictations: choice })
+                }
+              />
+              <strong>{t(title)}</strong>
+              <small>{t(effect)}</small>
+            </label>
+          );
+        })}
+      </div>
     </section>
   );
 }

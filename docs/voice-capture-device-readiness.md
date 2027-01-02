@@ -16,7 +16,7 @@ Prerequisites:
 Steps:
 
 1. Open Transcribe. Set Processing mode to `Local only`. Under Recognition, pick `English` or one other language.
-2. Open Settings › Microphone. Pick the input, select `Test microphone` and check that the level moves with your voice. The test records nothing.
+2. Open Settings › Microphone and listening. Pick the input, select `Test microphone` and check that the level moves with your voice. The test records nothing.
 3. Open Transcribe and select `Record to add text`. Accept the system's microphone prompt if one appears. Check that the dock says `Listening…` and that its clock runs.
 4. Speak a fixed phrase such as `Sonolect hardware readiness test, one two three.`
 5. Select `Stop`. Check that the dock goes through `Processing…` to `Your words are ready` and that the phrase appears in the editor. Check that the system's microphone indicator turns off.
@@ -41,7 +41,7 @@ One developer setup does transcribe, through a Sonolect API:
 
 With an online speech model, or in `Local only`, the preview refuses before it records, as above. If Processing mode changes to `Local only` while a recording runs, the preview drops that recording and says so.
 
-To check a microphone in the preview, use Settings › Microphone › `Test microphone`. It shows the level and records nothing. It works even while the dock still shows the refusal.
+To check a microphone in the preview, use Settings › Microphone and listening › `Test microphone`. It shows the level and records nothing. It works even while the dock still shows the refusal.
 
 ## Mobile device pass
 
@@ -85,12 +85,12 @@ Prerequisites:
 
 Steps:
 
-1. In Settings › Privacy & retention, choose `High quality (Opus, 48 kHz, stereo when the source has it)`. The meter on the Home page should read `48 kHz · stereo when available · on device`.
+1. In Settings › Privacy and data, choose `High quality (Opus, 48 kHz, stereo when the source has it)`. The meter on the Home page should read `48 kHz · stereo when available · on device`.
 2. Record a minute from the microphone in the Studio.
    - While it records, the captures folder holds `{id}.wav` and `{id}.hq.opus`.
    - Once it ends, only `{id}.opus` is left. `ffprobe {id}.opus` reports Opus at 48000 Hz; two channels on Windows with a stereo microphone, one on macOS and Linux (their webview reports no channel count).
    - The transcript and its timings are as good as in speech quality.
-3. Choose `This computer's sound` in Settings › Microphone › Record from, play music with a clear stereo image, and record a minute with ten seconds of nothing playing in the middle.
+3. Choose `This computer's sound` in Settings › Microphone and listening › Record from, play music with a clear stereo image, and record a minute with ten seconds of nothing playing in the middle.
    - The saved `{id}.opus` is stereo at 48 kHz, and the quiet ten seconds are still there when played back. On Windows, try a playback device set to 44.1 kHz too.
 4. In the Library, press `Save audio` on both recordings. Each saves a `sonolect-recording-….opus` file that plays in another player. A recording made in speech quality saves a `.wav`.
 5. Start a long recording and end the app from the task manager. After relaunch, choose `Compress saved recordings` (or finish another recording): the leftover `{id}.hq.opus` becomes `{id}.opus`. The Library still plays the recording, from its WAV, which stays beside the Opus file because the crash cut the Opus file up to a second earlier; `Save audio` saves the Opus file. Pressing `Compress saved recordings` again says that every saved recording is already compressed, and answers at once.
@@ -112,7 +112,7 @@ Steps:
    - Put the cursor in the middle of a sentence and dictate: a small letter, one space on each side, no full stop. After a full stop: a capital. Over selected text: it is replaced.
    - Dictate a name that comes out wrong, and correct it: within a few seconds the bubble says which word was learned. `Undo` takes it out of the dictionary again. With `Words you correct` on `Ask me first`, the bubble asks `New word?` instead: the dictionary has it only after `Remember`, and it carries the mark of a learned word there.
    - In VS Code nothing asks about a screen reader. In a password field the text goes in as it was said.
-10. AI tools: switch on Settings, AI tools, and put the configuration shown there into an AI tool. Ask it for your last recordings: it lists them, and Settings shows the request. Dictations are missing until `Dictations too` is on, and so are recordings made before this version. A new Studio recording and a new audio file are there at once. Switched off, the tool is told that nothing is allowed.
+10. AI tools: switch on Settings, Connections, AI tools, and put the configuration shown there into an AI tool. Ask it for your last recordings: it lists them, and Settings shows the request. Dictations are missing until `Dictations too` is on, and so are recordings made before this version. A new Studio recording and a new audio file are there at once. Switched off, the tool is told that nothing is allowed.
 11. Sonolect in Windows:
     - Dictate with sounds on, through speakers and through Bluetooth headphones: one sound when it listens, one when it stops, one when the text is in place. The words of the sound do not end up in the text.
     - Play music in a browser and in a player. With `Pause what plays` both stop and go on. With `Mute other apps` they are silent and heard again, at the same volume. In a call, the others are still heard. End Sonolect from the Task Manager in the middle of a dictation: after the next start nothing is muted.
@@ -120,7 +120,7 @@ Steps:
     - The tray icon changes while it listens and works. Its menu pastes the last dictation into the window you were in.
     - Open Sonolect twice: the first window comes to the front. Run `sonolect_desktop.exe --toggle` from a terminal twice: a dictation starts and ends. `--stop` without a running Sonolect says so, with exit code 3.
     - The command line, with Sonolect running: `--language French` shows French in the bubble, `--language Klingon` ends with 2. Select text in an editor and run `--transform polish` from a key pad or AutoHotkey, so that the editor keeps the focus: the text is rewritten. `--copy-last` right after a start of Sonolect with an empty library ends with 4. `--list-microphones` in PowerShell, with `| Out-String`, shows names with accents right.
-    - Copy each example in Settings, `Sonolect in Windows`, `Control dictation from a script or another tool`, into PowerShell, an AutoHotkey 2 script and the action `System, Open` of a Stream Deck: each does what the line above it says.
+    - Copy each example in Settings, Connections, `Control dictation from a script or another tool`, into PowerShell, an AutoHotkey 2 script and the action `System, Open` of a Stream Deck: each does what the line above it says.
     - Switch on `Start with Windows` and sign in again: the tray icon is there, no window. Switched off in the Task Manager, the setting shows it.
     - Share the screen with the bubble hidden: you see it, the others do not.
 12. Clean-up by a text model, with Ollama running and a small model chosen in Settings:
@@ -193,11 +193,11 @@ Steps:
     - Be offline and look for updates: a reason appears, and nothing else changes.
 22. The speech engine and the words while you speak, on Windows with a graphics card:
     - Dictate two long sentences with a pause in the middle of each: the words appear in the bubble while you speak, and the pasted text has no full stop or capital at the pauses.
-    - Choose `Three lines` in Settings, Dictation, The bubble: the pill stays where it is while the text grows, on each edge of the screen.
+    - Choose `Three lines` in Settings, Bubble: the pill stays where it is while the text grows, on each edge of the screen.
     - In the task manager, end the second, smaller Sonolect process without a window in the middle of a dictation: the text still arrives, later than usual, and the next dictation is as fast as before.
     - End Sonolect itself in the task manager: the second process is gone too.
     - Let the computer sleep for a minute, wake it up and dictate at once.
-23. A program of your own (Settings, Writing and clean-up), on Windows:
+23. A program of your own (Settings, Connections), on Windows:
     - Choose a PowerShell script that changes a word, try it, then dictate that word into another app.
     - Rename the script and dictate again: the text is pasted as it was said, and the bubble says why.
     - Open the Library: the dictation it changed says "Changed by your own program" beside "As pasted".
@@ -309,14 +309,14 @@ Steps:
 10. End the app in the Task Manager during a call and start it again. The call is in the Library with a message. Play it, then transcribe it again: both sides are there.
 11. Quit from the tray during a call and start again: the call is in the Library with its length, and what was said is in its sound. Do it again right after `Stop recording`, while the last words are written down: what was understood by then is in the text.
 12. Let the computer sleep for a minute during a call and wake it. The times after that must still fit the sound.
-13. Settings › Calls: turn on `Ask to record when a call begins`. Start a call in another app: after 5 to 10 seconds the bubble asks, once. Say no: it does not ask again for this call. Opening the microphone test of an app for two seconds must not ask.
+13. Settings › Calls and summaries: turn on `Ask to record when a call begins`. Start a call in another app: after 5 to 10 seconds the bubble asks, once. Say no: it does not ask again for this call. Opening the microphone test of an app for two seconds must not ask.
 14. Say nothing on both sides for a minute: Sonolect asks whether the call is over. `Keep recording` must keep it.
 15. Set the limit to 30 minutes and let a call reach it: five minutes before the end the page says so, then the call is saved. In another one, choose a longer limit when the page says so: the call goes on.
 16. Start and stop from the tray, from the bubble, from the command palette and with a shortcut.
 17. With three people in the call, get the speaker model: pause its download, open Settings, continue there, and disconnect the network once. Then check that the others are told apart. Rename one of them.
 18. Delete the call and check that no file with its number is left in the recordings folder. Start another one, write a note and select `Delete all my data` while it runs: after the restart the Library and the folder are empty.
 19. The calendar, with an event that is on now and has invited people:
-    - Google: copy the secret address of the calendar as the card says, paste it in Settings › Calls › Your calendar and select `Use this address`. The card shows the host only. Start a call: the recording begins at once, and a moment later the page shows the event with its time. After the call, its title is in the Library, in an export and in a summary, and the invited people are suggested under `Who is who?` and in the editor. Say one of the unusual names in the call: it is written as in the calendar.
+    - Google: copy the secret address of the calendar as the card says, paste it in Settings › Calls and summaries › Your calendar and select `Use this address`. The card shows the host only. Start a call: the recording begins at once, and a moment later the page shows the event with its time. After the call, its title is in the Library, in an export and in a summary, and the invited people are suggested under `Who is who?` and in the editor. Say one of the unusual names in the call: it is written as in the calendar.
     - Outlook: save a calendar as an .ics file (or use the published ICS link) and choose the file. Look at an event of a weekly series and at one that was moved: title and local time are right, also in a week after the clocks changed. The same for an event that somebody in another time zone made.
     - Apple: the address of a public calendar, which begins with `webcal://`.
     - Start a call outside of any event: no title and no line about the calendar. With two events at the same time, take the other one, then `No event`, then rename the call in the Library and choose an event again: the name you gave stays.

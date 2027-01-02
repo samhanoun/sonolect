@@ -29,12 +29,6 @@ export const PAGES = [
 ] as const satisfies readonly ViewId[];
 export type PageId = (typeof PAGES)[number];
 
-/**
- * Whether the settings show one group at a time. While all of them stand on
- * one page, a walk through the settings looks at that page once.
- */
-const GROUPS_APART = false;
-
 /** The button of a page in the navigation. */
 export const pageButton = (page: Page, view: PageId) =>
   page.locator(`[data-view="${view}"]`);
@@ -50,7 +44,7 @@ export async function openPage(page: Page, view: PageId): Promise<void> {
 }
 
 /** The part of the settings that holds `id`, a card or a setting. */
-function groupOf(id: string): SettingsGroup {
+export function groupOf(id: string): SettingsGroup {
   const entry = SETTINGS.find((one) => one.id === id);
   if (!entry) throw new Error(`No setting "${id}" in settingsIndex.ts`);
   return entry.group;
@@ -67,10 +61,19 @@ export async function openSettings(page: Page, id: string): Promise<void> {
   if ((await settings.getAttribute("aria-current")) !== "page")
     await openPage(page, "settings");
   await groupButton(page, group).click();
+  await groupIsOpen(page, group);
+}
+
+/** Waits until a part of the settings is the one in sight. */
+export async function groupIsOpen(
+  page: Page,
+  group: SettingsGroup,
+): Promise<void> {
   await expect(groupButton(page, group)).toHaveAttribute(
     "aria-current",
     "true",
   );
+  await expect(page.locator(`#settings-${group}`)).toBeVisible();
 }
 
 /**
@@ -85,10 +88,9 @@ export async function everySettingsGroup(
   await expect(page.locator("[data-settings-group]")).toHaveCount(
     SETTINGS_GROUPS.length,
   );
-  for (const group of GROUPS_APART
-    ? SETTINGS_GROUPS
-    : SETTINGS_GROUPS.slice(0, 1)) {
+  for (const group of SETTINGS_GROUPS) {
     await groupButton(page, group).click();
+    await groupIsOpen(page, group);
     await visit(group);
   }
 }

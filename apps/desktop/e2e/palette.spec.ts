@@ -305,9 +305,15 @@ test.describe("Command palette", () => {
 
   test("copies and pastes the last dictation", async ({ page }) => {
     await open(page);
-    // There is none yet, so neither is offered.
+    // There is none yet, so neither is offered. Their shortcuts can be set.
     await ask(page, "last dictation");
-    await expect(active(page)).not.toContainText("last dictation");
+    const offered = palette(page)
+      .getByRole("option")
+      .filter({ hasText: "last dictation" });
+    await expect(offered.first()).toContainText("More shortcuts");
+    await expect(offered.filter({ hasNotText: "More shortcuts" })).toHaveCount(
+      0,
+    );
     await page.keyboard.press("Escape");
 
     const pastes = async () =>

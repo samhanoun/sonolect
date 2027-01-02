@@ -691,6 +691,7 @@ export function startTrayBridge({
           // The settings say that a text model is missing, and get one.
           if (level === "off" || useDictationSettings.getState().textModel)
             return;
+          askForSetting("text-model");
           return openSettings();
         }
         case "own-program":

@@ -66,9 +66,9 @@ export function useGraphicsCards(modelPath: string) {
         () => undefined,
       );
     return () => {
+      // The answer to a choice still counts: loading the model takes a while,
+      // and the user may look at another page meanwhile.
       cancelled = true;
-      request.current++;
-      choosing.current = false;
       unlisten?.();
     };
   }, []);

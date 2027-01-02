@@ -84,8 +84,10 @@ type ModelInstall = DownloadState & {
   /** The model being downloaded, and how far it is in percent. */
   installing: string | null;
   progress: number;
-  /** The last download failed, or the model could not be looked at. */
+  /** Why the model could not be looked at. */
   error: string;
+  /** What went wrong with a model last. It stays until something works. */
+  failed: string;
   /** The model that was installed since Sonolect started. */
   installed: string | null;
 };
@@ -100,8 +102,13 @@ export const useModelInstall = create<ModelInstall>(() => ({
   pace: null,
   stalled: false,
   error: "",
+  failed: "",
   installed: null,
 }));
+
+/** What the user has to know: what went wrong last, or what does now. */
+export const modelProblem = ({ failed, error }: ModelInstall): string =>
+  failed || error;
 
 const reason = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -137,7 +144,7 @@ export function selectModel(id: string, path: string): void {
     modelPath: path,
     command: [],
   });
-  useModelInstall.setState({ status: { ready: true, path } });
+  useModelInstall.setState({ status: { ready: true, path }, failed: "" });
 }
 
 /** What came of a download that was stopped goes too. */
@@ -166,7 +173,7 @@ export async function installModel(id: string): Promise<void> {
     totalBytes,
     pace: null,
     stalled: false,
-    error: "",
+    failed: "",
   });
   throwAway = false;
   attempt = Math.max(attempt + 1, Date.now());
@@ -191,7 +198,7 @@ export async function installModel(id: string): Promise<void> {
     } else if (throwAway)
       await nativeProviderCall("discard_model_download", { preset: id });
   } catch (error) {
-    useModelInstall.setState({ error: reason(error) });
+    useModelInstall.setState({ failed: reason(error) });
   } finally {
     ends?.();
     await listModels();
@@ -209,9 +216,9 @@ export async function stopInstall(keep: boolean): Promise<void> {
 export async function discardPart(id: string): Promise<void> {
   try {
     await nativeProviderCall("discard_model_download", { preset: id });
-    useModelInstall.setState({ error: "" });
+    useModelInstall.setState({ failed: "" });
   } catch (error) {
-    useModelInstall.setState({ error: reason(error) });
+    useModelInstall.setState({ failed: reason(error) });
   }
   await listModels();
 }
@@ -233,8 +240,9 @@ export async function removeModel(id: string): Promise<boolean> {
   if (!model) return false;
   try {
     await nativeProviderCall("remove_local_model", { preset: id });
+    useModelInstall.setState({ failed: "" });
   } catch (error) {
-    useModelInstall.setState({ error: reason(error) });
+    useModelInstall.setState({ failed: reason(error) });
     return false;
   }
   if (status?.path !== model.path) {

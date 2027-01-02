@@ -25,7 +25,7 @@ function capture(id: string, durationMs: number): MockCapture {
 
 function privacyCard(page: Page) {
   return page.locator("section", {
-    has: page.getByRole("heading", { name: "Privacy & retention" }),
+    has: page.getByRole("heading", { name: "Saved recordings" }),
   });
 }
 
@@ -415,7 +415,7 @@ test.describe("compressed recordings in French", () => {
     await openSettings(page, "recordings");
     const card = page.locator("section", {
       has: page.getByRole("heading", {
-        name: "Confidentialité et conservation",
+        name: "Enregistrements conservés",
       }),
     });
     await card.getByLabel("Format des enregistrements").selectOption("opus");

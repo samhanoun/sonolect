@@ -94,7 +94,7 @@ test.describe("recording this computer's sound", () => {
     await openSettings(page, "recordings");
     await page
       .locator("section", {
-        has: page.getByRole("heading", { name: "Privacy & retention" }),
+        has: page.getByRole("heading", { name: "Saved recordings" }),
       })
       .getByLabel("Save recordings as")
       .selectOption("hq");

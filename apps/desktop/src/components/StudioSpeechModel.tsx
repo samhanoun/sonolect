@@ -26,6 +26,7 @@ import { useDesktopStore } from "../store/appStore";
 import "../styles/services.css";
 import { isTauriRuntime } from "../desktopNative";
 import { useServerStatus } from "../useServerStatus";
+import { askForSetting } from "../settingsPage";
 import { ProviderKeyDetails } from "./ProviderKey";
 import { ServerAddress } from "./ServerAddress";
 import { languageList } from "./StudioModelHints";
@@ -320,7 +321,10 @@ function WhereItGoes({
               <button
                 type="button"
                 className="studio-link"
-                onClick={() => setActiveView("settings")}
+                onClick={() => {
+                  askForSetting("model");
+                  setActiveView("settings");
+                }}
               >
                 {t(
                   missed.length

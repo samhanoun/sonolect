@@ -127,7 +127,7 @@ export async function* statesOfLanguages(
     .first()
     .click();
   yield { page, state: "a recording in two languages, again" };
-  await settings(page, "limits");
+  await settings(page, "translation");
   const target = page.getByLabel(text("studio.cleanup.translate"));
   await target.selectOption("de");
   await see(page, "studio.cleanup.translate.needsModel");
@@ -162,7 +162,7 @@ export async function* statesOfLanguages(
   await settings(page, "languages");
   await see(page, "studio.capture.languages.fixed");
   yield { page, state: "several languages, and one that is fixed" };
-  await settings(page, "limits");
+  await settings(page, "translation");
   await see(page, "studio.cleanup.translateWith.speech.notKept");
   await see(page, "studio.cleanup.translateWith.service.nobody");
   yield { page, state: "a speech service that does not translate" };
@@ -183,7 +183,7 @@ export async function* statesOfLanguages(
       transformLanguage: "de",
     },
   });
-  await settings(page, "limits");
+  await settings(page, "translation");
   await see(page, "studio.cleanup.translateWith.unable");
   yield { page, state: "a speech model that cannot translate" };
   await library(page);

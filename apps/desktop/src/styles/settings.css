@@ -1,133 +1,132 @@
-/* The settings: groups of cards, the list of the groups beside them, and the
-   field that finds a setting. */
+/* The settings: the list of their pages, the field that finds one of them, and
+   one way to write every row. */
 
-.studio-settings {
-  display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
-  align-items: start;
-  gap: 36px;
-}
-
-.studio-settings-side {
-  position: sticky;
-  top: 24px;
-  /* Over the cards: the results open on top of them. */
+/* The list */
+.studio-settings-menu {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 244px;
+  padding: 12px 12px 0 2px;
+  /* Over the page: the results open on top of it. */
   z-index: 4;
-  display: grid;
-  gap: 14px;
 }
 
-.studio-settings-side nav {
-  position: relative;
-  display: grid;
-  gap: 2px;
+.studio-settings-menu nav {
+  flex: 1;
+  min-height: 0;
+  /* Room for the ring around the button in use. */
+  margin: 6px -4px 0;
+  padding: 0 4px 12px;
+  overflow-y: auto;
 }
 
-.studio-settings-side nav button {
+.studio-settings-menu nav p {
+  padding: 12px 10px 5px;
+  color: var(--n-text-3);
+  font-size: 12px;
+}
+
+.studio-settings-menu ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studio-settings-menu li {
   position: relative;
-  padding: 9px 12px;
+}
+
+.studio-settings-menu li button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 33px;
+  padding: 5px 10px;
   border: 0;
   border-radius: 8px;
   background: none;
   color: var(--n-text-2);
-  font-size: 13px;
-  line-height: 1.35;
+  font-size: 14px;
+  line-height: 1.3;
   text-align: left;
 }
 
-.studio-settings-side nav button:hover {
+.studio-settings-menu li button:hover {
+  background: var(--n-raised);
+  color: var(--n-text);
+}
+
+.studio-settings-menu li button[aria-current] {
   background: var(--n-hover);
   color: var(--n-text);
 }
 
-.studio-settings-side nav button[aria-current] {
-  background: var(--n-raised);
-  color: var(--n-text);
-  font-weight: 500;
+.studio-settings-menu li button[aria-current] svg {
+  color: var(--n-accent);
 }
 
-.studio-settings-side nav button[aria-current]::before {
+[data-theme="light"] .studio-settings-menu li button:hover {
+  background: var(--n-hover);
+}
+
+[data-theme="light"] .studio-settings-menu li button[aria-current] {
+  background: var(--n-surface);
+  box-shadow: 0 1px 2px rgba(24, 38, 28, 0.16);
+}
+
+/* The way of a voice: one line through its stages, lit up to where one is. */
+.studio-settings-path li button {
+  padding-left: 32px;
+}
+
+.studio-settings-path li::before,
+.studio-settings-path li::after {
   position: absolute;
-  top: 9px;
-  bottom: 9px;
-  left: 0;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--n-accent);
+  z-index: 1;
   content: "";
+  pointer-events: none;
 }
 
-.studio-settings-body {
-  display: grid;
-  gap: 52px;
-  min-width: 0;
+.studio-settings-path li::before {
+  top: calc(50% - 5px);
+  left: 11px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--n-accent);
+  border-radius: 50%;
+  background: var(--n-bg);
 }
 
-.studio-settings-group {
-  min-width: 0;
-  /* Room for the bar at the top of the window. */
-  scroll-margin-top: 24px;
+/* In two halves, each from its own step: a name may take two lines. */
+.studio-settings-path li::after {
+  top: 0;
+  bottom: -1px;
+  left: 15px;
+  width: 2px;
+  background: linear-gradient(
+    var(--n-accent-line) calc(50% - 5px),
+    transparent 0 calc(50% + 5px),
+    var(--n-accent-line) 0
+  );
 }
 
-.studio-settings-group > h2 {
-  font-size: 20px;
-  letter-spacing: -0.3px;
-  line-height: 1.3;
-  outline-offset: 4px;
+.studio-settings-path li:first-child::after {
+  top: calc(50% + 5px);
+  background: var(--n-accent-line);
 }
 
-.studio-settings-group > h2:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--n-accent);
+.studio-settings-path li:last-child::after {
+  bottom: calc(50% + 5px);
+  background: var(--n-accent-line);
 }
 
-.studio-settings-group > h2:focus:not(:focus-visible) {
-  outline: none;
-}
-
-.studio-shell .studio-settings-group > h2 + p {
-  margin: 4px 0 16px !important;
-  color: var(--n-text-2);
-  font-size: 13px !important;
-}
-
-.studio-settings-group .studio-card {
-  scroll-margin-top: 24px;
-}
-
-.studio-settings-group .studio-card h3:focus {
-  outline: none;
-}
-
-/* What was looked for: lit up for a moment. */
-.studio-found {
-  border-radius: 6px;
-  outline: 2px solid transparent;
-  outline-offset: 8px;
-  animation: studio-found 2.2s var(--n-ease);
-}
-
-.studio-card.studio-found {
-  border-radius: 14px;
-  outline-offset: 0;
-}
-
-/* One ring at a time: the one of the focus comes back afterwards. */
-.studio-shell .studio-found :focus-visible {
-  outline-color: transparent;
-}
-
-@keyframes studio-found {
-  0%,
-  60% {
-    outline-color: var(--n-accent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .studio-found {
-    outline-color: var(--n-accent);
-  }
+.studio-settings-path li:has([aria-current])::before {
+  background: var(--n-accent);
+  box-shadow: 0 0 0 4px var(--n-accent-soft);
 }
 
 /* The field, and what it finds. */
@@ -138,24 +137,24 @@
 
 .studio-settings-search > svg {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 10px;
+  left: 11px;
   color: var(--n-text-3);
   pointer-events: none;
 }
 
 .studio-shell .studio-settings-search > input[type="text"] {
-  height: 38px;
+  height: 36px;
   margin: 0;
   padding: 0 34px;
   background: var(--n-surface);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .studio-settings-search > button {
   position: absolute;
-  top: 5px;
-  right: 5px;
+  top: 4px;
+  right: 4px;
   display: grid;
   width: 28px;
   height: 28px;
@@ -176,7 +175,7 @@
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  width: min(440px, calc(100vw / var(--n-zoom) - 280px));
+  width: min(440px, calc(100vw / var(--n-zoom) - 90px));
   overflow: hidden;
   border: 1px solid var(--n-line-strong);
   border-radius: 12px;
@@ -234,66 +233,532 @@
   font: 400 11px var(--n-mono);
 }
 
-/* Narrow: the groups are a row above the cards, and stay in sight. */
-@container studio (max-width: 1100px) {
-  .studio-settings {
+/* The page */
+.studio-page.studio-settings {
+  max-width: 880px;
+}
+
+.studio-settings-group > header {
+  margin-bottom: 18px;
+}
+
+.studio-shell .studio-settings-group > header h2 {
+  font:
+    600 24px/34px "Segoe UI Variable Display",
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: -0.5px;
+  outline-offset: 4px;
+}
+
+.studio-settings-group > header h2:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--n-accent);
+}
+
+.studio-settings-group > header h2:focus:not(:focus-visible),
+.studio-settings-group .studio-card h3:focus {
+  outline: none;
+}
+
+.studio-settings-group > header p {
+  max-width: 68ch;
+  margin-top: 2px;
+  color: var(--n-text-2);
+}
+
+.studio-settings-group .studio-card {
+  margin: 0 0 16px;
+  padding: 4px 20px 6px;
+  scroll-margin-top: 20px;
+}
+
+.studio-shell .studio-settings-group .studio-card > h3,
+.studio-settings-group .studio-shortcut-header h3 {
+  padding: 13px 0 11px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.studio-shell .studio-settings-group .studio-card .studio-muted {
+  margin: 0 0 12px !important;
+  color: var(--n-text-2);
+  font-size: 13px !important;
+  line-height: 1.5;
+}
+
+.studio-shell .studio-settings-group .studio-card > h3 + .studio-muted {
+  margin-top: -7px !important;
+}
+
+/*
+ * A row: what it is and what it does on the left, its control on the right.
+ * Every label of a field is one, whichever part of a card it is in.
+ */
+.studio-settings-group
+  :is(
+    .studio-card,
+    .studio-capture-grid,
+    .studio-capture-memory,
+    .studio-form-grid,
+    .studio-form-grid > div,
+    .studio-details,
+    .studio-capture-order
+  )
+  > label:not(.studio-choice, .studio-option, .studio-capture-find) {
+  display: grid;
+  /* The words keep their place; a long choice gives way. */
+  grid-template-columns: minmax(var(--words, 40%), 1fr) minmax(0, auto);
+  align-items: center;
+  column-gap: var(--between, 28px);
+  max-width: none;
+  min-height: 54px;
+  margin: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--n-line);
+  color: var(--n-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.studio-settings-group
+  :is(
+    .studio-card,
+    .studio-capture-grid,
+    .studio-capture-memory,
+    .studio-form-grid,
+    .studio-form-grid > div,
+    .studio-details,
+    .studio-capture-order
+  )
+  > label:not(.studio-choice, .studio-option, .studio-capture-find)
+  > :is(select, input, .studio-input-action) {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.studio-settings-group
+  .studio-card
+  label:has(> small):not(.studio-choice, .studio-option, .studio-capture-find)
+  > :is(select, input, .studio-input-action) {
+  grid-row: 1 / span 2;
+}
+
+.studio-shell
+  .studio-settings-group
+  :is(
+    .studio-card,
+    .studio-capture-grid,
+    .studio-capture-memory,
+    .studio-form-grid,
+    .studio-form-grid > div,
+    .studio-details,
+    .studio-capture-order
+  )
+  > label:not(.studio-choice, .studio-option, .studio-capture-find)
+  > :is(select, input:not([type="checkbox"], [type="range"])) {
+  width: var(--field, auto);
+  min-width: min(170px, 100%);
+  max-width: var(--field-most, min(420px, 100%));
+  margin: 0;
+  padding-block: 7px;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+
+.studio-shell .studio-settings-group .studio-capture-effect {
+  display: block;
+  grid-column: 1;
+  max-width: 60ch;
+  margin: 1px 0 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+
+.studio-settings-group
+  :is(.studio-capture-grid, .studio-capture-memory, .studio-form-grid) {
+  display: block;
+  margin: 0;
+}
+
+/* What is said about a row stands under its words, not under its control. */
+.studio-shell .studio-settings-group .studio-card label + .studio-muted {
+  max-width: 60ch;
+  margin-top: -9px !important;
+}
+
+/* On or off: the whole row is the switch. */
+.studio-shell .studio-settings-group .studio-option {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 54px;
+  margin: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--n-line);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.studio-settings-group .studio-option span {
+  flex: 1;
+  gap: 1px;
+}
+
+.studio-settings-group .studio-option strong {
+  color: var(--n-text);
+  font-weight: 400;
+}
+
+.studio-settings-group .studio-option small {
+  max-width: 64ch;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.studio-shell .studio-option input[type="checkbox"] {
+  position: relative;
+  flex: none;
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--n-control);
+  border-radius: 11px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--n-ease),
+    border-color 160ms var(--n-ease);
+}
+
+.studio-option input[type="checkbox"]::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--n-control);
+  content: "";
+  transition:
+    transform 160ms var(--n-ease),
+    background-color 160ms var(--n-ease);
+}
+
+.studio-shell .studio-option input[type="checkbox"]:checked {
+  border-color: var(--n-accent);
+  background: var(--n-accent);
+}
+
+.studio-option input[type="checkbox"]:checked::after {
+  background: var(--n-accent-ink);
+  transform: translateX(16px);
+}
+
+.studio-shell .studio-option:has(input:disabled) {
+  cursor: default;
+}
+
+/* Only the switch: what it does can still be read. */
+.studio-shell .studio-option input:disabled {
+  opacity: 0.55;
+}
+
+@media (forced-colors: active) {
+  .studio-shell .studio-option input[type="checkbox"] {
+    border-color: ButtonText;
+    forced-color-adjust: none;
+  }
+  .studio-option input[type="checkbox"]::after {
+    background: ButtonText;
+  }
+  .studio-shell .studio-option input[type="checkbox"]:checked {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .studio-option input[type="checkbox"]:checked::after {
+    background: HighlightText;
+  }
+}
+
+/* A choice with words of its own takes the whole width. */
+.studio-settings-group .studio-choices {
+  margin: 4px 0 16px;
+}
+
+.studio-shell .studio-settings-group .studio-choice {
+  background: var(--n-bg);
+  font-size: 14px;
+}
+
+.studio-shell .studio-settings-group .studio-choice:hover {
+  background: var(--n-hover);
+}
+
+.studio-shell .studio-settings-group .studio-choice:has(input:checked) {
+  background: var(--n-accent-soft);
+}
+
+.studio-settings-group .studio-choice small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.studio-settings-group .studio-details,
+.studio-settings-group .studio-capture-order,
+.studio-settings-group .studio-shell-words {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--n-line);
+  color: var(--n-text);
+  font-size: 14px;
+}
+
+.studio-settings-group
+  :is(.studio-details, .studio-capture-order, .studio-shell-words)
+  > summary {
+  width: auto;
+  padding: 16px 0;
+  cursor: pointer;
+}
+
+.studio-settings-group .studio-tryout {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+
+.studio-settings-group .studio-card > .studio-button {
+  margin: 8px 8px 14px 0;
+}
+
+.studio-shell .studio-settings-group .studio-notice {
+  margin: 4px 0 14px !important;
+}
+
+.studio-settings-group .studio-textai-actions {
+  margin: 8px 0 14px;
+}
+
+/* Buttons and other loose parts keep off the edge of their card. */
+.studio-settings-group
+  .studio-card
+  > :last-child:not(label, details, .studio-keys-row, .studio-muted) {
+  margin-bottom: 14px;
+}
+
+.studio-settings-group .studio-mic-test {
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--n-line);
+}
+
+.studio-shell .studio-settings-group .studio-shell-volume {
+  justify-content: space-between;
+  margin: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--n-line);
+}
+
+.studio-shell
+  .studio-settings-group
+  :is(.studio-look-question, .studio-shell-question) {
+  margin: 0;
+  padding: 12px 0 8px;
+  color: var(--n-text);
+  font-size: 14px;
+}
+
+.studio-settings-group .studio-shell-question {
+  border-top: 1px solid var(--n-line);
+}
+
+/* A part of a card with a heading of its own. */
+.studio-settings-group
+  :is(.studio-paste-rules, .studio-textai-part, .studio-model-row) {
+  margin-top: 6px;
+  padding-top: 14px;
+}
+
+.studio-shell
+  .studio-settings-group
+  :is(.studio-paste-rules, .studio-textai-part, .studio-model-row)
+  h4 {
+  font-size: 14px;
+}
+
+/* A kind of app is a row of its own already. */
+@container studio (860px < width <= 1100px) {
+  .studio-settings-group .studio-textai-kind {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .studio-settings-group .studio-textai-kind > .studio-option {
+    grid-column: 1 / -1;
+  }
+}
+.studio-shell .studio-settings-group .studio-textai-kind > .studio-option {
+  gap: 14px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.studio-shell
+  .studio-settings-group
+  .studio-textai-kind
+  > label:not(.studio-option)
+  > :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin-top: 5px;
+}
+
+.studio-shell .studio-settings-group :is(select, input, textarea) {
+  font-weight: 400;
+}
+
+.studio-settings-group .studio-capture-find {
+  margin: 0 0 10px;
+}
+
+/* What cannot be taken back. */
+.studio-settings-group .studio-danger {
+  border-color: color-mix(in srgb, var(--n-danger) 45%, transparent);
+}
+
+/* What was looked for: lit up for a moment. */
+.studio-found {
+  border-radius: 6px;
+  outline: 2px solid transparent;
+  outline-offset: 8px;
+  animation: studio-found 2.2s var(--n-ease);
+}
+
+.studio-card.studio-found {
+  border-radius: 14px;
+  outline-offset: 0;
+}
+
+/* One ring at a time: the one of the focus comes back afterwards. */
+.studio-shell .studio-found :focus-visible {
+  outline-color: transparent;
+}
+
+@keyframes studio-found {
+  0%,
+  60% {
+    outline-color: var(--n-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-found {
+    outline-color: var(--n-accent);
+  }
+}
+
+/* The longest choices are whole sentences. */
+.studio-settings-group .studio-long-choice {
+  --words: 30%;
+  --field-most: 480px;
+}
+
+@container studio (max-width: 1000px) {
+  .studio-settings-menu {
+    width: 212px;
+  }
+  .studio-settings-group {
+    --words: 34%;
+    --between: 16px;
+  }
+  /* The ones with the longest choices: these are read in full, below. */
+  .studio-shell
+    .studio-settings-group
+    :is(.studio-card, .studio-form-grid)
+    > label.studio-long-choice:not(.studio-choice, .studio-option) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+    row-gap: 6px;
   }
-
-  .studio-settings-side {
-    top: 0;
-    grid-template-columns: minmax(0, 1fr) 190px;
-    align-items: center;
-    margin: 0 -18px;
-    padding: 10px 18px;
-    border-bottom: 1px solid var(--n-line);
-    background: var(--n-plate);
+  .studio-shell
+    .studio-settings-group
+    :is(.studio-card, .studio-form-grid)
+    > label.studio-long-choice:not(.studio-choice, .studio-option)
+    > select {
+    grid-row: auto;
+    grid-column: 1;
+    justify-self: start;
+    --field-most: 100%;
   }
+}
 
-  .studio-settings-search {
-    grid-area: 1 / 2;
+/* No room for both: the control goes under its words. */
+@container studio (max-width: 820px) {
+  .studio-settings-menu {
+    width: 190px;
+    padding-right: 8px;
   }
-
-  .studio-settings-results {
-    right: 0;
-    left: auto;
+  .studio-settings-menu li button svg {
+    display: none;
   }
-
-  .studio-settings-side nav {
-    display: flex;
-    grid-area: 1 / 1;
-    gap: 4px;
-    /* The focus ring must fit in the row that scrolls. */
-    margin: 0 -4px;
-    padding: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    mask-image: linear-gradient(
-      90deg,
-      transparent,
-      #000 12px calc(100% - 28px),
-      transparent
-    );
+  .studio-settings-group
+    :is(
+      .studio-card,
+      .studio-capture-grid,
+      .studio-capture-memory,
+      .studio-form-grid,
+      .studio-form-grid > div,
+      .studio-details,
+      .studio-capture-order
+    )
+    > label:not(.studio-choice, .studio-option, .studio-capture-find) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
   }
-
-  .studio-settings-side nav button {
-    flex: none;
-    padding: 7px 12px;
-    white-space: nowrap;
+  .studio-settings-group
+    :is(
+      .studio-card,
+      .studio-capture-grid,
+      .studio-capture-memory,
+      .studio-form-grid,
+      .studio-form-grid > div,
+      .studio-details,
+      .studio-capture-order
+    )
+    > label:not(.studio-choice, .studio-option, .studio-capture-find)
+    > :is(select, input, .studio-input-action) {
+    grid-row: auto;
+    grid-column: 1;
   }
-
-  .studio-settings-side nav button[aria-current]::before {
-    top: auto;
-    right: 12px;
-    bottom: 1px;
-    left: 12px;
-    width: auto;
-    height: 2px;
+  .studio-settings-group {
+    --field: 100%;
+    --field-most: none;
   }
-
-  .studio-settings-group,
   .studio-settings-group .studio-card {
-    scroll-margin-top: 78px;
+    padding-inline: 14px;
+  }
+}
+
+@container studio (max-width: 820px) {
+  .studio-settings-group
+    .studio-card
+    label:has(> small):not(.studio-choice, .studio-option, .studio-capture-find)
+    > :is(select, input, .studio-input-action) {
+    grid-row: auto;
+  }
+}
+
+@container studio (max-height: 560px) {
+  .studio-settings-menu {
+    padding-top: 8px;
+  }
+  .studio-settings-menu li button {
+    min-height: 29px;
   }
 }

@@ -5,6 +5,8 @@ import {
   discardPart,
   installModel,
   lookForModels,
+  modelProblem,
+  selectModel,
   removeModel,
   stopInstall,
   useModelInstall,
@@ -95,7 +97,12 @@ describe("the speech models and their download", () => {
     ready = false;
     removal = undefined;
     asked = [];
-    useModelInstall.setState({ error: "", installing: null, installed: null });
+    useModelInstall.setState({
+      error: "",
+      failed: "",
+      installing: null,
+      installed: null,
+    });
     await lookForModels("");
   });
 
@@ -138,17 +145,30 @@ describe("the speech models and their download", () => {
     await pause();
     fail("The connection was lost.");
     await done;
-    assert.equal(state().error, "The connection was lost.");
+    assert.equal(modelProblem(state()), "The connection was lost.");
     assert.equal(state().installing, null);
     assert.equal(state().installed, null);
+    // The page of the models looks at the disk whenever it is opened.
+    await lookForModels("");
+    assert.equal(modelProblem(state()), "The connection was lost.");
 
     const again = installModel(SMALL.id);
-    assert.equal(state().error, "");
+    assert.equal(modelProblem(state()), "");
     await pause();
     finish("ggml-small-q8_0.bin");
     await again;
     assert.equal(downloads, 2);
     assert.equal(state().installed, SMALL.id);
+  });
+
+  it("says no more of a failure once another model is taken", async () => {
+    const done = installModel(SMALL.id);
+    await pause();
+    fail("The connection was lost.");
+    await done;
+    assert.notEqual(modelProblem(state()), "");
+    selectModel("base-q8_0", "ggml-base-q8_0.bin");
+    assert.equal(modelProblem(state()), "");
   });
 
   it("goes on from what a paused download has left", async () => {
@@ -159,7 +179,7 @@ describe("the speech models and their download", () => {
     await stopInstall(true);
     await done;
     assert.equal(state().installing, null);
-    assert.equal(state().error, "");
+    assert.equal(modelProblem(state()), "");
     assert.equal(state().installed, null, "nothing was taken");
     assert.equal(state().models[0]?.partialBytes, 100);
     assert.ok(!asked.includes(`discard_model_download ${SMALL.id}`));
@@ -269,7 +289,7 @@ describe("the speech models and their download", () => {
     const { whisperConfig } = useDesktopStore.getState();
     removal = "Finish your recording first.";
     assert.equal(await removeModel(BASE.id), false);
-    assert.equal(state().error, "Finish your recording first.");
+    assert.equal(modelProblem(state()), "Finish your recording first.");
     assert.equal(useDesktopStore.getState().whisperConfig, whisperConfig);
   });
 

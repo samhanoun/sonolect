@@ -1,7 +1,5 @@
-import { StudioDamaged } from "./StudioDamaged";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Archive,
   Check,
   Copy,
   Cpu,
@@ -10,9 +8,7 @@ import {
   FilePlus2,
   Mic,
   Play,
-  ShieldCheck,
   Sparkles,
-  Trash2,
   Upload,
 } from "lucide-react";
 import {
@@ -24,83 +20,40 @@ import { isMacPlatform, isTauriRuntime } from "../desktopNative";
 import { shortcutKeyNames } from "../shortcuts";
 import {
   nativeProviderCall,
-  setProviderMode,
   useProviderStore,
   transcribeUsingProvider,
 } from "../providerSettings";
 import { PageHeading } from "./PageHeading";
-import { KeepAndFree, MyLanguages, StartAndEnd } from "./StudioCaptureSettings";
 import { liveTextOf } from "../liveText";
 import { LiveWords } from "./LiveWords";
-import { StudioBubbleText } from "./StudioBubbleText";
-import { MicrophoneSettings } from "./StudioMicrophone";
-import { StudioSync } from "./StudioSync";
-import { StudioAiTools } from "./StudioAiTools";
-import { StudioAssistant } from "./StudioAssistant";
 import {
   StudioEditReview,
   StudioOnlineEdit,
   type SuggestedEdit,
 } from "./StudioOnlineEdit";
-import { StudioOwnProgram } from "./StudioOwnProgram";
-import { StudioDictationSettings } from "./StudioDictationSettings";
-import { StudioPasteSettings } from "./StudioPasteSettings";
-import { StudioSoundSettings } from "./StudioSoundSettings";
-import { StudioSpokenStart } from "./StudioSpokenStart";
-import { StudioAppearance } from "./StudioAppearance";
-import { StudioBubblePlace } from "./StudioBubblePlace";
-import { StudioDiagnostics } from "./StudioDiagnostics";
-import { FirstStepsCard, FirstStepsReminder } from "./StudioFirstRun";
-import { StudioStartupSettings } from "./StudioStartupSettings";
-import { StudioShortcuts } from "./StudioShortcuts";
-import { StudioWritingRules } from "./StudioWritingRules";
-import { StudioCallSettings } from "./StudioCallSettings";
-import { StudioCleanup } from "./StudioCleanup";
-import { StudioSettingsGroups } from "./StudioSettingsGroups";
-import { StudioSetup } from "./StudioSetup";
-import { RetentionChoice } from "./StudioRetention";
+import { FirstStepsReminder } from "./StudioFirstRun";
 import { StudioSummary } from "./StudioSummary";
 import { studioText, textIsSaved } from "../summaryDesk";
-import { StudioSummaryTemplates } from "./StudioSummaryTemplates";
 import { StudioTranslation } from "./StudioTranslation";
 import { saveTranslation } from "../saveTranslation";
-import { StudioUpdates, UpdateQuestion } from "./StudioUpdates";
+import { UpdateQuestion } from "./StudioUpdates";
 import { StudioModelSelector } from "./StudioModels";
 import { StatusNotice } from "./StudioNotice";
 import { SegmentEditor, useCapturePlayer } from "./StudioSegments";
-import { StudioLocalModel } from "./StudioLocalModel";
 import { LanguageOptions } from "./StudioLanguages";
 import { LanguageHint } from "./StudioModelHints";
 import { homeOf, sameWords, saveOpenText, useTextSave } from "../studioSave";
 import { previewCanTranscribe, submitCapturedAudioCloud } from "../voiceApi";
 import { prepareLocalAudio } from "../localAudio";
 import { copyTranscript, transcriptClipboard } from "../richClipboard";
-import {
-  CAPTURE_FORMATS,
-  compressCaptures,
-  formatSize,
-  loadCaptureFormat,
-  saveCaptureFormat,
-  type CaptureFormat,
-  type SavedCapture,
-} from "../captureStorage";
+import { loadCaptureFormat, type SavedCapture } from "../captureStorage";
 import { learnFromTranscript } from "../wordLearning";
-import { loadBubbleVisibility, saveBubbleVisibility } from "../bubbleBridge";
-import {
-  compactAccelerator,
-  displayAccelerator,
-  type BubbleVisibility,
-} from "../dictationBubble";
+import { compactAccelerator } from "../dictationBubble";
 import type { TranscriptExportFormat } from "../transcriptExport";
 import { EXPORT_FORMATS, exportOpenText } from "../openTextExport";
-import { stopSaving } from "../persistence";
-import { deleteAllLocalData } from "../privacyControls";
-import { clearFiles } from "../fileQueue";
 import { StudioFileQueue } from "./StudioFileQueue";
-import { keepFromDeletion, listSavedCaptures } from "./StudioLibrary";
-import { getSyncController, useSyncView } from "../sync/useSync";
-import { syncActionErrorText } from "../sync/syncMessages";
-import { LAUNCH_LOCALES, LOCALE_NAMES, useT, type LaunchLocale } from "../i18n";
+import { keepFromDeletion } from "./StudioLibrary";
+import { useT } from "../i18n";
 
 const countWords = (text: string) =>
   text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -778,351 +731,6 @@ export function StudioTranscribe({
           edit={suggested}
           onDone={() => setSuggested(undefined)}
         />
-      )}
-    </div>
-  );
-}
-
-/** `onLibraryChanged` reloads the library list once recordings were deleted. */
-function PrivacyControls({
-  onLibraryChanged,
-}: {
-  onLibraryChanged?: (() => unknown) | undefined;
-}) {
-  const recordingState = useDesktopStore((s) => s.recordingState);
-  const t = useT();
-  const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
-  const native = isTauriRuntime();
-  const capturing =
-    recordingState === "recording" ||
-    recordingState === "uploading" ||
-    recordingState === "requesting-permission";
-  const [format, setFormat] = useState<CaptureFormat>(() =>
-    loadCaptureFormat(),
-  );
-  const [compressing, setCompressing] = useState(false);
-  const compressNow = async () => {
-    setCompressing(true);
-    setMessage("");
-    try {
-      const done = await compressCaptures(nativeProviderCall);
-      const parts = [
-        done.recordings
-          ? t.count("studio.storage.compressed", done.recordings, {
-              size: formatSize(done.bytesFreed, t.locale),
-            })
-          : done.failed
-            ? ""
-            : t("studio.storage.nothingToCompress"),
-        done.failed ? t.count("studio.storage.failed", done.failed) : "",
-      ];
-      setMessage(parts.filter(Boolean).join(" "));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setCompressing(false);
-    }
-  };
-  const changeFormat = (next: CaptureFormat) => {
-    setFormat(next);
-    saveCaptureFormat(next);
-    setMessage(
-      !native
-        ? t("studio.privacy.savedPreview")
-        : next === "opus"
-          ? t("studio.storage.savedOpus")
-          : next === "hq"
-            ? t("studio.storage.savedHq")
-            : t("studio.storage.savedWav"),
-    );
-  };
-  const sync = getSyncController();
-  const syncAvailable = useSyncView().available;
-  const deleteEverything = async () => {
-    if (!window.confirm(t("studio.privacy.confirmDeleteAll"))) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      // With sync on, the server copy can go first; the other devices then
-      // turn sync off and keep their notes. If that fails, nothing is deleted.
-      if (
-        sync?.getView().phase === "on" &&
-        window.confirm(t("studio.sync.deleteAllServer"))
-      ) {
-        try {
-          await sync.turnOff({ deleteServerCopy: true });
-        } catch (error) {
-          setMessage(syncActionErrorText(error, t));
-          return;
-        }
-      }
-      clearFiles();
-      const result = await deleteAllLocalData(
-        native
-          ? nativeProviderCall
-          : async <T,>() =>
-              0 as unknown as T /* browser preview: nothing native */,
-        undefined,
-        sync ? { forgetSync: () => sync.forgetLocal() } : {},
-      );
-      if (result.problems.length) {
-        setMessage(
-          t("studio.privacy.partialFailure", {
-            problems: result.problems.join("; "),
-          }),
-        );
-        // The rest is gone all the same.
-        onLibraryChanged?.();
-        return;
-      }
-      // Start again from a clean state, exactly like a first launch.
-      stopSaving();
-      window.location.reload();
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <section className="studio-card studio-privacy">
-      <div className="studio-card-heading">
-        <div className="studio-icon">
-          <ShieldCheck size={25} />
-        </div>
-        <div>
-          <h3>{t("studio.privacy.title")}</h3>
-          <p>{t("studio.privacy.subtitle")}</p>
-        </div>
-      </div>
-      <div className="studio-privacy-actions">
-        <RetentionChoice
-          withSound
-          onMessage={setMessage}
-          onRemoved={onLibraryChanged}
-        />
-        <label className="studio-storage-format">
-          {t("studio.storage.format")}
-          <select
-            value={format}
-            onChange={(event) =>
-              changeFormat(event.target.value as CaptureFormat)
-            }
-          >
-            {CAPTURE_FORMATS.map((choice) => (
-              <option key={choice} value={choice}>
-                {t(`studio.storage.${choice}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {native && format !== "wav" && (
-          <button
-            className="studio-button secondary"
-            disabled={compressing || busy || capturing}
-            onClick={() => void compressNow()}
-          >
-            <Archive size={15} />
-            {compressing
-              ? t("studio.storage.compressing")
-              : t("studio.storage.compressNow")}
-          </button>
-        )}
-        <button
-          className="studio-button danger"
-          disabled={busy || capturing}
-          onClick={() => void deleteEverything()}
-        >
-          <Trash2 size={15} />
-          {busy ? t("studio.privacy.deleting") : t("studio.privacy.deleteAll")}
-        </button>
-      </div>
-      <p className="studio-muted">
-        {t("studio.privacy.deleteAllHint")}
-        {syncAvailable ? ` ${t("studio.sync.deleteAllHint")}` : ""}
-      </p>
-      {message && (
-        <p role="status" className="studio-notice">
-          {message}
-        </p>
-      )}
-    </section>
-  );
-}
-
-export function StudioSettings({
-  onLibraryChanged,
-}: {
-  onLibraryChanged?: () => unknown;
-} = {}) {
-  const state = useDesktopStore();
-  const t = useT();
-  // The shortcuts are CommandOrControl: Cmd on macOS, Ctrl elsewhere.
-  const mac = isMacPlatform();
-  const keyNames = shortcutKeyNames(t);
-  const toggleKeys = displayAccelerator(state.shortcuts.toggle, mac, keyNames);
-  const holdKeys = displayAccelerator(
-    state.shortcuts.pushToTalk,
-    mac,
-    keyNames,
-  );
-  const cancelKeys = displayAccelerator(state.shortcuts.cancel, mac, keyNames);
-  const [bubbleVisibility, setBubbleVisibility] =
-    useState<BubbleVisibility>(loadBubbleVisibility);
-  const interfaceLanguage = (
-    <section className="studio-card" aria-labelledby="own-language">
-      <h3 id="own-language">{t("studio.settings.ownLanguage")}</h3>
-      <label>
-        {t("studio.settings.interfaceLanguage")}
-        <select
-          value={
-            (LAUNCH_LOCALES as readonly string[]).includes(state.locale)
-              ? state.locale
-              : "en"
-          }
-          onChange={(e) => state.setLocale(e.target.value as LaunchLocale)}
-        >
-          {LAUNCH_LOCALES.map((locale) => (
-            <option value={locale} key={locale} lang={locale}>
-              {LOCALE_NAMES[locale]}
-            </option>
-          ))}
-        </select>
-      </label>
-    </section>
-  );
-  const spokenLanguage = (
-    <section className="studio-card" aria-labelledby="spoken-language">
-      <h3 id="spoken-language">{t("studio.tray.language")}</h3>
-      <label>
-        {t("studio.settings.dictationLanguage")}
-        <select
-          value={state.sttLanguage}
-          onChange={(e) => state.setSttLanguage(e.target.value)}
-        >
-          <option value="auto">{t("studio.settings.languageAuto")}</option>
-          <LanguageOptions own />
-        </select>
-      </label>
-      <LanguageHint
-        languages={state.sttLanguage === "auto" ? [] : [state.sttLanguage]}
-      />
-    </section>
-  );
-  const processing = (
-    <section className="studio-card" aria-labelledby="processing">
-      <h3 id="processing">{t("studio.settings.onlineTitle")}</h3>
-      <label>
-        {t("studio.mode.label")}
-        <select
-          value={state.privacyLevel}
-          onChange={(e) =>
-            state.setPrivacyLevel(e.target.value as "local" | "cloud")
-          }
-        >
-          <option value="local">{t("studio.mode.local")}</option>
-          <option value="cloud">{t("studio.mode.cloud")}</option>
-        </select>
-      </label>
-      <p className="studio-muted">
-        {t(
-          state.privacyLevel === "local"
-            ? "studio.mode.localHint"
-            : "studio.mode.cloudHint",
-        )}
-      </p>
-      <p className="studio-muted">{t("studio.settings.modeHint")}</p>
-    </section>
-  );
-  const bubble = (
-    <section className="studio-card" aria-labelledby="bubble-settings">
-      <h3 id="bubble-settings">{t("studio.settings.bubbleTitle")}</h3>
-      <p className="studio-muted">
-        {t("studio.settings.bubbleHint", {
-          toggle: toggleKeys,
-          hold: holdKeys,
-          cancel: cancelKeys,
-        })}
-      </p>
-      <label>
-        {t("studio.settings.bubbleShow")}
-        <select
-          value={bubbleVisibility}
-          onChange={(e) => {
-            const next = e.target.value as BubbleVisibility;
-            setBubbleVisibility(next);
-            saveBubbleVisibility(next);
-          }}
-        >
-          <option value="dictating">
-            {t("studio.settings.bubbleDictating")}
-          </option>
-          <option value="always">{t("studio.settings.bubbleAlways")}</option>
-          <option value="off">{t("studio.settings.bubbleOff")}</option>
-        </select>
-      </label>
-      <StudioBubbleText disabled={bubbleVisibility === "off"} />
-      <StudioBubblePlace />
-    </section>
-  );
-  return (
-    <div className="studio-page">
-      <PageHeading title={t("studio.nav.settings")} />
-      <StudioDamaged kind="settings" />
-      <StudioSettingsGroups
-        groups={{
-          dictation: (
-            <>
-              <StartAndEnd />
-              <StudioSpokenStart />
-              {spokenLanguage}
-              <MyLanguages />
-              <StudioPasteSettings />
-              <StudioDictationSettings />
-              {bubble}
-              <StudioSoundSettings />
-              <StudioCallSettings />
-            </>
-          ),
-          microphone: <MicrophoneSettings />,
-          shortcuts: <StudioShortcuts />,
-          model: <StudioLocalModel />,
-          writing: (
-            <>
-              <StudioWritingRules />
-              <StudioCleanup />
-              <StudioSummaryTemplates />
-              <StudioOwnProgram />
-            </>
-          ),
-          tools: (
-            <>
-              <StudioAssistant />
-              <StudioAiTools />
-              <StudioSync />
-            </>
-          ),
-          privacy: (
-            <>
-              {processing}
-              <KeepAndFree />
-              <PrivacyControls onLibraryChanged={onLibraryChanged} />
-              <StudioSetup />
-            </>
-          ),
-          sonolect: (
-            <>
-              <StudioAppearance />
-              {interfaceLanguage}
-              <StudioStartupSettings />
-              <StudioUpdates />
-              <FirstStepsCard />
-              <StudioDiagnostics />
-            </>
-          ),
-        }}
-      />
-      {!isTauriRuntime() && (
-        <p className="studio-notice">{t("studio.settings.previewNotice")}</p>
       )}
     </div>
   );

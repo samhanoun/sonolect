@@ -58,12 +58,13 @@ describe("the sync interface", () => {
   it("is wired into the app: lifecycle, settings, library and delete-all", async () => {
     const main = await source("../main.tsx");
     assert.match(main, /useSyncLifecycle\(\)/);
-    const workbench = await source("../components/StudioWorkbench.tsx");
-    assert.match(workbench, /<StudioSync \/>/);
+    const settings = await source("../components/StudioSettings.tsx");
+    assert.match(settings, /<StudioSync \/>/);
     const library = await source("../components/StudioLibrary.tsx");
     assert.match(library, /capture\.hasAudio !== false/);
-    assert.match(workbench, /forgetSync: \(\) => sync\.forgetLocal\(\)/);
-    assert.match(workbench, /deleteServerCopy: true/);
+    const privacy = await source("../components/StudioPrivacy.tsx");
+    assert.match(privacy, /forgetSync: \(\) => sync\.forgetLocal\(\)/);
+    assert.match(privacy, /deleteServerCopy: true/);
     const segments = await source("../components/StudioSegments.tsx");
     assert.match(segments, /hasPlayableAudio\(segment\.captureId, audioless\)/);
   });

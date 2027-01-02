@@ -5,12 +5,20 @@ import {
   GROUP_TEXTS,
   SETTINGS,
   SETTINGS_GROUPS,
+  SETTINGS_PARTS,
   type SettingsGroup,
 } from "../src/settingsIndex";
 import { installMockTauri } from "./support/mockTauri";
-import { groupButton, openPage, openSettings } from "./support/navigate";
+import {
+  groupButton,
+  everySettingsGroup,
+  groupOf,
+  openPage,
+  openSettings,
+} from "./support/navigate";
 
 const WINDOWS = {
+  keepSettings: true,
   sync: true,
   graphicsCards: {
     names: ["Example RTX"],
@@ -29,8 +37,6 @@ async function open(page: Page) {
   await openPage(page, "settings");
 }
 
-/** The group of `id`, a card or a setting. */
-const groupOf = (id: string) => SETTINGS.find((one) => one.id === id)!.group;
 /** What a group is called, in the list and above its cards. */
 const titleOf = (group: SettingsGroup) => en[GROUP_TEXTS[group].title];
 const groups = (page: Page) =>
@@ -42,48 +48,95 @@ const search = (page: Page) =>
   page.getByRole("combobox", { name: "Search the settings" });
 
 test.describe("Settings in groups", () => {
-  test("the list leads to every group, and follows the page", async ({
+  test("the list leads to every page, one in sight at a time", async ({
     page,
   }) => {
     await open(page);
-    const names = await groups(page).getByRole("button").allTextContents();
-    expect(names).toEqual([
-      "Dictation",
-      "Microphone",
-      "Shortcuts",
-      "Speech model",
-      "Writing and clean-up",
-      "AI tools and devices",
-      "Privacy and data",
-      "Sonolect",
-    ]);
-    for (const name of names) {
-      await groups(page).getByRole("button", { name, exact: true }).click();
-      const title = page.getByRole("heading", { level: 2, name, exact: true });
-      await expect(title).toBeInViewport();
-      // The next Tab goes on in the group.
-      await expect(title).toBeFocused();
-      await expect(current(page)).toHaveText(name);
+    // By what they are for, each part under a name of its own.
+    for (const { title, groups: inIt } of SETTINGS_PARTS)
+      await expect(
+        groups(page)
+          .getByRole("group", { name: en[title], exact: true })
+          .getByRole("button"),
+      ).toHaveText(inIt.map(titleOf));
+    const titles = page.getByRole("main").getByRole("heading", { level: 2 });
+    for (const group of SETTINGS_GROUPS) {
+      await groupButton(page, group).click();
+      // The next Tab goes on in the page.
+      await expect(titles).toHaveText([titleOf(group)]);
+      await expect(titles).toBeFocused();
+      await expect(titles).toBeInViewport();
+      await expect(current(page)).toHaveText(titleOf(group));
     }
-    // By hand, the list follows.
-    await page.mouse.move(900, 400);
-    await page.mouse.wheel(0, -100_000);
-    await expect(current(page)).toHaveText("Dictation");
   });
 
   test("opens where it was left", async ({ page }) => {
     await open(page);
-    const group = groupOf("shortcuts");
-    // The first group is open without having been left.
+    const group = groupOf("paste");
+    // The first page is open without having been left.
     expect(group).not.toBe(SETTINGS_GROUPS[0]);
-    await openSettings(page, "shortcuts");
+    await openSettings(page, "paste");
+    const main = page.locator(".studio-main");
+    await main.evaluate((main) => main.scrollTo(0, 200));
+    await expect(main).not.toHaveJSProperty("scrollTop", 0);
     await openPage(page, "library");
-    await expect(page.locator(".studio-main")).toHaveJSProperty("scrollTop", 0);
+    await expect(main).toHaveJSProperty("scrollTop", 0);
     await openPage(page, "settings");
     await expect(current(page)).toHaveText(titleOf(group));
+    await page.reload();
+    await openPage(page, "settings");
     await expect(
       page.getByRole("heading", { level: 2, name: titleOf(group) }),
     ).toBeInViewport();
+  });
+
+  test("every card is in the list of the search, under its page", async ({
+    page,
+  }) => {
+    await open(page);
+    await everySettingsGroup(page, async (group) => {
+      const cards = new Set(
+        SETTINGS.filter((one) => one.group === group).map(
+          ({ card }) => en[card],
+        ),
+      );
+      await expect
+        .poll(async () =>
+          (await page.locator(".studio-card h3:visible").allTextContents())
+            .map((title) => title.trim())
+            .sort(),
+        )
+        .toEqual([...cards].sort());
+    });
+  });
+
+  test("a shortcut is not recorded any more once its page was left", async ({
+    page,
+  }) => {
+    await open(page);
+    await openSettings(page, "shortcuts");
+    const row = page.getByRole("group", { name: "Hold to talk" });
+    await row.getByRole("button", { name: /^Change/ }).click();
+    const more = page.getByRole("group", { name: "Copy last dictation" });
+    await expect(row.getByText("Press keys…")).toBeVisible();
+    await openSettings(page, "look");
+    await openSettings(page, "shortcuts");
+    await expect(row.getByRole("button", { name: /^Change/ })).toBeVisible();
+    await more.getByRole("button", { name: /^Set/ }).click();
+    await openSettings(page, "look");
+    await openSettings(page, "shortcuts");
+    await expect(more.getByRole("button", { name: /^Set/ })).toBeVisible();
+  });
+
+  test("keeps what was typed while another page is open", async ({ page }) => {
+    await open(page);
+    await openSettings(page, "languages");
+    const find = page.getByRole("searchbox", { name: "Find a language" });
+    await find.fill("fren");
+    await openSettings(page, "look");
+    await expect(find).toBeHidden();
+    await openSettings(page, "languages");
+    await expect(find).toHaveValue("fren");
   });
 
   test("a word finds a setting, with the keyboard only", async ({ page }) => {
@@ -127,19 +180,18 @@ test.describe("Settings in groups", () => {
     await expect(current(page)).toHaveText(titleOf(groupOf("shortcuts")));
   });
 
-  test("in a narrow window the groups are a row above the page", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 900, height: 700 });
+  test("the list is all there in a small window", async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 600 });
     await open(page);
-    const last = SETTINGS_GROUPS.at(-1)!;
-    await groupButton(page, last).click();
-    await expect(groupButton(page, last)).toBeInViewport();
-    const list = (await groups(page).boundingBox())!;
-    const title = (await page
-      .getByRole("heading", { level: 2, name: titleOf(last) })
-      .boundingBox())!;
-    expect(title.y).toBeGreaterThanOrEqual(list.y + list.height);
+    for (const group of [SETTINGS_GROUPS.at(-1)!, SETTINGS_GROUPS[0]!]) {
+      await groupButton(page, group).click();
+      await expect(groupButton(page, group)).toBeInViewport({ ratio: 1 });
+      const title = page.getByRole("heading", {
+        level: 2,
+        name: titleOf(group),
+      });
+      await expect(title).toBeInViewport({ ratio: 1 });
+    }
     expect(
       await page.evaluate(
         () =>
@@ -161,7 +213,15 @@ for (const [locale, texts, field] of [
       await open(page);
       const input = page.getByRole("combobox", { name: field });
       const lost: string[] = [];
-      for (const { id, card, label } of SETTINGS) {
+      for (const { id, card, label, group } of SETTINGS) {
+        // From another page each time: this one has to open first.
+        await groupButton(
+          page,
+          SETTINGS_GROUPS.find((one) => one !== group)!,
+        ).click();
+        await expect(
+          page.locator(".studio-settings-group h2:visible"),
+        ).toBeFocused();
         await input.fill(texts[label ?? card]);
         await page.locator(`[data-setting="${id}"]`).click();
         // Its card lights up first when the setting itself is still loading.
@@ -172,7 +232,23 @@ for (const [locale, texts, field] of [
         );
         await expect(lit)
           .toBeInViewport({ timeout: 2500 })
-          .catch(() => lost.push(id));
+          .catch(() => lost.push(`${id}: not in sight`));
+        // One goes on from there with the keyboard.
+        await expect
+          .poll(
+            () =>
+              lit.evaluate(
+                (lit) =>
+                  lit.contains(document.activeElement) ||
+                  // Nothing in it can be used yet.
+                  !lit.querySelector(
+                    "input:enabled, select:enabled, textarea:enabled, button:enabled, summary, h3",
+                  ),
+              ),
+            { timeout: 2000 },
+          )
+          .toBe(true)
+          .catch(() => lost.push(`${id}: not focused`));
         await page.evaluate(() =>
           document
             .querySelectorAll(".studio-found")

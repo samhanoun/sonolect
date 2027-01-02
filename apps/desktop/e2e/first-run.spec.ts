@@ -186,7 +186,7 @@ test.describe("First steps", () => {
     ).toBeChecked();
     await go(page, "Finish later");
     await expect(title(page)).toHaveText("Home");
-    await expect(page.getByText(/under “First steps”/)).toBeVisible();
+    await expect(page.getByText(/under “Help”/)).toBeVisible();
 
     await page.reload();
     await expect(title(page)).toHaveText("Home");
@@ -489,7 +489,7 @@ test.describe("First steps in French", () => {
       ).toBeNull();
     }
     // The other language is used at once.
-    await page.getByText("English", { exact: true }).first().click();
+    await page.getByRole("radio", { name: "English" }).check();
     await expect(title(page)).toHaveText("Which languages do you use?");
   });
 });

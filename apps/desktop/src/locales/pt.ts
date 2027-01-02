@@ -987,7 +987,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.languages.notFound": "Nenhum idioma tem esse nome.",
   "studio.settings.modeHint":
     "“Somente local” impede o processamento online de áudio e texto. Consultar o catálogo de modelos e baixá-los são ações separadas.",
-  "studio.settings.shortcutsTitle": "Atalhos e armazenamento",
+  "studio.settings.shortcutsTitle": "Atalhos do ditado",
+  "studio.shortcuts.more": "Mais atalhos",
   "studio.settings.shortcutToggle": "Iniciar ou parar a gravação",
   "studio.settings.shortcutHold": "Segurar para falar",
   "studio.settings.shortcutNav": "Busca rápida",
@@ -1019,7 +1020,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "As gravações podem durar até quatro horas e ficam salvas neste dispositivo pelo tempo escolhido acima. As chaves de API ficam no Gerenciador de Credenciais do Windows.",
   "studio.settings.previewNotice":
     "Esta é a prévia no navegador. A instalação de modelos e o reconhecimento local funcionam no app para computador do Sonolect.",
-  "studio.privacy.title": "Privacidade e retenção",
+  "studio.privacy.title": "Gravações salvas",
+  "studio.privacy.everything": "Excluir tudo",
   "studio.privacy.subtitle":
     "Em “Somente local”, gravações e transcrições nunca saem deste dispositivo.",
   "studio.privacy.keep": "Manter as gravações",
@@ -1624,6 +1626,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.capture.languages.detect": "Detectar o idioma",
   "studio.capture.languages.full": "No máximo {count} idiomas.",
   "studio.capture.keep": "O que fica de um ditado",
+  "studio.capture.memory": "Memória",
   "studio.capture.keep.effect":
     "Para ditados em outros apps. As gravações feitas no estúdio são sempre mantidas.",
   "studio.capture.keep.all": "Texto e áudio",
@@ -1974,9 +1977,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.transcribe.new": "Nova",
   "studio.transcribe.newHint":
     "Começa uma transcrição vazia. Desfazer traz esta de volta.",
-  "studio.dictationSettings.title": "Ditado",
-  "studio.dictationSettings.hint":
-    "Como suas palavras entram no app em que você está escrevendo.",
+  "studio.dictationSettings.title": "Em volta do cursor",
+  "studio.dictationSettings.learning": "Aprender com você",
   "studio.dictationSettings.spaceAfter":
     "Adicionar um espaço depois de cada ditado",
   "studio.dictationSettings.spaceAfter.effect":
@@ -2223,7 +2225,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "bubble.paste.replaced":
     "Enquanto isso, outra coisa foi copiada. Agora seu ditado está na área de transferência: pressione {key}.",
   "bubble.paste.notAllowed":
-    "Copiado. O macOS ainda não deixa o Sonolect colar: veja “Para onde vão suas palavras” nas configurações. Até lá, pressione {key}.",
+    "Copiado. O macOS ainda não deixa o Sonolect colar: veja “Colagem” nas configurações. Até lá, pressione {key}.",
   "bubble.paste.lineBreak":
     "Não colado: aqui, uma simples quebra de linha poderia executar um comando.",
   "bubble.paste.enterMissed": "Colado. Pressione Enter você mesmo.",
@@ -2683,6 +2685,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Você continua vendo o balão e a janela pequena de notas, mas eles não aparecem em reuniões, gravações e capturas de tela. Em um Windows 10 mais antigo, aparece um quadro preto no lugar.",
   "studio.startup.words":
     "Controlar o ditado com um script ou outra ferramenta",
+  "studio.startup.words.all": "As palavras, com exemplos",
   "studio.startup.words.hint":
     "Inicie o Sonolect de novo com uma destas palavras. O Sonolect que já está aberto faz o resto.",
   "studio.startup.word.toggle": "começa ou para um ditado",
@@ -2765,6 +2768,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.cleanup.why.changed":
     "O modelo mudou o que você disse, por isso o texto dele não foi usado. Este é o texto das regras de escrita.",
   "studio.cleanup.limits": "Tempo e idiomas",
+  "studio.cleanup.translation": "Tradução",
   "studio.cleanup.seconds": "Espera máxima para um ditado curto",
   "studio.cleanup.seconds.hint":
     "Quando o tempo acaba, o texto é colado sem revisão. Ditados longos têm um pouco mais de tempo, e os muito curtos não esperam nada.",
@@ -3147,18 +3151,41 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.rules.codeNames": "Escrever nomes para código",
   "studio.rules.codeNames.effect":
     "“Camel case user name” vira userName, e “main ponto tsx” vira main.tsx. Também snake, pascal, kebab e constant case. Em um editor de código, “mencione main ponto tsx” vira @main.tsx.",
-  "studio.group.dictation": "Ditado",
-  "studio.group.dictation.hint":
-    "Como um ditado começa e termina, e para onde vão suas palavras.",
   "studio.group.microphone.hint":
-    "Qual deles ouve, e o que acontece quando não está conectado.",
+    "Qual microfone escuta, quando começa e termina, e o que você ouve enquanto isso.",
+  "studio.group.languages": "Idiomas",
+  "studio.group.languages.hint":
+    "Os idiomas que você fala e aquele em que seu texto é escrito.",
   "studio.group.shortcuts.hint": "As teclas que funcionam em todos os apps.",
   "studio.group.model": "Modelo de fala",
   "studio.group.model.hint": "O que transforma sua voz em texto.",
-  "studio.group.writing": "Escrita e revisão",
-  "studio.group.writing.hint": "Como fica seu texto antes de ser colado.",
-  "studio.group.tools": "Ferramentas de IA e dispositivos",
-  "studio.group.tools.hint": "O assistente, e o que mais pode ler suas notas.",
+  "studio.group.writing": "Escrita",
+  "studio.group.writing.hint":
+    "Maiúsculas, pontuação, listas e números: regras fixas, sem modelo de texto.",
+  "studio.group.cleanup": "Revisão por IA",
+  "studio.group.cleanup.hint":
+    "Um modelo de texto revisa seu ditado antes de colar, se você quiser.",
+  "studio.group.paste": "Colagem",
+  "studio.group.paste.hint":
+    "Como suas palavras chegam ao aplicativo em que você escreve.",
+  "studio.group.bubble": "Balão",
+  "studio.group.bubble.hint": "O que você vê na tela enquanto fala.",
+  "studio.group.calls": "Chamadas e resumos",
+  "studio.group.calls.hint":
+    "Por quanto tempo uma chamada é gravada, o calendário que dá nome a ela e como fica o resumo.",
+  "studio.group.assistant.hint":
+    "O que você pode perguntar por voz e o que ele pode ler para responder.",
+  "studio.group.connect": "Conexões",
+  "studio.group.connect.hint":
+    "Outros programas que leem suas notas, alteram seus textos ou iniciam um ditado.",
+  "studio.group.look.hint":
+    "Claro ou escuro, o tamanho dos textos e o idioma do Sonolect.",
+  "studio.group.system": "Sistema",
+  "studio.group.system.hint":
+    "Como o Sonolect inicia, se mantém atualizado e acompanha você em outro dispositivo.",
+  "studio.group.help": "Ajuda",
+  "studio.group.help.hint":
+    "Os primeiros passos de novo e um relatório para quando algo der errado.",
   "studio.group.privacy": "Privacidade e dados",
   "studio.group.privacy.hint":
     "O que fica neste computador, e o que pode ir para a internet.",
@@ -3169,8 +3196,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.sidebar.showNames": "Mostrar os nomes",
   "studio.words.home": "visão geral, começo",
   "studio.words.speech": "texto em voz, ler, ouvir, livro, documento, PDF",
-  "studio.group.sonolect.hint": "O próprio app.",
   "studio.settings.groups": "Partes das configurações",
+  "studio.settings.path": "O ditado, passo a passo",
+  "studio.settings.tools": "Outras ferramentas",
+  "studio.group.microphone": "Microfone e escuta",
   "studio.settings.search": "Buscar nas configurações",
   "studio.settings.search.placeholder": "Buscar…",
   "studio.settings.search.clear": "Limpar a busca",
@@ -3208,9 +3237,10 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.words.graphics":
     "placa de vídeo, placa gráfica, GPU, processador, CPU, velocidade",
   "studio.words.cleanup":
-    "IA, reescrever, corrigir, limpar, gramática, hesitações, vícios de linguagem",
+    "IA, reescrever, corrigir, limpar, gramática, hesitações, vícios de linguagem, escrita e revisão",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistente, Claude, Cursor, acesso",
+  "studio.words.aiTools":
+    "MCP, assistente, Claude, Cursor, acesso, Ferramentas de IA e dispositivos",
   "studio.words.assistant": "perguntar, pergunta, resposta, IA, chat, agente",
   "studio.words.online": "nuvem, internet, offline, local, privacidade",
   "studio.words.recordings":
@@ -3267,7 +3297,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.palette.setting": "Configuração",
   "studio.firstRun.later": "Terminar depois",
   "studio.firstRun.later.toast":
-    "Você pode continuar quando quiser nas configurações, em “Primeiros passos”.",
+    "Você pode continuar quando quiser nas configurações, em “Ajuda”.",
   "studio.firstRun.done": "feito",
   "studio.firstRun.percent": "{progress}%",
   "studio.firstRun.next": "Continuar",

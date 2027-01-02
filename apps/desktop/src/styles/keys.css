@@ -1,7 +1,8 @@
 /* The shortcuts card of the settings, and the list of shortcuts. */
 .studio-keys-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* Two buttons with long names stand under each other. */
+  grid-template-columns: minmax(38%, 1fr) minmax(0, auto);
   gap: 8px 16px;
   align-items: center;
   padding: 14px 0;
@@ -22,6 +23,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* One combination: the button for another one is beside it, if it fits. */
+@container studio (min-width: 1001px) {
+  .studio-keys-row ul:has(> li:first-child + .studio-keys-add) {
+    display: flex;
+  }
 }
 .studio-keys-row li,
 .studio-keys-more {

@@ -219,16 +219,8 @@ export function MicrophoneSettings() {
   const unnamed = microphones.some((microphone) => !microphone.label);
 
   return (
-    <section className="studio-card">
-      <div className="studio-card-heading">
-        <div className="studio-icon">
-          <Mic size={25} />
-        </div>
-        <div>
-          <h3>{t("studio.mic.title")}</h3>
-          <p>{t("studio.mic.meta")}</p>
-        </div>
-      </div>
+    <section className="studio-card" aria-labelledby="microphone-settings">
+      <h3 id="microphone-settings">{t("studio.mic.title")}</h3>
       {(systemAudio || captureSource === "system") && (
         <label>
           {t("studio.source.label")}

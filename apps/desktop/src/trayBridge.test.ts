@@ -599,11 +599,13 @@ describe("tray: what is chosen there", () => {
     choose("cleanup:off");
     await settle();
     assert.deepEqual(asked, [], "nothing is missing for that");
+    assert.equal(takeTarget(), null);
     choose("cleanup:strong");
     await settle();
     assert.equal(useDictationSettings.getState().cleanupLevel, "strong");
     assert.deepEqual(asked, ["view settings"]);
     assert.deepEqual(commands, ["bubble_open_main"]);
+    assert.equal(takeTarget(), "text-model", "it leads to what is missing");
     useDictationSettings.setState(before);
   });
 

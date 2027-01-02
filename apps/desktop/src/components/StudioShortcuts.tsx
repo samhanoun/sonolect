@@ -219,9 +219,13 @@ export function StudioShortcuts() {
     setSlot(next);
     setNotice({ text: "" });
   };
+  // Who leaves the page is not recording keys any more, also once back.
   useEffect(
     () => () => {
       attempt.current += 1;
+      workedOn.current = null;
+      setSlot(null);
+      setNotice({ text: "" });
     },
     [],
   );
@@ -306,196 +310,211 @@ export function StudioShortcuts() {
   );
 
   return (
-    <section className="studio-card studio-keys-card">
-      <div className="studio-shortcut-header">
-        <h3>{t("studio.settings.shortcutsTitle")}</h3>
-        <span>
-          <button
-            type="button"
-            className="studio-button ghost"
-            onClick={() => setShortcutSheetOpen(true)}
-          >
-            {t("studio.shortcuts.seeAll")}
-          </button>
-          <button
-            type="button"
-            className="studio-button ghost"
-            onClick={() => {
-              edit(null);
-              resetShortcuts();
-              setNotice({ text: t("studio.settings.shortcutResetDone") });
-            }}
-          >
-            {t("studio.settings.shortcutReset")}
-          </button>
-        </span>
-      </div>
-      {SHORTCUT_ACTIONS.map((action) => {
-        const label = t(LABELS[action]);
-        const limit = LIMITS[action];
-        const combinations = combinationsOf(shortcuts, action);
-        const editing = slot?.action === action ? slot.index : -1;
-        return (
-          <div
-            className="studio-keys-row"
-            key={action}
-            role="group"
-            aria-label={label}
-            ref={(row) => {
-              if (row) rows.current.set(action, row);
-              else rows.current.delete(action);
-            }}
-          >
-            <div>
-              <h4>{label}</h4>
-              {limit && <p className="studio-keys-note">{t(limit)}</p>}
-            </div>
-            <ul>
-              {combinations.map((accelerator, index) => {
-                const keys = keysText(accelerator);
-                if (editing === index)
-                  return (
-                    <li key={accelerator}>
-                      {recording}
-                      {leave}
-                    </li>
-                  );
-                const state = states[accelerator];
-                return (
-                  <li key={accelerator}>
-                    {/* The cancel key is only tried while dictating. */}
-                    {!(action === "cancel" && state === "works") && (
-                      <StateTag state={state} />
-                    )}
-                    <kbd>{keys}</kbd>
-                    <button
-                      type="button"
-                      className="studio-button secondary"
-                      aria-label={t("studio.shortcuts.changeKeys", {
-                        keys,
-                        action: label,
-                      })}
-                      onClick={() => edit({ action, index })}
-                    >
-                      {t("studio.settings.shortcutChange")}
-                    </button>
-                    {combinations.length > 1 && (
-                      <button
-                        type="button"
-                        className="studio-button ghost"
-                        aria-label={t("studio.shortcuts.removeKeys", {
-                          keys,
-                          action: label,
-                        })}
-                        onClick={() => remove({ action, index })}
-                      >
-                        {t("studio.shortcuts.remove")}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-              {editing === combinations.length && (
-                <li>
-                  {recording}
-                  {leave}
-                </li>
-              )}
-              {!limit && !slot && combinations.length < MOST_COMBINATIONS && (
-                <li>
-                  <button
-                    type="button"
-                    className="studio-button ghost"
-                    aria-label={t("studio.shortcuts.addTo", { action: label })}
-                    onClick={() => edit({ action, index: combinations.length })}
-                  >
-                    {t("studio.shortcuts.add")}
-                  </button>
-                </li>
-              )}
-            </ul>
-            {/* Always there, so that a screen reader says what appears. */}
-            <div role="status" className="studio-keys-status">
-              {(notice.action === action ? notice.text : "") ||
-                (slot?.action === action &&
-                  t(
-                    hooksAvailable()
-                      ? "studio.shortcuts.pressHintAlone"
-                      : "studio.shortcuts.pressHint",
-                  ))}
-            </div>
-            {notice.action === action && notice.suggest && (
-              <div className="studio-keys-more">
-                {suggestion(notice.suggest)}
-              </div>
-            )}
-            {combinations.map((accelerator, index) => {
-              const fails = (states[accelerator] ?? "works") !== "works";
-              const warning = shortcutWarning(accelerator, action);
-              if (slot || (!fails && !warning)) return null;
-              return (
-                <div className="studio-keys-more" key={accelerator}>
-                  {warning && (
-                    <p className="studio-keys-note warn">{t(warning)}</p>
-                  )}
-                  {suggestion({ action, index })}
-                </div>
-              );
-            })}
-          </div>
-        );
-      })}
-      {isTauriRuntime() &&
-        EXTRA_ACTIONS.map((action) => {
+    <>
+      <section
+        className="studio-card studio-keys-card"
+        aria-labelledby="main-shortcuts"
+      >
+        <div className="studio-shortcut-header">
+          <h3 id="main-shortcuts">{t("studio.settings.shortcutsTitle")}</h3>
+          <span>
+            <button
+              type="button"
+              className="studio-button ghost"
+              onClick={() => setShortcutSheetOpen(true)}
+            >
+              {t("studio.shortcuts.seeAll")}
+            </button>
+            <button
+              type="button"
+              className="studio-button ghost"
+              onClick={() => {
+                edit(null);
+                resetShortcuts();
+                setNotice({ text: t("studio.settings.shortcutResetDone") });
+              }}
+            >
+              {t("studio.settings.shortcutReset")}
+            </button>
+          </span>
+        </div>
+        {SHORTCUT_ACTIONS.map((action) => {
           const label = t(LABELS[action]);
+          const limit = LIMITS[action];
+          const combinations = combinationsOf(shortcuts, action);
+          const editing = slot?.action === action ? slot.index : -1;
           return (
             <div
               className="studio-keys-row"
               key={action}
               role="group"
               aria-label={label}
+              ref={(row) => {
+                if (row) rows.current.set(action, row);
+                else rows.current.delete(action);
+              }}
             >
               <div>
                 <h4>{label}</h4>
-                <p className="studio-keys-note">
-                  {t(`studio.shortcuts.${action}.what`)}
-                </p>
+                {limit && <p className="studio-keys-note">{t(limit)}</p>}
               </div>
-              <OptionalShortcut
-                use={action}
-                name={label}
-                accelerator={shortcuts[action]}
-                suggestion={suggestExtra(shortcuts, action, states)}
-                onChange={(keys) =>
-                  useDesktopStore.getState().setExtraShortcut(action, keys)
-                }
-              />
+              <ul>
+                {combinations.map((accelerator, index) => {
+                  const keys = keysText(accelerator);
+                  if (editing === index)
+                    return (
+                      <li key={accelerator}>
+                        {recording}
+                        {leave}
+                      </li>
+                    );
+                  const state = states[accelerator];
+                  return (
+                    <li key={accelerator}>
+                      {/* The cancel key is only tried while dictating. */}
+                      {!(action === "cancel" && state === "works") && (
+                        <StateTag state={state} />
+                      )}
+                      <kbd>{keys}</kbd>
+                      <button
+                        type="button"
+                        className="studio-button secondary"
+                        aria-label={t("studio.shortcuts.changeKeys", {
+                          keys,
+                          action: label,
+                        })}
+                        onClick={() => edit({ action, index })}
+                      >
+                        {t("studio.settings.shortcutChange")}
+                      </button>
+                      {combinations.length > 1 && (
+                        <button
+                          type="button"
+                          className="studio-button ghost"
+                          aria-label={t("studio.shortcuts.removeKeys", {
+                            keys,
+                            action: label,
+                          })}
+                          onClick={() => remove({ action, index })}
+                        >
+                          {t("studio.shortcuts.remove")}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+                {editing === combinations.length && (
+                  <li>
+                    {recording}
+                    {leave}
+                  </li>
+                )}
+                {!limit && !slot && combinations.length < MOST_COMBINATIONS && (
+                  <li className="studio-keys-add">
+                    <button
+                      type="button"
+                      className="studio-button ghost"
+                      aria-label={t("studio.shortcuts.addTo", {
+                        action: label,
+                      })}
+                      onClick={() =>
+                        edit({ action, index: combinations.length })
+                      }
+                    >
+                      {t("studio.shortcuts.add")}
+                    </button>
+                  </li>
+                )}
+              </ul>
+              {/* Always there, so that a screen reader says what appears. */}
+              <div role="status" className="studio-keys-status">
+                {(notice.action === action ? notice.text : "") ||
+                  (slot?.action === action &&
+                    t(
+                      hooksAvailable()
+                        ? "studio.shortcuts.pressHintAlone"
+                        : "studio.shortcuts.pressHint",
+                    ))}
+              </div>
+              {notice.action === action && notice.suggest && (
+                <div className="studio-keys-more">
+                  {suggestion(notice.suggest)}
+                </div>
+              )}
+              {combinations.map((accelerator, index) => {
+                const fails = (states[accelerator] ?? "works") !== "works";
+                const warning = shortcutWarning(accelerator, action);
+                if (slot || (!fails && !warning)) return null;
+                return (
+                  <div className="studio-keys-more" key={accelerator}>
+                    {warning && (
+                      <p className="studio-keys-note warn">{t(warning)}</p>
+                    )}
+                    {suggestion({ action, index })}
+                  </div>
+                );
+              })}
             </div>
           );
         })}
-      <label>
-        {t("studio.shortcuts.tap")}
-        <select
-          value={tapToLock}
-          onChange={(event) =>
-            changeDictationSettings({
-              tapToLock: event.target.value as TapToLock,
-            })
-          }
+        <label className="studio-long-choice">
+          {t("studio.shortcuts.tap")}
+          <select
+            value={tapToLock}
+            onChange={(event) =>
+              changeDictationSettings({
+                tapToLock: event.target.value as TapToLock,
+              })
+            }
+          >
+            {TAPS.map((tap) => (
+              <option key={tap} value={tap}>
+                {t(`studio.shortcuts.tap.${tap}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <StudioHoldTime onTry={() => edit(null)} />
+        <div role="status" className="studio-keys-status">
+          {!notice.action && notice.text}
+        </div>
+      </section>
+      {isTauriRuntime() && (
+        <section
+          className="studio-card studio-keys-card"
+          aria-labelledby="more-shortcuts"
         >
-          {TAPS.map((tap) => (
-            <option key={tap} value={tap}>
-              {t(`studio.shortcuts.tap.${tap}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <StudioHoldTime onTry={() => edit(null)} />
-      <div role="status" className="studio-keys-status">
-        {!notice.action && notice.text}
-      </div>
-      <p className="studio-muted">{t("studio.settings.storageHint")}</p>
-    </section>
+          <h3 id="more-shortcuts">{t("studio.shortcuts.more")}</h3>
+          {EXTRA_ACTIONS.map((action) => {
+            const label = t(LABELS[action]);
+            return (
+              <div
+                className="studio-keys-row"
+                key={action}
+                role="group"
+                aria-label={label}
+              >
+                <div>
+                  <h4>{label}</h4>
+                  <p className="studio-keys-note">
+                    {t(`studio.shortcuts.${action}.what`)}
+                  </p>
+                </div>
+                <OptionalShortcut
+                  use={action}
+                  name={label}
+                  accelerator={shortcuts[action]}
+                  suggestion={suggestExtra(shortcuts, action, states)}
+                  onChange={(keys) =>
+                    useDesktopStore.getState().setExtraShortcut(action, keys)
+                  }
+                />
+              </div>
+            );
+          })}
+        </section>
+      )}
+    </>
   );
 }
 

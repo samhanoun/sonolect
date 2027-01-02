@@ -116,7 +116,7 @@ test.describe("Text model", () => {
     });
     await openPage(page, "transforms");
     const card = page.getByRole("region", { name: "Rewrite a text" });
-    await card.getByText("Customer", { exact: true }).click();
+    await card.getByRole("radio", { name: /^Customer/ }).check();
     await card
       .getByLabel("Your text")
       .fill("can you send me the the report on tuesday");

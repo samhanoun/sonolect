@@ -21,6 +21,7 @@ import {
   transformOf,
   transformUse,
   withCombinations,
+  withDefaultShortcuts,
   withExtraShortcut,
   withTransformShortcut,
 } from "./shortcuts";
@@ -421,6 +422,40 @@ describe("which shortcuts are possible", () => {
     const names = shortcutKeyNames((key) => key);
     assert.equal(names["Right Ctrl"], "studio.keys.rightCtrl");
     assert.equal(names.Numpad7, "studio.keys.numpad");
+  });
+});
+
+describe("the shortcuts of dictation as they were at first", () => {
+  it("leave those of the other cards alone", () => {
+    const own = withTransformShortcut(
+      withExtraShortcut(
+        withCombinations(DEFAULTS, "toggle", ["F8", "F9"]),
+        "pasteLast",
+        "Alt+Shift+Z",
+      ),
+      "polish",
+      "Alt+Shift+P",
+    );
+    const next = withDefaultShortcuts(own, DEFAULTS);
+    assert.deepEqual(combinationsOf(next, "toggle"), [DEFAULTS.toggle]);
+    assert.equal(next.pasteLast, own.pasteLast);
+    assert.deepEqual(next.transforms, own.transforms);
+  });
+
+  it("take back a combination that another one has now", () => {
+    const own = withTransformShortcut(
+      withExtraShortcut(
+        withCombinations(DEFAULTS, "toggle", ["F8"]),
+        "pasteLast",
+        DEFAULTS.toggle,
+      ),
+      "polish",
+      "Alt+Shift+P",
+    );
+    const next = withDefaultShortcuts(own, DEFAULTS);
+    assert.equal(next.pasteLast, undefined);
+    assert.deepEqual(next.transforms, own.transforms);
+    assert.equal(findShortcutConflict(next, "toggle", next.toggle), null);
   });
 });
 

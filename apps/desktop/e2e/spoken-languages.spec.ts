@@ -263,7 +263,9 @@ test.describe("The next language", () => {
       page.getByRole("option", { name: /^Dictation language: / }),
     ).toHaveText([/Auto-detect/, /English/, /Français/]);
     await expect(
-      page.getByRole("option", { name: /^Next dictation language/ }),
+      page
+        .getByRole("option", { name: /^Next dictation language/ })
+        .filter({ hasNotText: "More shortcuts" }),
     ).toBeVisible();
     await query.fill("swedish");
     await expect(
@@ -351,7 +353,7 @@ test.describe("The speech model's own translation", () => {
     options: Parameters<typeof open>[1],
   ) => {
     await open(page, options);
-    await openSettings(page, "limits");
+    await openSettings(page, "translation");
   };
 
   test("is offered for English, and works without a text model", async ({
@@ -387,7 +389,7 @@ test.describe("The speech model's own translation", () => {
     await expect(effect).not.toContainText("Transcribe again");
     await openSettings(page, "keep");
     await page.getByLabel(/^Text and audio/).check();
-    await openSettings(page, "limits");
+    await openSettings(page, "translation");
     await expect(effect).toContainText("Transcribe again");
   });
 
@@ -406,7 +408,7 @@ test.describe("The speech model's own translation", () => {
       );
     });
     await page.reload();
-    await openSettings(page, "limits");
+    await openSettings(page, "translation");
     const notice = page.getByText(/^The speech service in use does not/);
     await expect(notice).toContainText("It takes a text model, or a speech");
     // Another model of this computer would not help while a service hears.
