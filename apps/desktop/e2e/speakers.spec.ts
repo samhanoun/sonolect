@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openRow, recordings } from "./support/library";
 import {
   emitNativeEvent,
   installMockTauri,
@@ -69,10 +70,8 @@ const talk: MockCapture = {
 /** Opens the saved recording whose transcript starts with `text`. */
 async function openRecording(page: Page, text: string) {
   await openPage(page, "library");
-  await page
-    .locator(".studio-card", { hasText: text })
-    .getByRole("button", { name: /^Open editor/ })
-    .click();
+  const card = await openRow(recordings(page, text));
+  await card.getByRole("button", { name: /^Open editor/ }).click();
   await page.getByRole("button", { name: "Segments", exact: true }).click();
 }
 

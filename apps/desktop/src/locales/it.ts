@@ -852,6 +852,7 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.library.emptyBody":
     "Le registrazioni compariranno qui dopo che avrai dettato o importato un audio nell’app desktop.",
   "studio.library.createFirst": "Crea la tua prima registrazione",
+  "studio.transcripts.import.short": "Importa",
   "studio.transcripts.import": "Importa trascrizioni",
   "studio.transcripts.import.effect":
     "Testo, Markdown, sottotitoli (SRT, VTT) e JSON, da Sonolect e da altre app",
@@ -1171,7 +1172,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Voce in testo",
   "studio.task.tts": "Testo in voce",
   "studio.task.text": "Modifica del testo",
-  "studio.models.tabProviders": "Fornitori",
+  "studio.models.tabProviders": "Servizi in rete",
+  "studio.models.where": "Chi ascolta le tue dettature",
+  "studio.models.onlineEdit": "Modifica in rete, nella pagina Trascrivi",
   "studio.models.provider": "Fornitore",
   "studio.models.providerFor": "Fornitore per {task}",
   "studio.models.model": "Modello",
@@ -1210,13 +1213,9 @@ export const it: Partial<Record<LocaleKeys, string>> = {
   "studio.models.localBody":
     "Il modello vocale funziona sul tuo computer. Nessuna chiave API. Nessun account. Nessun audio caricato online.",
   "studio.models.manageLocal": "Gestisci il modello locale",
-  "studio.models.workflowTitle": "Un modello per ogni passaggio",
-  "studio.models.workflowBody": "Ogni compito può usare un modello diverso.",
-  "studio.models.chooseModel": "Scegli un modello →",
   "studio.models.controlTitle": "Decidi sempre tu",
   "studio.models.controlBody":
     "Aggiungere una chiave non cambia la modalità di elaborazione. Audio e testo vanno online solo quando scegli l’elaborazione nel cloud.",
-  "studio.models.privateDefault": "Privato fin dall’inizio",
   "studio.models.filtered":
     "I modelli sono filtrati in base alle funzioni pubblicate dal fornitore.",
   "studio.models.zenNotice":

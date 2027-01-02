@@ -864,6 +864,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.library.emptyBody":
     "Vos enregistrements apparaîtront ici après une dictée ou un import audio dans l'application de bureau.",
   "studio.library.createFirst": "Créer votre premier enregistrement",
+  "studio.transcripts.import.short": "Importer",
   "studio.transcripts.import": "Importer des transcriptions",
   "studio.transcripts.import.effect":
     "Texte, Markdown, sous-titres (SRT, VTT) et JSON, de Sonolect et d’autres applications",
@@ -1190,7 +1191,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.task.stt": "Reconnaissance vocale",
   "studio.task.tts": "Synthèse vocale",
   "studio.task.text": "Réécriture de texte",
-  "studio.models.tabProviders": "Fournisseurs",
+  "studio.models.tabProviders": "Services en ligne",
+  "studio.models.where": "Qui écoute vos dictées",
+  "studio.models.onlineEdit": "Retouche en ligne, dans la page Transcrire",
   "studio.models.provider": "Fournisseur",
   "studio.models.providerFor": "Fournisseur\u00a0: {task}",
   "studio.models.model": "Modèle",
@@ -1229,14 +1232,9 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.models.localBody":
     "Le modèle vocal fonctionne sur votre ordinateur. Sans clé API. Sans compte. Sans envoi d’audio.",
   "studio.models.manageLocal": "Gérer le modèle local",
-  "studio.models.workflowTitle": "Configurez votre flux vocal",
-  "studio.models.workflowBody":
-    "Chaque tâche peut utiliser un modèle différent.",
-  "studio.models.chooseModel": "Choisir un modèle →",
   "studio.models.controlTitle": "Toujours sous votre contrôle",
   "studio.models.controlBody":
     "Ajouter une clé ne change pas votre mode de traitement. L'audio et le texte ne partent en ligne que si vous choisissez le traitement cloud.",
-  "studio.models.privateDefault": "Privé par défaut",
   "studio.models.filtered":
     "Les modèles sont filtrés selon les capacités publiées par le fournisseur.",
   "studio.models.zenNotice":

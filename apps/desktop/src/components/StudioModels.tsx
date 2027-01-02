@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Cpu,
   RefreshCw,
@@ -6,7 +6,6 @@ import {
   ShieldCheck,
   Terminal,
   ArrowUpRight,
-  Check,
 } from "lucide-react";
 import { useDesktopStore } from "../store/appStore";
 import {
@@ -22,7 +21,10 @@ import {
   SPEECH_SERVICES,
   isSpeechService,
 } from "../speechServices";
-import { askForSetting } from "../settingsPage";
+import { GROUP_TEXTS, type SettingsGroup } from "../settingsIndex";
+import { openGroup } from "../settingsPage";
+import { TextModelSettings } from "./StudioCleanup";
+import { StudioLocalModel } from "./StudioLocalModel";
 import { PageHeading } from "./PageHeading";
 import { ProviderKey } from "./ProviderKey";
 import {
@@ -256,19 +258,47 @@ function ProviderCard({ provider }: { provider: "openrouter" | "opencode" }) {
   );
 }
 
-export default function StudioModels() {
-  const [tab, setTab] = useState<ModelTask | "providers">("providers");
-  const { refreshKeyStatus, message } = useProviderStore();
+/** A card of the settings, here where its model is chosen. */
+function FromSettings({
+  group,
+  children,
+}: {
+  group: SettingsGroup;
+  children: ReactNode;
+}) {
+  const t = useT();
   const setActiveView = useDesktopStore((state) => state.setActiveView);
+  return (
+    <div className="studio-settings-group studio-models-local">
+      {children}
+      <button
+        type="button"
+        className="studio-link"
+        onClick={() => {
+          openGroup(group);
+          setActiveView("settings");
+        }}
+      >
+        {t("studio.path.more", { page: t(GROUP_TEXTS[group].title) })}
+      </button>
+    </div>
+  );
+}
+
+const TABS = ["stt", "text", "tts", "providers"] as const;
+
+export default function StudioModels() {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("stt");
+  const { refreshKeyStatus, message } = useProviderStore();
   const t = useT();
   useEffect(() => {
     void refreshKeyStatus();
   }, [refreshKeyStatus]);
   return (
-    <div className="studio-page">
+    <div className="studio-page studio-models">
       <PageHeading title={t("studio.nav.models")} />
       <div className="studio-tabs">
-        {(["providers", "stt", "tts", "text"] as const).map((value) => (
+        {TABS.map((value) => (
           <button
             key={value}
             className={value === tab ? "active" : ""}
@@ -289,8 +319,45 @@ export default function StudioModels() {
           {message}
         </p>
       )}
-      {tab === "providers" ? (
+      {tab === "stt" && (
         <>
+          <section className="studio-card studio-speech-card">
+            <h2>{t("studio.models.where")}</h2>
+            <p className="studio-muted">{t("studio.speechModel.hint")}</p>
+            <StudioModelSelector task="stt" />
+            <SpeechServiceDetails />
+          </section>
+          <FromSettings group="model">
+            <StudioLocalModel />
+          </FromSettings>
+        </>
+      )}
+      {tab === "text" && (
+        <FromSettings group="cleanup">
+          <TextModelSettings />
+        </FromSettings>
+      )}
+      {(tab === "text" || tab === "tts") && (
+        <section className="studio-card">
+          <h2>
+            {t(tab === "text" ? "studio.models.onlineEdit" : TASK_NAMES.tts)}
+          </h2>
+          <p className="studio-muted">{t("studio.models.filtered")}</p>
+          <StudioModelSelector task={tab} />
+          {tab === "tts" && (
+            <p className="studio-notice">{t("studio.models.zenNotice")}</p>
+          )}
+        </section>
+      )}
+      {tab === "providers" && (
+        <>
+          <div className="studio-privacy-card">
+            <ShieldCheck size={22} />
+            <div>
+              <h3>{t("studio.models.controlTitle")}</h3>
+              <p>{t("studio.models.controlBody")}</p>
+            </div>
+          </div>
           <div className="studio-grid two">
             <ProviderCard provider="openrouter" />
             <ProviderCard provider="opencode" />
@@ -306,55 +373,12 @@ export default function StudioModels() {
             </div>
             <button
               className="studio-button secondary"
-              onClick={() => {
-                askForSetting("model");
-                setActiveView("settings");
-              }}
+              onClick={() => setTab("stt")}
             >
-              {t("studio.models.manageLocal")} <span>→</span>
+              {t("studio.models.manageLocal")}
             </button>
           </div>
-          <div className="studio-grid workflow">
-            <section className="studio-card">
-              <h3>{t("studio.models.workflowTitle")}</h3>
-              <p className="studio-muted">{t("studio.models.workflowBody")}</p>
-              {(["stt", "tts", "text"] as const).map((task) => (
-                <button
-                  key={task}
-                  className="studio-workflow-row"
-                  onClick={() => setTab(task)}
-                >
-                  <span>{t(TASK_NAMES[task])}</span>
-                  <span>{t("studio.models.chooseModel")}</span>
-                </button>
-              ))}
-            </section>
-            <section className="studio-privacy-card">
-              <ShieldCheck size={27} />
-              <h3>{t("studio.models.controlTitle")}</h3>
-              <p>{t("studio.models.controlBody")}</p>
-              <span>
-                <Check size={13} /> {t("studio.models.privateDefault")}
-              </span>
-            </section>
-          </div>
         </>
-      ) : tab === "stt" ? (
-        <section className="studio-card studio-speech-card">
-          <h2>{t(TASK_NAMES.stt)}</h2>
-          <p className="studio-muted">{t("studio.speechModel.hint")}</p>
-          <StudioModelSelector task="stt" />
-          <SpeechServiceDetails />
-        </section>
-      ) : (
-        <section className="studio-card">
-          <h2>{t(TASK_NAMES[tab])}</h2>
-          <p className="studio-muted">{t("studio.models.filtered")}</p>
-          <StudioModelSelector task={tab} />
-          {tab !== "text" && (
-            <p className="studio-notice">{t("studio.models.zenNotice")}</p>
-          )}
-        </section>
       )}
     </div>
   );

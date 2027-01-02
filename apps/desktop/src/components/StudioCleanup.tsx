@@ -149,7 +149,7 @@ export function StudioCleanup() {
   return (
     <>
       <Level />
-      <Model />
+      <TextModelSettings />
       <Limits />
       <Styles />
     </>
@@ -290,7 +290,8 @@ function useEngine(source: TextSource, address: string) {
   return useServerStatus(ask);
 }
 
-function Model() {
+/** The text model: where it runs, which one, and how long it stays. */
+export function TextModelSettings() {
   const t = useT();
   const settings = useDictationSettings();
   const { textSource, textAddress, textModel } = settings;

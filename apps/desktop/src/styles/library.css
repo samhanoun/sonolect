@@ -61,21 +61,227 @@
   font-size: 12px;
 }
 
+/*
+ * The list on one side, and beside it the recording that has its turn. In the
+ * page that one stays part of its row: Tab goes from the row into it. Only its
+ * place is another, and only where there is room for both.
+ */
+.studio-page.studio-library {
+  position: relative;
+  display: flex;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  --side: 380px;
+}
+.studio-library-side {
+  flex: none;
+  width: var(--side);
+  padding: 22px 14px 22px 20px;
+  overflow-y: auto;
+  border-right: 1px solid var(--n-line);
+}
+.studio-library-side > :is(.studio-empty, .studio-notice) {
+  margin-right: 6px;
+}
+.studio-library-side .studio-page-heading {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.studio-library-side :is(.studio-page-actions, .studio-form-buttons) {
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+}
+.studio-library-side .studio-form-buttons .studio-button {
+  flex: 1 1 auto;
+  padding: 7px 8px;
+  font-size: 13px;
+}
+.studio-shell .studio-library-side .studio-search {
+  margin: 0 0 12px !important;
+  padding: 8px 12px !important;
+  font-size: 14px;
+}
+.studio-shell .studio-library-side .studio-library-tools {
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.studio-library-side .studio-library-sort {
+  width: 100%;
+  margin: 0;
+}
+.studio-library-side .studio-library-sort select {
+  flex: 1;
+  min-width: 0;
+}
+.studio-shell .studio-library-side .studio-library-filters button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.studio-shell .studio-library-list {
+  gap: 4px;
+}
+.studio-library-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 1px 11px;
+  padding: 9px 10px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  /* The ones far below are not laid out until they come near. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 78px;
+}
+.studio-library-item > * {
+  grid-column: 2;
+}
+.studio-library-item:hover {
+  background: var(--n-raised);
+}
+.studio-library-row:has(.studio-library-open) > .studio-library-item {
+  background: var(--n-hover);
+}
+.studio-library-item.selected {
+  box-shadow: inset 0 0 0 1px var(--n-accent-line);
+  background: var(--n-accent-soft);
+}
+.studio-shell .studio-library-item input[type="checkbox"] {
+  grid-row: 1;
+  grid-column: 1;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+}
+.studio-library-item-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--n-text-2);
+  font-size: 13px;
+}
+.studio-library-item-top svg {
+  flex: none;
+}
+.studio-library-item-top span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-library-item-top time {
+  flex: none;
+  margin-left: auto;
+  font: 400 12px var(--n-mono);
+}
+.studio-library-item-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  color: var(--n-accent);
+  font-size: 13px;
+}
+.studio-library-item-state.failed {
+  color: var(--n-warn);
+}
+.studio-library-item-top .pinned {
+  color: var(--n-accent);
+  fill: currentcolor;
+}
+.studio-library-item > strong {
+  overflow: hidden;
+  color: var(--n-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-shell .studio-library-item > p {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--n-text);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.studio-shell .studio-library-item > strong + p {
+  color: var(--n-text-2);
+}
+.studio-shell .studio-library-item > p.failed {
+  color: var(--n-warn);
+}
+
+.studio-library-open {
+  position: absolute;
+  inset: var(--selection-height, 0) 0 0 var(--side);
+  overflow-y: auto;
+}
+.studio-library-open > .studio-card {
+  max-width: 820px;
+  padding: 24px 30px 34px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.studio-shell .studio-library-open .studio-library-title {
+  font-size: 20px;
+  line-height: 1.35;
+}
+.studio-shell .studio-library-open .studio-transcript-preview {
+  font-size: 16px;
+  line-height: 1.7;
+}
+.studio-shell .studio-library-open .studio-link {
+  color: var(--n-text);
+  font-size: 13px;
+}
+/* What one comes for, before all else that can be done with it. */
+.studio-library-open .studio-library-text-actions {
+  gap: 8px;
+}
+.studio-shell
+  .studio-library-open
+  .studio-library-text-actions
+  .studio-link:has(svg) {
+  padding: 8px 13px;
+  border: 1px solid var(--n-line-strong);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.studio-shell
+  .studio-library-open
+  .studio-library-text-actions
+  .studio-link:has(svg):hover {
+  background: var(--n-hover);
+}
+.studio-library-open .studio-card-actions {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--n-line);
+}
+
 .studio-library-selection {
-  position: sticky;
+  position: absolute;
   z-index: 5;
-  top: 12px;
+  top: 0;
+  right: 0;
+  left: var(--side);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 18px;
-  padding: 10px 12px 10px 18px;
+  padding: 12px 20px 12px 30px;
+  border-bottom: 1px solid var(--n-line-strong);
+  background: var(--n-raised);
   color: var(--n-text);
   font-size: 13px;
-  background: var(--n-raised);
-  border: 1px solid var(--n-line-strong);
-  border-radius: 12px;
 }
 .studio-library-selection strong {
   margin-right: auto;
@@ -101,8 +307,7 @@
 
 .studio-library-row {
   border-radius: 12px;
-  /* Not under the bar with what is selected, which measures itself. */
-  scroll-margin: calc(var(--selection-height, 0px) + 24px) 0 24px;
+  scroll-margin: 24px 0;
 }
 .studio-library-row:focus {
   outline: none;
@@ -115,21 +320,16 @@
   margin-top: 16px;
 }
 .studio-library-row + .studio-library-day {
-  margin-top: 3px;
+  margin-top: 12px;
+}
+.studio-library-day + .studio-library-row {
+  margin-top: 4px;
 }
 .studio-shell .studio-library-day h2 {
   margin: 8px 0 0;
   color: var(--n-text-2);
   font-size: 13px;
   font-weight: 500;
-}
-.studio-library-card {
-  /* The ones far below are not laid out until they come near. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 220px;
-}
-.studio-library-card.selected {
-  border-color: var(--n-accent);
 }
 .studio-library-head {
   display: flex;
@@ -182,15 +382,8 @@
   flex-wrap: wrap;
   gap: 8px 19px;
 }
-/* The list stays quiet: only the recording that is pointed at, or that has
-   the focus, shows in colour what can be done with it. */
-.studio-shell .studio-library-card .studio-link {
-  color: var(--n-text-2);
-  transition: color 0.12s;
-}
-.studio-shell .studio-library-card:hover .studio-link:not(.muted),
-.studio-shell .studio-library-row:focus-within .studio-link:not(.muted),
-.studio-shell .studio-library-card .studio-link[aria-expanded="true"] {
+.studio-shell .studio-library-card .studio-link[aria-expanded="true"],
+.studio-shell .studio-library-card .studio-link:not(.muted):hover {
   color: var(--n-accent);
 }
 .studio-shell .studio-library-card .studio-link.muted:hover {
@@ -553,5 +746,57 @@
   }
   .studio-library-notes .studio-note-list ul {
     max-height: 30vh;
+  }
+}
+
+@container studio (max-width: 1060px) {
+  .studio-page.studio-library {
+    --side: 320px;
+  }
+  /* The choice says it: "Newest first". Its name is for a screen reader. */
+  .studio-library-side .studio-library-sort label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* No room for both: a recording opens under its line. */
+@container studio (max-width: 880px) {
+  .studio-page.studio-library {
+    display: block;
+    height: auto;
+  }
+  .studio-library-side {
+    width: auto;
+    padding: 20px 16px;
+    overflow: visible;
+    border: 0;
+  }
+  .studio-library-open {
+    position: static;
+    overflow: visible;
+  }
+  .studio-library-open > .studio-card {
+    padding: 12px 10px 20px 37px;
+  }
+  .studio-library-row:has(.studio-library-open)
+    > .studio-library-item
+    > :is(p, strong) {
+    display: none;
+  }
+  .studio-library-selection {
+    position: sticky;
+    top: 12px;
+    margin-bottom: 14px;
+    border: 1px solid var(--n-line-strong);
+    border-radius: 12px;
+  }
+  .studio-library-row {
+    /* Not under the bar with what is selected, which measures itself. */
+    scroll-margin: calc(var(--selection-height, 0px) + 24px) 0 24px;
   }
 }

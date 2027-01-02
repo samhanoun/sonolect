@@ -843,6 +843,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.library.emptyBody":
     "Sus grabaciones aparecerán aquí cuando dicte o importe audio en la aplicación de escritorio.",
   "studio.library.createFirst": "Crear su primera grabación",
+  "studio.transcripts.import.short": "Importar",
   "studio.transcripts.import": "Importar transcripciones",
   "studio.transcripts.import.effect":
     "Texto, Markdown, subtítulos (SRT, VTT) y JSON, de Sonolect y otras aplicaciones",
@@ -1164,7 +1165,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Voz a texto",
   "studio.task.tts": "Texto a voz",
   "studio.task.text": "Edición de texto",
-  "studio.models.tabProviders": "Proveedores",
+  "studio.models.tabProviders": "Servicios en línea",
+  "studio.models.where": "Quién escucha sus dictados",
+  "studio.models.onlineEdit": "Edición en línea, en la página Transcribir",
   "studio.models.provider": "Proveedor",
   "studio.models.providerFor": "Proveedor de {task}",
   "studio.models.model": "Modelo",
@@ -1203,13 +1206,9 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.models.localBody":
     "El modelo de voz funciona en su equipo. Sin clave de API. Sin cuenta. Sin subir audio.",
   "studio.models.manageLocal": "Gestionar el modelo local",
-  "studio.models.workflowTitle": "Prepare su trabajo con la voz",
-  "studio.models.workflowBody": "Cada tarea puede usar un modelo distinto.",
-  "studio.models.chooseModel": "Elegir un modelo →",
   "studio.models.controlTitle": "Siempre bajo su control",
   "studio.models.controlBody":
     "Añadir una clave no cambia el modo de procesamiento. El audio y el texto solo salen a internet cuando usted elige el procesamiento en la nube.",
-  "studio.models.privateDefault": "Privado desde el principio",
   "studio.models.filtered":
     "Los modelos se filtran según las capacidades que publica el proveedor.",
   "studio.models.zenNotice":

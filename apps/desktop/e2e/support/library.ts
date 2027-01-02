@@ -1,10 +1,25 @@
 /** A library with everything in it that the page can show. */
+import { expect, type Locator, type Page } from "@playwright/test";
 import { textMark } from "../../src/savedSummary";
 import type { MockCapture, MockNote, MockTrashed } from "./mockTauri";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+
+/** The recordings in the list, or the ones with these words in it. */
+export const recordings = (page: Page, hasText?: string) =>
+  page.locator("[data-row]", hasText === undefined ? {} : { hasText });
+
+/**
+ * Opens a recording of the list: its whole text and its buttons are beside the
+ * list then, and still inside its row.
+ */
+export async function openRow(row: Locator): Promise<Locator> {
+  await row.locator(".studio-library-item").click();
+  await expect(row.locator(".studio-library-open")).toBeVisible();
+  return row;
+}
 
 /** Noon, so that "today" and "yesterday" do not depend on the hour. */
 export const noon = (daysAgo = 0) => {

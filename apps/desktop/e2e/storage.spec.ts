@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { openRow, recordings } from "./support/library";
 import {
   installMockTauri,
   microphoneRequests,
@@ -221,10 +222,11 @@ test.describe("high-quality recordings", () => {
     );
     await page.goto("/");
     await openPage(page, "library");
-    const cards = page.locator(".studio-card");
+    const cards = recordings(page);
     await expect(cards).toHaveCount(2);
 
     const wav = page.waitForEvent("download");
+    await openRow(cards.nth(0));
     await cards.nth(0).getByRole("button", { name: "Save audio" }).click();
     const first = await wav;
     expect(first.suggestedFilename()).toMatch(/\.wav$/);
@@ -233,6 +235,7 @@ test.describe("high-quality recordings", () => {
     ).toBe("RIFF");
 
     const opus = page.waitForEvent("download");
+    await openRow(cards.nth(1));
     await cards.nth(1).getByRole("button", { name: "Save audio" }).click();
     const second = await opus;
     expect(second.suggestedFilename()).toMatch(/\.opus$/);
@@ -274,22 +277,25 @@ test.describe("high-quality recordings", () => {
     ]);
     await page.goto("/");
     await openPage(page, "library");
-    const cards = page.locator(".studio-card");
+    const cards = recordings(page);
     await expect(cards).toHaveCount(3);
     const saveAudio = (text: string) =>
       cards
         .filter({ hasText: text })
         .getByRole("button", { name: "Save audio" });
 
+    await openRow(cards.filter({ hasText: "From the phone." }));
     await expect(cards.filter({ hasText: "From the phone." })).toContainText(
       "The recording stays on the device that made it.",
     );
     await expect(saveAudio("From the phone.")).toHaveCount(0);
+    await openRow(cards.filter({ hasText: "Its audio is gone." }));
     await expect(cards.filter({ hasText: "Its audio is gone." })).toContainText(
       "The audio of this recording is no longer on this device.",
     );
     await expect(saveAudio("Its audio is gone.")).toHaveCount(0);
     // A recording whose audio is here still has it.
+    await openRow(cards.filter({ hasText: "Saved words." }));
     await expect(saveAudio("Saved words.")).toBeVisible();
     expect(await nativeCalls(page, "read_local_capture_audio")).toEqual([]);
   });
@@ -488,9 +494,9 @@ test.describe("deleting recordings", () => {
     );
     expect(asked).toHaveLength(2);
     await openPage(page, "library");
-    await expect(page.getByText("Made today.")).toBeVisible();
-    await expect(page.getByText("Pinned long ago.")).toBeVisible();
-    await expect(page.getByText("Made last month.")).toHaveCount(0);
+    await expect(recordings(page, "Made today.")).toBeVisible();
+    await expect(recordings(page, "Pinned long ago.")).toBeVisible();
+    await expect(recordings(page, "Made last month.")).toHaveCount(0);
   });
 
   test("a shorter retention still asks when the library cannot be read", async ({

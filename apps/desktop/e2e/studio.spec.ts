@@ -363,9 +363,12 @@ test.describe("Sonolect studio", () => {
 
   test("models page lists both providers and task tabs", async ({ page }) => {
     await openPage(page, "models");
-    await expect(page.getByText("OpenRouter").first()).toBeVisible();
-    await expect(page.getByText("OpenCode Zen").first()).toBeVisible();
-    for (const tab of ["Speech to text", "Text to speech", "Text editing"]) {
+    for (const tab of [
+      "Speech to text",
+      "Text editing",
+      "Text to speech",
+      "Online services",
+    ]) {
       await page
         .getByRole("main")
         .getByRole("button", { name: tab, exact: true })
@@ -374,6 +377,10 @@ test.describe("Sonolect studio", () => {
         page.getByRole("main").getByRole("button", { name: tab, exact: true }),
       ).toHaveClass(/active/);
     }
+    for (const provider of ["OpenRouter", "OpenCode Zen"])
+      await expect(
+        page.getByRole("heading", { name: provider }).first(),
+      ).toBeVisible();
   });
 });
 

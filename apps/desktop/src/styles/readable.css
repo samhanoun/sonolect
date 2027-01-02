@@ -95,7 +95,7 @@
   .studio-shell .studio-tabs button:not(.active) {
     border-color: Canvas;
   }
-  .studio-shell :is(.studio-library-card, .studio-segment).selected,
+  .studio-shell :is(.studio-library-item, .studio-segment).selected,
   .studio-shell .studio-segment.active {
     border: 2px solid Highlight;
   }

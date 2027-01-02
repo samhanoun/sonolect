@@ -102,3 +102,39 @@
 .studio-model-row .studio-model-download {
   margin-top: 14px;
 }
+
+/* The page "Models & voices". */
+
+.studio-models > .studio-card {
+  margin-bottom: 16px;
+}
+
+.studio-shell .studio-models-local {
+  margin-bottom: 24px;
+  padding: 24px;
+}
+
+.studio-shell .studio-models h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.studio-shell .studio-models .studio-tabs button {
+  font-size: 14px;
+}
+
+.studio-models > .studio-privacy-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 16px 20px;
+}
+
+.studio-shell .studio-models > .studio-privacy-card :is(h3, p) {
+  margin: 0;
+}
+
+.studio-models > .studio-privacy-card svg {
+  flex: none;
+}

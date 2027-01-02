@@ -169,8 +169,17 @@ test.describe("Settings in groups", () => {
   }) => {
     await open(page);
     await openPage(page, "models");
+    // The model itself can be managed there as well.
+    await page.getByRole("button", { name: "Online services" }).click();
     await page.getByRole("button", { name: "Manage local model" }).click();
-    await expect(page.locator(".studio-found")).toBeInViewport();
+    await expect(
+      page.getByRole("region", { name: "Speech model", exact: true }),
+    ).toBeVisible();
+    await page
+      .locator(".studio-models-local")
+      .getByRole("button", { name: /Speech model/ })
+      .last()
+      .click();
     await expect(current(page)).toHaveText(titleOf(groupOf("model")));
     // From a window over the page, too.
     await page.keyboard.press("?");

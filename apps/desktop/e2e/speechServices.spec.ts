@@ -201,9 +201,12 @@ test.describe("Speech services", () => {
     await expect(key).toContainText("Key saved");
   });
 
-  test("the keys of all services are on the first tab", async ({ page }) => {
+  test("the keys of all services are on a tab of their own", async ({
+    page,
+  }) => {
     await open(page, { services: { keys: ["groq"] } });
     await openPage(page, "models");
+    await page.getByRole("button", { name: "Online services" }).click();
     const card = page.getByRole("region", { name: "For speech to text only" });
     for (const name of ["OpenAI", "Groq", "Deepgram", "Your own server"])
       await expect(card.getByText(name, { exact: true })).toBeVisible();

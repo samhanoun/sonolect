@@ -863,6 +863,7 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.library.emptyBody":
     "Ihre Aufnahmen erscheinen hier, sobald Sie in der Desktop-App diktieren oder Audio importieren.",
   "studio.library.createFirst": "Erste Aufnahme erstellen",
+  "studio.transcripts.import.short": "Importieren",
   "studio.transcripts.import": "Transkripte importieren",
   "studio.transcripts.import.effect":
     "Text, Markdown, Untertitel (SRT, VTT) und JSON, aus Sonolect und anderen Apps",
@@ -1184,7 +1185,10 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Sprache in Text",
   "studio.task.tts": "Text in Sprache",
   "studio.task.text": "Textbearbeitung",
-  "studio.models.tabProviders": "Anbieter",
+  "studio.models.tabProviders": "Dienste im Internet",
+  "studio.models.where": "Wer Ihre Diktate hört",
+  "studio.models.onlineEdit":
+    "Online bearbeiten, auf der Seite „Transkribieren“",
   "studio.models.provider": "Anbieter",
   "studio.models.providerFor": "Anbieter für {task}",
   "studio.models.model": "Modell",
@@ -1223,14 +1227,9 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.models.localBody":
     "Das Erkennungsmodell läuft auf Ihrem Computer. Kein API-Schlüssel. Kein Konto. Kein Hochladen von Audio.",
   "studio.models.manageLocal": "Lokales Modell verwalten",
-  "studio.models.workflowTitle": "Modelle für jeden Schritt",
-  "studio.models.workflowBody":
-    "Jede Aufgabe kann ein anderes Modell verwenden.",
-  "studio.models.chooseModel": "Modell wählen →",
   "studio.models.controlTitle": "Sie behalten die Kontrolle",
   "studio.models.controlBody":
     "Ein neuer Schlüssel ändert nichts an der Art der Verarbeitung. Audio und Text gehen nur online, wenn Sie die Cloud-Verarbeitung wählen.",
-  "studio.models.privateDefault": "Von Anfang an privat",
   "studio.models.filtered":
     "Die Modelle sind nach den Angaben des Anbieters gefiltert.",
   "studio.models.zenNotice":

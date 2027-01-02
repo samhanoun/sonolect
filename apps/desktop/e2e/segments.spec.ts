@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openRow, recordings } from "./support/library";
 import {
   installMockTauri,
   nativeCalls,
@@ -111,7 +112,9 @@ test.describe("segment editor", () => {
     await installMockTauri(page, [meeting]);
     await page.goto("/");
     await openPage(page, "library");
-    await expect(page.getByText(meeting.transcript!)).toBeVisible();
+    await expect(
+      page.locator(".studio-transcript-preview").getByText(meeting.transcript!),
+    ).toBeVisible();
 
     // Listening from the library reads the saved audio once, as Opus when
     // the webview can play it.
@@ -179,7 +182,7 @@ test.describe("segment editor", () => {
     ]);
 
     await openPage(page, "library");
-    await expect(page.getByText("Shall we begin?")).toBeVisible();
+    await expect(recordings(page, "Shall we begin?")).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -218,11 +221,13 @@ test.describe("segment editor", () => {
     // Both versions are in the library: the save as the note, the phone's
     // edit as a conflict copy of it.
     await openPage(page, "library");
-    await expect(page.getByText("Edited in the studio.")).toBeVisible();
-    await expect(page.getByText("Edited on the phone.")).toBeVisible();
+    await expect(recordings(page, "Edited in the studio.")).toHaveCount(1);
     await expect(
-      page.getByText("Conflict copy", { exact: true }),
+      recordings(page, "Edited on the phone.").getByText("Conflict copy", {
+        exact: true,
+      }),
     ).toBeVisible();
+    await openRow(recordings(page, "Edited in the studio."));
 
     // A second save starts from the version the first one wrote: no copy.
     await page
@@ -251,7 +256,7 @@ test.describe("segment editor", () => {
     await installMockTauri(page, [{ ...meeting, hlc: opened }, old]);
     await page.goto("/");
     await openPage(page, "library");
-    const note = page.locator("article", { hasText: "Good morning" });
+    const note = await openRow(recordings(page, "Good morning"));
     await note.getByRole("button", { name: /^Open editor/ }).click();
     const editor = page.getByLabel("Transcript editor");
     await editor.fill("Edited in the studio.");
@@ -262,13 +267,9 @@ test.describe("segment editor", () => {
     await writeFromSync(page, meeting.id, "Edited on the phone.", phone);
     await openPage(page, "library");
     page.once("dialog", (dialog) => void dialog.accept());
-    await page
-      .locator("article", { hasText: "An old note." })
-      .getByRole("button", { name: "Delete", exact: true })
-      .click();
-    const phoneNote = page.locator("article", {
-      hasText: "Edited on the phone.",
-    });
+    const oldNote = await openRow(recordings(page, "An old note."));
+    await oldNote.getByRole("button", { name: "Delete", exact: true }).click();
+    const phoneNote = await openRow(recordings(page, "Edited on the phone."));
     await phoneNote.getByRole("button", { name: /^Open editor/ }).click();
     await expect(editor).toHaveValue("Edited on the phone.");
 
@@ -289,7 +290,7 @@ test.describe("segment editor", () => {
       base: { hlc: opened },
     });
     await openPage(page, "library");
-    await expect(page.getByText("Edited on the phone.")).toBeVisible();
+    await expect(recordings(page, "Edited on the phone.")).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -456,13 +457,11 @@ test.describe("a second recording in the Studio", () => {
     ).toBeVisible();
 
     await openPage(page, "library");
-    const card = page
-      .locator(".studio-library-card")
-      .filter({ hasText: "The end." });
+    const card = recordings(page, "The end.");
     await expect(card).toHaveCount(1);
     await expect(card).toContainText("Text from the editor");
     // The two recordings are there as they were, and the meeting.
-    await expect(page.locator(".studio-library-card")).toHaveCount(4);
+    await expect(recordings(page)).toHaveCount(4);
   });
 
   test("can begin a new text instead, and undo brings the old one back", async ({

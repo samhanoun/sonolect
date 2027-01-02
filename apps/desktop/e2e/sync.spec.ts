@@ -16,6 +16,7 @@ import {
   type MemoryVaultServer,
 } from "@sonolect/sync-core/testing";
 
+import { openRow, recordings } from "./support/library";
 import {
   SYNC_REQUEST_HOOK,
   installMockTauri,
@@ -113,9 +114,7 @@ test.describe("note sync", () => {
     ]);
     await page.goto("/");
     await openPage(page, "library");
-    const local = page.locator("article", {
-      hasText: "Recorded on this desktop.",
-    });
+    const local = await openRow(recordings(page, "Recorded on this desktop."));
     await expect(
       local.getByText("Saved on device", { exact: true }),
     ).toBeVisible();
@@ -130,7 +129,7 @@ test.describe("note sync", () => {
     await expect(
       local.getByRole("button", { name: "Retry locally" }),
     ).toHaveCount(0);
-    const synced = page.locator("article", { hasText: "From the phone." });
+    const synced = await openRow(recordings(page, "From the phone."));
     await expect(synced.getByText("Synced", { exact: true })).toBeVisible();
     await expect(
       synced.getByText("The recording stays on the device that made it."),
@@ -214,10 +213,8 @@ test.describe("note sync", () => {
     await page.goto("/");
     const deleteAndUndo = async (message: string) => {
       await openPage(page, "library");
-      await page
-        .locator("article", { hasText: "Recorded on this desktop." })
-        .getByRole("button", { name: "Delete", exact: true })
-        .click();
+      const note = await openRow(recordings(page, "Recorded on this desktop."));
+      await note.getByRole("button", { name: "Delete", exact: true }).click();
       await expect(page.getByText(message)).toBeVisible();
       await page.getByRole("button", { name: "Undo" }).click();
     };
@@ -244,7 +241,7 @@ test.describe("note sync", () => {
     );
     // Taken back both times: nothing was deleted.
     expect(await nativeCalls(page, "delete_local_captures")).toEqual([]);
-    await expect(page.getByText("Recorded on this desktop.")).toBeVisible();
+    await expect(recordings(page, "Recorded on this desktop.")).toBeVisible();
     await openTrash();
     await expect(others).toBeVisible();
   });
@@ -320,7 +317,7 @@ test.describe("note sync", () => {
     await expect(card.getByText(/^Last synced: /)).toBeVisible();
 
     await openPage(page, "library");
-    const note = page.locator("article", { hasText: "buy milk and eggs" });
+    const note = await openRow(recordings(page, "buy milk and eggs"));
     await expect(
       note.getByRole("heading", { name: "Groceries" }),
     ).toBeVisible();
@@ -329,12 +326,11 @@ test.describe("note sync", () => {
       note.getByText("The recording stays on the device that made it."),
     ).toBeVisible();
     await expect(note.getByRole("button", { name: "Listen" })).toHaveCount(0);
-    const local = page.locator("article", {
-      hasText: "Recorded on this desktop.",
-    });
+    const local = await openRow(recordings(page, "Recorded on this desktop."));
     await expect(local.getByRole("button", { name: "Listen" })).toBeVisible();
 
     // Opened in the editor: its text and speaker, and no play buttons.
+    await openRow(note);
     await note.getByRole("button", { name: "Open editor →" }).click();
     await expect(page.getByRole("button", { name: /^Play from/ })).toHaveCount(
       0,
@@ -388,7 +384,7 @@ test.describe("note sync", () => {
       code: "vault_deleted",
     });
     await openPage(page, "library");
-    await expect(page.getByText("Recorded on this desktop.")).toBeVisible();
+    await expect(recordings(page, "Recorded on this desktop.")).toBeVisible();
   });
 
   test("a sync deleted on another device turns sync off here and keeps the notes", async ({

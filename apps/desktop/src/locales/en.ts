@@ -837,6 +837,7 @@ export const en = {
   "studio.library.emptyBody":
     "Your recordings will appear here after you dictate or import audio in the desktop app.",
   "studio.library.createFirst": "Create your first recording",
+  "studio.transcripts.import.short": "Import",
   "studio.transcripts.import": "Import transcripts",
   "studio.transcripts.import.effect":
     "Text, Markdown, subtitles (SRT, VTT) and JSON, from Sonolect and other apps",
@@ -1146,7 +1147,9 @@ export const en = {
   "studio.task.stt": "Speech to text",
   "studio.task.tts": "Text to speech",
   "studio.task.text": "Text editing",
-  "studio.models.tabProviders": "Providers",
+  "studio.models.tabProviders": "Online services",
+  "studio.models.where": "Who hears your dictations",
+  "studio.models.onlineEdit": "Editing online, on the Transcribe page",
   "studio.models.provider": "Provider",
   "studio.models.providerFor": "{task} provider",
   "studio.models.model": "Model",
@@ -1184,13 +1187,9 @@ export const en = {
   "studio.models.localBody":
     "The speech model runs on your computer. No API key. No account. No audio uploads.",
   "studio.models.manageLocal": "Manage local model",
-  "studio.models.workflowTitle": "Set up your voice workflow",
-  "studio.models.workflowBody": "Each task can use a different model.",
-  "studio.models.chooseModel": "Choose model →",
   "studio.models.controlTitle": "Always in your control",
   "studio.models.controlBody":
     "Adding a key doesn’t change your processing mode. Audio and text only go online when you choose cloud processing.",
-  "studio.models.privateDefault": "Private by default",
   "studio.models.filtered":
     "Models are filtered by the provider’s published capabilities.",
   "studio.models.zenNotice":
