@@ -44,8 +44,9 @@
 }
 .studio-retry-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 4px 16px;
   margin: 0 0 18px;
   padding: 8px 8px 8px 18px;
   color: var(--n-text);
@@ -79,6 +80,9 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 12px;
   margin-bottom: 14px;
+}
+.studio-compare .studio-button {
+  white-space: normal;
 }
 .studio-compare-sides section {
   min-width: 0;

@@ -857,7 +857,7 @@ export const fr: Record<LocaleKeys, string> = {
   // Studio library
   "studio.library.title": "Votre bibliothèque vocale",
   "studio.library.searchLabel": "Rechercher dans les enregistrements",
-  "studio.library.searchPlaceholder": "Rechercher dans vos enregistrements…",
+  "studio.library.searchPlaceholder": "Chercher un enregistrement…",
   "studio.library.noMatch": "Aucun enregistrement correspondant",
   "studio.library.emptyTitle": "Tout commence ici.",
   "studio.library.tryOther": "Essayez un autre mot.",

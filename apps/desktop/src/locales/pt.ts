@@ -67,7 +67,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.transcribeAgain": "Transcrever de novo",
   "studio.library.retryModel": "Modelo",
   "studio.library.retryUsual": "{name}, o que você costuma usar",
-  "studio.library.retryUsualModel": "O modelo que você costuma usar",
+  "studio.library.retryUsualModel": "O modelo habitual",
   "studio.library.retryOnline": "Online: {name}",
   "studio.library.retryStart": "Transcrever",
   "studio.library.retryNote":
