@@ -397,6 +397,14 @@ test.describe("Dictating into the window for notes", () => {
     await text(small).press("Control+Home");
     await page.reload();
     await expect(page.locator(".studio-shell")).toBeVisible();
+    // Nobody speaks in the moment before it has found that window.
+    await expect
+      .poll(async () =>
+        (await nativeCalls(page, "plugin:event|emit_to")).some(
+          ({ args }) => args?.["event"] === "sonolect://notes-window/state",
+        ),
+      )
+      .toBe(true);
     await startDictation(page);
     await stopDictation(page);
     await expect(text(small)).toHaveValue(/^Part .+Shopping\nMilk$/, {
