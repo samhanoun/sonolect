@@ -80,7 +80,7 @@ export function StudioScratchpad() {
   );
   const problem = error && localizeNativeMessage(error, t);
   return (
-    <div className="studio-page">
+    <div className="studio-page studio-notes">
       <PageHeading title={t("studio.nav.notes")}>
         <div className="studio-notes-actions">
           <NotesFolderButton />

@@ -666,7 +666,8 @@
 }
 .studio-library-lookback dl {
   display: grid;
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px 24px;
   margin: 18px 0 0;
 }
 .studio-library-lookback dt {
@@ -693,14 +694,22 @@
   font-size: 12px;
 }
 .studio-library-typing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 24px;
   margin-top: 22px;
-  max-width: 560px;
+}
+.studio-library-typing > label {
+  flex: none;
 }
 .studio-shell .studio-library-typing select {
   width: auto;
 }
 .studio-shell .studio-library-typing p {
-  margin: 12px 0 0;
+  flex: 1 1 320px;
+  max-width: 68ch;
+  margin: 0;
   color: var(--n-text-2);
   font-size: 12px;
   line-height: 1.7;

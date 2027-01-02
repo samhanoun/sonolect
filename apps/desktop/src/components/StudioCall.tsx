@@ -198,7 +198,12 @@ export function StudioCall({ captures }: { captures: SavedCapture[] }) {
       {!deleted && <Message />}
       {phase === "agreeing" && <Agreement />}
       {phase === "recording" && <SideNotices />}
-      {phase === "idle" && <BeforeACall />}
+      {phase === "idle" && (
+        <div className="studio-call-rest">
+          <BeforeACall />
+          <LastCalls calls={calls} />
+        </div>
+      )}
       {(live || phase === "done") && (
         <div className="studio-call-columns">
           <WhatIsSaid live={live} />
@@ -209,7 +214,6 @@ export function StudioCall({ captures }: { captures: SavedCapture[] }) {
           </aside>
         </div>
       )}
-      {phase === "idle" && <LastCalls calls={calls} />}
     </div>
   );
 }
