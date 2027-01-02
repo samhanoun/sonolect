@@ -474,6 +474,7 @@ export const en = {
   "studio.path.language": "Language",
   "studio.path.language.auto": "Detected",
   "studio.path.translated": "translation: {language}",
+  "studio.path.translated.waits": "translation: cannot work yet",
   "studio.path.model.here": "Speech models on this computer",
   "studio.path.model.own": "Your own file",
   "studio.path.model.none": "None yet",

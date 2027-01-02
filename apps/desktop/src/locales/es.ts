@@ -486,6 +486,7 @@ export const es: Partial<Record<LocaleKeys, string>> = {
   "studio.path.language": "Idioma",
   "studio.path.language.auto": "Detectado",
   "studio.path.translated": "traducción: {language}",
+  "studio.path.translated.waits": "traducción: aún no es posible",
   "studio.path.model.here": "Modelos de voz en este ordenador",
   "studio.path.model.own": "Su archivo",
   "studio.path.model.none": "Ninguno todavía",

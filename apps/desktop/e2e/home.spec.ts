@@ -230,6 +230,55 @@ test.describe("The way of a dictation", () => {
     await expect(microphone).toContainText("Headset is not connected");
   });
 
+  test("names the system's microphone where it comes before others", async ({
+    page,
+  }) => {
+    const order = [
+      { deviceId: "", label: "" },
+      { deviceId: "webcam", label: "Webcam" },
+    ];
+    await open(page, [], {}, { micOrder: JSON.stringify(order) }, () =>
+      page.addInitScript(() => {
+        navigator.mediaDevices.enumerateDevices = async () => {
+          Object.assign(window, { looked: true });
+          return [
+            {
+              deviceId: "webcam",
+              label: "Webcam",
+              kind: "audioinput",
+              groupId: "",
+            } as never,
+          ];
+        };
+      }),
+    );
+    await page.waitForFunction(() => "looked" in window);
+    const microphone = stage(page, "microphone");
+    await expect(microphone).toContainText("System default");
+    await expect(microphone).not.toContainText("Webcam");
+  });
+
+  for (const [model, translateTo, says] of [
+    ["small-q8_0", "en", "translation: English"],
+    ["large-v3-turbo-q5_0", "en", "translation: cannot work yet"],
+    // Another language is for a text model, and there is none.
+    ["small-q8_0", "fr", "translation: cannot work yet"],
+  ] as const)
+    test(`says of ${model} into ${translateTo}: ${says}`, async ({ page }) => {
+      await open(
+        page,
+        [],
+        { models: [model] },
+        {
+          "dictation.v1": JSON.stringify({
+            translateTo,
+            translateWith: "speech",
+          }),
+        },
+      );
+      await expect(stage(page, "language")).toContainText(says);
+    });
+
   test("leads to the rest, and closes with Esc or a click elsewhere", async ({
     page,
   }) => {

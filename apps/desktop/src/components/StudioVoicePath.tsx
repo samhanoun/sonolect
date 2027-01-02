@@ -6,7 +6,7 @@ import {
   useDictationSettings,
 } from "../dictationSettings";
 import { languageName, useT, type LocaleKeys } from "../i18n";
-import { unheard } from "../localModel";
+import { unheard, useLocalModel } from "../localModel";
 import {
   MODEL_TEXTS,
   lookForModels,
@@ -354,8 +354,9 @@ function useMicrophoneStage(): Pick<Stage, "value" | "detail"> {
   const wanted = connected ? refreshOrder(order, connected) : order;
   // As when a recording starts: the next one that is there, or the system's.
   const heard = connected
-    ? wanted.find(({ deviceId }) =>
-        connected.some((one) => one.deviceId === deviceId),
+    ? wanted.find(
+        ({ deviceId }) =>
+          !deviceId || connected.some((one) => one.deviceId === deviceId),
       )
     : wanted[0];
   const away = wanted[0]?.deviceId && wanted[0] !== heard && wanted[0];
@@ -407,26 +408,37 @@ function useModelStage(): Pick<Stage, "value" | "detail"> {
   };
 }
 
+/** The language that dictations are translated into, or that nobody can yet. */
+function useTranslated(): string {
+  const t = useT();
+  const settings = useDictationSettings();
+  const cloud = useDesktopStore((state) => state.privacyLevel === "cloud");
+  const isService = useServiceHears();
+  const model = useLocalModel((state) => state.model);
+  const { translateTo, textModel, textSource } = settings;
+  if (!translateTo) return "";
+  const bySpeech = asksSpeechModel(settings) && !isService;
+  const byText = Boolean(textModel) && (cloud || !isOnlineSource(textSource));
+  // Nothing is said before it is known what the speech model can do.
+  if (bySpeech && !byText && !model) return "";
+  return byText || (bySpeech && model?.ready && model.translates)
+    ? t("studio.path.translated", {
+        language: languageName(translateTo, t.locale, translateTo),
+      })
+    : t("studio.path.translated.waits");
+}
+
 /** What each stage does now, in the words of its settings. */
 function useStages(): Stage[] {
   const t = useT();
   const language = useDesktopStore((state) => state.sttLanguage);
-  const settings = useDictationSettings();
-  const { languages, rules, cleanupLevel, autoPaste, pasteWhere } = settings;
+  const { languages, rules, cleanupLevel, autoPaste, pasteWhere } =
+    useDictationSettings();
+  const translated = useTranslated();
   const problem = useCleanupProblem();
   const microphone = useMicrophoneStage();
   const model = useModelStage();
   const preset = presetOf(rules);
-  const translated =
-    settings.translateTo && (settings.textModel || asksSpeechModel(settings))
-      ? t("studio.path.translated", {
-          language: languageName(
-            settings.translateTo,
-            t.locale,
-            settings.translateTo,
-          ),
-        })
-      : "";
   return [
     {
       id: "microphone",

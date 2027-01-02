@@ -489,6 +489,7 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.path.language": "Langue",
   "studio.path.language.auto": "Détectée",
   "studio.path.translated": "traduction : {language}",
+  "studio.path.translated.waits": "traduction : pas encore possible",
   "studio.path.model.here": "Modèles vocaux sur cet ordinateur",
   "studio.path.model.own": "Votre fichier",
   "studio.path.model.none": "Aucun pour l’instant",
