@@ -1,7 +1,8 @@
 /* The shortcuts card of the settings, and the list of shortcuts. */
 .studio-keys-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* Two buttons with long names stand under each other. */
+  grid-template-columns: minmax(38%, 1fr) minmax(0, auto);
   gap: 8px 16px;
   align-items: center;
   padding: 14px 0;

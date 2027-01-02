@@ -172,7 +172,7 @@ const squeezed = (page: Page) =>
         return display === "grid" &&
           others.length === 1 &&
           !row.matches(".studio-option, .studio-choice") &&
-          parseFloat(words) < row.clientWidth * 0.35
+          parseFloat(words) < row.clientWidth * 0.29
           ? [`${name}: ${words} of ${row.clientWidth} px for its name`]
           : [];
       }),

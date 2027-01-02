@@ -308,9 +308,9 @@
   > label:not(.studio-choice, .studio-option, .studio-capture-find) {
   display: grid;
   /* The words keep their place; a long choice gives way. */
-  grid-template-columns: minmax(40%, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(var(--words, 40%), 1fr) minmax(0, auto);
   align-items: center;
-  column-gap: 28px;
+  column-gap: var(--between, 28px);
   max-width: none;
   min-height: 54px;
   margin: 0;
@@ -664,9 +664,19 @@
   }
 }
 
+/* The longest choices are whole sentences. */
+.studio-settings-group .studio-long-choice {
+  --words: 30%;
+  --field-most: 480px;
+}
+
 @container studio (max-width: 1000px) {
   .studio-settings-menu {
     width: 212px;
+  }
+  .studio-settings-group {
+    --words: 34%;
+    --between: 16px;
   }
   /* The ones with the longest choices: these are read in full, below. */
   .studio-shell
