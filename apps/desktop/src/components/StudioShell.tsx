@@ -59,6 +59,7 @@ import "../styles/own-program.css";
 import "../styles/paste.css";
 import "../styles/library.css";
 import "../styles/textai.css";
+import "../styles/transcribe.css";
 import "../styles/reader.css";
 import "../styles/readable.css";
 

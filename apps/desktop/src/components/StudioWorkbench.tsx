@@ -276,6 +276,27 @@ export function StudioTranscribe({
             {t("studio.transcribe.previewNotice")}
           </p>
         )}
+      {/* How it is heard is chosen before there is a text. */}
+      <section
+        className="studio-card studio-hearing"
+        aria-labelledby="transcribe-hearing"
+      >
+        <h3 id="transcribe-hearing">{t("studio.transcribe.recognition")}</h3>
+        <StudioModelSelector task="stt" inlineStatus />
+        <label>
+          {t("studio.common.language")}
+          <select
+            value={state.sttLanguage}
+            onChange={(event) => state.setSttLanguage(event.target.value)}
+          >
+            <option value="auto">{t("studio.settings.languageAuto")}</option>
+            <LanguageOptions />
+          </select>
+        </label>
+        <LanguageHint
+          languages={state.sttLanguage === "auto" ? [] : [state.sttLanguage]}
+        />
+      </section>
       <div className="studio-editor-layout">
         <section className="studio-card studio-editor">
           <div className="studio-section-heading">
@@ -376,29 +397,32 @@ export function StudioTranscribe({
               <Copy size={16} />
               {t("studio.common.copy")}
             </button>
-            <select
-              className="studio-export-format"
-              aria-label={t("studio.transcribe.exportFormat")}
-              value={exportFormat}
-              onChange={(event) =>
-                setExportFormat(event.target.value as TranscriptExportFormat)
-              }
-            >
-              {EXPORT_FORMATS.map((format) => (
-                <option key={format.id} value={format.id}>
-                  {t(format.label)}
-                </option>
-              ))}
-            </select>
-            <button
-              className="studio-icon-button"
-              aria-label={t("studio.transcribe.export")}
-              title={t("studio.transcribe.export")}
-              disabled={!state.transcript}
-              onClick={() => exportOpenText(exportFormat, captures)}
-            >
-              <Download size={17} />
-            </button>
+            {/* The form of the file, and the button that makes it. */}
+            <span className="studio-export">
+              <select
+                className="studio-export-format"
+                aria-label={t("studio.transcribe.exportFormat")}
+                value={exportFormat}
+                onChange={(event) =>
+                  setExportFormat(event.target.value as TranscriptExportFormat)
+                }
+              >
+                {EXPORT_FORMATS.map((format) => (
+                  <option key={format.id} value={format.id}>
+                    {t(format.label)}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="studio-icon-button"
+                aria-label={t("studio.transcribe.export")}
+                title={t("studio.transcribe.export")}
+                disabled={!state.transcript}
+                onClick={() => exportOpenText(exportFormat, captures)}
+              >
+                <Download size={17} />
+              </button>
+            </span>
             {isTauriRuntime() && (
               <button
                 className="studio-button secondary"
@@ -481,27 +505,6 @@ export function StudioTranscribe({
             }}
           />
           <StudioTranslation />
-          <section className="studio-card">
-            <h3>{t("studio.transcribe.recognition")}</h3>
-            <StudioModelSelector task="stt" inlineStatus />
-            <label>
-              {t("studio.common.language")}
-              <select
-                value={state.sttLanguage}
-                onChange={(event) => state.setSttLanguage(event.target.value)}
-              >
-                <option value="auto">
-                  {t("studio.settings.languageAuto")}
-                </option>
-                <LanguageOptions />
-              </select>
-            </label>
-            <LanguageHint
-              languages={
-                state.sttLanguage === "auto" ? [] : [state.sttLanguage]
-              }
-            />
-          </section>
           <section className="studio-card">
             <h3>
               <Sparkles size={16} /> {t("studio.transcribe.polishTitle")}

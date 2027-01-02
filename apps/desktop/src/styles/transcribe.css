@@ -1,0 +1,62 @@
+/*
+ * The transcription page: how it is heard in one line, then the text, which
+ * stays in view beside what can be done with it.
+ */
+.studio-shell .studio-hearing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: end;
+  margin: 0 0 18px;
+  padding: 16px 21px 18px;
+}
+.studio-shell .studio-hearing > h3 {
+  align-self: center;
+  margin: 0 12px 0 0;
+}
+/* Its fields stand in the line of the page's own. */
+.studio-hearing > .studio-model-select {
+  display: contents;
+}
+.studio-shell .studio-hearing :is(label, .studio-hint) {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+}
+/* What is said about them stands under all of them. */
+.studio-shell
+  .studio-hearing
+  :is(.studio-inline-status, .studio-muted, .studio-notice) {
+  flex: 1 1 100%;
+  order: 1;
+  margin: 0;
+}
+.studio-export {
+  display: inline-flex;
+  align-items: stretch;
+}
+.studio-shell .studio-export > .studio-export-format {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.studio-shell .studio-export > .studio-icon-button {
+  border-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+/*
+ * Beside the tools, the text takes the height of the window and stays. Its
+ * segments are a list with a height of their own, which grows with the window.
+ */
+@container studio (min-width: 921px) {
+  .studio-editor-layout > .studio-editor:has(> textarea) {
+    position: sticky;
+    top: 0;
+  }
+  .studio-shell .studio-editor-layout > .studio-editor > textarea {
+    height: clamp(240px, 100vh - 545px, 900px);
+  }
+  .studio-editor .studio-segment-list {
+    max-height: max(520px, 100vh - 545px);
+  }
+}

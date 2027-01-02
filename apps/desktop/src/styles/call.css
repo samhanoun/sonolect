@@ -226,6 +226,18 @@
 .studio-call-last {
   margin-top: 38px;
 }
+/* What is good to know, and beside it the last ones. */
+@container studio (min-width: 861px) {
+  .studio-call-rest:has(> .studio-call-last) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 40%);
+    gap: 24px 40px;
+    align-items: start;
+  }
+  .studio-call-rest > .studio-call-last {
+    margin-top: 24px;
+  }
+}
 .studio-call-last ul {
   margin: 10px 0 0;
   padding: 0;

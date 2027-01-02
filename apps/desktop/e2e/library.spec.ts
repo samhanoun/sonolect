@@ -285,6 +285,44 @@ test.describe("insights", () => {
 });
 
 test.describe("notes", () => {
+  test("the text has the height of the window, and its buttons stay free", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // Many notes: the list scrolls by itself, and does not push the text down.
+    await installMockTauri(page, [], {
+      notes: Array.from({ length: 30 }, (_, number) => ({
+        id: `note-${number}`,
+        text: `Note ${number}`,
+        createdAtMs: 1_760_000_000_000 + number,
+        updatedAtMs: 1_760_000_000_000 + number,
+      })),
+    });
+    await page.goto("/");
+    await openPage(page, "notes");
+    await page.getByRole("button", { name: "New note" }).click();
+    const text = page.getByLabel("Text of the note");
+    const main = page.locator(".studio-main");
+    const scrolls = () =>
+      main.evaluate((one) => one.scrollHeight - one.clientHeight);
+    expect((await text.boundingBox())!.height).toBeGreaterThan(500);
+    expect(await scrolls()).toBeLessThanOrEqual(0);
+    await page.keyboard.type(Array(80).fill("One more line.").join("\n"));
+    expect(await scrolls()).toBeLessThanOrEqual(0);
+    // The bar of a recording floats above the end of the page.
+    await page.evaluate(() => {
+      const dock = document.createElement("div");
+      dock.className = "studio-recording-dock";
+      dock.textContent = "Your words are ready";
+      document.querySelector(".studio-shell")!.append(dock);
+    });
+    const dock = (await page.locator(".studio-recording-dock").boundingBox())!;
+    const last = (await page
+      .getByText("Saved as you type, on this computer only.")
+      .boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(dock.y);
+  });
+
   test("a note is saved as it is written, deleted and brought back", async ({
     page,
   }) => {

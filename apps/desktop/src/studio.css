@@ -205,6 +205,7 @@ body {
   padding: 11px 12px;
   color: #283529;
   font-size: 12px;
+  font-weight: 400;
   margin-top: 7px;
   min-width: 0;
 }
@@ -682,12 +683,20 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 18px;
   margin-top: 18px;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* What was and what comes of it begin on the same line, in the same letters. */
+.studio-shell .studio-tryout :is(label, textarea, output) {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
 }
 .studio-shell .studio-tryout label {
   margin: 0;
 }
-.studio-tryout textarea {
+.studio-shell .studio-tryout textarea {
+  margin-top: 5px;
   resize: vertical;
 }
 .studio-tryout > div {
@@ -807,7 +816,8 @@ button.studio-chip:hover {
 .studio-spoken {
   margin-top: 24px;
 }
-.studio-spoken h2 {
+.studio-shell .studio-spoken h2 {
+  font-size: 16px;
   display: flex;
   align-items: center;
   gap: 9px;

@@ -74,7 +74,7 @@ export function StudioTransforms({
             <p className="studio-muted">
               {t("studio.transforms.shortcuts.hint")}
             </p>
-            <ul className="studio-textai-rows">
+            <ul className="studio-textai-rows two">
               {READY_TRANSFORMS.map((id) => (
                 <li key={id}>
                   <span className="studio-textai-name">

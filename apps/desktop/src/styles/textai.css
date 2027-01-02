@@ -2,6 +2,9 @@
   display: grid;
   gap: 20px;
 }
+.studio-textai-stack > .studio-card + .studio-card {
+  margin-top: 0;
+}
 .studio-textai-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -64,6 +67,19 @@
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
+}
+.studio-shell .studio-choices.studio-textai-transforms {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+}
+/* The nine ready ones in three rows of three. */
+@container studio (min-width: 800px) {
+  .studio-shell .studio-choices.studio-textai-transforms {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* Nine short rows: beside each other where there is room for it. */
+.studio-shell .studio-textai-rows.two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
 }
 .studio-textai-rows > li {
   display: flex;
