@@ -68,9 +68,14 @@
   padding: 0;
   list-style: none;
 }
-/* The nine ready ones in three rows of three. */
 .studio-shell .studio-choices.studio-textai-transforms {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+}
+/* The nine ready ones in three rows of three. */
+@container studio (min-width: 800px) {
+  .studio-shell .studio-choices.studio-textai-transforms {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 /* Nine short rows: beside each other where there is room for it. */
 .studio-shell .studio-textai-rows.two {

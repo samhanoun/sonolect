@@ -682,12 +682,20 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 18px;
   margin-top: 18px;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* What was and what comes of it begin on the same line, in the same letters. */
+.studio-shell .studio-tryout :is(label, textarea, output) {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
 }
 .studio-shell .studio-tryout label {
   margin: 0;
 }
-.studio-tryout textarea {
+.studio-shell .studio-tryout textarea {
+  margin-top: 5px;
   resize: vertical;
 }
 .studio-tryout > div {

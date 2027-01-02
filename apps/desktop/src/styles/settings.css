@@ -534,20 +534,6 @@
   font-size: 13px;
 }
 
-/* What is said and what is written begin on the same line, in the same letters. */
-.studio-shell
-  .studio-settings-group
-  .studio-tryout
-  :is(label, textarea, output) {
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.6;
-}
-
-.studio-shell .studio-settings-group .studio-tryout textarea {
-  margin-top: 5px;
-}
-
 .studio-settings-group .studio-card > .studio-button {
   margin: 8px 8px 14px 0;
 }
