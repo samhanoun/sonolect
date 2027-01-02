@@ -172,8 +172,10 @@
   .studio-notes > * {
     flex: none;
   }
+  /* A long list scrolls by itself: it does not push the note down. */
   .studio-notes > .studio-library-notes {
     flex: 1 0 360px;
+    min-height: 360px;
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }

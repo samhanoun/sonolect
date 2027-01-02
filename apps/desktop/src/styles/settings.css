@@ -553,6 +553,17 @@
   margin-bottom: 14px;
 }
 
+/* So do they from the line of the row below them. */
+.studio-settings-group
+  :is(
+    div:not([class]),
+    .studio-model-now,
+    .studio-report-said,
+    .studio-assistant-keys
+  ):has(+ :is(.studio-details, label)) {
+  margin-bottom: 14px;
+}
+
 .studio-settings-group .studio-mic-test {
   margin: 0;
   padding: 12px 0;

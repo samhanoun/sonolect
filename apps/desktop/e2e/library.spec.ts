@@ -289,7 +289,15 @@ test.describe("notes", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await installMockTauri(page);
+    // Many notes: the list scrolls by itself, and does not push the text down.
+    await installMockTauri(page, [], {
+      notes: Array.from({ length: 30 }, (_, number) => ({
+        id: `note-${number}`,
+        text: `Note ${number}`,
+        createdAtMs: 1_760_000_000_000 + number,
+        updatedAtMs: 1_760_000_000_000 + number,
+      })),
+    });
     await page.goto("/");
     await openPage(page, "notes");
     await page.getByRole("button", { name: "New note" }).click();
