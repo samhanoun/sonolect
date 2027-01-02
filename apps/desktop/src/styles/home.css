@@ -72,7 +72,8 @@
 
 .studio-console-say .studio-button {
   font-family: inherit;
-  font-size: 14px;
+  /* The size of all buttons is said the same way. */
+  font-size: 14px !important;
 }
 
 /* The stages: one line, lit as far as the voice has come. */
@@ -90,7 +91,10 @@
 }
 
 .studio-path li > button {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   width: 100%;
   height: 100%;
   padding: 36px 10px 14px 22px;
@@ -119,11 +123,10 @@
   outline-offset: -3px;
 }
 
+/* Nothing is cut off: what it does now is the reason to look here. */
 .studio-path li > button > * {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .studio-path li > button > :is(span, small) {
@@ -206,10 +209,16 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .studio-path li[data-state="working"]::after {
-    background: var(--n-accent);
-    animation: none;
+@keyframes studio-path-down {
+  from {
+    background-position:
+      0 -150%,
+      0 0;
+  }
+  to {
+    background-position:
+      0 250%,
+      0 0;
   }
 }
 
@@ -289,6 +298,45 @@
   font-weight: 400;
 }
 
+/* One of them is in use, as with the radio buttons. */
+.studio-path-menu [role="group"] > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--n-text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.studio-path-menu [role="group"] > button::before {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--n-text-2);
+  border-radius: 50%;
+  content: "";
+}
+
+.studio-path-menu [role="group"] > button[aria-pressed="true"]::before {
+  border: 5px solid var(--n-accent);
+}
+
+.studio-path-menu [role="group"] > button:hover {
+  background: var(--n-hover);
+}
+
+.studio-shell .studio-path-menu .studio-notice {
+  margin: 4px 0;
+  padding: 8px 10px;
+  color: var(--n-text);
+}
+
 .studio-path-menu > button {
   display: block;
   width: 100%;
@@ -314,7 +362,7 @@
 /* What else Sonolect does. */
 .studio-home-tools {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
   gap: 10px;
   margin: 12px 0 28px;
 }
@@ -322,9 +370,9 @@
 .studio-home-tools button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-height: 54px;
-  padding: 8px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--n-line);
   border-radius: 10px;
   background: none;
@@ -369,7 +417,7 @@
 }
 
 .studio-home .studio-link {
-  font-size: 13px;
+  font-size: 13px !important;
 }
 
 .studio-home-feed {
@@ -413,10 +461,6 @@
   white-space: nowrap;
 }
 
-.studio-home-feed .failed {
-  color: var(--n-warn);
-}
-
 .studio-home-feed small {
   max-width: 170px;
   overflow: hidden;
@@ -424,6 +468,10 @@
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.studio-home-feed :is(span, small).failed {
+  color: var(--n-warn);
 }
 
 .studio-home-figures {
@@ -507,6 +555,9 @@
 }
 
 @container studio (max-width: 1000px) {
+  .studio-home-tools {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .studio-home-columns {
     grid-template-columns: minmax(0, 1fr) 190px;
     gap: 24px;
@@ -514,7 +565,7 @@
 }
 
 /* One below the other: a stage is a line of a list. */
-@container studio (max-width: 820px) {
+@container studio (max-width: 1000px) {
   .studio-path {
     grid-template-columns: minmax(0, 1fr);
     padding: 6px 0;
@@ -545,15 +596,35 @@
   .studio-path li:last-child::after {
     content: none;
   }
+  .studio-path li[data-state="done"]::after {
+    background: var(--n-accent);
+  }
+  .studio-path li[data-state="working"]::after {
+    background:
+      linear-gradient(transparent, var(--n-accent), transparent) 0 0 / 100% 60%
+        no-repeat,
+      var(--n-accent-line);
+    animation-name: studio-path-down;
+  }
   .studio-path li .studio-path-menu,
   .studio-path li:nth-child(n + 4) .studio-path-menu {
     right: auto;
     left: 48px;
   }
+}
+
+@container studio (max-width: 820px) {
   .studio-console .studio-signal-bars {
     opacity: 0.35;
   }
   .studio-home-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-path li[data-state="working"]::after {
+    background: var(--n-accent);
+    animation: none;
   }
 }

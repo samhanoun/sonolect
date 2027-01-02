@@ -144,26 +144,18 @@ body,
 }
 
 /* Surfaces */
-.studio-card,
-.studio-action-card,
-.studio-stat-grid {
+.studio-card {
   background: var(--n-surface);
   border-color: var(--n-line);
   color: var(--n-text);
   box-shadow: var(--n-shadow-card);
 }
-.studio-action-card:hover {
-  border-color: var(--n-line-strong);
-  background: var(--n-raised);
-}
+
 .studio-card-heading p,
-.studio-action-card p,
 .studio-local-callout p {
   color: var(--n-text-2);
 }
-.studio-action-card > span {
-  color: var(--n-accent);
-}
+
 .studio-icon {
   background: var(--n-raised);
   color: var(--n-text-2);
@@ -297,30 +289,6 @@ body,
   color: var(--n-text-2);
 }
 
-/* Overview hero */
-.studio-hero {
-  background: var(--n-surface);
-  border: 1px solid var(--n-line);
-  color: var(--n-text);
-  border-radius: 16px;
-  padding: 36px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 32px;
-}
-.studio-hero .studio-eyebrow {
-  color: var(--n-accent);
-}
-.studio-hero h2 {
-  font-size: 44px;
-  letter-spacing: -1.6px;
-}
-.studio-hero p {
-  color: var(--n-text-2);
-}
-.studio-hero kbd {
-  opacity: 1;
-}
-
 /* The signature: a live signal meter */
 .studio-signal {
   align-self: stretch;
@@ -378,13 +346,7 @@ body,
   background: var(--n-accent);
   animation: studio-signal 900ms var(--n-ease) infinite alternate;
 }
-.studio-signal-scale {
-  display: flex;
-  justify-content: space-between;
-  border-top: 1px solid var(--n-line);
-  padding-top: 8px;
-  font-variant-numeric: tabular-nums;
-}
+
 @keyframes studio-signal {
   from {
     transform: scaleY(0.3);
@@ -392,22 +354,6 @@ body,
   to {
     transform: scaleY(1);
   }
-}
-
-/* Stats */
-.studio-stat-grid > div {
-  border-right-color: var(--n-line);
-}
-.studio-stat-grid span,
-.studio-stat-grid small {
-  color: var(--n-text-3);
-}
-.studio-stat-grid strong {
-  font-family: var(--n-mono);
-  font-weight: 400;
-  letter-spacing: -0.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--n-text);
 }
 
 /* Lists, editor, library */
@@ -422,7 +368,6 @@ body,
 .studio-empty p {
   color: var(--n-text-2);
 }
-.studio-recent-row,
 .studio-vocabulary-row {
   color: var(--n-text);
   border-bottom-color: var(--n-line);
@@ -438,10 +383,7 @@ body,
 .studio-option strong {
   color: var(--n-accent);
 }
-.studio-recent-row small {
-  color: var(--n-text-3);
-  font-family: var(--n-mono);
-}
+
 .studio-editor textarea {
   background: transparent !important;
   color: var(--n-text);
@@ -524,15 +466,6 @@ body,
 .studio-command nav span {
   color: var(--n-text-3);
   font-family: var(--n-mono);
-}
-
-@container studio (max-width: 920px) {
-  .studio-hero {
-    grid-template-columns: 1fr;
-  }
-  .studio-signal {
-    display: none;
-  }
 }
 
 /* Segment editor */

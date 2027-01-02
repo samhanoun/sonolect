@@ -27,6 +27,7 @@ async function open(
   recordings: MockCapture[] = [],
   options: Parameters<typeof installMockTauri>[2] = {},
   settings: Record<string, string> = {},
+  before: () => Promise<void> = async () => {},
 ) {
   await installMockTauri(page, recordings, options);
   await page.addInitScript((settings) => {
@@ -37,6 +38,7 @@ async function open(
     }))
       localStorage.setItem(`sonolect.${name}`, value);
   }, settings);
+  await before();
   await page.goto("/");
   await expect(path(page)).toBeVisible();
 }
@@ -68,8 +70,14 @@ test.describe("The way of a dictation", () => {
     await expect(
       stage(page, "writing").getByRole("button").first(),
     ).toContainText("Small letters");
-    await expect(stage(page, "writing")).toContainText("AI clean-up: medium");
     expect(await keptSettings(page)).toMatchObject({ cleanupLevel: "medium" });
+    // There is no text model yet: nobody is there who could do it.
+    await expect(stage(page, "writing")).toContainText(
+      "AI clean-up: cannot work yet",
+    );
+    await expect(menu(page).getByRole("status")).toContainText(
+      "Choose a text model below.",
+    );
 
     // Another stage takes its place. Nothing is pasted by itself any more.
     await stage(page, "paste").getByRole("button").first().click();
@@ -94,11 +102,16 @@ test.describe("The way of a dictation", () => {
     );
     const model = stage(page, "model");
     await model.getByRole("button").click();
-    const other = menu(page).getByRole("radio", { checked: false }).first();
-    const name = await other.evaluate(
-      (one) => one.closest("label")!.textContent!,
-    );
-    await other.check();
+    const here = menu(page).getByRole("group", {
+      name: "Speech models on this computer",
+    });
+    await expect(here.getByRole("button", { pressed: true })).toHaveCount(1);
+    const other = here.getByRole("button", { pressed: false }).first();
+    const name = (await other.textContent())!;
+    await other.click();
+    await expect(
+      here.getByRole("button", { name, pressed: true }),
+    ).toBeVisible();
     await expect(model.getByRole("button").first()).toContainText(name);
 
     const language = stage(page, "language");
@@ -109,6 +122,112 @@ test.describe("The way of a dictation", () => {
     expect(
       await page.evaluate(() => localStorage.getItem("sonolect.sttLanguage")),
     ).toBe("fr");
+  });
+
+  test("keeps the language that was in use, for the way back", async ({
+    page,
+  }) => {
+    await open(page, [], {}, { sttLanguage: "fr" });
+    const language = stage(page, "language");
+    await language.getByRole("button").first().click();
+    await menu(page).getByLabel("Detected").check();
+    await menu(page).getByLabel("French").check();
+    await expect(language.getByRole("button").first()).toContainText("French");
+  });
+
+  test("says what is missing for a dictation", async ({ page }) => {
+    await open(page, [], { models: [] });
+    const model = stage(page, "model");
+    await expect(model).toContainText("None yet");
+    await expect(model).not.toContainText("On this computer");
+    await model.getByRole("button").first().click();
+    await expect(menu(page)).toContainText("Install a model once");
+    await menu(page).getByRole("button", { name: "Models & voices" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Models & voices",
+    );
+  });
+
+  test("offers only speech models that hear the user", async ({ page }) => {
+    await open(
+      page,
+      [],
+      { models: ["base-q8_0", "small-q8_0", "parakeet-tdt-0.6b-v3-q4_k"] },
+      { sttLanguage: "ja" },
+    );
+    await stage(page, "model").getByRole("button").first().click();
+    const models = menu(page)
+      .getByRole("group", { name: "Speech models on this computer" })
+      .getByRole("button");
+    await expect(models).toHaveCount(2);
+    await expect(models.filter({ hasText: "Fast and accurate" })).toHaveCount(
+      0,
+    );
+  });
+
+  test("says who hears it with a speech service", async ({ page }) => {
+    await open(
+      page,
+      [],
+      { models: ["base-q8_0", "small-q8_0"] },
+      {
+        "providers.v1": JSON.stringify({
+          stt: { provider: "groq", model: "whisper-large-v3-turbo" },
+        }),
+      },
+    );
+    await page.getByLabel("Processing mode").selectOption("cloud");
+    const model = stage(page, "model");
+    await expect(model).toContainText("Groq");
+    await expect(model).toContainText("Online");
+    await expect(page.locator(".studio-signal-meta")).not.toContainText(
+      "on device",
+    );
+    // A model on this computer would change nothing here.
+    await model.getByRole("button").first().click();
+    await expect(menu(page)).toContainText(
+      "Groq hears your dictations, with the model whisper-large-v3-turbo.",
+    );
+    await expect(menu(page).getByRole("button", { pressed: true })).toHaveCount(
+      0,
+    );
+  });
+
+  test("names the microphone that will be heard", async ({ page }) => {
+    const order = [
+      { deviceId: "headset", label: "Headset" },
+      { deviceId: "webcam", label: "Webcam" },
+    ];
+    await open(page, [], {}, { micOrder: JSON.stringify(order) }, () =>
+      page.addInitScript((order) => {
+        const here = new Set(order.map(({ deviceId }) => deviceId));
+        navigator.mediaDevices.enumerateDevices = async () =>
+          order
+            .filter(({ deviceId }) => here.has(deviceId))
+            .map(
+              (one) => ({ ...one, kind: "audioinput", groupId: "" }) as never,
+            );
+        Object.assign(window, {
+          unplug: (deviceId: string) => {
+            here.delete(deviceId);
+            navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+          },
+        });
+      }, order),
+    );
+    const unplug = (deviceId: string) =>
+      page.evaluate(
+        (deviceId) =>
+          (window as unknown as { unplug: (deviceId: string) => void }).unplug(
+            deviceId,
+          ),
+        deviceId,
+      );
+    const microphone = stage(page, "microphone");
+    await expect(microphone).toContainText("Headset");
+    await unplug("headset");
+    await expect(microphone).toContainText("Webcam");
+    await expect(microphone).toContainText("Headset is not connected");
   });
 
   test("leads to the rest, and closes with Esc or a click elsewhere", async ({
@@ -157,6 +276,40 @@ test.describe("The way of a dictation", () => {
   });
 });
 
+test.describe("The keys to begin with", () => {
+  test("are those that work, and lead to their settings", async ({ page }) => {
+    const saved = {
+      toggle: "CommandOrControl+Shift+M",
+      pushToTalk: "CommandOrControl+Shift+J",
+    };
+    await open(page, [], {}, { shortcuts: JSON.stringify(saved) }, () =>
+      page.addInitScript((taken) => {
+        const { __TAURI_INTERNALS__: native } = window as unknown as {
+          __TAURI_INTERNALS__: {
+            invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
+          };
+        };
+        const { invoke } = native;
+        native.invoke = async (command, ...rest) => {
+          const sent = (rest[0] ?? {}) as { shortcuts?: string[] };
+          if (
+            command === "plugin:global-shortcut|register" &&
+            sent.shortcuts?.includes(taken)
+          )
+            throw "HotKey already registered: HotKey";
+          return invoke(command, ...rest);
+        };
+      }, saved.pushToTalk),
+    );
+    const title = page.locator(".studio-console-say h2");
+    await expect(title).toContainText("Press");
+    await expect(title).toContainText("M");
+    await expect(title).not.toContainText("J");
+    await page.getByRole("button", { name: "Change the keys" }).click();
+    await groupIsOpen(page, "shortcuts");
+  });
+});
+
 test.describe("The newest entries", () => {
   test("are in order of their days, and open in the library", async ({
     page,
@@ -181,6 +334,8 @@ test.describe("The newest entries", () => {
     const row = page.locator('[data-row="older-4"]');
     await expect(row).toBeFocused();
     await expect(row).toBeInViewport();
+    // It is the one that the keys go on from.
+    await expect(row).toHaveAttribute("tabindex", "0");
   });
 
   test("the failed ones are counted, and shown on their own", async ({
@@ -198,5 +353,25 @@ test.describe("The newest entries", () => {
     await figures.getByRole("button", { name: "Show what failed" }).click();
     await expect(page.locator("[data-row]")).toHaveCount(1);
     await expect(page.locator('[data-row="lost"]')).toBeVisible();
+  });
+
+  test("say that one with a name has no text", async ({ page }) => {
+    await open(page, [
+      saved("lost", 60_000, {
+        kind: "call",
+        title: "Weekly planning",
+        transcript: null,
+        error: "The engine stopped.",
+      }),
+    ]);
+    await expect(page.locator(".studio-home-feed li")).toContainText(
+      "Recording needs attention",
+    );
+  });
+
+  test("lead to the library when there are none", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "View all" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Library");
   });
 });

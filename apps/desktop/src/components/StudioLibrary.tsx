@@ -1031,6 +1031,16 @@ export function StudioLibrary({
     return at === undefined ? undefined : new Date(at).toLocaleString(t.locale);
   };
 
+  const [activeId, setActive] = useState<string>();
+  /** Where a row of selected recordings began, and what was selected then. */
+  const began = useRef<{ id: string; before: ReadonlySet<string> }>(undefined);
+  // Another list begins at its top: with what answers best, or the newest.
+  useEffect(() => {
+    setRows(ROWS);
+    setActive(undefined);
+    began.current = undefined;
+  }, [searched, filter, sort, narrow]);
+
   // Another page or the palette asks for a part of this one.
   const asked = useLibraryAsked((state) => state.part);
   useEffect(() => {
@@ -1053,6 +1063,7 @@ export function StudioLibrary({
     if (place >= rows) return setRows(place + 1);
     useLibraryAsked.setState({ capture: null });
     if (place < 0) return;
+    setActive(askedCapture);
     const row = document.querySelector<HTMLElement>(
       `[data-row="${CSS.escape(askedCapture)}"]`,
     );
@@ -1093,7 +1104,6 @@ export function StudioLibrary({
   const list = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
-  const [activeId, setActive] = useState<string>();
   const active = drawn.some(({ id }) => id === activeId)
     ? activeId
     : drawn[0]?.id;
@@ -1110,15 +1120,6 @@ export function StudioLibrary({
   /** Back to the list: the button that was pressed is gone. */
   const toList = () =>
     (rowOf(active) ?? search.current)?.focus({ preventScroll: true });
-
-  /** Where a row of selected recordings began, and what was selected then. */
-  const began = useRef<{ id: string; before: ReadonlySet<string> }>(undefined);
-  // Another list begins at its top: with what answers best, or the newest.
-  useEffect(() => {
-    setRows(ROWS);
-    setActive(undefined);
-    began.current = undefined;
-  }, [searched, filter, sort, narrow]);
 
   /** Whether something in the bar of the selection has the focus. */
   const inBar = useRef(false);

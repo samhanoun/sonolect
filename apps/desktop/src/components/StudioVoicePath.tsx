@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CLEANUP_LEVELS, type CleanupLevel } from "../cleanup";
+import { CLEANUP_LEVELS, asksSpeechModel, type CleanupLevel } from "../cleanup";
 import { isTauriRuntime, isWindowsPlatform } from "../desktopNative";
 import {
   changeDictationSettings,
   useDictationSettings,
 } from "../dictationSettings";
 import { languageName, useT, type LocaleKeys } from "../i18n";
+import { unheard } from "../localModel";
 import {
   MODEL_TEXTS,
   lookForModels,
@@ -13,15 +14,26 @@ import {
   useModelInstall,
   type ModelId,
 } from "../modelInstall";
-import { changeMicOrder, preferMicrophone, useMicOrder } from "../microphone";
+import {
+  changeMicOrder,
+  listMicrophones,
+  preferMicrophone,
+  refreshOrder,
+  useMicOrder,
+  type Microphone,
+} from "../microphone";
+import { microphonePermission } from "../preflight";
 import { providerName, useProviderStore } from "../providerSettings";
 import { GROUP_TEXTS, type SettingsGroup } from "../settingsIndex";
 import { openGroup } from "../settingsPage";
+import { isOnThisComputer } from "../speechServices";
 import { useDesktopStore, type RecordingState } from "../store/appStore";
+import { isOnlineSource } from "../textEngine";
 import { RULE_PRESETS, presetOf, type RulePreset } from "../textRules";
+import { UnheardNotice } from "./StudioModelHints";
 import { StudioOption } from "./StudioOption";
 import { useMicrophoneTest } from "./useMicrophoneTest";
-import { useServiceHears } from "./useSpeechModel";
+import { useLanguagesInUse, useServiceHears } from "./useSpeechModel";
 
 /** How far a voice has come: what works now, and what it is through with. */
 const PROGRESS: Partial<
@@ -86,6 +98,7 @@ function MicrophoneMenu() {
   const chosen = order[0]?.deviceId ?? "";
   const known =
     !chosen || microphones.some(({ deviceId }) => deviceId === chosen);
+  const label = order[0]?.label || t("studio.mic.title");
   return (
     <Choices
       question={t("studio.mic.choose")}
@@ -97,7 +110,15 @@ function MicrophoneMenu() {
           .map((one) => ({ value: one.deviceId, name: nameOf(one) })),
         ...(known
           ? []
-          : [{ value: chosen, name: t("studio.mic.notConnected") }]),
+          : [
+              {
+                value: chosen,
+                // Nothing is known of it before the first look.
+                name: microphones.length
+                  ? t("studio.path.mic.away", { name: label })
+                  : label,
+              },
+            ]),
       ]}
       onChoose={(deviceId) =>
         changeMicOrder(
@@ -117,10 +138,12 @@ function LanguageMenu() {
   const language = useDesktopStore((state) => state.sttLanguage);
   const setLanguage = useDesktopStore((state) => state.setSttLanguage);
   const mine = useDictationSettings((state) => state.languages);
+  // The one that was in use stays, for the way back.
+  const [first] = useState(language);
   // All of them are on the page of the settings.
-  const codes = [
-    ...new Set([...mine, ...(language === "auto" ? [] : [language])]),
-  ];
+  const codes = [...new Set([...mine, first, language])].filter(
+    (code) => code !== "auto",
+  );
   return (
     <Choices
       question={t("studio.settings.dictationLanguage")}
@@ -139,27 +162,24 @@ function LanguageMenu() {
 
 function ModelMenu() {
   const t = useT();
-  const { models, status } = useModelInstall();
-  const ready = models.filter(({ installed }) => installed);
-  const inUse = ready.find(({ path }) => path === status?.path);
+  const service = useProviderStore((state) => state.preferences.stt);
   const setActiveView = useDesktopStore((state) => state.setActiveView);
   return (
     <>
-      {ready.length > 0 ? (
-        <Choices
-          question={t("studio.path.model.here")}
-          chosen={inUse?.id}
-          choices={ready.map(({ id }) => ({
-            value: id,
-            name: t(MODEL_TEXTS[id as ModelId].name),
-          }))}
-          onChoose={(id) => {
-            const model = ready.find((one) => one.id === id);
-            if (model) selectModel(model.id, model.path);
-          }}
-        />
+      {useServiceHears() && service.provider !== "local" ? (
+        <p>
+          {t(
+            service.model.trim()
+              ? "studio.path.model.service"
+              : "studio.path.model.noService",
+            {
+              service: providerName(service.provider),
+              model: service.model,
+            },
+          )}
+        </p>
       ) : (
-        <p>{t("studio.settings.modelMissing")}</p>
+        <LocalModels />
       )}
       <button type="button" onClick={() => setActiveView("models")}>
         {t("studio.nav.models")}
@@ -168,9 +188,63 @@ function ModelMenu() {
   );
 }
 
+/** The models on this computer, as the palette offers them. */
+function LocalModels() {
+  const t = useT();
+  const spoken = useLanguagesInUse();
+  const { models, status } = useModelInstall();
+  const inUse = status?.ready ? status.path : "";
+  // One that does not hear the user is not offered.
+  const ready = models.filter(
+    (model) =>
+      model.installed &&
+      (model.path === inUse || !unheard(model, spoken).length),
+  );
+  const own = inUse && !models.some(({ path }) => path === inUse);
+  if (!ready.length && !own) return <p>{t("studio.settings.modelMissing")}</p>;
+  return (
+    <>
+      <div role="group" aria-label={t("studio.path.model.here")}>
+        <p>{t("studio.path.model.here")}</p>
+        {own && (
+          <button type="button" aria-pressed="true">
+            {inUse.split(/[\\/]/).at(-1)}
+          </button>
+        )}
+        {/* No radio buttons: the arrow keys would load each on their way. */}
+        {ready.map(({ id, path }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={path === inUse}
+            onClick={() => {
+              if (path !== inUse) selectModel(id, path);
+            }}
+          >
+            {t(MODEL_TEXTS[id as ModelId].name)}
+          </button>
+        ))}
+      </div>
+      <UnheardNotice languages={spoken} choose={false} />
+    </>
+  );
+}
+
+/** Why an AI changes nothing, although the settings ask for it. */
+function useCleanupProblem(): LocaleKeys | undefined {
+  const { cleanupLevel, textModel, textSource } = useDictationSettings();
+  const cloud = useDesktopStore((state) => state.privacyLevel === "cloud");
+  if (cleanupLevel === "off") return undefined;
+  if (!textModel) return "studio.cleanup.needsModel";
+  return isOnlineSource(textSource) && !cloud
+    ? "studio.textModel.online.blocked"
+    : undefined;
+}
+
 function WritingMenu() {
   const t = useT();
   const { rules, cleanupLevel } = useDictationSettings();
+  const problem = useCleanupProblem();
   return (
     <>
       <Choices
@@ -197,6 +271,11 @@ function WritingMenu() {
           changeDictationSettings({ cleanupLevel: level as CleanupLevel })
         }
       />
+      {problem && (
+        <p role="status" className="studio-notice">
+          {t(problem)}
+        </p>
+      )}
     </>
   );
 }
@@ -241,31 +320,118 @@ type Stage = {
   menu: ReactNode;
 };
 
-/** What each stage does now, in the words of its settings. */
-function useStages(): Stage[] {
+/**
+ * The microphones that are connected, or nothing while they are not known: a
+ * browser names them only once it may listen.
+ */
+function useConnected(): readonly Microphone[] | undefined {
+  const [connected, setConnected] = useState<readonly Microphone[]>();
+  useEffect(() => {
+    let isHere = true;
+    const look = () =>
+      void listMicrophones().then(
+        (all) => isHere && setConnected(all.length ? all : undefined),
+        () => undefined,
+      );
+    look();
+    const devices = navigator.mediaDevices;
+    devices?.addEventListener?.("devicechange", look);
+    return () => {
+      isHere = false;
+      devices?.removeEventListener?.("devicechange", look);
+    };
+  }, []);
+  return connected;
+}
+
+/** The microphone that will be heard, and why it is not the first choice. */
+function useMicrophoneStage(): Pick<Stage, "value" | "detail"> {
   const t = useT();
   const order = useMicOrder((state) => state.order);
   const source = useDesktopStore((state) => state.captureSource);
-  const language = useDesktopStore((state) => state.sttLanguage);
+  const connected = useConnected();
+  const nameOf = (one: Microphone) => one.label || t("studio.mic.title");
+  const wanted = connected ? refreshOrder(order, connected) : order;
+  // As when a recording starts: the next one that is there, or the system's.
+  const heard = connected
+    ? wanted.find(({ deviceId }) =>
+        connected.some((one) => one.deviceId === deviceId),
+      )
+    : wanted[0];
+  const away = wanted[0]?.deviceId && wanted[0] !== heard && wanted[0];
+  return {
+    value: heard?.deviceId ? nameOf(heard) : t("studio.path.mic.default"),
+    detail:
+      microphonePermission() === "denied"
+        ? t("studio.path.mic.blocked")
+        : away
+          ? t("studio.path.mic.away", { name: nameOf(away) })
+          : source === "microphone"
+            ? ""
+            : t(`studio.source.${source}`),
+  };
+}
+
+/** What hears a dictation, and where. */
+function useModelStage(): Pick<Stage, "value" | "detail"> {
+  const t = useT();
   const modelPath = useDesktopStore((state) => state.whisperConfig.modelPath);
-  const service = useProviderStore((state) => state.preferences.stt);
-  const online = useServiceHears();
+  const { stt, speechServer } = useProviderStore((state) => state.preferences);
+  const isService = useServiceHears();
   const { models, status } = useModelInstall();
-  const { languages, rules, cleanupLevel, autoPaste, pasteWhere } =
-    useDictationSettings();
   useEffect(() => {
     if (isTauriRuntime()) void lookForModels(modelPath);
   }, [modelPath]);
-  const model = models.find(({ path }) => path === status?.path);
+  if (isService && stt.provider !== "local")
+    return {
+      value: providerName(stt.provider),
+      detail: t(
+        !stt.model.trim()
+          ? "studio.path.model.unset"
+          : stt.provider === "server" && isOnThisComputer(speechServer ?? "")
+            ? "studio.path.here"
+            : "studio.path.online",
+      ),
+    };
+  // Without a model, the path of the one that could be there is known.
+  const model =
+    status?.ready &&
+    models.find(({ path, installed }) => installed && path === status.path);
+  return {
+    value: !status
+      ? ""
+      : model
+        ? t(MODEL_TEXTS[model.id as ModelId].name)
+        : t(status.ready ? "studio.path.model.own" : "studio.path.model.none"),
+    detail: status?.ready ? t("studio.path.here") : "",
+  };
+}
+
+/** What each stage does now, in the words of its settings. */
+function useStages(): Stage[] {
+  const t = useT();
+  const language = useDesktopStore((state) => state.sttLanguage);
+  const settings = useDictationSettings();
+  const { languages, rules, cleanupLevel, autoPaste, pasteWhere } = settings;
+  const problem = useCleanupProblem();
+  const microphone = useMicrophoneStage();
+  const model = useModelStage();
   const preset = presetOf(rules);
+  const translated =
+    settings.translateTo && (settings.textModel || asksSpeechModel(settings))
+      ? t("studio.path.translated", {
+          language: languageName(
+            settings.translateTo,
+            t.locale,
+            settings.translateTo,
+          ),
+        })
+      : "";
   return [
     {
       id: "microphone",
       name: t("studio.path.mic"),
-      value: order[0]?.deviceId
-        ? order[0].label || t("studio.mic.title")
-        : t("studio.path.mic.default"),
-      detail: source === "microphone" ? "" : t(`studio.source.${source}`),
+      ...microphone,
       more: ["microphone"],
       menu: <MicrophoneMenu />,
     },
@@ -276,27 +442,20 @@ function useStages(): Stage[] {
         language === "auto"
           ? t("studio.path.language.auto")
           : languageName(language, t.locale, language),
-      detail:
-        language === "auto"
-          ? languages.map((one) => languageName(one, t.locale, one)).join(", ")
-          : "",
+      detail: [
+        language === "auto" &&
+          languages.map((one) => languageName(one, t.locale, one)).join(", "),
+        translated,
+      ]
+        .filter(Boolean)
+        .join(", "),
       more: ["languages"],
       menu: <LanguageMenu />,
     },
     {
       id: "model",
       name: t("studio.settings.whisperTitle"),
-      value:
-        online && service.provider !== "local"
-          ? providerName(service.provider)
-          : model
-            ? t(MODEL_TEXTS[model.id as ModelId].name)
-            : t(
-                status?.ready
-                  ? "studio.path.model.own"
-                  : "studio.path.model.none",
-              ),
-      detail: t(online ? "studio.path.online" : "studio.path.here"),
+      ...model,
       more: ["model"],
       menu: <ModelMenu />,
     },
@@ -304,9 +463,11 @@ function useStages(): Stage[] {
       id: "writing",
       name: t("studio.group.writing"),
       value: preset ? t(PRESETS[preset]) : t("studio.path.writing.own"),
-      detail: t("studio.path.cleanup", {
-        level: t(CLEANUP[cleanupLevel]).toLocaleLowerCase(t.locale),
-      }),
+      detail: problem
+        ? t("studio.path.cleanup.waits")
+        : t("studio.path.cleanup", {
+            level: t(CLEANUP[cleanupLevel]).toLocaleLowerCase(t.locale),
+          }),
       more: ["writing", "cleanup"],
       menu: <WritingMenu />,
     },

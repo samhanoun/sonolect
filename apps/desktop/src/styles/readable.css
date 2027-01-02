@@ -108,10 +108,24 @@
     .studio-mic-meter > i,
     .studio-dock-level i,
     .studio-library-columns i,
-    .studio-library-shares i
+    .studio-library-shares i,
+    .studio-home-week i
   ) {
     background: CanvasText !important;
     opacity: 1 !important;
+  }
+  .studio-shell .studio-path li::after {
+    background: CanvasText !important;
+  }
+  .studio-shell
+    .studio-path
+    li:is([data-state="done"], [data-state="working"])::before,
+  .studio-shell .studio-path li[data-state="done"]::after {
+    border-color: Highlight;
+    background: Highlight !important;
+  }
+  .studio-path-menu [role="group"] > button[aria-pressed="true"]::before {
+    border-color: HighlightText;
   }
   .studio-live-dot.live,
   .studio-hold-try::before {

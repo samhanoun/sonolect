@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Square,
   Volume2,
+  Cpu,
 } from "lucide-react";
 import { openAssistant } from "../assistantBridge";
 import { loadCaptureFormat, type SavedCapture } from "../captureStorage";
@@ -20,7 +21,8 @@ import { buildInsights, countWords } from "../insights";
 import { timeSpan } from "../lib/format";
 import { askForCapture, askForFilter } from "../libraryAsked";
 import { captureKind, groupByDay, shownText } from "../libraryView";
-import { shortcutKeyNames } from "../shortcuts";
+import { openGroup } from "../settingsPage";
+import { combinationsOf, shortcutKeyNames } from "../shortcuts";
 import {
   subscribeMicLevel,
   useDesktopStore,
@@ -31,6 +33,7 @@ import { FirstStepsReminder } from "./StudioFirstRun";
 import { KIND_NAMES, dayName } from "./StudioLibrary";
 import { UpdateQuestion } from "./StudioUpdates";
 import { VoicePath } from "./StudioVoicePath";
+import { useServiceHears } from "./useSpeechModel";
 import "../styles/home.css";
 
 const SIGNAL_BARS = [
@@ -96,6 +99,8 @@ function Console() {
   const t = useT();
   const state = useDesktopStore((store) => store.recordingState);
   const shortcuts = useDesktopStore((store) => store.shortcuts);
+  const shortcutStates = useDesktopStore((store) => store.shortcutStates);
+  const isService = useServiceHears();
   const { setActiveView, toggleRecording } = useDesktopStore.getState();
   const live = state === "recording";
   const mac = isMacPlatform();
@@ -104,6 +109,15 @@ function Console() {
     displayAccelerator(accelerator, mac, names)
       .split(mac ? " " : "+")
       .filter(Boolean);
+  /** The first combination that no other app has. */
+  const works = (action: "pushToTalk" | "toggle") =>
+    combinationsOf(shortcuts, action).find(
+      (one) => one && (shortcutStates[one] ?? "works") === "works",
+    );
+  // Only the app hears that a key is held.
+  const held = isTauriRuntime() ? works("pushToTalk") : undefined;
+  const pressed = works("toggle");
+  const isHigh = isTauriRuntime() && loadCaptureFormat() === "hq";
   return (
     <section
       className={`studio-console ${live ? "live" : ""}`}
@@ -118,11 +132,12 @@ function Console() {
             {t(live ? "studio.signal.listening" : "studio.signal.ready")}
           </span>
           <span className="studio-signal-meta">
-            {t(
-              isTauriRuntime() && loadCaptureFormat() === "hq"
-                ? "studio.signal.metaHigh"
-                : "studio.signal.meta",
-            )}
+            {/* With a speech service, the sound does not stay here. */}
+            {isService
+              ? isHigh
+                ? t("studio.signal.formatHigh")
+                : "16 kHz · mono"
+              : t(isHigh ? "studio.signal.metaHigh" : "studio.signal.meta")}
           </span>
         </p>
         <Signal />
@@ -130,16 +145,13 @@ function Console() {
           <h2>
             {live ? (
               t("studio.dock.listening")
-            ) : (
-              // Only the app hears that a key is held.
+            ) : held || pressed ? (
               <WithKeys
-                text={
-                  isTauriRuntime() ? "studio.home.hold" : "studio.home.press"
-                }
-                keys={keysOf(
-                  isTauriRuntime() ? shortcuts.pushToTalk : shortcuts.toggle,
-                )}
+                text={held ? "studio.home.hold" : "studio.home.press"}
+                keys={keysOf(held ?? pressed ?? "")}
               />
+            ) : (
+              t("studio.home.noKeys")
             )}
           </h2>
           <button
@@ -152,8 +164,20 @@ function Console() {
           >
             {live ? <Square size={15} /> : <Mic size={17} />}
             {t(live ? "studio.dictation.stop" : "studio.dictation.start")}
-            <kbd>{keysOf(shortcuts.toggle).join(" ")}</kbd>
+            {pressed && <kbd>{keysOf(pressed).join(" ")}</kbd>}
           </button>
+          {!live && (
+            <button
+              type="button"
+              className="studio-button ghost"
+              onClick={() => {
+                openGroup("shortcuts");
+                setActiveView("settings");
+              }}
+            >
+              {t("studio.home.keys")}
+            </button>
+          )}
         </div>
       </div>
       <VoicePath />
@@ -166,6 +190,7 @@ const TOOLS: readonly { view: ViewId; text: LocaleKeys; Icon: typeof Mic }[] = [
   { view: "meeting", text: "studio.home.call", Icon: Phone },
   { view: "speech", text: "studio.home.listen", Icon: Volume2 },
   { view: "notes", text: "studio.home.note", Icon: NotebookPen },
+  { view: "models", text: "studio.nav.models", Icon: Cpu },
 ];
 
 function Tools() {
@@ -222,31 +247,34 @@ function Newest({ captures }: { captures: readonly SavedCapture[] }) {
       ),
     [captures],
   );
+  const all = (
+    <button
+      type="button"
+      className="studio-link"
+      onClick={() => setActiveView("library")}
+    >
+      {t("studio.home.all")}
+    </button>
+  );
   if (!days.length)
     return (
       <div className="studio-empty compact">
         <FileAudio size={25} />
         <p>{t("studio.overview.empty")}</p>
+        {all}
       </div>
     );
   return days.map((day, index) => (
     <section key={day.key} aria-label={dayName(day, t)}>
       <div className="studio-home-day">
         <h3>{dayName(day, t)}</h3>
-        {index === 0 && (
-          <button
-            type="button"
-            className="studio-link"
-            onClick={() => setActiveView("library")}
-          >
-            {t("studio.home.all")}
-          </button>
-        )}
+        {index === 0 && all}
       </div>
       <ul className="studio-home-feed">
         {day.captures.map((capture) => {
           const Icon = KIND_ICONS[captureKind(capture)];
           const text = capture.title || shownText(capture).slice(0, 160);
+          const isFailed = !capture.transcript;
           return (
             <li key={capture.id}>
               <button
@@ -266,7 +294,12 @@ function Newest({ captures }: { captures: readonly SavedCapture[] }) {
                 <span className={text ? "" : "failed"}>
                   {text || t("studio.dock.error")}
                 </span>
-                <small>{whereFrom(capture, t)}</small>
+                {/* One with a name says here that it has no text. */}
+                <small className={isFailed && text ? "failed" : ""}>
+                  {isFailed && text
+                    ? t("studio.dock.error")
+                    : whereFrom(capture, t)}
+                </small>
               </button>
             </li>
           );
