@@ -88,6 +88,24 @@ test.describe("Sonolect studio", () => {
     );
   });
 
+  test("the text stays in view beside its tools, under how it is heard", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openPage(page, "transcribe");
+    const editor = page.getByLabel("Transcript editor");
+    const top = async () => (await editor.boundingBox())!.y;
+    const heard = page.getByRole("region", { name: "Recognition" });
+    const box = (await heard.boundingBox())!;
+    expect(box.y + box.height).toBeLessThan(await top());
+    // The tools are longer than the window. The text is not taken away.
+    await page
+      .locator(".studio-main")
+      .evaluate((main) => main.scrollTo(0, main.scrollHeight));
+    await expect(heard).not.toBeInViewport();
+    await expect(editor).toBeInViewport({ ratio: 1 });
+  });
+
   test("undo in another field stays in that field", async ({ page }) => {
     await openPage(page, "transcribe");
     const editor = page.getByLabel("Transcript editor");
