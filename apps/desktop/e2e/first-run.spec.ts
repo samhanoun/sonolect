@@ -489,7 +489,7 @@ test.describe("First steps in French", () => {
       ).toBeNull();
     }
     // The other language is used at once.
-    await page.getByText("English", { exact: true }).first().click();
+    await page.getByRole("radio", { name: "English" }).check();
     await expect(title(page)).toHaveText("Which languages do you use?");
   });
 });
