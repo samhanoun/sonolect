@@ -338,6 +338,7 @@ body {
 }
 .studio-privacy-card > span {
   display: flex;
+  flex: none;
   gap: 6px;
   align-items: center;
   color: var(--studio-lime);

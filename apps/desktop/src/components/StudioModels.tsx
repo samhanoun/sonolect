@@ -303,8 +303,10 @@ export default function StudioModels() {
   }, [refreshKeyStatus]);
   return (
     <div className="studio-page studio-models">
-      <PageHeading title={t("studio.nav.models")} />
-      <p className="studio-muted">{t("studio.models.workflowBody")}</p>
+      <PageHeading
+        title={t("studio.nav.models")}
+        hint={t("studio.models.workflowBody")}
+      />
       <div className="studio-tabs">
         {MODEL_TABS.map((value) => (
           <button

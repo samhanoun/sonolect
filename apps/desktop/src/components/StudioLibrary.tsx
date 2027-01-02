@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import {
@@ -506,6 +507,23 @@ function openInStudio(capture: SavedCapture) {
   setActiveView("transcribe");
 }
 
+/** A small picture in the list, which says what it means. */
+function Mark({
+  says,
+  className,
+  children,
+}: {
+  says: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span role="img" aria-label={says} title={says} className={className}>
+      {children}
+    </span>
+  );
+}
+
 const CaptureCard = memo(function CaptureCard({
   capture,
   terms,
@@ -670,11 +688,11 @@ const CaptureCard = memo(function CaptureCard({
           }
         />
         <div className="studio-library-item-top">
-          <KindIcon size={14} aria-hidden="true">
-            {/* The row says it, and the words beside it are the app then. */}
-            {capture.app && kind && <title>{kind}</title>}
-          </KindIcon>
-          <span>
+          {/* The row says it, and the words beside it are the app then. */}
+          <span aria-hidden="true" title={(capture.app && kind) || undefined}>
+            <KindIcon size={14} />
+          </span>
+          <span className="studio-library-item-from">
             {capture.app ? (
               <Highlighted text={capture.app} terms={terms} />
             ) : (
@@ -684,37 +702,24 @@ const CaptureCard = memo(function CaptureCard({
               ` · ${timeSpan(capture.durationMs, t.locale)}`}
           </span>
           {hasSummary && (
-            <ListChecks
-              size={14}
-              role="img"
-              aria-label={t("studio.library.hasSummary")}
-            >
-              <title>{t("studio.library.hasSummary")}</title>
-            </ListChecks>
+            <Mark says={t("studio.library.hasSummary")}>
+              <ListChecks size={14} />
+            </Mark>
           )}
           {capture.ownNotes && (
-            <NotebookPen
-              size={13}
-              role="img"
-              aria-label={t("studio.call.notes")}
-            >
-              <title>{t("studio.call.notes")}</title>
-            </NotebookPen>
+            <Mark says={t("studio.call.notes")}>
+              <NotebookPen size={13} />
+            </Mark>
           )}
           {noAudio && (
-            <VolumeX size={14} role="img" aria-label={noAudio}>
-              <title>{noAudio}</title>
-            </VolumeX>
+            <Mark says={noAudio}>
+              <VolumeX size={14} />
+            </Mark>
           )}
           {capture.pinned && (
-            <Star
-              size={13}
-              className="pinned"
-              role="img"
-              aria-label={t("studio.library.favourite")}
-            >
-              <title>{t("studio.library.favourite")}</title>
-            </Star>
+            <Mark says={t("studio.library.favourite")} className="pinned">
+              <Star size={13} />
+            </Mark>
           )}
           {/* It goes on while another one is read. */}
           {!active && playback && (
@@ -1537,18 +1542,23 @@ export function StudioLibrary({
   return (
     <div ref={page} className="studio-page studio-library">
       <div className="studio-library-side">
-        <PageHeading title={t("studio.nav.library")}>
+        <PageHeading
+          title={
+            <div className="studio-library-name">
+              <h1>{t("studio.nav.library")}</h1>
+              <button
+                type="button"
+                className="studio-button ghost"
+                aria-label={t("studio.common.refresh")}
+                title={t("studio.common.refresh")}
+                onClick={() => void refresh()}
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+              </button>
+            </div>
+          }
+        >
           <div className="studio-form-buttons">
-            {/* Beside the name of the page, the others under it. */}
-            <button
-              type="button"
-              className="studio-button ghost studio-library-refresh"
-              aria-label={t("studio.common.refresh")}
-              title={t("studio.common.refresh")}
-              onClick={() => void refresh()}
-            >
-              <RefreshCw size={16} aria-hidden="true" />
-            </button>
             {importing.button}
             {isTauriRuntime() && (
               <button

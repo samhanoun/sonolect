@@ -110,8 +110,8 @@
 }
 
 .studio-shell .studio-models-local {
-  margin-bottom: 24px;
-  padding: 24px;
+  margin: 16px 0 24px;
+  padding: 0;
 }
 
 .studio-shell .studio-models h2 {
@@ -137,4 +137,7 @@
 
 .studio-models > .studio-privacy-card svg {
   flex: none;
+}
+.studio-models > .studio-privacy-card > span {
+  margin-top: 4px;
 }
