@@ -670,7 +670,7 @@ const lostInContrast = (page: Page) =>
       );
     });
     const drawn = shown(
-      ".studio-signal-bars i, .studio-call-strip i, .studio-dock-level i, .studio-library-columns i, .studio-live-dot, .studio-look-picture i",
+      ".studio-signal-bars i, .studio-call-strip i, .studio-dock-level i, .studio-library-columns i, .studio-home-week i, .studio-live-dot, .studio-look-picture i",
     ).filter((one) => {
       const css = getComputedStyle(one);
       return css.backgroundColor === canvas && css.backgroundImage === "none";

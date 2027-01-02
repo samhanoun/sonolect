@@ -247,7 +247,7 @@ const SORT_NAMES: Record<LibrarySort, LocaleKeys> = {
   oldest: "studio.library.sortOldest",
   longest: "studio.library.sortLongest",
 };
-const KIND_NAMES = {
+export const KIND_NAMES = {
   dictation: "studio.library.kindDictation",
   recording: "studio.library.kindRecording",
   call: "studio.library.kindCall",
@@ -934,7 +934,7 @@ function UndoDelete({
 /** How many recordings are drawn at first, and again each time the end is near. */
 const ROWS = 40;
 
-function dayName(day: LibraryDay, t: ReturnType<typeof useT>) {
+export function dayName(day: LibraryDay, t: ReturnType<typeof useT>) {
   if (day.when === "today") return t("studio.library.today");
   if (day.when === "yesterday") return t("studio.library.yesterday");
   return new Date(day.atMs).toLocaleDateString(t.locale, {
@@ -1031,6 +1031,16 @@ export function StudioLibrary({
     return at === undefined ? undefined : new Date(at).toLocaleString(t.locale);
   };
 
+  const [activeId, setActive] = useState<string>();
+  /** Where a row of selected recordings began, and what was selected then. */
+  const began = useRef<{ id: string; before: ReadonlySet<string> }>(undefined);
+  // Another list begins at its top: with what answers best, or the newest.
+  useEffect(() => {
+    setRows(ROWS);
+    setActive(undefined);
+    began.current = undefined;
+  }, [searched, filter, sort, narrow]);
+
   // Another page or the palette asks for a part of this one.
   const asked = useLibraryAsked((state) => state.part);
   useEffect(() => {
@@ -1038,6 +1048,28 @@ export function StudioLibrary({
     setPart(asked);
     useLibraryAsked.setState({ part: null });
   }, [asked]);
+  const askedFilter = useLibraryAsked((state) => state.filter);
+  useEffect(() => {
+    if (!askedFilter) return;
+    setPart(null);
+    setFilter(askedFilter);
+    useLibraryAsked.setState({ filter: null });
+  }, [askedFilter]);
+  // One recording: everything is shown down to it, and it gets the focus.
+  const askedCapture = useLibraryAsked((state) => state.capture);
+  useEffect(() => {
+    if (!askedCapture) return;
+    const place = visible.findIndex(({ id }) => id === askedCapture);
+    if (place >= rows) return setRows(place + 1);
+    useLibraryAsked.setState({ capture: null });
+    if (place < 0) return;
+    setActive(askedCapture);
+    const row = document.querySelector<HTMLElement>(
+      `[data-row="${CSS.escape(askedCapture)}"]`,
+    );
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "center" });
+  }, [askedCapture, visible, rows]);
   // A message is about what was done on this page, not about the last visit.
   useEffect(
     () => () => {
@@ -1072,7 +1104,6 @@ export function StudioLibrary({
   const list = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
-  const [activeId, setActive] = useState<string>();
   const active = drawn.some(({ id }) => id === activeId)
     ? activeId
     : drawn[0]?.id;
@@ -1089,15 +1120,6 @@ export function StudioLibrary({
   /** Back to the list: the button that was pressed is gone. */
   const toList = () =>
     (rowOf(active) ?? search.current)?.focus({ preventScroll: true });
-
-  /** Where a row of selected recordings began, and what was selected then. */
-  const began = useRef<{ id: string; before: ReadonlySet<string> }>(undefined);
-  // Another list begins at its top: with what answers best, or the newest.
-  useEffect(() => {
-    setRows(ROWS);
-    setActive(undefined);
-    began.current = undefined;
-  }, [searched, filter, sort, narrow]);
 
   /** Whether something in the bar of the selection has the focus. */
   const inBar = useRef(false);

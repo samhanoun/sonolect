@@ -29,7 +29,13 @@ export const crowded = (page: Page): Promise<string[]> =>
         squeezed.push(`no room: ${name(of)}`);
       const range = document.createRange();
       range.selectNodeContents(text);
-      for (const box of range.getClientRects()) texts.push({ of, box });
+      // What a line cuts off with an ellipsis lies over nothing.
+      const cut = getComputedStyle(of).overflowX !== "visible";
+      for (const { x, y, width, height } of range.getClientRects()) {
+        const right = cut ? Math.min(x + width, own.right) : x + width;
+        if (right > x)
+          texts.push({ of, box: new DOMRect(x, y, right - x, height) });
+      }
     }
     const over = texts.flatMap(({ of, box }, index) =>
       texts
