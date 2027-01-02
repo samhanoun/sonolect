@@ -207,8 +207,6 @@ export const en = {
   "studio.captureText.onlyCopied": "Copied. Paste it where you want it.",
   "studio.captureText.putBack": "Use this text again",
   "studio.captureText.putBackDone": "The text from before is back.",
-  "studio.insights.eyebrow": "Your voice in figures",
-  "studio.insights.title": "What you dictated",
   "studio.insights.subtitle":
     "Counted on this computer. Nothing is sent anywhere.",
   "studio.insights.emptyTitle": "No dictations yet.",
@@ -283,10 +281,7 @@ export const en = {
     "Remove all these numbers? Your recordings stay. Counting begins again from nothing.",
   "studio.insights.emptySince":
     "The numbers were removed on {date}. They begin again with your next dictation.",
-  "studio.notes.eyebrow": "A quiet place to think",
   "studio.notes.title": "Notes",
-  "studio.notes.subtitle":
-    "Write or dictate here before a text goes anywhere else.",
   "studio.notes.new": "New note",
   "studio.notes.search": "Search your notes",
   "studio.notes.searchHint": "Search your notes…",
@@ -382,24 +377,23 @@ export const en = {
   "native.update.looking": "Sonolect is looking for an update already.",
   "native.update.none": "There is no update to install.",
   "native.noteTooLong": "This note is too long to save.",
-  "studio.nav.home": "Overview",
+  "studio.nav.home": "Home",
   "studio.nav.transcribe": "Transcribe",
-  "studio.nav.speech": "Text to speech",
+  "studio.nav.speech": "Read aloud",
   "studio.nav.library": "Library",
   "studio.nav.dictionary": "Dictionary",
   "studio.nav.snippets": "Snippets",
   "studio.nav.models": "Models & voices",
   "studio.nav.settings": "Settings",
   "studio.group.workspace": "Workspace",
-  "studio.group.personalize": "Personalize",
-  "studio.brand.tagline": "Voice workspace",
-  "studio.version": "Windows workspace",
+  "studio.group.create": "Create",
+  "studio.group.words": "The way you write",
+  "studio.version": "Version",
   "studio.quickNav.label": "Quick navigation",
   "studio.quickNav.find": "Find a page, a setting, an action or a recording",
   "studio.quickNav.placeholder": "What would you like to do?",
   "studio.quickNav.close": "Close",
   "studio.quickNav.empty": "Nothing for “{query}”.",
-  "studio.topbar.search": "Search pages",
   "studio.dock.listening": "Listening…",
   "studio.dock.starting": "Getting ready…",
   "studio.dock.processing": "Processing…",
@@ -434,7 +428,6 @@ export const en = {
   "studio.mode.label": "Processing mode",
   "studio.mode.local": "Local only",
   "studio.mode.cloud": "Cloud enabled",
-  "studio.mode.localProcessing": "Local processing",
   "studio.mode.localHint":
     "Your recordings stay on this device unless you choose online processing.",
   "studio.mode.cloudHint":
@@ -453,12 +446,6 @@ export const en = {
   "studio.signal.ready": "Ready",
   "studio.signal.meta": "16 kHz · mono · on device",
   "studio.signal.metaHigh": "48 kHz · stereo when available · on device",
-  "studio.overview.eyebrow": "A little less typing",
-  "studio.overview.title": "Make room for your thoughts",
-  "studio.overview.subtitle":
-    "Speak naturally. Turn your voice into something useful.",
-  "studio.overview.chip": "Your personal workspace",
-  "studio.overview.heroEyebrow": "Start with your voice",
   "studio.overview.heroTitle1": "Say it.",
   "studio.overview.heroTitle2": "Let your ideas flow.",
   "studio.overview.heroBody":
@@ -482,8 +469,6 @@ export const en = {
   "studio.overview.empty": "Your first recording will appear here.",
 
   // Studio transcribe
-  "studio.transcribe.eyebrow": "From thought to text",
-  "studio.transcribe.title": "Find your flow",
   "studio.transcribe.subtitle":
     "Record your voice, import audio, or work on your next draft.",
   "studio.transcribe.import": "Import audio",
@@ -535,8 +520,6 @@ export const en = {
   "studio.transcribe.keep": "Keep original",
 
   // Studio text to speech
-  "studio.speech.eyebrow": "Words worth hearing",
-  "studio.speech.title": "Listen to anything you read",
   "studio.speech.subtitle":
     "Open a book or a document, or paste a text, and follow along while a voice reads it.",
   "studio.speech.download": "Download {format}",
@@ -818,9 +801,7 @@ export const en = {
   "native.readerSystemVoiceSound": "Failed to read TTS output: {detail}",
 
   // Studio library
-  "studio.library.eyebrow": "A place for every thought",
   "studio.library.title": "Your voice library",
-  "studio.library.subtitle": "What you said, ready to be found and used again.",
   "studio.library.searchLabel": "Search saved recordings",
   "studio.library.searchPlaceholder": "Search your recordings…",
   "studio.library.noMatch": "No matching recordings",
@@ -859,7 +840,6 @@ export const en = {
   "studio.library.transcribing": "Transcribing…",
 
   // Studio dictionary and snippets
-  "studio.vocab.eyebrow": "Sounds like you",
   "studio.vocab.count.one": "{count} entry · stored locally",
   "studio.vocab.count.other": "{count} entries · stored locally",
   "studio.vocab.deleteLabel": "Delete {name}",
@@ -869,7 +849,6 @@ export const en = {
   "studio.vocab.editLabel": "Edit {name}",
   "studio.vocab.search": "Search this list",
   "studio.vocab.noMatch": "Nothing matches your search.",
-  "studio.dictionary.title": "Your words, spelled right",
   "studio.dictionary.subtitle":
     "Names, places and terms the speech engine should listen for, and how to write them.",
   "studio.dictionary.only": "Names, places and terms, and how to write them.",
@@ -891,7 +870,6 @@ export const en = {
   "studio.dictionary.column.heard": "What is heard instead",
   "studio.dictionary.add": "Add word",
   "studio.dictionary.listTitle": "Personal dictionary",
-  "studio.snippets.title": "Say less, write more",
   "studio.snippets.subtitle":
     "Say a few words and get a whole text: an address, a link, an answer you often give.",
   "studio.snippets.triggerLabel": "When you say",
@@ -920,10 +898,6 @@ export const en = {
     "Presses Enter when you end a dictation with these words, to send a message for example. In a terminal, that runs the command.",
 
   // Studio settings and privacy
-  "studio.settings.eyebrow": "Your space, your rules",
-  "studio.settings.title": "Make yourself at home",
-  "studio.settings.subtitle":
-    "Local models, language, and privacy in one place.",
   "studio.settings.whisperTitle": "Speech model",
   "studio.settings.whisperMeta":
     "Whisper by OpenAI and Parakeet by NVIDIA, on this computer",
@@ -1143,11 +1117,6 @@ export const en = {
   "studio.task.stt": "Speech to text",
   "studio.task.tts": "Text to speech",
   "studio.task.text": "Text editing",
-  "studio.models.eyebrow": "Make it yours",
-  "studio.models.title": "Your models, your choice",
-  "studio.models.subtitle":
-    "Choose how Sonolect listens, speaks, and refines your words.",
-  "studio.models.chip": "Keys stay on your device",
   "studio.models.tabProviders": "Providers",
   "studio.models.provider": "Provider",
   "studio.models.providerFor": "{task} provider",
@@ -1357,7 +1326,6 @@ export const en = {
   "notice.action.goOn": "Keep going",
   "notice.action.openLibrary": "Open the Library",
   "studio.nav.calls": "Calls",
-  "studio.call.eyebrow": "Calls",
   "studio.call.title": "Record a call",
   "studio.call.subtitle":
     "What you say and what the others say, in one note, with who said what.",
@@ -2849,8 +2817,6 @@ export const en = {
   "studio.styles.apps.already": "{app} is in the list already.",
   "studio.styles.apps.remove": "Remove {app}",
   "studio.styles.apps.removed": "{app} is removed.",
-  "studio.transforms.eyebrow": "WRITING",
-  "studio.transforms.title": "Transforms",
   "studio.transforms.hint":
     "Have a text rewritten: clearer, shorter, in another tone or another language.",
   "studio.transforms.try": "Rewrite a text",
@@ -3131,6 +3097,12 @@ export const en = {
   "studio.group.privacy.hint":
     "What stays on this computer, and what may go online.",
   "studio.group.sonolect": "Sonolect",
+  "studio.sidebar.dictate": "Dictate",
+  "studio.sidebar.search": "Search",
+  "studio.sidebar.hideNames": "Show icons only",
+  "studio.sidebar.showNames": "Show names",
+  "studio.words.home": "overview, start, beginning",
+  "studio.words.speech": "text to speech, voice, listen, book, document, PDF",
   "studio.group.sonolect.hint": "The app itself.",
   "studio.settings.groups": "Parts of the settings",
   "studio.settings.search": "Search the settings",

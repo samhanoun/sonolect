@@ -5,30 +5,11 @@
 
 /* The largest texts leave a small window about this wide. */
 @container studio (max-width: 700px) {
-  .studio-shell .studio-topbar {
-    gap: 12px;
-  }
-  .studio-shell .studio-topbar > div:first-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .studio-shell .studio-topbar small,
-  .studio-shell .studio-topbar > div:first-child > span,
-  .studio-shell .studio-search-button kbd {
-    display: none;
-  }
   .studio-shell .studio-tabs {
     flex-wrap: wrap;
   }
   .studio-shell .studio-editor-tools {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .studio-shell .studio-page-heading {
-    flex-wrap: wrap;
-  }
-  .studio-shell .studio-page-heading .studio-form-buttons {
-    justify-content: flex-start;
   }
   .studio-shell .studio-button {
     max-width: 100%;
@@ -150,6 +131,7 @@
     outline-offset: 2px;
   }
   .studio-shell .studio-new-recording,
+  .studio-shell .studio-update-waits,
   .studio-recording-dock button {
     border: 1px solid ButtonText !important;
   }

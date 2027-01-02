@@ -10,20 +10,20 @@ import {
   type PageId,
 } from "./support/navigate";
 
-/** The name of each page in the navigation, and its heading. */
-const TITLES: Record<PageId, [name: string, heading: RegExp]> = {
-  home: ["Overview", /Make room for your thoughts/],
-  transcribe: ["Transcribe", /Find your flow/],
-  meeting: ["Calls", /Record a call/],
-  speech: ["Text to speech", /Listen to anything you read/],
-  library: ["Library", /Your voice library/],
-  notes: ["Notes", /^Notes$/],
-  insights: ["Insights", /What you dictated/],
-  dictionary: ["Dictionary", /Your words, spelled right/],
-  snippets: ["Snippets", /Say less, write more/],
-  transforms: ["Transforms", /^Transforms$/],
-  models: ["Models & voices", /Your models, your choice/],
-  settings: ["Settings", /Make yourself at home/],
+/** What each page is called, in the navigation and above it. */
+const TITLES: Record<PageId, string> = {
+  home: "Home",
+  transcribe: "Transcribe",
+  meeting: "Calls",
+  speech: "Read aloud",
+  library: "Library",
+  notes: "Notes",
+  insights: "Insights",
+  dictionary: "Dictionary",
+  snippets: "Snippets",
+  transforms: "Transforms",
+  models: "Models & voices",
+  settings: "Settings",
 };
 
 test.describe("Sonolect studio", () => {
@@ -36,9 +36,9 @@ test.describe("Sonolect studio", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await everywhere(page, async (where) => {
       const view = where.split("/")[0] as PageId;
-      const [name, heading] = TITLES[view];
+      const name = TITLES[view];
       await expect(pageButton(page, view)).toHaveAccessibleName(name);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     });
     expect(errors).toEqual([]);
   });
@@ -52,18 +52,19 @@ test.describe("Sonolect studio", () => {
     await expect(finder).toBeVisible();
     await finder.fill("library");
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      /Your voice library/,
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Library");
   });
 
   test("processing mode switches between local and cloud", async ({ page }) => {
     const mode = page.getByLabel("Processing mode");
     await expect(mode).toHaveValue("local");
     await mode.selectOption("cloud");
-    await expect(page.getByText("Cloud enabled").first()).toBeVisible();
+    const chosen = page.locator(".studio-mode-control");
+    await expect(chosen).toHaveAttribute("title", /your selected provider/);
+    await expect(chosen.locator("svg.lucide-cloud")).toBeVisible();
     await mode.selectOption("local");
-    await expect(page.getByText("Local processing").first()).toBeVisible();
+    await expect(chosen).toHaveAttribute("title", /stay on this device/);
+    await expect(chosen.locator("svg.lucide-shield-check")).toBeVisible();
   });
 
   test("transcript editor supports typing, cleanup, undo and redo", async ({

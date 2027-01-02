@@ -85,7 +85,7 @@ Prerequisites:
 
 Steps:
 
-1. In Settings › Privacy & retention, choose `High quality (Opus, 48 kHz, stereo when the source has it)`. The Overview meter should read `48 kHz · stereo when available · on device`.
+1. In Settings › Privacy & retention, choose `High quality (Opus, 48 kHz, stereo when the source has it)`. The meter on the Home page should read `48 kHz · stereo when available · on device`.
 2. Record a minute from the microphone in the Studio.
    - While it records, the captures folder holds `{id}.wav` and `{id}.hq.opus`.
    - Once it ends, only `{id}.opus` is left. `ffprobe {id}.opus` reports Opus at 48000 Hz; two channels on Windows with a stereo microphone, one on macOS and Linux (their webview reports no channel count).

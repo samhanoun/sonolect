@@ -716,7 +716,10 @@ test.describe("Around the window for notes", () => {
     const shown = () => count(page, "notes_window_show");
     await emitNativeEvent(page, "sonolect://tray/action", "notes");
     await expect.poll(shown).toBe(1);
-    await button(page, "Search pages").click();
+    await page
+      .getByRole("button", { name: /^Search/ })
+      .first()
+      .click();
     await page.locator(".studio-command input").fill("notes window");
     await expect(page.locator(".studio-command")).toContainText("Alt ⇧ N");
     await page.keyboard.press("Enter");

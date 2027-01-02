@@ -277,7 +277,6 @@
    texts are large. */
 .studio-page-heading .studio-form-buttons {
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 @container studio (min-width: 860px) {
   .studio-page-heading .studio-form-buttons {

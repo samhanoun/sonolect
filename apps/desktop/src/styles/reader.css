@@ -507,9 +507,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  /* Under the top bar, and under a notice above it: the text scrolls inside,
+  /* Under a notice above it too: the text scrolls inside,
      the controls stay. */
-  height: calc(100% - 64px);
+  height: 100%;
 }
 .reader-header {
   display: flex;
@@ -816,7 +816,6 @@
 .reader-mini {
   position: fixed;
   bottom: 14px;
-  left: calc(50% + 100px);
   z-index: 19;
   display: flex;
   align-items: center;
@@ -896,8 +895,7 @@
     justify-content: flex-end;
   }
   .reader-mini {
-    left: calc(50% + 95px);
-    width: min(440px, calc(100vw / var(--n-zoom) - 230px));
+    width: min(440px, calc(100vw / var(--n-zoom) - var(--menu) - 40px));
   }
 }
 @container studio (max-width: 760px) {

@@ -2,14 +2,6 @@
  * A note: its text with what it is written with, the list of all notes, the
  * earlier versions, and the small window that has them too.
  */
-/* Three buttons go under the heading before they squeeze it. */
-.studio-page-heading:has(> .studio-notes-actions) {
-  flex-wrap: wrap;
-}
-.studio-page-heading:has(> .studio-notes-actions) > :first-child {
-  flex: 1 1 280px;
-  min-width: 0;
-}
 .studio-notes-actions {
   display: flex;
   flex-wrap: wrap;

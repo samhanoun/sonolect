@@ -211,8 +211,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.captureText.onlyCopied": "Copiado. Cole onde precisar.",
   "studio.captureText.putBack": "Usar este texto de novo",
   "studio.captureText.putBackDone": "O texto anterior está de volta.",
-  "studio.insights.eyebrow": "Sua voz em números",
-  "studio.insights.title": "O que você ditou",
   "studio.insights.subtitle":
     "Contado neste computador. Nada é enviado a lugar nenhum.",
   "studio.insights.emptyTitle": "Ainda não há ditados.",
@@ -289,10 +287,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Remover todos estes números? Suas gravações ficam. A contagem recomeça do zero.",
   "studio.insights.emptySince":
     "Os números foram removidos em {date}. Eles recomeçam com o seu próximo ditado.",
-  "studio.notes.eyebrow": "Um lugar tranquilo para pensar",
   "studio.notes.title": "Notas",
-  "studio.notes.subtitle":
-    "Escreva ou dite aqui antes de levar um texto a outro lugar.",
   "studio.notes.new": "Nova nota",
   "studio.notes.search": "Pesquisar nas suas notas",
   "studio.notes.searchHint": "Pesquisar nas suas notas…",
@@ -387,25 +382,24 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "native.update.looking": "O Sonolect já está procurando uma atualização.",
   "native.update.none": "Não há atualização para instalar.",
   "native.noteTooLong": "Esta nota é longa demais para ser salva.",
-  "studio.nav.home": "Visão geral",
+  "studio.nav.home": "Início",
   "studio.nav.transcribe": "Transcrever",
-  "studio.nav.speech": "Texto em voz",
+  "studio.nav.speech": "Leitura em voz alta",
   "studio.nav.library": "Biblioteca",
   "studio.nav.dictionary": "Dicionário",
   "studio.nav.snippets": "Textos prontos",
   "studio.nav.models": "Modelos e vozes",
   "studio.nav.settings": "Configurações",
   "studio.group.workspace": "Espaço de trabalho",
-  "studio.group.personalize": "Personalizar",
-  "studio.brand.tagline": "Espaço de trabalho para a sua voz",
-  "studio.version": "Espaço de trabalho para Windows",
+  "studio.group.create": "Criar",
+  "studio.group.words": "Seu jeito de escrever",
+  "studio.version": "Versão",
   "studio.quickNav.label": "Busca rápida",
   "studio.quickNav.find":
     "Encontrar uma página, uma configuração, uma ação ou uma gravação",
   "studio.quickNav.placeholder": "O que você quer fazer?",
   "studio.quickNav.close": "Fechar",
   "studio.quickNav.empty": "Nada para “{query}”.",
-  "studio.topbar.search": "Buscar páginas",
   "studio.dock.listening": "Ouvindo…",
   "studio.dock.starting": "Preparando…",
   "studio.dock.processing": "Processando…",
@@ -441,7 +435,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.mode.label": "Modo de processamento",
   "studio.mode.local": "Somente local",
   "studio.mode.cloud": "Nuvem ativada",
-  "studio.mode.localProcessing": "Processamento local",
   "studio.mode.localHint":
     "Suas gravações ficam neste dispositivo, a menos que você escolha o processamento online.",
   "studio.mode.cloudHint":
@@ -461,12 +454,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.signal.meta": "16 kHz · mono · no dispositivo",
   "studio.signal.metaHigh":
     "48 kHz · estéreo quando disponível · no dispositivo",
-  "studio.overview.eyebrow": "Digitar um pouco menos",
-  "studio.overview.title": "Abra espaço para as suas ideias",
-  "studio.overview.subtitle":
-    "Fale naturalmente. Transforme sua voz em algo útil.",
-  "studio.overview.chip": "Seu espaço de trabalho pessoal",
-  "studio.overview.heroEyebrow": "Comece com a sua voz",
   "studio.overview.heroTitle1": "Diga.",
   "studio.overview.heroTitle2": "Deixe suas ideias fluírem.",
   "studio.overview.heroBody":
@@ -490,8 +477,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.overview.empty": "Sua primeira gravação aparecerá aqui.",
 
   // Studio transcribe
-  "studio.transcribe.eyebrow": "Da ideia ao texto",
-  "studio.transcribe.title": "Encontre seu ritmo",
   "studio.transcribe.subtitle":
     "Grave sua voz, importe áudio ou trabalhe no próximo rascunho.",
   "studio.transcribe.import": "Importar áudio",
@@ -543,8 +528,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.transcribe.keep": "Manter o original",
 
   // Studio text to speech
-  "studio.speech.eyebrow": "Palavras que valem a pena ouvir",
-  "studio.speech.title": "Ouça tudo o que você lê",
   "studio.speech.subtitle":
     "Abra um livro ou um documento, ou cole um texto, e acompanhe enquanto uma voz lê.",
   "studio.speech.download": "Baixar {format}",
@@ -819,10 +802,7 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "native.readerSystemVoiceFailed": "A voz local falhou ({label}).",
   "native.readerSystemVoiceSound":
     "Não foi possível ler o áudio da voz local: {detail}",
-  "studio.library.eyebrow": "Um lugar para cada ideia",
   "studio.library.title": "Sua biblioteca de voz",
-  "studio.library.subtitle":
-    "O que você disse, pronto para encontrar e usar de novo.",
   "studio.library.searchLabel": "Buscar nas gravações salvas",
   "studio.library.searchPlaceholder": "Buscar nas suas gravações…",
   "studio.library.noMatch": "Nenhuma gravação encontrada",
@@ -862,7 +842,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.library.transcribing": "Transcrevendo…",
 
   // Studio dictionary and snippets
-  "studio.vocab.eyebrow": "Com as suas palavras",
   "studio.vocab.count.one": "{count} item · salvo neste computador",
   "studio.vocab.count.other": "{count} itens · salvos neste computador",
   "studio.vocab.deleteLabel": "Excluir {name}",
@@ -872,7 +851,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.vocab.editLabel": "Editar {name}",
   "studio.vocab.search": "Buscar nesta lista",
   "studio.vocab.noMatch": "Nada corresponde à sua busca.",
-  "studio.dictionary.title": "Suas palavras, escritas do jeito certo",
   "studio.dictionary.subtitle":
     "Nomes, lugares e termos aos quais o reconhecimento de fala deve prestar atenção, e como escrevê-los.",
   "studio.dictionary.only": "Nomes, lugares e termos, e como escrevê-los.",
@@ -894,7 +872,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.dictionary.column.heard": "O que se ouve no lugar",
   "studio.dictionary.add": "Adicionar palavra",
   "studio.dictionary.listTitle": "Dicionário pessoal",
-  "studio.snippets.title": "Diga menos, escreva mais",
   "studio.snippets.subtitle":
     "Diga poucas palavras e obtenha um texto inteiro: um endereço, um link, uma resposta que você dá com frequência.",
   "studio.snippets.triggerLabel": "Quando você disser",
@@ -923,10 +900,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
     "Pressiona Enter quando você termina um ditado com estas palavras, para enviar uma mensagem, por exemplo. Em um terminal, isso executa o comando.",
 
   // Studio settings and privacy
-  "studio.settings.eyebrow": "Seu espaço, suas regras",
-  "studio.settings.title": "Fique à vontade",
-  "studio.settings.subtitle":
-    "Modelos locais, idioma e privacidade em um só lugar.",
   "studio.settings.whisperTitle": "Modelo de fala",
   "studio.settings.whisperMeta":
     "Whisper da OpenAI e Parakeet da NVIDIA, neste computador",
@@ -1153,11 +1126,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.task.stt": "Voz em texto",
   "studio.task.tts": "Texto em voz",
   "studio.task.text": "Edição de texto",
-  "studio.models.eyebrow": "Do seu jeito",
-  "studio.models.title": "Seus modelos, sua escolha",
-  "studio.models.subtitle":
-    "Escolha como o Sonolect ouve, fala e aprimora suas palavras.",
-  "studio.models.chip": "As chaves ficam no seu dispositivo",
   "studio.models.tabProviders": "Provedores",
   "studio.models.provider": "Provedor",
   "studio.models.providerFor": "Provedor para {task}",
@@ -1374,7 +1342,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "notice.action.goOn": "Continuar",
   "notice.action.openLibrary": "Abrir a biblioteca",
   "studio.nav.calls": "Chamadas",
-  "studio.call.eyebrow": "Chamadas",
   "studio.call.title": "Gravar uma chamada",
   "studio.call.subtitle":
     "O que você diz e o que os outros dizem, em uma só nota, com quem disse o quê.",
@@ -2911,8 +2878,6 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.styles.apps.already": "{app} já está na lista.",
   "studio.styles.apps.remove": "Remover {app}",
   "studio.styles.apps.removed": "{app} foi removido.",
-  "studio.transforms.eyebrow": "ESCRITA",
-  "studio.transforms.title": "Transformações",
   "studio.transforms.hint":
     "Peça para reescrever um texto: mais claro, mais curto, em outro tom ou em outro idioma.",
   "studio.transforms.try": "Reescrever um texto",
@@ -3198,6 +3163,12 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.group.privacy.hint":
     "O que fica neste computador, e o que pode ir para a internet.",
   "studio.group.sonolect": "Sonolect",
+  "studio.sidebar.dictate": "Ditar",
+  "studio.sidebar.search": "Buscar",
+  "studio.sidebar.hideNames": "Mostrar só os ícones",
+  "studio.sidebar.showNames": "Mostrar os nomes",
+  "studio.words.home": "visão geral, começo",
+  "studio.words.speech": "texto em voz, ler, ouvir, livro, documento, PDF",
   "studio.group.sonolect.hint": "O próprio app.",
   "studio.settings.groups": "Partes das configurações",
   "studio.settings.search": "Buscar nas configurações",

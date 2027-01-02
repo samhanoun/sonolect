@@ -78,7 +78,7 @@ test.describe("updates", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "No, I look myself" }).click();
     await page.reload();
-    await expect(page.getByText("Make room for your thoughts")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
     await expect(page.getByText("May Sonolect look for updates")).toBeHidden();
     await page.clock.runFor("48:00:00");
     expect(await looks(page)).toBe(0);
@@ -188,7 +188,7 @@ test.describe("updates", () => {
     await expect(notice).toBeVisible();
     // Or the settings would open at the updates by themselves.
     await openSettings(page, "microphone");
-    await page.getByRole("button", { name: /New dictation/ }).click();
+    await page.getByRole("button", { name: /^Dictate/ }).click();
     await expect(notice).toContainText(
       "Sonolect can restart once what it is working on is done",
     );

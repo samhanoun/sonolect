@@ -32,7 +32,7 @@ test.describe("dictation with the app's recorder", () => {
     await openPage(page, "transcribe");
     // The app records and transcribes: no browser preview notice.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Find your flow",
+      "Transcribe",
     );
     await expect(page.getByText(/^Browser preview\./)).toHaveCount(0);
 

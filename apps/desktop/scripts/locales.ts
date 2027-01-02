@@ -145,6 +145,7 @@ export function checkLocale(
 export const SAME: Partial<Record<SupportedLocale, readonly LocaleKeys[]>> = {
   fr: [
     "studio.nav.notes",
+    "studio.version",
     "studio.notes.title",
     "studio.capture.oneMinute",
     "studio.capture.minutes",
@@ -171,6 +172,7 @@ export const SAME: Partial<Record<SupportedLocale, readonly LocaleKeys[]>> = {
     "studio.trash.note",
   ],
   de: [
+    "studio.version",
     "studio.library.retryOnline",
     "studio.segments.viewText",
     "studio.library.pause",
@@ -205,6 +207,7 @@ export const SAME: Partial<Record<SupportedLocale, readonly LocaleKeys[]>> = {
     "assistant.add.no",
   ],
   it: [
+    "studio.nav.home",
     "studio.library.kindFile",
     "studio.transcripts.files.one",
     "studio.library.retryOnline",

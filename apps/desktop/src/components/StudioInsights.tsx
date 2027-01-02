@@ -25,6 +25,7 @@ import { localizeNativeMessage } from "../nativeMessages";
 import { nativeProviderCall } from "../providerSettings";
 import { useDesktopStore } from "../store/appStore";
 import { forgetUsage, useUsage } from "../usage";
+import { PageHeading } from "./PageHeading";
 import { useModelThatHears } from "./useSpeechModel";
 
 const PERIOD_NAMES: Record<InsightPeriod, LocaleKeys> = {
@@ -369,13 +370,10 @@ export function StudioInsights({ captures }: { captures: SavedCapture[] }) {
 
   return (
     <div className="studio-page">
-      <div className="studio-page-heading">
-        <div>
-          <p className="studio-eyebrow">{t("studio.insights.eyebrow")}</p>
-          <h1>{t("studio.insights.title")}</h1>
-          <p>{t("studio.insights.subtitle")}</p>
-        </div>
-      </div>
+      <PageHeading
+        title={t("studio.nav.insights")}
+        hint={t("studio.insights.subtitle")}
+      />
       {!any ? (
         <div className="studio-empty">
           <ChartNoAxesColumn size={38} aria-hidden="true" />

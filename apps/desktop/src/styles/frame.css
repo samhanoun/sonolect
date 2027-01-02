@@ -1,0 +1,430 @@
+/*
+ * The frame: a quiet menu, and beside it the page as a lit plate set into it.
+ * Loaded after the themes, and made of their colours only.
+ */
+
+.studio-shell {
+  --menu: 232px;
+  --menu-named: 1;
+}
+.studio-shell:has(> .studio-sidebar.narrow) {
+  --menu: 60px;
+  --menu-named: 0;
+}
+/* The first steps have no menu. */
+.studio-shell:has(> .studio-first) {
+  --menu: 0px;
+}
+
+/* Menu */
+.studio-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: var(--menu);
+  padding: 12px 10px 8px;
+  overflow: hidden;
+  color: var(--n-text-2);
+}
+/* A low window, or large texts: the pages scroll, and the rest stays. */
+.studio-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-inline: -10px;
+  padding-inline: 10px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.studio-sidebar-top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.studio-brand {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  height: 34px;
+  padding-left: 11px;
+  overflow: hidden;
+  color: var(--n-text);
+  font:
+    600 21px/32px "Segoe UI Variable Display",
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: -0.6px;
+}
+.studio-brand b {
+  max-width: calc(var(--menu-named, 1) * 100%);
+  overflow: hidden;
+  font-weight: inherit;
+}
+.studio-brand span {
+  color: var(--n-accent);
+}
+
+.studio-sidebar button,
+.studio-sidebar .studio-mode-control {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--n-text-2);
+  font-size: 14px;
+  text-align: left;
+}
+.studio-sidebar [hidden] {
+  display: none;
+}
+.studio-sidebar button:hover,
+.studio-sidebar .studio-mode-control:hover {
+  background: var(--n-raised);
+  color: var(--n-text);
+}
+.studio-sidebar button.active {
+  background: var(--n-hover);
+  color: var(--n-text);
+}
+/* Not by its ground alone. */
+.studio-sidebar button.active::before {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--n-accent);
+  content: "";
+}
+.studio-sidebar button.active svg,
+.studio-sidebar .studio-mode-control > svg:first-child {
+  color: var(--n-accent);
+}
+[data-theme="light"] .studio-sidebar button:hover,
+[data-theme="light"] .studio-sidebar .studio-mode-control:hover {
+  background: var(--n-hover);
+}
+[data-theme="light"] .studio-sidebar button.active {
+  background: var(--n-surface);
+  box-shadow: 0 1px 2px rgba(24, 38, 28, 0.16);
+}
+.studio-sidebar kbd {
+  flex: none;
+  margin-left: auto;
+}
+/* The names stay there for whoever listens to them. */
+.studio-nav-name,
+.studio-sidebar kbd,
+.studio-version {
+  opacity: var(--menu-named);
+}
+.studio-nav-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-sidebar .studio-sidebar-toggle {
+  width: 38px;
+  color: var(--n-text-3);
+}
+.studio-sidebar .studio-new-recording {
+  min-height: 42px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--n-primary);
+  box-shadow: inset 0 0 0 1px var(--n-primary-line);
+  color: var(--n-primary-ink);
+  font-weight: 600;
+}
+.studio-sidebar .studio-new-recording:hover {
+  background: var(--n-primary-hover);
+  color: var(--n-primary-ink);
+}
+/* Its keys can be many: they go on several lines before the name does. */
+.studio-new-recording .studio-nav-name {
+  flex: 1 1 auto;
+  min-width: min-content;
+  line-height: 1.2;
+  white-space: normal;
+}
+.studio-sidebar .studio-new-recording kbd {
+  flex: 0 1 auto;
+  max-width: 50%;
+  border-color: color-mix(in srgb, currentcolor 40%, transparent);
+  color: inherit;
+  text-align: center;
+  white-space: normal;
+}
+.studio-sidebar.narrow .studio-nav-name {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.studio-nav-group {
+  flex: none;
+  margin-top: 10px;
+}
+.studio-nav-group > p {
+  height: calc(var(--menu-named) * 24px);
+  padding: 0 11px;
+  overflow: hidden;
+  color: var(--n-text-3);
+  font-size: 12px;
+  line-height: 22px;
+  opacity: var(--menu-named);
+  white-space: nowrap;
+}
+.studio-nav-group nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.studio-nav-group[data-group="sonolect"] {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+/* The whole row opens the choice, with or without its name. */
+.studio-sidebar .studio-mode-control {
+  margin-top: 6px;
+}
+.studio-sidebar .studio-mode-control select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0 30px 0 41px;
+  border: 0;
+  border-radius: inherit;
+  appearance: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+/* Without its name the icon says which one it is, and the field lies over it. */
+.studio-sidebar.narrow .studio-mode-control select {
+  padding: 0;
+  opacity: 0;
+}
+.studio-sidebar .studio-mode-control:has(select:focus-visible) {
+  outline: 2px solid var(--n-accent);
+  outline-offset: -2px;
+}
+.studio-sidebar.narrow :is(kbd, .studio-mode-control > svg:last-of-type) {
+  display: none;
+}
+.studio-mode-control option {
+  background: var(--n-surface);
+  color: var(--n-text);
+}
+.studio-mode-control > svg:last-of-type {
+  margin-left: auto;
+  opacity: var(--menu-named);
+  pointer-events: none;
+}
+.studio-sidebar .studio-update-waits {
+  margin-top: 4px;
+  background: var(--n-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--n-accent-line);
+  color: var(--n-text);
+}
+.studio-update-waits svg {
+  color: var(--n-accent);
+}
+.studio-version {
+  flex: none;
+  padding: 2px 11px 0;
+  overflow: hidden;
+  color: var(--n-text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/*
+ * The plate. The two grounds change places on it: the page is the lighter one,
+ * and its cards are let into it.
+ */
+:root {
+  --n-frame: #0d110f;
+  --n-plate: #131815;
+}
+:root[data-theme="light"] {
+  --n-frame: #eef1ea;
+  --n-plate: #fcfdfa;
+}
+/* What stands out of a card is the darker one here. */
+:root[data-theme="light"] .studio-column {
+  --n-raised: var(--n-hover);
+}
+.studio-column {
+  --n-bg: var(--n-plate);
+  --n-surface: var(--n-frame);
+  --studio-paper: var(--n-bg);
+  --studio-forest: var(--n-surface);
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin: 8px 8px 8px 0;
+  overflow: hidden;
+  border: 1px solid var(--n-line);
+  border-radius: 14px;
+  background: var(--n-bg);
+}
+.studio-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.studio-page {
+  max-width: 1180px;
+  margin: auto;
+  padding: 24px 32px 64px;
+}
+.studio-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+.studio-page-heading > div:first-child {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.studio-page h1 {
+  color: var(--n-text);
+  font:
+    600 24px/34px "Segoe UI Variable Display",
+    "Segoe UI",
+    sans-serif;
+  letter-spacing: -0.5px;
+}
+.studio-page-heading p {
+  max-width: 640px;
+  margin-top: 2px;
+  color: var(--n-text-2);
+  font-size: 14px;
+  text-wrap: pretty;
+}
+.studio-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Over the middle of the page, whatever the menu takes. */
+.studio-recording-dock,
+.reader-mini {
+  left: calc(50% + var(--menu) / 2);
+}
+
+@container studio (max-width: 1150px) {
+  .studio-page {
+    padding-inline: 24px;
+  }
+}
+/*
+ * A small window, or large texts: the menu keeps to its icons by itself. The
+ * window as it opens still has the names with the largest texts (800 px).
+ */
+@container studio (max-width: 780px) {
+  .studio-sidebar,
+  .studio-sidebar ~ :is(.studio-recording-dock, .reader-mini) {
+    --menu: 60px;
+    --menu-named: 0;
+  }
+  .studio-sidebar .studio-sidebar-toggle {
+    display: none;
+  }
+  .studio-sidebar .studio-mode-control select {
+    padding: 0;
+    opacity: 0;
+  }
+  .studio-sidebar :is(kbd, .studio-mode-control > svg:last-of-type) {
+    display: none;
+  }
+  .studio-sidebar .studio-nav-name {
+    min-width: 0;
+    white-space: nowrap;
+  }
+}
+@container studio (max-width: 700px) {
+  .studio-page {
+    padding-inline: 18px;
+  }
+}
+/* A low window: everything closer together before anything has to scroll. */
+@container studio (max-height: 760px) {
+  .studio-sidebar button,
+  .studio-sidebar .studio-mode-control {
+    min-height: 30px;
+  }
+  .studio-sidebar-top {
+    margin-bottom: 2px;
+  }
+  .studio-sidebar .studio-new-recording {
+    min-height: 36px;
+  }
+  .studio-nav-group {
+    margin-top: 6px;
+  }
+  .studio-nav-group > p {
+    height: calc(var(--menu-named) * 20px);
+    line-height: 20px;
+  }
+}
+/* The smallest window with the largest texts: the whole menu still fits. */
+@container studio (max-height: 560px) {
+  .studio-sidebar {
+    gap: 1px;
+    padding-block: 8px 4px;
+  }
+  .studio-sidebar :is(.studio-brand, .studio-version) {
+    display: none;
+  }
+  .studio-sidebar button,
+  .studio-sidebar .studio-mode-control {
+    min-height: 26px;
+  }
+  .studio-sidebar .studio-new-recording {
+    min-height: 34px;
+    margin-bottom: 2px;
+  }
+  .studio-nav-group {
+    margin-top: 3px;
+  }
+  .studio-nav-group > p {
+    height: calc(var(--menu-named) * 16px);
+    line-height: 16px;
+  }
+  .studio-nav-group nav {
+    gap: 0;
+  }
+  .studio-nav-group[data-group="sonolect"] {
+    padding-top: 0;
+  }
+}

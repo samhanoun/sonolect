@@ -2,7 +2,7 @@
 .studio-recording-dock {
   /* Not only as wide as the half of the window it starts in. */
   width: max-content;
-  max-width: min(650px, calc(100% - 190px));
+  max-width: min(650px, calc(100% - var(--menu, 0px) - 32px));
 }
 .studio-recording-dock > span:not(.studio-dock-level) {
   min-width: 0;

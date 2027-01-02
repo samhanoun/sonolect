@@ -7,20 +7,20 @@ import {
   type PageId,
 } from "./support/navigate";
 
-/** The name of each page in the navigation, and its heading. */
-const FRENCH_TITLES: Record<PageId, [name: string, heading: RegExp]> = {
-  home: ["Vue d'ensemble", /Faites de la place à vos idées/],
-  transcribe: ["Transcrire", /Trouvez votre rythme/],
-  meeting: ["Appels", /Enregistrer un appel/],
-  speech: ["Synthèse vocale", /Écoutez tout ce que vous lisez/],
-  library: ["Bibliothèque", /Votre bibliothèque vocale/],
-  notes: ["Notes", /^Notes$/],
-  insights: ["Statistiques", /Ce que vous avez dicté/],
-  dictionary: ["Dictionnaire", /Vos mots, bien orthographiés/],
-  snippets: ["Extraits", /Dites-en moins, écrivez-en plus/],
-  transforms: ["Transformations", /^Transformations$/],
-  models: ["Modèles et voix", /Vos modèles, votre choix/],
-  settings: ["Réglages", /Faites comme chez vous/],
+/** What each page is called, in the navigation and above it. */
+const FRENCH_TITLES: Record<PageId, string> = {
+  home: "Accueil",
+  transcribe: "Transcrire",
+  meeting: "Appels",
+  speech: "Lecture à voix haute",
+  library: "Bibliothèque",
+  notes: "Notes",
+  insights: "Statistiques",
+  dictionary: "Dictionnaire",
+  snippets: "Extraits",
+  transforms: "Transformations",
+  models: "Modèles et voix",
+  settings: "Réglages",
 };
 
 // English sentences that must not survive on any page once French is active.
@@ -59,9 +59,9 @@ test.describe("French interface", () => {
 
     await everywhere(page, async (where) => {
       const view = where.split("/")[0] as PageId;
-      const [name, heading] = FRENCH_TITLES[view];
+      const name = FRENCH_TITLES[view];
       await expect(pageButton(page, view)).toHaveAccessibleName(name);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
       const text = await visibleText(page);
       // Dictation languages keep their English-free native names, and brand
       // names stay as they are, so only whole English UI words are flagged.
@@ -77,15 +77,11 @@ test.describe("French interface", () => {
     await openSettings(page, "language");
     await page.getByLabel("Interface language").selectOption("fr");
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      /Faites de la place à vos idées/,
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accueil");
     await openSettings(page, "language");
     await page.getByLabel("Langue de l'interface").selectOption("en");
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      /Make room for your thoughts/,
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
   });
 
   test("quick navigation and the transcript editor work in French", async ({
@@ -100,7 +96,7 @@ test.describe("French interface", () => {
     await finder.fill("biblio");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      /Votre bibliothèque vocale/,
+      "Bibliothèque",
     );
 
     await openPage(page, "transcribe");
@@ -118,9 +114,7 @@ test.describe("French system language", () => {
   test("the studio opens in French on a French system", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      /Faites de la place à vos idées/,
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accueil");
     await expect(pageButton(page, "library")).toHaveAccessibleName(
       "Bibliothèque",
     );

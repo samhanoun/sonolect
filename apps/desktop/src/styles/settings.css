@@ -10,7 +10,7 @@
 
 .studio-settings-side {
   position: sticky;
-  top: 88px;
+  top: 24px;
   /* Over the cards: the results open on top of them. */
   z-index: 4;
   display: grid;
@@ -66,7 +66,7 @@
 .studio-settings-group {
   min-width: 0;
   /* Room for the bar at the top of the window. */
-  scroll-margin-top: 88px;
+  scroll-margin-top: 24px;
 }
 
 .studio-settings-group > h2 {
@@ -92,7 +92,7 @@
 }
 
 .studio-settings-group .studio-card {
-  scroll-margin-top: 88px;
+  scroll-margin-top: 24px;
 }
 
 .studio-settings-group .studio-card h3:focus {
@@ -242,13 +242,13 @@
   }
 
   .studio-settings-side {
-    top: 64px;
+    top: 0;
     grid-template-columns: minmax(0, 1fr) 190px;
     align-items: center;
-    margin: 0 -32px;
-    padding: 10px 32px;
+    margin: 0 -18px;
+    padding: 10px 18px;
     border-bottom: 1px solid var(--n-line);
-    background: var(--n-bg);
+    background: var(--n-plate);
   }
 
   .studio-settings-search {
@@ -294,6 +294,6 @@
 
   .studio-settings-group,
   .studio-settings-group .studio-card {
-    scroll-margin-top: 142px;
+    scroll-margin-top: 78px;
   }
 }
