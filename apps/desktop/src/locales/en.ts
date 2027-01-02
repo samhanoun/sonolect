@@ -3167,7 +3167,8 @@ export const en = {
   "studio.words.cleanup":
     "AI, rewrite, correct, grammar, hesitations, filler words, writing and clean-up",
   "studio.words.textModel": "AI, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, access, AI tools and devices",
+  "studio.words.aiTools":
+    "MCP, assistant, Claude, Cursor, access, AI tools and devices",
   "studio.words.assistant": "ask, question, answer, AI, chat, agent",
   "studio.words.online": "cloud, internet, offline, local, privacy",
   "studio.words.recordings": "retention, history, storage, disk space, delete",

@@ -3344,7 +3344,8 @@ export const fr: Record<LocaleKeys, string> = {
   "studio.words.cleanup":
     "IA, réécrire, corriger, nettoyage, grammaire, hésitations, tics de langage, écriture et retouche",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistant, Claude, Cursor, accès, Outils d’IA et appareils",
+  "studio.words.aiTools":
+    "MCP, assistant, Claude, Cursor, accès, Outils d’IA et appareils",
   "studio.words.assistant": "demander, question, réponse, IA, chat, agent",
   "studio.words.online": "cloud, internet, hors ligne, local, confidentialité",
   "studio.words.recordings":

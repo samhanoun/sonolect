@@ -3328,7 +3328,8 @@ export const de: Partial<Record<LocaleKeys, string>> = {
   "studio.words.cleanup":
     "KI, umschreiben, korrigieren, Grammatik, Zögern, Füllwörter, schreiben und bereinigen",
   "studio.words.textModel": "KI, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, Assistent, Claude, Cursor, Zugriff, KI-Werkzeuge und Geräte",
+  "studio.words.aiTools":
+    "MCP, Assistent, Claude, Cursor, Zugriff, KI-Werkzeuge und Geräte",
   "studio.words.assistant": "fragen, Frage, Antwort, KI, Chat, Agent",
   "studio.words.online": "Cloud, Internet, offline, lokal, Datenschutz",
   "studio.words.recordings":

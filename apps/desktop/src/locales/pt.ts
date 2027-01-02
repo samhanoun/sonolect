@@ -3239,7 +3239,8 @@ export const pt: Partial<Record<LocaleKeys, string>> = {
   "studio.words.cleanup":
     "IA, reescrever, corrigir, limpar, gramática, hesitações, vícios de linguagem, escrita e revisão",
   "studio.words.textModel": "IA, LLM, Ollama, LM Studio, OpenRouter",
-  "studio.words.aiTools": "MCP, assistente, Claude, Cursor, acesso, Ferramentas de IA e dispositivos",
+  "studio.words.aiTools":
+    "MCP, assistente, Claude, Cursor, acesso, Ferramentas de IA e dispositivos",
   "studio.words.assistant": "perguntar, pergunta, resposta, IA, chat, agente",
   "studio.words.online": "nuvem, internet, offline, local, privacidade",
   "studio.words.recordings":
